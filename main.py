@@ -249,6 +249,65 @@ def is_personal_build():
     return current_package_name().endswith(".personal")
 
 
+def _has_permission(perm):
+    try:
+        activity = _android_activity()
+        return activity is not None and activity.checkSelfPermission(perm) == 0
+    except Exception:
+        return False
+
+
+def sms_permission_granted():
+    return _has_permission("android.permission.READ_SMS")
+
+
+def request_sms_permission():
+    """Personal build only: ask to read the SMS inbox, so bank alerts can be imported, including
+    ones that arrived before the app was installed or while the listener was asleep."""
+    try:
+        activity = _android_activity()
+        if activity is None:
+            return False
+        if sms_permission_granted():
+            return True
+        activity.requestPermissions(["android.permission.READ_SMS"], 4712)
+        return False
+    except Exception:
+        return False
+
+
+_BANKISH_SMS = re.compile(r"(?i)(\bdebit|\bcredit|\bdr\b|\bcr\b|acct|a/c|\bamt|ngn|naira|txn|trans|₦)")
+
+
+def read_sms_inbox_since(since_ms, limit=400):
+    """Bank-looking SMS from the phone's inbox newer than since_ms, oldest first:
+    [(address, body, date_ms), ...]. Also returns the newest date seen (even for skipped SMS)."""
+    from jnius import autoclass
+    activity = _android_activity()
+    if activity is None:
+        return [], since_ms
+    Uri = autoclass("android.net.Uri")
+    cursor = activity.getContentResolver().query(
+        Uri.parse("content://sms/inbox"), ["address", "body", "date"],
+        "date > ?", [str(int(since_ms))], "date ASC")
+    rows, newest = [], since_ms
+    if cursor is None:
+        return rows, newest
+    try:
+        ai, bi, di = cursor.getColumnIndex("address"), cursor.getColumnIndex("body"), cursor.getColumnIndex("date")
+        scanned = 0
+        while scanned < limit and cursor.moveToNext():
+            scanned += 1
+            date_ms = int(cursor.getLong(di))
+            newest = max(newest, date_ms)
+            body = cursor.getString(bi) or ""
+            if _BANKISH_SMS.search(body) and re.search(r"\d", body):
+                rows.append((cursor.getString(ai) or "", body, date_ms))
+    finally:
+        cursor.close()
+    return rows, newest
+
+
 def request_notify_permission():
     """Ask once for permission to show notifications (Android 13 and newer)."""
     try:
@@ -2298,6 +2357,10 @@ async def build_ui(page: ft.Page):
                 return
             async with ingest_lock:
                 await _ingest_pending_notifications()
+                try:
+                    await import_sms_history()
+                except Exception:
+                    pass
 
         def _read_inbox_tail(path, max_bytes=8_000_000):
             """Reads the inbox (at most its last 8 MB). Bank/SMS lines are all kept (up to 800);
@@ -2376,6 +2439,16 @@ async def build_ui(page: ft.Page):
                 if key in processed_set or legacy_key in processed_set:
                     dupes += 1
                     continue
+                # The same SMS can reach us twice: as a notification and from the SMS inbox.
+                body_key = None
+                if _is_sms_app(pkg):
+                    norm = re.sub(r"\s+", " ", text).strip().lower()
+                    body_key = "b" + hashlib.md5(norm.encode("utf-8", "ignore")).hexdigest()[:15]
+                    if body_key in processed_set:
+                        dupes += 1
+                        continue
+                    processed_set.add(body_key)
+                    processed.append(body_key)
                 processed_set.add(key)
                 processed.append(key)
 
@@ -2432,6 +2505,7 @@ async def build_ui(page: ft.Page):
                         "date": entry_date,
                         "time": entry_time,
                         "_desc": f"{title} {text}"[:400],  # for matching to-dos; not saved
+                        "_sms_db": raw.get("src") == "sms_db",
                     })
                     rec["status"] = "added"
                     added += 1
@@ -2448,8 +2522,115 @@ async def build_ui(page: ft.Page):
                 seen["_last_capture_ms"] = max(latest, seen.get("_last_capture_ms", 0))
             _write_json(NOTIF_SEEN_PACKAGES_FILE, seen)
             _write_json(NOTIF_RECENT_FILE, recent[:40])
-            _write_json(NOTIF_PROCESSED_FILE, processed[-1500:])
+            _write_json(NOTIF_PROCESSED_FILE, processed[-6000:])
             return new_txns, added, skipped, dupes
+
+        def drop_already_recorded(new_txns, existing):
+            """Skip alerts that are already in Money Tracker: same type, day and amount, and within
+            10 minutes of each other. An SMS imported from the inbox history also matches an entry
+            you typed yourself that day (those often have no time)."""
+            def minutes(t):
+                try:
+                    h, m = (t.get("time") or "").split(":")[:2]
+                    return int(h) * 60 + int(m)
+                except Exception:
+                    return None
+
+            def amounts(t):
+                try:
+                    a = float(t.get("amount", 0) or 0)
+                    c = float(t.get("charge", 0) or 0)
+                except (TypeError, ValueError):
+                    return set()
+                return {round(a, 2), round(a + c, 2)}
+
+            pool = [t for t in existing[:3000] if isinstance(t, dict)]
+            used = set()
+            kept = []
+            for n in new_txns:
+                n_amts, n_min = amounts(n), minutes(n)
+                hit = None
+                for i, e in enumerate(pool):
+                    if i in used or e.get("type") != n.get("type") or e.get("date") != n.get("date"):
+                        continue
+                    if not (n_amts & amounts(e)):
+                        continue
+                    e_min = minutes(e)
+                    typed_by_you = not str(e.get("note", "")).startswith("Auto:")
+                    if n.get("_sms_db") and typed_by_you:
+                        pass  # an old SMS vs. what you typed yourself that day: same money
+                    elif n_min is not None and e_min is not None:
+                        if abs(n_min - e_min) > 10:
+                            continue
+                    elif not n.get("_sms_db"):
+                        continue
+                    hit = i
+                    break
+                if hit is not None:
+                    used.add(hit)
+                    continue
+                kept.append(n)
+                pool.append(n)  # a later copy of this same alert in the batch will match it
+            return kept
+
+        SMS_CURSOR_KEY = "sms_import_cursor_ms"
+
+        async def capture_loop():
+            """Personal build: read new alerts every 45 s while the app is open or alive in the
+            background, instead of only when Money Tracker is opened."""
+            while build_gen["n"] == my_gen:
+                await asyncio.sleep(45)
+                try:
+                    before = notif_sync_state.get("last_run")
+                    await ingest_pending_notifications()
+                    if app_active["value"] and notif_sync_state.get("last_run") != before \
+                            and notif_sync_state.get("added", 0):
+                        label = tab_labels[current_tab_index["value"]]
+                        if label == "Money Tracker":
+                            await refresh_money_ui()
+                        elif label == "Home":
+                            await refresh_home_ui()
+                        page.update()
+                except Exception:
+                    pass
+
+        async def import_sms_history(since_ms=None):
+            """Personal build: copy bank SMS from the phone's inbox into the capture pipeline.
+            Picks up where it stopped last time; the first run starts at the beginning of this month.
+            Returns how many bank-looking SMS were read."""
+            if parse_bank_notification is None or not sms_permission_granted():
+                return 0
+            if since_ms is None:
+                saved = await prefs.get(SMS_CURSOR_KEY)
+                try:
+                    since_ms = int(saved) if saved else None
+                except ValueError:
+                    since_ms = None
+            if since_ms is None:
+                first = datetime.date.today().replace(day=1)
+                since_ms = int(datetime.datetime.combine(first, datetime.time()).timestamp() * 1000)
+            total = 0
+            for _ in range(50):  # 50 x 400 SMS at most per run
+                try:
+                    rows, newest = await asyncio.to_thread(read_sms_inbox_since, since_ms)
+                except Exception:
+                    break
+                if rows:
+                    try:
+                        os.makedirs(NOTIF_DATA_DIR, exist_ok=True)
+                        with open(NOTIF_INBOX_FILE, "a", encoding="utf-8") as f:
+                            for address, body, date_ms in rows:
+                                f.write(json.dumps({"package": "sms.inbox", "title": address, "text": body,
+                                                    "posted_at": date_ms, "src": "sms_db"}) + "\n")
+                    except Exception:
+                        break
+                    total += len(rows)
+                    await _ingest_pending_notifications()
+                if newest <= since_ms:
+                    break
+                since_ms = newest
+                await prefs.set(SMS_CURSOR_KEY, str(since_ms))
+            return total
 
         async def _ingest_pending_notifications():
             if parse_bank_notification is None:
@@ -2472,10 +2653,12 @@ async def build_ui(page: ft.Page):
                     ticked = await auto_tick_todos(new_txns)
                 except Exception:
                     ticked = []
-                for t in new_txns:
-                    t.pop("_desc", None)
                 # Load the list only now, right before saving, so nothing typed meanwhile is lost.
                 transactions = await load_transactions()
+                new_txns = drop_already_recorded(new_txns, transactions)
+                for t in new_txns:
+                    t.pop("_desc", None)
+                    t.pop("_sms_db", None)
                 for t in new_txns:  # newest alert ends up on top
                     transactions.insert(0, t)
                 await save_transactions(transactions[:10000])
@@ -2674,12 +2857,89 @@ async def build_ui(page: ft.Page):
             small = dict(padding=ft.Padding(left=8, right=8, top=0, bottom=0))
             toggle_btn = ft.TextButton("All apps", on_click=toggle_all, style=ft.ButtonStyle(color="#1E88E5", **small))
 
+            # ---- Bank SMS history: read alerts straight from the SMS inbox (catches anything missed)
+            sms_col = ft.Column([], spacing=6, tight=True)
+            sms_busy = {"v": False}
+
+            async def render_sms():
+                if sms_permission_granted():
+                    saved = await prefs.get(SMS_CURSOR_KEY)
+                    try:
+                        upto = datetime.datetime.fromtimestamp(int(saved) / 1000).strftime("%d %b %H:%M") if saved else "not yet"
+                    except ValueError:
+                        upto = "not yet"
+                    sms_col.controls = [
+                        ft.Text(f"✓ Reading bank SMS from your inbox. Checked up to: {upto}", size=11,
+                                color="#2E7D32", weight=ft.FontWeight.BOLD),
+                        ft.Text("Missed alerts are picked up from the inbox automatically. To bring in older "
+                                "ones (even from before you installed the app), choose how far back:",
+                                size=11, color="#555555"),
+                        ft.Row([
+                            ft.OutlinedButton(label, on_click=make_backfill(months),
+                                              style=ft.ButtonStyle(color=PURPLE_TEXT, **small))
+                            for label, months in (("This month", 0), ("3 months", 3), ("6 months", 6), ("1 year", 12))
+                        ], wrap=True, spacing=6, run_spacing=6),
+                    ]
+                else:
+                    sms_col.controls = [
+                        ft.Text("Some alerts get missed when the phone puts the listener to sleep. Let the app "
+                                "read your bank SMS inbox and it will fill the gaps, and can even import alerts "
+                                "from before you installed it.", size=11, color="#555555"),
+                        ft.ElevatedButton("Allow reading bank SMS", on_click=ask_sms,
+                                          style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
+                    ]
+
+            async def ask_sms(ev):
+                request_sms_permission()
+                # Android shows its own pop-up; check again once the user has answered.
+                for _ in range(20):
+                    await asyncio.sleep(1)
+                    if sms_permission_granted():
+                        break
+                await render_sms()
+                page.update()
+                if sms_permission_granted():
+                    await run_backfill(None)
+
+            async def run_backfill(start_ms):
+                if sms_busy["v"]:
+                    return
+                sms_busy["v"] = True
+                status_text.value = "Reading your bank SMS… this can take a minute."
+                page.update()
+                try:
+                    if start_ms is not None:
+                        await prefs.set(SMS_CURSOR_KEY, str(start_ms))
+                    before = notif_sync_state.get("added", 0)
+                    async with ingest_lock:
+                        n = await import_sms_history()
+                    await refresh_money_ui()
+                    render()
+                    status_text.value = f"Read {n} bank SMS. New ones were added; ones already in Money Tracker were skipped."
+                except Exception as ex:
+                    error_text.value = f"Error: {ex}"
+                finally:
+                    sms_busy["v"] = False
+                await render_sms()
+                page.update()
+
+            def make_backfill(months):
+                async def go(ev):
+                    today_d = datetime.date.today()
+                    y, m = today_d.year, today_d.month
+                    for _ in range(months):
+                        y, m = prev_month(y, m)
+                    start = datetime.datetime(y, m, 1)
+                    await run_backfill(int(start.timestamp() * 1000))
+                return go
+
             try:
                 await ingest_pending_notifications()
                 await refresh_money_ui()
             except Exception as ex:
                 error_text.value = f"Error: {ex}"
             render()
+            await render_sms()
 
             page.show_dialog(ft.AlertDialog(scrollable=True, 
                 modal=True,
@@ -2690,6 +2950,7 @@ async def build_ui(page: ft.Page):
                         ft.Text("UBA/FCMB alerts are added automatically. Anything else: tap + Add.",
                                 size=12, color="#555555"),
                         health_col,
+                        sms_col,
                         status_text,
                         error_text,
                         ft.Row([
@@ -8832,6 +9093,8 @@ async def build_ui(page: ft.Page):
                 except Exception:
                     pass
             asyncio.create_task(todo_reminder_loop())
+            if parse_bank_notification is not None:
+                asyncio.create_task(capture_loop())
             await maybe_show_reminders_popup()
             await asyncio.sleep(1.5)
             if build_gen["n"] == my_gen:
