@@ -3839,8 +3839,14 @@ async def build_ui(page: ft.Page):
         def open_edit_dialog(actual_idx, entry):
             edit_type_row, edit_type_state = build_type_toggle(entry.get("type", "expense"), on_white=True)
             edit_category_picker, edit_category_state = build_category_picker(entry.get("category", "Other"))
+            def _plain_amount(v):
+                try:
+                    f = float(v)
+                    return f"{f:.0f}" if f == int(f) else f"{f:.2f}"
+                except (TypeError, ValueError):
+                    return str(v or "")
             edit_amount_input = NFTextField(
-                value=str(entry.get("amount", "")), keyboard_type=ft.KeyboardType.NUMBER, max_length=15,
+                value=_plain_amount(entry.get("amount", "")), keyboard_type=ft.KeyboardType.NUMBER, max_length=15,
                 bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT,
                 text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
             )
@@ -3860,8 +3866,16 @@ async def build_ui(page: ft.Page):
                 text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 capitalization=ft.TextCapitalization.WORDS,
                 max_length=100,
+                # Wraps onto up to 3 lines so the whole note is visible, and an ✕ clears it in one tap.
+                multiline=True, min_lines=1, max_lines=3,
+                suffix_icon=ft.IconButton(icon=ft.Icons.CANCEL_ROUNDED, icon_color="#9E9E9E", icon_size=22,
+                                          on_click=lambda e: clear_edit_note(), tooltip="Clear note"),
             )
             edit_note_input.on_change = with_length_warning(edit_note_input, 100)
+
+            def clear_edit_note():
+                edit_note_input.value = ""
+                page.update()
             edit_error_text = ft.Text("", color="red", size=12)
             entry_note = entry.get("note", "") or ""
             # The bank's own wording: kept in "alert" even after you rename the note.
@@ -3981,7 +3995,7 @@ async def build_ui(page: ft.Page):
                     full[pos]["category"] = edit_category_state["value"]
                     full[pos]["amount"] = new_amount
                     full[pos]["charge"] = new_charge
-                    typed_note = (edit_note_input.value or "").strip()
+                    typed_note = " ".join((edit_note_input.value or "").split())  # one line, no stray Enter
                     if is_auto_alert:
                         full[pos].setdefault("alert", alert_source)
                         if typed_note and not typed_note.startswith("Auto:"):
