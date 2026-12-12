@@ -2251,7 +2251,8 @@ async def build_ui(page: ft.Page):
         def _rule_words(keyword):
             return [w for w in re.split(r"[\s|]+", (keyword or "").upper()) if w]
 
-        def rule_category_for(text, rules):
+        def rule_for(text, rules):
+            """The most specific of your rules whose words all appear in the alert, or None."""
             upper = (text or "").upper()
             best, best_len = None, 0
             for r in rules:
@@ -2259,32 +2260,53 @@ async def build_ui(page: ft.Page):
                 if words and all(w in upper for w in words) and r.get("category") in CATEGORY_OPTIONS:
                     length = sum(len(w) for w in words)  # the most specific rule wins
                     if length > best_len:
-                        best, best_len = r["category"], length
+                        best, best_len = r, length
             return best
+
+        def rule_category_for(text, rules):
+            r = rule_for(text, rules)
+            return r["category"] if r else None
 
         def suggest_alert_keyword(text):
             # "Auto: MOB TOPUP 08031234567" -> "MOB TOPUP" (drops numbers / references).
             t = re.sub(r"^\s*Auto:\s*", "", text or "", flags=re.IGNORECASE)
-            words = [w for w in re.split(r"[\s|/@,:]+", t)
+            generic = {"CARD", "PURCHASE", "POS", "PUR", "TRF", "TRANSFER", "MOB", "UTO", "WEB", "NIP", "FROM",
+                       "THE", "AND", "FOR", "VIA", "REF", "PAYMENT", "DEBIT", "CREDIT", "ACCT", "TXN", "FIP", "USSD",
+                       "APP", "ONLINE", "BANK", "NGN", "LTD", "LIMITED", "PLC", "TRANS"}
+            words = [w for w in re.split(r"[\s|/@,:.\-]+", t)
                      if len(w) >= 3 and not any(ch.isdigit() for ch in w)]
-            return " ".join(words[:2]).upper()[:30]
+            specific = [w for w in words if w.upper() not in generic]
+            return " ".join((specific or words)[:2]).upper()[:30]
 
-        async def add_alert_rule(keyword, category):
-            """Saves the rule and re-files matching auto-added transactions. Returns how many moved."""
+        async def add_alert_rule(keyword, category, note=""):
+            """Saves the rule (category, and optionally your own note) and applies it to the matching
+            bank-alert transactions already saved. Returns how many were changed."""
             keyword = " ".join(_rule_words(keyword))
+            note = (note or "").strip()[:60]
             if not keyword or category not in CATEGORY_OPTIONS:
                 return 0
             rules = [r for r in await load_alert_rules() if " ".join(_rule_words(r["keyword"])) != keyword]
-            rules.append({"keyword": keyword, "category": category})
+            rule = {"keyword": keyword, "category": category}
+            if note:
+                rule["note"] = note
+            rules.append(rule)
             await save_alert_rules(rules)
             transactions = await load_transactions()
             moved = 0
             for t in transactions:
-                note = t.get("note", "") or ""
-                if note.startswith("Auto:") and t.get("category") != category \
-                        and rule_category_for(note, [{"keyword": keyword, "category": category}]):
+                cur_note = t.get("note", "") or ""
+                source = t.get("alert") or (cur_note if cur_note.startswith("Auto:") else "")
+                if not source or not rule_for(source, [rule]):
+                    continue
+                changed = False
+                if t.get("category") != category:
                     t["category"] = category
-                    moved += 1
+                    changed = True
+                if note and cur_note != f"Auto: {note}":
+                    t.setdefault("alert", cur_note)
+                    t["note"] = f"Auto: {note}"
+                    changed = True
+                moved += changed
             if moved:
                 await save_transactions(transactions)
             return moved
@@ -2309,7 +2331,8 @@ async def build_ui(page: ft.Page):
                             page.update()
                         return _del
                     rows.append(ft.Row([
-                        ft.Text(f"“{r['keyword']}”  →  {r['category']}", size=12, color=PURPLE_TEXT,
+                        ft.Text(f"“{r['keyword']}”  →  {r['category']}" + (f", note “{r['note']}”" if r.get("note") else ""),
+                                size=12, color=PURPLE_TEXT,
                                 weight=ft.FontWeight.BOLD, expand=True),
                         ft.IconButton(icon=ft.Icons.CLOSE, icon_color="#C62828", icon_size=16, on_click=make_del(r["keyword"])),
                     ], vertical_alignment=ft.CrossAxisAlignment.CENTER))
@@ -2488,9 +2511,9 @@ async def build_ui(page: ft.Page):
                     "note": ((getattr(txn, "counterparty", None) if txn else None) or title or pkg)[:60],
                     "status": "ignored",
                 }
-                ruled = rule_category_for(f"{title} {text}", alert_rules)
+                ruled = rule_for(f"{title} {text}", alert_rules)
                 if ruled:
-                    rec["category"] = ruled  # your own rule beats the built-in guess
+                    rec["category"] = ruled["category"]  # your own rule beats the built-in guess
 
                 if (txn is not None and getattr(txn, "strict", False) and txn.amount is not None
                         and txn.direction in ("credit", "debit")):
@@ -2501,7 +2524,8 @@ async def build_ui(page: ft.Page):
                         "category": rec["category"],
                         "amount": base_amt,
                         "charge": fee_amt,
-                        "note": f"Auto: {rec['note']}",
+                        "note": f"Auto: {ruled['note']}" if ruled and ruled.get("note") else f"Auto: {rec['note']}",
+                        "alert": f"Auto: {rec['note']}",  # the bank's own wording, kept for your rules
                         "date": entry_date,
                         "time": entry_time,
                         "_desc": f"{title} {text}"[:400],  # for matching to-dos; not saved
@@ -3830,7 +3854,8 @@ async def build_ui(page: ft.Page):
             )
             edit_charge_input.on_change = with_length_warning(edit_charge_input, 15)
             edit_note_input = NFTextField(
-                value=entry.get("note", ""),
+                # Bank-alert entries keep an "Auto:" mark inside; it isn't shown here and is put back on save.
+                value=re.sub(r"^\s*Auto:\s*", "", entry.get("note", "") or ""),
                 bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT,
                 text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 capitalization=ft.TextCapitalization.WORDS,
@@ -3838,13 +3863,33 @@ async def build_ui(page: ft.Page):
             )
             edit_note_input.on_change = with_length_warning(edit_note_input, 100)
             edit_error_text = ft.Text("", color="red", size=12)
-            is_auto_alert = (entry.get("note", "") or "").startswith("Auto:")
-            edit_remember_cb = ft.Checkbox(label="Always use this category for bank alerts containing:", value=False,
-                                           label_style=ft.TextStyle(size=12, color=PURPLE_TEXT))
-            edit_remember_tf = NFTextField(value=suggest_alert_keyword(entry.get("note", "")), dense=True,
+            entry_note = entry.get("note", "") or ""
+            # The bank's own wording: kept in "alert" even after you rename the note.
+            alert_source = entry.get("alert") or (entry_note if entry_note.startswith("Auto:") else "")
+            is_auto_alert = bool(alert_source)
+            edit_remember_cb = ft.Checkbox(value=False, active_color=PURPLE_TEXT)
+
+            def _toggle_remember(e):
+                edit_remember_cb.value = not edit_remember_cb.value
+                page.update()
+            remember_row = ft.Row(
+                [edit_remember_cb,
+                 ft.Container(content=ft.Text("Remember this: use the same category and note for similar bank "
+                                              "alerts next time", size=12, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                              expand=True, on_click=_toggle_remember)],
+                spacing=4, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+            edit_remember_tf = NFTextField(value=suggest_alert_keyword(alert_source or entry_note), dense=True,
+                                            label="Alerts containing",
                                             bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT,
                                             capitalization=ft.TextCapitalization.CHARACTERS, max_length=30)
-            remember_box = ft.Column([edit_remember_cb, edit_remember_tf], spacing=4, tight=True, visible=is_auto_alert)
+            remember_hint = ft.Text(
+                (f"Bank's wording: {alert_source[5:].strip()}" if is_auto_alert
+                 else "Works for bank alerts captured from now on."),
+                size=11, color="#757575", selectable=True)
+            remember_box = ft.Container(
+                content=ft.Column([remember_row, edit_remember_tf, remember_hint], spacing=6, tight=True),
+                padding=10, border_radius=10, bgcolor="#F3E9FF",
+            )
 
             try:
                 existing_date = datetime.date.fromisoformat(entry.get("date", ""))
@@ -3936,20 +3981,30 @@ async def build_ui(page: ft.Page):
                     full[pos]["category"] = edit_category_state["value"]
                     full[pos]["amount"] = new_amount
                     full[pos]["charge"] = new_charge
-                    full[pos]["note"] = (edit_note_input.value or "").strip()
+                    typed_note = (edit_note_input.value or "").strip()
+                    if is_auto_alert:
+                        full[pos].setdefault("alert", alert_source)
+                        if typed_note and not typed_note.startswith("Auto:"):
+                            typed_note = f"Auto: {typed_note}"  # still a bank alert (keeps the ⚡ mark)
+                    full[pos]["note"] = typed_note
                     full[pos]["date"] = edit_selected_date["value"].isoformat()
                     if edit_selected_time["value"] is not None:
                         full[pos]["time"] = edit_selected_time["value"].strftime("%H:%M")
                     await save_transactions(full)
                 moved = 0
-                if is_auto_alert and edit_remember_cb.value and (edit_remember_tf.value or "").strip():
-                    moved = await add_alert_rule(edit_remember_tf.value, edit_category_state["value"])
+                rule_note = ""
+                if edit_remember_cb.value and (edit_remember_tf.value or "").strip():
+                    plain_note = re.sub(r"^\s*Auto:\s*", "", (edit_note_input.value or "").strip())
+                    original = re.sub(r"^\s*Auto:\s*", "", alert_source or "")
+                    rule_note = plain_note if plain_note and plain_note != original else ""
+                    moved = await add_alert_rule(edit_remember_tf.value, edit_category_state["value"], rule_note)
                 page.pop_dialog()
                 await refresh_money_ui()
-                if edit_remember_cb.value and is_auto_alert:
+                if edit_remember_cb.value and (edit_remember_tf.value or "").strip():
                     page.show_dialog(ft.SnackBar(ft.Text(
-                        f"Rule saved: future alerts with “{' '.join(_rule_words(edit_remember_tf.value))}” go to "
-                        f"{edit_category_state['value']}." + (f" {moved} other item(s) moved too." if moved else ""),
+                        f"Remembered: alerts with “{' '.join(_rule_words(edit_remember_tf.value))}” go to "
+                        f"{edit_category_state['value']}" + (f" as “{rule_note}”" if rule_note else "") + "."
+                        + (f" {moved} other item(s) updated too." if moved else ""),
                         color="white"), bgcolor="#2E8B57", duration=ft.Duration(seconds=4),
                         behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
 
@@ -4342,6 +4397,7 @@ async def build_ui(page: ft.Page):
                 display_filtered = [
                     (idx, t) for idx, t in filtered
                     if search_q in (t.get("note", "") or "").lower() or search_q in (t.get("category", "") or "").lower()
+                    or search_q in (t.get("alert", "") or "").lower()
                 ]
             else:
                 display_filtered = list(filtered)
