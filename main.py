@@ -3853,6 +3853,41 @@ async def build_ui(page: ft.Page):
             edit_selected_date = {"value": existing_date}
             edit_date_button_text = ft.Text(existing_date.strftime("%d %b %Y"), color=PURPLE_TEXT, size=13, weight=ft.FontWeight.BOLD)
 
+            # Time of the transaction (bank alerts keep the time the alert arrived).
+            try:
+                hh, mm = (int(x) for x in (entry.get("time") or "").split(":")[:2])
+                existing_time = datetime.time(hh, mm)
+            except Exception:
+                existing_time = None
+            edit_selected_time = {"value": existing_time}
+            edit_time_button_text = ft.Text("", color=PURPLE_TEXT, size=13, weight=ft.FontWeight.BOLD)
+
+            def show_edit_time():
+                tv = edit_selected_time["value"]
+                edit_time_button_text.value = tv.strftime("%I:%M %p").lstrip("0") if tv else "Add time"
+            show_edit_time()
+
+            def edit_on_time_picked(e):
+                picked = e.control.value
+                if isinstance(picked, datetime.time):
+                    chosen = picked.replace(second=0, microsecond=0)
+                    if edit_selected_date["value"] == datetime.date.today() and chosen > datetime.datetime.now().time():
+                        edit_error_text.value = "That time hasn't come yet today. Pick an earlier time."
+                        page.update()
+                        return
+                    edit_selected_time["value"] = chosen
+                    edit_error_text.value = ""
+                    show_edit_time()
+                    page.update()
+
+            edit_time_picker = ft.TimePicker(value=existing_time or datetime.datetime.now().time().replace(second=0, microsecond=0),
+                                             on_change=edit_on_time_picked, help_text="Time of the transaction")
+            edit_time_button = ft.ElevatedButton(
+                content=ft.Container(content=edit_time_button_text, width=200),
+                on_click=lambda e: page.show_dialog(edit_time_picker),
+                style=ft.ButtonStyle(bgcolor="#FFD700"),
+            )
+
             def edit_on_date_picked(e):
                 picked = e.control.value
                 if picked:
@@ -3902,10 +3937,9 @@ async def build_ui(page: ft.Page):
                     full[pos]["amount"] = new_amount
                     full[pos]["charge"] = new_charge
                     full[pos]["note"] = (edit_note_input.value or "").strip()
-                    new_date = edit_selected_date["value"].isoformat()
-                    if new_date != full[pos].get("date"):
-                        full[pos].pop("time", None)  # a moved date makes the old time meaningless
-                    full[pos]["date"] = new_date
+                    full[pos]["date"] = edit_selected_date["value"].isoformat()
+                    if edit_selected_time["value"] is not None:
+                        full[pos]["time"] = edit_selected_time["value"].strftime("%H:%M")
                     await save_transactions(full)
                 moved = 0
                 if is_auto_alert and edit_remember_cb.value and (edit_remember_tf.value or "").strip():
@@ -3944,6 +3978,7 @@ async def build_ui(page: ft.Page):
                             field_with_caption("Bank Charges (₦, optional)", edit_charge_input, on_white=True),
                             field_with_caption("Note", edit_note_input, on_white=True),
                             field_with_caption("Date", edit_date_button, on_white=True),
+                            field_with_caption("Time", edit_time_button, on_white=True),
                             remember_box,
                             edit_error_text,
                         ],
@@ -4309,7 +4344,16 @@ async def build_ui(page: ft.Page):
                     if search_q in (t.get("note", "") or "").lower() or search_q in (t.get("category", "") or "").lower()
                 ]
             else:
-                display_filtered = filtered
+                display_filtered = list(filtered)
+
+            # Newest first, by the date and time the money moved (for bank alerts: when the alert
+            # arrived), not by the order the entries were saved in. Same date and time: the one
+            # saved last comes first. Entries without a time sit after the timed ones of that day.
+            def _when_key(pair):
+                idx, t = pair
+                hm = (t.get("time") or "")[:5]
+                return (t.get("date", ""), 1 if hm else 0, hm, -idx)
+            display_filtered.sort(key=_when_key, reverse=True)
 
             rows = []
             for actual_idx, t in display_filtered[:30]:
@@ -4320,7 +4364,8 @@ async def build_ui(page: ft.Page):
                 if is_auto:
                     note = note[5:].strip()
                 title = note or t["type"].capitalize()
-                sub = ("⚡ " if is_auto else "") + ("🔁 " if t.get("repeat") else "") + f"{t.get('category', 'Other')} • {fmt_txn_when(t)}"
+                sub = ("⚡ " if is_auto else "") + ("🔁 " if t.get("repeat") else "") + t.get("category", "Other")
+                when_line = fmt_txn_when(t)
                 rows.append(
                     ft.Container(
                         content=ft.Row(
@@ -4330,6 +4375,9 @@ async def build_ui(page: ft.Page):
                                     [
                                         ft.Text(title, weight=ft.FontWeight.BOLD, color="white", size=13, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
                                         ft.Text(sub, size=11, color="#FFD54F", weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                                        ft.Row([ft.Icon(ft.Icons.SCHEDULE_ROUNDED, size=12, color="#B0BEC5"),
+                                                ft.Text(when_line, size=11, color="#E0E0E0", weight=ft.FontWeight.W_600)],
+                                               spacing=3, tight=True),
                                     ],
                                     spacing=1, expand=True,
                                 ),
@@ -8801,13 +8849,8 @@ async def build_ui(page: ft.Page):
 
         # -------------------- TABS (manual, animated, icon-enhanced) --------------------
         tab_contents = [home_tab_content, housing_tab_content, salary_tab_content, money_tab_content, ajo_tab_content]
-        # Reopen on the page you were on last time (e.g. Ajo Groups). The first time after this
-        # update, and for new users, the app opens on Home.
-        try:
-            saved_page = await prefs.get("last_page")
-        except Exception:
-            saved_page = None
-        start_tab = tab_labels.index(saved_page) if saved_page in tab_labels else 0
+        # The app always opens on Home (the dashboard), whatever page was open last time.
+        start_tab = 0
         current_tab_index = {"value": start_tab}
 
         tab_content_area = ft.Container(
