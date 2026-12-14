@@ -140,7 +140,7 @@ CATEGORY_RULES = [
     ("any", ("SMS ALERT", "SMS CHG", "SMS CHARGE", "STAMP DUTY", "VAT", "COMMISSION",
              "MAINT", "LEVY", " FEE", "CHARGE", "CHG"), ("Fee",)),
     ("debit", ("TOPUP", "TOP UP", "TOP-UP", "AIRTIME", "RECHARGE", "VTU", "DATA BUNDLE",
-               "MTN", "GLO", "AIRTEL", "9MOBILE"), ("Airtime", "Phone", "Utilities")),
+               "MTN", "GLO", "AIRTEL", "9MOBILE"), ("Airtime/Data", "Airtime", "Phone", "Utilities")),
     ("debit", ("DSTV", "GOTV", "STARTIMES", "IKEDC", "EKEDC", "AEDC", "PHCN", "ELECTRIC",
                "PREPAID", "WATER", "NEPA"), ("Utilities",)),
     ("debit", ("UBER", "BOLT", "TAXI", "FUEL", "PETROL", "FILLING", "TOLL", "TRANSPORT",

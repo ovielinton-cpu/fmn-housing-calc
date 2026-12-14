@@ -2067,12 +2067,13 @@ async def build_ui(page: ft.Page):
         )
 
         # -------------------- MONEY TRACKER TAB --------------------
-        CATEGORY_OPTIONS = ["Food", "Transport", "Housing", "Utilities", "Health", "Entertainment", "Salary", "Business", "Miscellaneous", "Fee", "Borrowed", "Other"]
+        CATEGORY_OPTIONS = ["Food", "Transport", "Housing", "Utilities", "Airtime/Data", "Health", "Entertainment", "Salary", "Business", "Miscellaneous", "Fee", "Borrowed", "Other"]
         CATEGORY_ICONS = {
             "Food": ft.Icons.RESTAURANT_ROUNDED,
             "Transport": ft.Icons.DIRECTIONS_CAR_ROUNDED,
             "Housing": ft.Icons.HOME_ROUNDED,
             "Utilities": ft.Icons.BOLT_ROUNDED,
+            "Airtime/Data": ft.Icons.WIFI_ROUNDED,
             "Health": ft.Icons.LOCAL_HOSPITAL_ROUNDED,
             "Entertainment": ft.Icons.MOVIE_ROUNDED,
             "Salary": ft.Icons.PAYMENTS_ROUNDED,
@@ -2129,7 +2130,9 @@ async def build_ui(page: ft.Page):
             for name, icon_key in changes.get("added", {}).items():
                 if name not in CATEGORY_OPTIONS:
                     CATEGORY_OPTIONS.append(name)
-                CATEGORY_ICONS[name] = ICON_PALETTE.get(icon_key, ft.Icons.LABEL_ROUNDED)
+                    CATEGORY_ICONS[name] = ICON_PALETTE.get(icon_key, ft.Icons.LABEL_ROUNDED)
+                elif icon_key in ICON_PALETTE:
+                    CATEGORY_ICONS[name] = ICON_PALETTE[icon_key]  # e.g. your own "Airtime/Data" icon
 
         await apply_saved_category_changes()
 
@@ -7761,8 +7764,9 @@ async def build_ui(page: ft.Page):
             ("Housing", ("rent", "house", "landlord", "apartment", "agent", "caution fee")),
             ("Food", ("food", "market", "rice", "beans", "garri", "yam", "provision", "groceries", "meat", "fish")),
             ("Transport", ("transport", "fuel", "petrol", "diesel", "uber", "bolt", "bus", "fare", "car", "okada", "keke")),
-            ("Utilities", ("light", "nepa", "electric", "prepaid", "water", "dstv", "gotv", "startimes", "data",
-                           "airtime", "internet", "wifi", "gas", "waste")),
+            ("Airtime/Data", ("airtime", "data", "recharge", "top up", "topup", "mtn", "glo", "airtel", "9mobile")),
+            ("Utilities", ("light", "nepa", "electric", "prepaid", "water", "dstv", "gotv", "startimes",
+                           "internet", "wifi", "gas", "waste")),
             ("Health", ("hospital", "drug", "medic", "pharmacy", "clinic", "health", "hmo")),
             ("Entertainment", ("netflix", "showmax", "cinema", "party", "outing", "spotify")),
             ("Fee", ("school fee", "fees", "tuition", "levy", "dues")),
