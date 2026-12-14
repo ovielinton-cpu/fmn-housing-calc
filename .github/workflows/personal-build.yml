@@ -18,8 +18,16 @@ jobs:
       - name: Install Flet and dependencies
         run: pip install flet==0.83.0 flet-ads flet-audio fpdf2
 
+      # Sign every personal build with the SAME key (your upload keystore, already saved as
+      # repository secrets for the Play build). Then a new APK installs right over the old one:
+      # no uninstall, so notification access, SMS permission, battery settings and all your data
+      # stay. (Without this, each build got a random key and Android forced an uninstall.)
+      - name: Decode keystore from secret
+        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$GITHUB_WORKSPACE/upload-keystore.jks"
+
       # Own package name, so it installs next to the Google Play version and Play never
       # tries to "update" it. It shows Google's test ads (see is_personal_build in main.py).
+      # --build-number keeps rising, so Android always accepts the new APK as an update.
       - name: Build app with notification-capture template
         run: >
           flet build apk --yes
@@ -27,6 +35,11 @@ jobs:
           --template-ref main
           --bundle-id com.linton.naira_finance_hub.personal
           --product "Naira Hub (Personal)"
+          --build-number ${{ github.run_number }}
+          --android-signing-key-store "$GITHUB_WORKSPACE/upload-keystore.jks"
+          --android-signing-key-alias "${{ secrets.KEY_ALIAS }}"
+          --android-signing-key-store-password "${{ secrets.KEYSTORE_PASSWORD }}"
+          --android-signing-key-password "${{ secrets.KEY_PASSWORD }}"
 
       - name: Upload the APK
         uses: actions/upload-artifact@v4

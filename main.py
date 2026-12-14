@@ -806,6 +806,9 @@ CAPTION_GOLD = "#FFD54F"  # field captions on the dark cards
 
 
 BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "salary_history", "alert_category_rules", "savings_goals", "month_todos")
+# Your app settings, so a restore after reinstalling brings them back too (theme, animations,
+# vibration, hidden amounts, and how far the bank-SMS import had got).
+BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms")
 
 PHOTO_STRIPPED_MSG = ("This picture has no data inside. It was probably sent as a photo, which removes the data. "
                       "Ask the sender to send it again on WhatsApp as a Document (📎 → Document).")
@@ -3339,6 +3342,17 @@ async def build_ui(page: ft.Page):
                 except Exception:
                     pass
 
+            settings = {}
+            for key in BACKUP_SETTING_KEYS:
+                try:
+                    val = await prefs.get(key)
+                    if val not in (None, ""):
+                        settings[key] = str(val)
+                except Exception:
+                    pass
+            if settings:
+                extras["settings"] = settings
+
             backup_obj = {
                 "app": "Naira Finance Hub",
                 "backup_version": 3,
@@ -3499,6 +3513,13 @@ async def build_ui(page: ft.Page):
                 removed = sorted((set(b_cats.get("removed", [])) | set(cur.get("removed", []))) - set(added))
                 await save_category_changes({"added": added, "removed": removed})
                 await apply_saved_category_changes()
+
+            # App settings (theme, animations, vibration, hidden amounts, SMS import position)
+            b_settings = extras.get("settings")
+            if isinstance(b_settings, dict):
+                for key, val in b_settings.items():
+                    if key in BACKUP_SETTING_KEYS and isinstance(val, str):
+                        await prefs.set(key, val)
 
             # Alert category rules
             b_rules = parse(ALERT_RULES_KEY, [])
