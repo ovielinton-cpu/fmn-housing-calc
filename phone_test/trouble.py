@@ -259,3 +259,26 @@ def odd_alerts(pkg, name):
     for l in app_notes(pkg):
         if "NFH-PROBLEM" in l:
             say("   PROBLEM", l[:300])
+
+
+def look_back(pkg, name):
+    """The app was closed because something was wrong: does it find the reason by itself?"""
+    section(f"the reason why the app was closed: {name}")
+    seed(pkg, base({"theme_override": "dark"})); start(pkg, f"{name}_look_first", (22,))
+    say("first opening:", saved(pkg, "exit_notes_seen"), "| problems kept:", (saved(pkg, "problem_log") or "none")[:200])
+    say(sh(f"am crash {pkg}")[:200]); wait(4)
+    say("process after the crash:", sh(f"pidof {pkg}") or "gone")
+    start(pkg, f"{name}_after_crash", (14, 17))
+    say("problems kept:", (saved(pkg, "problem_log") or "none")[:700])
+    pid = sh(f"pidof {pkg}"); adb("logcat", "-c")
+    sh(f"kill -STOP {pid}"); w, h, k = p.size()
+    for _ in range(4):
+        sh(f"input tap {w // 2} {h // 2}"); wait(3)
+    wait(12)
+    say("not responding:", [l[-160:] for l in adb("logcat", "-d", timeout=60).splitlines() if "ANR in" in l][:2], "| process", sh(f"pidof {pkg}") or "gone")
+    sh(f"kill -CONT {pid}; am kill {pkg}"); wait(2)
+    say("the phone's notes:", sh(f"dumpsys activity exit-info {pkg} | grep -E 'reason=|timestamp=' | head -8").replace("\n", " / ")[:900])
+    start(pkg, f"{name}_after_anr", (14, 17))
+    say("problems kept:", (saved(pkg, "problem_log") or "none")[:1500])
+    tap("Settings"); p.swipe_up(700); shot(f"{name}_look_settings"); texts("settings")
+    say("memory list of the app:", sh(f"wc -l < /proc/$(pidof {pkg})/maps"), "lines")

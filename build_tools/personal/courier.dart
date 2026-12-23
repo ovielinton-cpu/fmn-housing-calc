@@ -1,10 +1,13 @@
 
 // ---------------------------------------------------------------------------------------------
-// Naira Finance Hub: in this version of Flet, Python runs inside the app, and every tap used to wait
-// until Python was free for a moment. While Python was busy (reading bank SMS after you came back,
-// for example), the whole screen stood still, and Android could say the app isn't responding.
-// Now a helper on a line of its own hands everything over, in the same order; the screen never waits.
-// If the helper can't start, everything goes the old way. Added by build_tools/prepare.py.
+// Naira Finance Hub: in this version of Flet, Python runs inside the app, and everything that happens
+// on the screen was handed to it from the screen's own thread. On that one thread, Python 3.14 looks
+// through the app's whole list of memory (/proc/self/maps) every single time, and it also has to wait
+// while Python is busy. Coming back to the app after a while, the screen stood still for so long that
+// Android said the app isn't responding (seen in the phone's own notes: PyGILState_Ensure, called by
+// DartBridge_EnqueueMessage, on "main"). Now a helper on a thread of its own hands everything over, in
+// the same order, and the screen never waits. If the helper can't start, everything goes the old way.
+// Added by build_tools/prepare.py.
 // ---------------------------------------------------------------------------------------------
 class _Courier {
   _Courier._(int port, this._oldWay) {

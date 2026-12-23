@@ -210,6 +210,8 @@ _NATIVE_VIBE = {"tried": False, "vibrator": None, "effect": None}
 
 
 def native_vibrate(ms=35):
+    """(Finding the vibrator takes a phone half a second the first time: the app does that in the
+    background, with ms=0, soon after it has opened.)"""
     st = _NATIVE_VIBE
     if not st["tried"]:
         st["tried"] = True
@@ -219,20 +221,19 @@ def native_vibrate(ms=35):
             if not host:
                 return False
             activity = autoclass(host).mActivity
-            Context = autoclass("android.content.Context")
-            vib = cast("android.os.Vibrator", activity.getSystemService(Context.VIBRATOR_SERVICE))
+            vib = cast("android.os.Vibrator", activity.getSystemService("vibrator"))
             if vib is None or not vib.hasVibrator():
                 return False
             try:
                 VibrationEffect = autoclass("android.os.VibrationEffect")
-                st["effect"] = VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)
+                st["effect"] = VibrationEffect.createOneShot(ms or 35, VibrationEffect.DEFAULT_AMPLITUDE)
             except Exception:
                 st["effect"] = None  # Android 7 and older
             st["vibrator"] = vib
         except Exception:
             return False
     vib = st["vibrator"]
-    if vib is None:
+    if vib is None or not ms:
         return False
     try:
         if st["effect"] is not None:
@@ -272,16 +273,28 @@ def leave_app():
         return False
 
 
+_PACKAGE = {"name": None}
+
+
 def current_package_name():
     """The installed app's package: the Play version, or the side-by-side personal build
     (com.linton.naira_finance_hub.personal). Falls back to the Play package off-device."""
-    try:
-        activity = _android_activity()
-        if activity is not None:
-            return str(activity.getPackageName())
-    except Exception:
-        pass
-    return NOTIF_PACKAGE_NAME
+    if _PACKAGE["name"] is None:
+        name = ""
+        try:  # a running app carries its package as its name; asking Android takes far longer
+            with open("/proc/self/cmdline", "rb") as f:
+                name = f.read().split(b"\0")[0].decode("ascii", "ignore").split(":")[0].strip()
+        except Exception:
+            pass
+        if not name.startswith(NOTIF_PACKAGE_NAME):
+            name = ""
+            try:
+                activity = _android_activity()
+                name = str(activity.getPackageName()) if activity is not None else ""
+            except Exception:
+                pass
+        _PACKAGE["name"] = name or NOTIF_PACKAGE_NAME
+    return _PACKAGE["name"]
 
 
 def is_personal_build():
@@ -397,7 +410,7 @@ def _busy_parts(reader):
     kept, part = [], []
 
     def close_part():
-        if part and (part[0].startswith('"main"') or ".raster" in part[0] or any("libpython" in x or "dart_bridge" in x for x in part)) and len(kept) < 220:
+        if part and (part[0].startswith('"main"') or ".raster" in part[0] or any(w in x for x in part for w in ("libpython", "_Py", "PyGIL", "PyEval", "DartBridge"))) and len(kept) < 220:
             kept.extend(part[:46 if part[0].startswith('"main"') else 24])
             kept.append("")
 
@@ -405,7 +418,9 @@ def _busy_parts(reader):
         line = reader.readLine()
         if line is None:
             break
-        line = line.strip()[:150]
+        line = re.sub(r"/(?:data/app|apex|system)\S*/| \(BuildId: \w+\)|^\s*native: ", "", line).strip()[:150]
+        if line.startswith("|") or ("(???)" in line and part and "(???)" in part[-1]):
+            continue  # only what tells something
         if line.startswith('"'):
             close_part()
             part = [line]
@@ -1176,7 +1191,7 @@ async def build_ui(page: ft.Page):
 
         async def keep():
             try:
-                await prefs.set("problem_log", json.dumps(problem_log))
+                await prefs.set("problem_log", json.dumps([p if i == 0 else p[:4000] for i, p in enumerate(problem_log)]))
             except Exception:
                 pass
         try:
@@ -1528,7 +1543,7 @@ async def build_ui(page: ft.Page):
                 return
             haptic_busy["value"] = True
             try:
-                if native_vibrate():
+                if await asyncio.to_thread(native_vibrate):
                     return
                 await asyncio.wait_for(haptics.vibrate(), timeout=1.5)
             except Exception:
@@ -10260,9 +10275,10 @@ async def build_ui(page: ft.Page):
         page.on_resize = on_screen_change
 
         def mount_page():
-            """Puts the open page on the screen, from its top."""
-            page_area.content = ft.Column([ft.Container(PAGES[page_now["name"]][1], padding=page_padding())], scroll=ft.ScrollMode.AUTO, expand=True,
-                                          horizontal_alignment=ft.CrossAxisAlignment.STRETCH, spacing=0)
+            """Puts the open page on the screen, from its top. (A ListView keeps the finished page and only
+            slides it while you scroll. A scrolling Column drew every line again at each step: measured on
+            a phone with a long list, that is 3 to 4 times the work.)"""
+            page_area.content = ft.ListView([ft.Container(PAGES[page_now["name"]][1], padding=page_padding())], expand=True, padding=0, spacing=0)
 
         async def to_page_top():
             try:
@@ -10414,7 +10430,13 @@ async def build_ui(page: ft.Page):
 
         async def after_first_screen():
             # Heavy extras wait until the app is already usable.
-            await asyncio.sleep(2.5)
+            await asyncio.sleep(0.8)
+            if on_phone:
+                try:
+                    await asyncio.to_thread(native_vibrate, 0)  # gets ready for the first tap
+                except Exception:
+                    pass
+            await asyncio.sleep(1.7)
             if build_gen["n"] != my_gen:
                 return
             if os.path.exists(NOTIF_INBOX_FILE) or os.path.exists(NOTIF_INBOX_FILE + ".processing"):
@@ -10446,16 +10468,16 @@ async def build_ui(page: ft.Page):
             if not on_android(page):
                 return
             try:
-                since = max(int(await prefs.get("exit_notes_seen") or 0), int((time.time() - 3 * 86400) * 1000))
-                notes = await asyncio.to_thread(why_it_stopped, since)
-                if not notes:
-                    return
-                await prefs.set("exit_notes_seen", str(notes[0][0]))
+                seen = int(await prefs.get("exit_notes_seen") or 0)
+                notes = await asyncio.to_thread(why_it_stopped, max(seen, int((time.time() - 3 * 86400) * 1000)))
+                if notes or not seen:
+                    await prefs.set("exit_notes_seen", str(notes[0][0] if notes else int(time.time() * 1000)))
             except Exception:
                 return
             for _when, text in reversed(notes):
                 remember_problem("Look back", details=text)
-            if is_personal_build() and build_gen["n"] == my_gen:
+            # (the first time, the notes are about the version before this one: nothing to say then)
+            if notes and seen and is_personal_build() and build_gen["n"] == my_gen:
                 snack("The app stopped by itself last time. Settings → Copy problem details has the reason.", color="#5B1372", seconds=8)
 
         asyncio.create_task(after_first_screen())

@@ -521,6 +521,7 @@ def trouble_run():
         if pkg == PERSONAL:
             guarded(lambda: t.odd_alerts(pkg, name))
         guarded(lambda: t.python_busy(pkg, name))
+        guarded(lambda: t.look_back(pkg, name))
         logs(f"{name}_end")
 
 
