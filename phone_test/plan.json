@@ -1,1 +1,1 @@
-{"builds": ["old", "new", "play"], "phones": [{"run": "update", "api": 35, "target": "google_apis", "profile": "pixel_6"}, {"run": "play", "api": 29, "target": "google_apis", "profile": "pixel"}], "apk_run": ""}
+{"builds": ["old", "new", "newarm", "play"], "phones": [{"run": "update", "api": 35, "target": "google_apis", "profile": "pixel_6"}, {"run": "play", "api": 29, "target": "google_apis", "profile": "pixel"}], "apk_run": ""}

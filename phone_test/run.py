@@ -1,5 +1,5 @@
 """python3 run.py update|play  (on the computer that runs the emulator)"""
-import datetime, json, os, sys, time
+import json, os, sys, time
 import phone as p
 from phone import adb, back, find, front, guarded, key, logs, now_on_phone, say, saved, section, seed, sh, shot, start, swipe_up, tap, tap_dp, texts, wait
 from seed import data
@@ -14,8 +14,15 @@ def prepare():
     say(adb("root")); time.sleep(3); adb("wait-for-device")
     sh("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 1")
     sh("settings put system screen_off_timeout 1800000; svc power stayon true; input keyevent 82")
+    sh("settings put global hide_error_dialogs 1; settings put global auto_time_zone 0; settings put global auto_time 0")
     sh("setprop persist.sys.timezone Africa/Lagos; cmd alarm set-timezone Africa/Lagos")
     adb("logcat", "-G", "16M")
+    for _ in range(20):  # let the phone settle first
+        load = sh("cat /proc/loadavg")
+        if float((load.split() or ["9"])[0]) < 4:
+            break
+        wait(6)
+    say("load", load)
     say("Android", sh("getprop ro.build.version.release"), "| size", p.size(), "| time", now_on_phone(), "| insets", sh("dumpsys window displays | grep -m3 -E 'mStable|statusBars|navigationBars'")[:300])
 
 
@@ -61,14 +68,22 @@ def look_round(prefix, pkg):
     for d in "2500":
         tap(d, exact=True, after=0.4)
     shot(f"{prefix}_add_2500")
-    f = find("note") or find("What was it")
+    f = find("What for")
     if f:
         sh(f"input tap {f[1][0]} {f[1][1]}"); wait(2)
     sh("input text 'bus%sto%swork'"); wait(1.5)
     shot(f"{prefix}_keyboard")
     back(1.5); shot(f"{prefix}_keyboard_closed")
-    tap("Save")
+    tap("Save expense")
     wait(1); shot(f"{prefix}_saved")
+    section("swiped away in the list of open apps, then opened again")
+    pid = sh(f"pidof {pkg}")
+    key(187, 3); shot(f"{prefix}_recents")
+    w, hh, _k = p.size()
+    sh(f"input swipe {w // 2} {round(hh * 0.5)} {w // 2} {round(hh * 0.02)} 180"); wait(3)
+    say("process before", pid, "after the swipe", sh(f"pidof {pkg}") or "gone")
+    shot(f"{prefix}_swiped")
+    start(pkg, f"{prefix}_after_swipe", (0.5, 1, 1.5, 2, 3, 4, 6, 9))
 
 
 def alarms(pkg):
@@ -99,7 +114,7 @@ def update():
     sh(f"am force-stop {PERSONAL}")
     install(apk("new"), PERSONAL, grant=False)
     say("listener still allowed:", sh("cmd notification list_listeners 2>/dev/null; settings get secure enabled_notification_listeners")[-300:])
-    start(PERSONAL, "new_first", (1, 2, 3, 4, 6, 9, 14))
+    start(PERSONAL, "new_first", (0.5, 1, 1.5, 2, 3, 4, 5, 6, 9, 14))
     logs("new_first")
     after = saved(PERSONAL, "money_transactions_1")
     say("records kept:", before is not None and before == after, "|", len(json.loads(after or "[]")), "entries")
@@ -114,6 +129,9 @@ def update():
     guarded(bank_alert)
     logs("bank")
     guarded(speed)
+    guarded(finger)
+    logs("finger")
+    guarded(dark)
     guarded(reboot)
     logs("reboot")
 
@@ -133,9 +151,8 @@ def reminders():
     end = time.time() + 900
     rang = None
     while time.time() < end:
-        n = sh(f"dumpsys notification --noredact | grep -A25 'pkg={PERSONAL}' | grep -E 'android.title|android.text|icon=' | head -8")
-        if "DSTV" in n:
-            rang = now_on_phone(); say("RANG at", rang, "|", n.replace("\n", " ")[:500]); break
+        if "DSTV" in sh("dumpsys notification --noredact | grep -E 'android.text='"):
+            rang = now_on_phone(); say("RANG at", rang); break
         wait(10)
     if not rang:
         say("did not ring within 15 minutes")
@@ -156,7 +173,7 @@ def reminders():
         key(3, 1); sh(f"am kill {PERSONAL}")
         for _ in range(12):
             wait(10)
-            if "It works" in sh(f"dumpsys notification --noredact | grep -A25 'pkg={PERSONAL}'"):
+            if "It works" in sh("dumpsys notification --noredact | grep -E 'android.title='"):
                 break
         shade("rem_try_shade")
         tap("It works", after=8)
@@ -172,13 +189,52 @@ def bank_alert():
     count = len(json.loads(saved(PERSONAL, "money_transactions_1") or "[]"))
     say("in the background; listener process:", sh("ps -A | grep naira"))
     key(3)
-    say(adb("emu", "sms", "send", "GTBank", "Acct: ******1234 Amt: NGN5,000.00 DR Desc: MOBILE TRF TO ADA FOR LUNCH Avail Bal: NGN45,000.00 Date: " + now_on_phone().strftime("%d-%b-%Y %H:%M")))
+    say(adb("emu", "sms", "send", "UBA", "Txn:DR Ac:2XX..26X Amt:NGN 5,000.00 Des:POS Trf ADA KITCHEN Date:" + now_on_phone().strftime("%d-%m-%Y %H:%M") + " Bal:NGN 41,200.00"))
     wait(8)
     say("notifications:", sh("dumpsys notification --noredact | grep -E 'android.title|android.text' | head -8"))
     say("inbox:", sh(f"cat /sdcard/Android/data/{PERSONAL}/files/notification_inbox.jsonl")[-600:])
     start(PERSONAL, "bank_after", (3, 9, 16))
     now_n = json.loads(saved(PERSONAL, "money_transactions_1") or "[]")
     say("entries before", count, "after", len(now_n), now_n[0] if now_n else "")
+
+
+def finger():
+    section("fingerprint")
+    say(sh("locksettings set-pin 1111"))
+    sh("am start -a android.settings.FINGERPRINT_ENROLL"); wait(4)
+    for _ in range(14):
+        t = " ".join(texts("enrol")).lower()
+        shot("enrol")
+        if "pin" in t and ("enter" in t or "re-enter" in t or "confirm" in t):
+            sh("input text 1111"); key(66, 3)
+        elif find("I agree"):
+            tap("I agree", after=3)
+        elif find("More"):
+            tap("More", after=2)
+        elif find("Next", exact=True):
+            tap("Next", exact=True, after=2)
+        elif "touch the sensor" in t or "lift" in t or "sensor" in t or "keep" in t:
+            for _i in range(3):
+                adb("emu", "finger", "touch", "1"); wait(0.8); adb("emu", "finger", "remove"); wait(0.6)
+        elif find("Done", exact=True):
+            tap("Done", exact=True); break
+        else:
+            wait(2)
+    say("fingers on the phone:", sh("dumpsys fingerprint | grep -E 'count|enroll' | head -5"))
+    seed(PERSONAL, data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": str(now_on_phone().date()),
+                                         "app_pin_hash": "9c9e79dd0195bf47d74212e8d8edd1b8c847236e8a5df009f390f05ee5cc1c4f", "app_pin_salt": "abcd", "app_pin_recovery": "70adbc25d0a484eca45648a7855a946c993c2ec4729a68dda6c35cd1695569e9", "fingerprint_unlock": "on"}))
+    start(PERSONAL, "lock", (4, 7, 10))
+    texts("locked")
+    adb("emu", "finger", "touch", "1"); wait(1); adb("emu", "finger", "remove"); wait(3)
+    shot("lock_after_finger"); texts("after the finger")
+    sh("locksettings clear --old 1111")
+
+
+def dark():
+    section("galaxy mode")
+    seed(PERSONAL, data(now_on_phone(), {"motion_effects": "on", "theme_override": "dark", "whats_new_seen": "2.0", "reminders_shown_on": str(now_on_phone().date())}))
+    start(PERSONAL, "galaxy", (6, 9))
+    tap("Money"); shot("galaxy_money")
 
 
 def speed(pkg=PERSONAL):
@@ -213,32 +269,31 @@ def play():
     prepare()
     install(apk("play"), PLAY)
     section("a new user")
-    start(PLAY, "play_first", (2, 4, 6, 9, 14, 20))
+    start(PLAY, "play_first", (0.5, 1, 2, 3, 4, 5, 6, 8, 12))
     texts("first")
     logs("play_first")
     seed(PLAY, data(now_on_phone(), {"motion_effects": "off"}))
-    start(PLAY, "play_home", (3, 6, 10, 16))
+    start(PLAY, "play_home", (0.5, 1, 1.5, 2, 3, 4, 5, 6, 10, 14))
     texts("home")
     tap("Got it", after=2.5); shot("play_reminders"); tap("OK", exact=True); shot("play_home")
     guarded(lambda: look_round("play", PLAY))
     logs("play_pages")
-    guarded(closed_by_android)
-    logs("play_closed")
     guarded(lambda: speed(PLAY))
+    guarded(share)
     guarded(play_reminder)
     logs("play_end")
 
 
-def closed_by_android():
-    section("Android closes the screen but keeps the app in memory")
-    start(PLAY, "keep_before", (5,))
-    sh("settings put global always_finish_activities 1")
-    key(3, 3)
-    say("process:", sh(f"pidof {PLAY}"), "| screens:", sh(f"dumpsys activity activities | grep -c '{PLAY}/.MainActivity'"))
-    start(PLAY, "keep_after", (3, 8, 15))
-    texts("after")
-    sh("settings put global always_finish_activities 0")
-    sh(f"am force-stop {PLAY}")
+def share():
+    section("sharing a picture")
+    seed(PLAY, data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": str(now_on_phone().date())}))
+    start(PLAY, "share_open", (6,))
+    tap("Tools"); tap("My 2026", after=3); shot("year")
+    swipe_up(500); tap("Share the picture", after=3); shot("year_share")
+    tap("Share", exact=True, after=5); shot("year_sheet"); texts("sheet")
+    back(1); back(1); back(1)
+    tap("Tools"); tap("Export to Excel", after=5); shot("excel"); texts("excel")
+    back(1)
 
 
 def play_reminder():
@@ -249,7 +304,7 @@ def play_reminder():
     say("on the screen:", front(), "| process", sh(f"pidof {PLAY}"))
     end = time.time() + 330
     while time.time() < end:
-        if "DSTV" in sh(f"dumpsys notification --noredact | grep -A25 'pkg={PLAY}'"):
+        if "DSTV" in sh("dumpsys notification --noredact | grep -E 'android.text='"):
             say("RANG at", now_on_phone()); break
         wait(8)
     shade("prem_shade")

@@ -1,5 +1,5 @@
 """Drives the emulator and keeps a picture of every step."""
-import datetime, io, os, re, subprocess, sys, time
+import datetime, io, os, re, subprocess, time
 import xml.etree.ElementTree as ET
 from PIL import Image
 OUT = "out"

@@ -12,12 +12,13 @@ cd code || exit 1
           flet build apk --yes --verbose --arch x86_64 --template https://github.com/ovielinton-cpu/flet-android-template --template-ref main \
             --bundle-id com.linton.naira_finance_hub.personal --product "Naira Hub (Personal)" --build-number 56 "${SIGN[@]}" ;;
     new|newarm)
-          pip install -q -r personal_build/requirements.txt && python personal_build/prepare.py "$RUNNER_TEMP/template" && cat pyproject.toml
+          pip install -q -r build_tools/personal/requirements.txt && python build_tools/prepare.py personal "$RUNNER_TEMP/template" && cat pyproject.toml
           ARCH="x86_64"; [ $APP = newarm ] && ARCH="arm64-v8a armeabi-v7a"
           flet build apk --yes --verbose --arch $ARCH --template "$RUNNER_TEMP/template/build" \
             --bundle-id com.linton.naira_finance_hub.personal --product "Naira Hub (Personal)" --build-number 57 "${SIGN[@]}" ;;
     play) pip install -q flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
-          flet build apk --yes --verbose --arch x86_64 --build-number 21 "${SIGN[@]}" ;;
+          python build_tools/prepare.py play "$RUNNER_TEMP/template"
+          flet build apk --yes --verbose --arch x86_64 --template "$RUNNER_TEMP/template/build" --build-number 21 "${SIGN[@]}" ;;
   esac
   echo "exit code $?"; date
   ls -la build/apk
