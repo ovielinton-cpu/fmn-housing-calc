@@ -10397,6 +10397,11 @@ async def build_ui(page: ft.Page):
             if build_gen["n"] == my_gen:
                 load_banner_ad()
             await asyncio.sleep(3)
+            if alerts_on and build_gen["n"] == my_gen:
+                try:
+                    await ingest_then_refresh()  # alerts found again when the listener was restarted (MainActivity.kt)
+                except Exception:
+                    pass
             await daily_safety_copy()
             await asyncio.to_thread(remove_old_engine)
 
