@@ -9685,8 +9685,11 @@ async def build_ui(page: ft.Page):
         ad_state = {"room": on_phone or fake_ad, "tries": 0, "last": 0.0, "failed": False}
         banner_ad_slot = ft.Container(width=320, height=50, alignment=ft.Alignment(0, 0),
                                       content=ft.Text("Advert", size=12, color="#7A6A8C") if fake_ad else None, bgcolor="#EDE7F3" if fake_ad else None)
-        ad_strip = ft.Container(banner_ad_slot, alignment=ft.Alignment(0, 0), bgcolor="#0B0414", height=AD_HEIGHT, visible=ad_state["room"],
-                                padding=ft.Padding(left=0, right=0, top=10, bottom=6))
+        # Without an advert the strip is one pixel high, so a new try can load out of sight and the
+        # buttons only move once there is really something to show.
+        ad_strip = ft.Container(
+            ft.Stack([ft.Container(ft.Row([banner_ad_slot], alignment=ft.MainAxisAlignment.CENTER), left=0, right=0, top=10)], clip_behavior=ft.ClipBehavior.HARD_EDGE),
+            bgcolor="#0B0414", height=AD_HEIGHT if ad_state["room"] else 1, visible=on_phone or fake_ad, clip_behavior=ft.ClipBehavior.HARD_EDGE)
 
         def load_banner_ad():
             if not on_phone or build_gen["n"] != my_gen:
@@ -9709,9 +9712,6 @@ async def build_ui(page: ft.Page):
                     place_bottom()
                 redraw()
 
-            if ad_state["failed"]:
-                ad_state["room"] = True  # the advert only loads while it has a place on the screen
-                place_bottom()
             banner_ad_slot.content = fta.BannerAd(
                 # The personal build shows Google's test ads, so your own phone never counts
                 # as views on your real AdMob account.
@@ -9746,7 +9746,7 @@ async def build_ui(page: ft.Page):
             """The buttons and the advert step aside while you type, while the app is locked and
             during the Ajo draw. (The advert stays loaded; it is only out of sight.)"""
             _top, phone_buttons, _typing = screen_space()
-            ad_strip.visible = ad_state["room"]
+            ad_strip.height = AD_HEIGHT if ad_state["room"] else 1
             hide = screen_state["typing"] or lock_state["locked"] or ajo_draw_overlay_container.visible
             bottom_holder.height = 0 if hide else NAV_HEIGHT + (AD_HEIGHT if ad_state["room"] else 0) + phone_buttons
             bottom_holder.bgcolor = "#0B0414" if ad_state["room"] else ("#0D0618" if dark_mode_state["value"] else "#160726")
