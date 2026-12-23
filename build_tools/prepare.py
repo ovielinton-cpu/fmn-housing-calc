@@ -77,6 +77,14 @@ def get_template(version, folder):
     return project, main, code
 
 
+def adverts_later(text):
+    """The app opens first, the adverts get ready after it (see adverts_later.dart)."""
+    text = swap(text, "  for (var ext in extensions) {\n    ext.ensureInitialized();\n  }\n",
+                "  for (var ext in extensions) {\n    if (ext is! flet_ads.Extension) ext.ensureInitialized();\n  }\n"
+                "  extensions.insert(0, AdvertsLater());\n", "main.dart")
+    return text + read(HERE / "adverts_later.dart")
+
+
 def play(folder):
     version = re.search(r'"flet==([\d.]+)"', read(APP / "pyproject.toml")).group(1)
     project, _main, code = get_template(version, folder)
@@ -91,17 +99,20 @@ def play(folder):
     text, n = re.subn(r"class BlankScreen extends StatelessWidget \{.*?\n\}\n", "", text, count=1, flags=re.S)
     if n != 1:
         sys.exit("main.dart: no BlankScreen in the template")
-    path.write_text(text + read(HERE / "play" / "opening_screen.dart"), encoding="utf-8")
-    print("Added: the opening screen, and a clean start after Android closes the app")
+    path.write_text(adverts_later(text) + read(HERE / "play" / "opening_screen.dart"), encoding="utf-8")
+    print("Added: the opening screen, adverts after the app, and a clean start after Android closes the app")
 
 
 def personal(folder):
     mine = HERE / "personal"
     wanted = packages(mine / "requirements.txt")
     version = next(p.split("==")[1] for p in wanted if p.startswith("flet=="))
-    _project, main, code = get_template(version, folder)
+    project, main, code = get_template(version, folder)
     for name in ("MainActivity.kt", "NotificationCaptureService.kt"):
         shutil.copy(mine / name, code / name)
+    path = project / "lib" / "main.dart"
+    text = swap(read(path), "import 'flet_generated.dart';\n", "import 'flet_generated.dart';\nimport 'package:flet_ads/flet_ads.dart' as flet_ads;\n", "main.dart")
+    path.write_text(adverts_later(text), encoding="utf-8")
     manifest = main / "AndroidManifest.xml"
     manifest.write_text(swap(read(manifest), LISTENER_GOES_BEFORE, LISTENER + LISTENER_GOES_BEFORE, "AndroidManifest.xml"), encoding="utf-8")
     # Newer Flet leaves more room around the phone icon, so it needs its own picture.
@@ -116,7 +127,7 @@ def personal(folder):
     text = swap(text, "[tool.flet.android]\n", PERSONAL_ANDROID, "pyproject.toml")
     text = swap(text, "[tool.flet.android.permission]\n", PERSONAL_PERMISSIONS, "pyproject.toml")
     path.write_text(text, encoding="utf-8")
-    print("Added: the bank-alert listener. Packages:", ", ".join(wanted))
+    print("Added: the bank-alert listener, and adverts after the app. Packages:", ", ".join(wanted))
 
 
 if __name__ == "__main__":
