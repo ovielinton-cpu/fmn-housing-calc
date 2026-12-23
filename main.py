@@ -1,5 +1,11 @@
 import flet as ft
 import flet.canvas as cv
+
+# One program for two versions of Flet: the Google Play build (0.83) and the personal build (1.1).
+# Newer Flet calls this button simply "Button".
+if not hasattr(ft, "ElevatedButton"):
+    ft.ElevatedButton = ft.Button
+
 import asyncio
 import math
 import flet_ads as fta
@@ -608,6 +614,11 @@ def plain_number(value):
     return f"{value:.2f}".rstrip("0").rstrip(".") if value else ""
 
 
+async def copy_to_clipboard(text):
+    """Copies a text, on every version of Flet."""
+    await ft.Clipboard().set(text)
+
+
 def safe_filename(name):
     return re.sub(r"[^A-Za-z0-9_-]+", "_", str(name or "")).strip("_") or "File"
 
@@ -988,16 +999,26 @@ async def build_ui(page: ft.Page):
     page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
     page.adaptive = True
     page.padding = 0
-    prefs = _PrefsCache(page.shared_preferences)
+    # (newer Flet has no page.shared_preferences; the saved data is the same on the phone)
+    prefs = _PrefsCache(page.shared_preferences if hasattr(page, "shared_preferences") else ft.SharedPreferences())
+
+    def tell_problem(title, text):
+        """A message at the bottom would be hidden behind an open pop-up, so then it is a pop-up too."""
+        if any(getattr(d, "open", False) for d in open_popups):
+            show_dialog(ft.AlertDialog(
+                modal=True, bgcolor="#FFFFFF", title=ft.Text(title, color="#C62828", weight=ft.FontWeight.BOLD),
+                content=ft.Text(text, color="#222222", size=14),
+                actions=[ft.TextButton("OK", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color="#4B0082"))],
+                actions_alignment=ft.MainAxisAlignment.END))
+        else:
+            show_dialog(ft.SnackBar(ft.Text(text, color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=6),
+                                    behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+        redraw()
 
     def storage_problem(key=""):
         """The phone could not read a saved list, so nothing was saved over it."""
-        show_dialog(ft.SnackBar(
-            ft.Text("Your saved records couldn't be read just now, so nothing was changed or lost. "
-                    "Close the app fully, open it again and retry.", color="white"),
-            bgcolor="#C62828", duration=ft.Duration(seconds=6), behavior=ft.SnackBarBehavior.FLOATING,
-            margin=SNACK_MARGIN))
-        redraw()
+        tell_problem("Not saved", "Your saved records couldn't be read just now, so nothing was changed or lost. "
+                                  "Close the app fully, open it again and retry.")
 
     prefs.on_blocked = storage_problem
 
@@ -1009,11 +1030,7 @@ async def build_ui(page: ft.Page):
         problem_log.insert(0, f"{datetime.datetime.now():%d %b %Y %H:%M}\n{message}"[:3000])
         del problem_log[5:]
         try:
-            show_dialog(ft.SnackBar(
-                ft.Text("Something went wrong with that tap. Your records are safe. Please try again.", color="white"),
-                bgcolor="#C62828", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING,
-                margin=SNACK_MARGIN))
-            redraw()
+            tell_problem("Something went wrong", "Something went wrong with that tap. Your records are safe. Please try again.")
         except Exception:
             pass
 
@@ -4414,8 +4431,9 @@ async def build_ui(page: ft.Page):
                 ranked = ranked_categories(transactions, st["type"])
                 chosen = st["category"]
                 first = ranked[:7]
-                if chosen and chosen not in first:
-                    first = [chosen] + first[:6]
+                lead = st.get("lead")  # suggested from the note, or chosen from the full list: show it first
+                if lead:
+                    first = [lead] + [c for c in first if c != lead][:6]
 
                 def chip(cat):
                     on = cat == chosen
@@ -4430,7 +4448,7 @@ async def build_ui(page: ft.Page):
                         padding=ft.Padding(left=12, right=14, top=9, bottom=9), border_radius=20, bgcolor=GOLD if on else soft, on_click=pick, ink=True)
 
                 def pick_any(cat):
-                    st["category"], st["picked"] = cat, True
+                    st["category"], st["lead"], st["picked"] = cat, cat, True
                     paint_chips()
                     redraw()
                 more = ft.Container(ft.Row([ft.Icon(ft.Icons.MORE_HORIZ_ROUNDED, size=18, color=ink), ft.Text("All", size=13, color=ink, weight=ft.FontWeight.BOLD)], spacing=6, tight=True),
@@ -4452,7 +4470,7 @@ async def build_ui(page: ft.Page):
                     if st["type"] != name:
                         st["type"] = name
                         if not st["picked"]:
-                            st["category"] = None
+                            st["category"] = st["lead"] = None
                         paint_type()
                         paint_chips()
                         redraw()
@@ -4468,7 +4486,7 @@ async def build_ui(page: ft.Page):
                     guess = guess_todo_category(note_field.value)
                     guess = guess if guess != "Other" else None
                     if guess != st["category"]:
-                        st["category"] = guess
+                        st["category"] = st["lead"] = guess
                         paint_chips()
                         redraw()
             note_field.on_change = with_length_warning(note_field, 100, note_changed)
@@ -4578,6 +4596,8 @@ async def build_ui(page: ft.Page):
             # The Save button stays in view; on a very small screen the part above it scrolls.
             body = ft.Column([body, ft.Container(save_text, height=46 if tiny else 50, border_radius=25, bgcolor="#2E8B57", alignment=ft.Alignment(0, 0), on_click=save, ink=True)],
                              spacing=8 if small else 10, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+            # Only as tall as what is in it (newer Flet stretches anything that can scroll to the full screen).
+            body = ft.Row([ft.Container(body, expand=True)], intrinsic_height=True)
             show_dialog(ft.BottomSheet(
                 content=ft.Container(body, padding=ft.Padding(left=16, right=16, top=10, bottom=14)),
                 bgcolor=sheet_bg, scrollable=True, use_safe_area=True, maintain_bottom_view_insets_padding=True, draggable=True, on_dismiss=keep_draft,
@@ -8113,7 +8133,10 @@ async def build_ui(page: ft.Page):
                 if this["income"] > 0:
                     used = this["spent"] / this["income"]
                     gone = today_d.day / days_in_month
-                    bar_colour = "#EF5350" if used >= 1 else ("#FFA726" if used > gone + 0.1 else GOLD)
+                    # Rent and bills are often paid on the first days, so early in the month the money may run
+                    # further ahead of the calendar before the bar turns orange.
+                    ahead = 0.1 + 0.25 * (1 - gone) ** 2
+                    bar_colour = "#EF5350" if used >= 1 else ("#FFA726" if used > gone + ahead else GOLD)
                     # the bar is the money, the white mark is today: a bar past the mark means it is going too fast
                     def part(share, colour, left=False, right=False):
                         return ft.Container(height=12, expand=max(1, int(share * 1000)), bgcolor=colour,
@@ -8556,7 +8579,7 @@ async def build_ui(page: ft.Page):
                 external_busy["until"] = time.time() + 5
             if not sent:
                 try:
-                    await page.clipboard.set(text)
+                    await copy_to_clipboard(text)
                     snack("The message is copied. Paste it in WhatsApp or SMS.", color="#2E8B57", seconds=4)
                 except Exception:
                     snack("This phone could not share the message.", color="#C62828")
@@ -8657,7 +8680,7 @@ async def build_ui(page: ft.Page):
 
             async def on_copy(e):
                 try:
-                    await page.clipboard.set(copy_text)
+                    await copy_to_clipboard(copy_text)
                     status.value = "Text copied. Paste it in WhatsApp, email, etc."
                 except Exception:
                     status.value = "Could not copy automatically."
@@ -9255,7 +9278,7 @@ async def build_ui(page: ft.Page):
 
             async def copy_problems(e):
                 try:
-                    await page.clipboard.set(f"Naira Finance Hub {APP_VERSION}\n\n" + "\n\n".join(problem_log))
+                    await copy_to_clipboard(f"Naira Finance Hub {APP_VERSION}\n\n" + "\n\n".join(problem_log))
                     snack("Copied. Paste it in a message to the developer.", color="#2E8B57", seconds=4)
                 except Exception:
                     snack("Could not copy it.", color="#C62828")
@@ -10114,7 +10137,7 @@ def startup_error_page(page, ex):
 
     async def copy_details(e):
         try:
-            await page.clipboard.set(details)
+            await copy_to_clipboard(details)
             e.control.content = ft.Text("Copied", color="#2A0845", weight=ft.FontWeight.BOLD)
             page.update()
         except Exception:
