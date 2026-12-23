@@ -450,7 +450,8 @@ class _PrefsCache:
     Safety rule: if a saved list could not be read (or is damaged), saving over it is refused.
     Otherwise a screen that got "nothing" back would save that nothing, plus one new entry,
     on top of the whole history."""
-    _LAZY_PREFIXES = ("money_transactions_",)  # big lists: fetched only when needed
+    _LAZY_PREFIXES = ("money_transactions_",)  # big lists: fetched only when needed...
+    _FIRST = "money_transactions_1"            # ...except the one Home nearly always shows
 
     def __init__(self, real):
         self.real = real
@@ -480,8 +481,8 @@ class _PrefsCache:
 
     async def preload(self):
         try:
-            keys = await asyncio.wait_for(self.real.get_keys(""), timeout=8)
-            keys = [k for k in (keys or []) if not k.startswith(self._LAZY_PREFIXES)]
+            on_phone = await asyncio.wait_for(self.real.get_keys(""), timeout=8) or []
+            keys = [k for k in on_phone if k == self._FIRST or not k.startswith(self._LAZY_PREFIXES)]
             values = await asyncio.wait_for(
                 asyncio.gather(*(self.real.get(k) for k in keys), return_exceptions=True), timeout=15)
             for k, v in zip(keys, values):
@@ -492,7 +493,7 @@ class _PrefsCache:
                     self._accept(k, v)
                 except RuntimeError:
                     pass
-            self.known_keys = set(keys)
+            self.known_keys = set(on_phone)
             self.loaded = True
         except Exception:
             self.loaded = False
@@ -500,7 +501,7 @@ class _PrefsCache:
     async def get(self, key):
         if key in self.cache:
             return self.cache[key]
-        if self.known_keys and key not in self.known_keys and not key.startswith(self._LAZY_PREFIXES):
+        if self.known_keys and key not in self.known_keys:
             return None  # never saved: no need to ask the phone (30 such questions slowed every opening)
         try:
             value = await self.real.get(key)
