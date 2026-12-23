@@ -500,6 +500,8 @@ class _PrefsCache:
     async def get(self, key):
         if key in self.cache:
             return self.cache[key]
+        if self.known_keys and key not in self.known_keys and not key.startswith(self._LAZY_PREFIXES):
+            return None  # never saved: no need to ask the phone (30 such questions slowed every opening)
         try:
             value = await self.real.get(key)
         except Exception:
@@ -534,6 +536,7 @@ class _PrefsCache:
     async def clear(self):
         self.cache.clear()
         self.unreadable.clear()
+        self.known_keys = set()
         self.loaded = False
         return await self.real.clear()
 
@@ -1393,20 +1396,25 @@ async def build_ui(page: ft.Page):
             _SENSOR_GATE["on"] = False
         except Exception:
             pass
-        dice_tick_sound = fta_audio.Audio(src="dice_tick.wav", autoplay=False, volume=1)
-        reveal_ding_sound = fta_audio.Audio(src="reveal_ding.wav", autoplay=False, volume=1)
-        fanfare_sound = fta_audio.Audio(src="fanfare.wav", autoplay=False, volume=1)
-        page.services.append(dice_tick_sound)
-        page.services.append(reveal_ding_sound)
-        page.services.append(fanfare_sound)
-        # Ajo draw "live show" sounds (original, generated for this app)
-        draw_music = fta_audio.Audio(src="draw_music.wav", autoplay=False, volume=0.35,
-                                     release_mode=fta_audio.ReleaseMode.LOOP)
-        drumroll_sound = fta_audio.Audio(src="drumroll.wav", autoplay=False, volume=0.9)
-        cheer_sound = fta_audio.Audio(src="crowd_cheer.wav", autoplay=False, volume=0.8)
-        for _snd in (draw_music, drumroll_sound, cheer_sound):
-            page.services.append(_snd)
+        # The "live show" sounds of the Ajo draw (original, generated for this app). They are loaded when
+        # a draw is near; loading all six each time the app opened only made it slower.
         draw_sound = {"on": True, "music_playing": False}
+        sounds = {}
+
+        def load_draw_sounds():
+            for name, volume in (("dice_tick", 1), ("reveal_ding", 1), ("fanfare", 1), ("drumroll", 0.9), ("crowd_cheer", 0.8), ("draw_music", 0.35)):
+                if name not in sounds:
+                    repeat = {"release_mode": fta_audio.ReleaseMode.LOOP} if name == "draw_music" else {}
+                    sounds[name] = fta_audio.Audio(src=f"{name}.wav", autoplay=False, volume=volume, **repeat)
+
+        def play_sound(name):
+            async def play():
+                try:
+                    load_draw_sounds()
+                    await sounds[name].play()
+                except Exception:
+                    pass
+            asyncio.create_task(play())
 
         # ---- Settings from the Menu: "Motion effects" and "Vibrate on tap" (both On by default) ----
         async def _load_flag(key, default=True):
@@ -1449,7 +1457,8 @@ async def build_ui(page: ft.Page):
         async def start_draw_music():
             if draw_sound["on"] and not draw_sound["music_playing"]:
                 try:
-                    await draw_music.play()
+                    load_draw_sounds()
+                    await sounds["draw_music"].play()
                     draw_sound["music_playing"] = True
                 except Exception:
                     pass
@@ -1457,7 +1466,7 @@ async def build_ui(page: ft.Page):
         async def stop_draw_music():
             if draw_sound["music_playing"]:
                 try:
-                    await draw_music.pause()
+                    await sounds["draw_music"].pause()
                 except Exception:
                     pass
                 draw_sound["music_playing"] = False
@@ -5980,6 +5989,7 @@ async def build_ui(page: ft.Page):
                         ],
                         actions_alignment=ft.MainAxisAlignment.END,
                     )
+                    load_draw_sounds()
                     show_dialog(manual_dlg)
 
                 async def draw_order(e):
@@ -6077,6 +6087,7 @@ async def build_ui(page: ft.Page):
                         ],
                         actions_alignment=ft.MainAxisAlignment.END,
                     )
+                    load_draw_sounds()
                     show_dialog(review_dlg)
 
                 async def run_the_draw(due_date):
@@ -6102,13 +6113,9 @@ async def build_ui(page: ft.Page):
                     redraw()
                     asyncio.create_task(twinkle_stars(animated_assets))
 
-                    def play(sound):
-                        if not draw_sound["on"]:
-                            return
-                        try:
-                            asyncio.create_task(sound.play())
-                        except Exception:
-                            pass
+                    def play(name):
+                        if draw_sound["on"]:
+                            play_sound(name)
 
                     async def toggle_sound(e):
                         draw_sound["on"] = not draw_sound["on"]
@@ -6212,7 +6219,7 @@ async def build_ui(page: ft.Page):
                                 # roll's cymbal crash lands exactly as the name appears
                                 base = [0.06 + (k / spins) ** 2 * 0.35 for k in range(spins)]
                                 scale = 2.3 / sum(base)
-                                play(drumroll_sound)
+                                play("drumroll")
                                 for k in range(spins):
                                     if skip["value"]:
                                         break
@@ -6220,7 +6227,7 @@ async def build_ui(page: ft.Page):
                                     reel_text.update()
                                     status_text.update()
                                     if k % 2 == 0:
-                                        play(dice_tick_sound)
+                                        play("dice_tick")
                                     await asyncio.sleep(base[k] * scale)
                             status_text.value = "🎉 Picked!"
 
@@ -6232,8 +6239,8 @@ async def build_ui(page: ft.Page):
                         render_bowl()
                         redraw()
                         if not skip["value"]:
-                            play(reveal_ding_sound)
-                            play(cheer_sound)
+                            play("reveal_ding")
+                            play("crowd_cheer")
                             await confetti_burst()
                             await asyncio.sleep(0.9)
                         reel_box.scale = 1
@@ -6293,11 +6300,8 @@ async def build_ui(page: ft.Page):
                     redraw()
                     await stop_draw_music()
                     if draw_sound["on"]:
-                        try:
-                            asyncio.create_task(fanfare_sound.play())
-                            asyncio.create_task(cheer_sound.play())
-                        except Exception:
-                            pass
+                        play_sound("fanfare")
+                        play_sound("crowd_cheer")
 
                 async def reveal_manual_order(chosen_order, due_date):
                     plan, month_labels = plan_rounds(due_date, len(chosen_order))
@@ -6344,10 +6348,7 @@ async def build_ui(page: ft.Page):
                         slide_container.opacity = 1
                         slide_container.scale = 1
                         redraw()
-                        try:
-                            asyncio.create_task(dice_tick_sound.play())
-                        except Exception:
-                            pass
+                        play_sound("dice_tick")
                         await asyncio.sleep(1.1)
 
                     active_group["order"] = chosen_order
@@ -6387,11 +6388,8 @@ async def build_ui(page: ft.Page):
                     redraw()
                     await stop_draw_music()
                     if draw_sound["on"]:
-                        try:
-                            asyncio.create_task(fanfare_sound.play())
-                            asyncio.create_task(cheer_sound.play())
-                        except Exception:
-                            pass
+                        play_sound("fanfare")
+                        play_sound("crowd_cheer")
 
                 async def discard_setup(e):
                     async def do_discard(ev):
