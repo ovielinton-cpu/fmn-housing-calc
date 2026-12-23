@@ -594,6 +594,11 @@ def to_number(text, required=False):
     return value
 
 
+def hide_naira(text):
+    """'You spent ₦3,840 more' -> 'You spent ₦••• more' (the eye button on Home)."""
+    return re.sub(r"(?:-\u2009?)?₦[\d,]+(?:\.\d+)?", "₦•••", text or "")
+
+
 def plain_number(value):
     """1000000.0 -> '1000000', 1250.5 -> '1250.5', 0 -> '' (for putting a saved figure back in a box)."""
     try:
@@ -645,10 +650,11 @@ def month_stats(transactions, year, month, up_to_day=31):
     income = expense = charges = 0.0
     by_cat = {}
     count = 0
+    key = f"{year:04d}-{month:02d}"
     for t in transactions or []:
         try:
-            d = datetime.date.fromisoformat(t["date"])
-            if d.year != year or d.month != month or d.day > up_to_day:
+            day = t["date"]
+            if day[:7] != key or int(day[8:10]) > up_to_day:  # (a plain comparison: fast with years of records)
                 continue
             amount = float(t.get("amount", 0) or 0)
         except Exception:
@@ -2104,13 +2110,17 @@ async def build_ui(page: ft.Page):
         txn_read = {"failed": False}  # True while the open profile's records can't be read
         mt_shown = {"n": 30}          # how many entries of the month are on screen
 
+        opened_book = {"raw": None, "entries": []}  # the entries as last read, so a page change needn't read them again
+
         async def load_transactions():
             """The open profile's entries, for showing. (To change them, use transactions_for_change.)"""
             try:
                 raw = await prefs.get(profile_key("money_transactions"))
-                full = json.loads(raw) if raw else []
+                if raw is None or raw is not opened_book["raw"]:
+                    full = json.loads(raw) if raw else []
+                    opened_book["raw"], opened_book["entries"] = raw, full if isinstance(full, list) else []
                 txn_read["failed"] = False
-                return full if isinstance(full, list) else []
+                return list(opened_book["entries"])
             except Exception:
                 txn_read["failed"] = True
                 return []
@@ -3900,50 +3910,28 @@ async def build_ui(page: ft.Page):
             )
             show_dialog(rename_dlg)
 
-        def open_profile_picker(e):
+        def open_profile_picker(e=None):
+            def switch(num):
+                async def go(ev):
+                    await switch_to_profile(num)
+                return go
             rows = []
             for i in range(1, PROFILE_COUNT + 1):
-                name = profile_names_state.get(str(i), f"Profile {i}")
-                is_active = i == active_profile_state["value"]
-
-                def make_switch(profile_num):
-                    async def handler(e):
-                        await switch_to_profile(profile_num)
-                    return handler
-
-                def make_rename(profile_num):
-                    def handler(e):
-                        open_rename_dialog(profile_num)
-                    return handler
-
-                rows.append(
-                    ft.Row(
-                        [
-                            ft.TextButton(
-                                content=ft.Row(
-                                    [
-                                        ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED if is_active else ft.Icons.CIRCLE_OUTLINED, color="#2E8B57" if is_active else PURPLE_TEXT, size=18),
-                                        ft.Text(name, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=14),
-                                    ],
-                                    spacing=8,
-                                ),
-                                on_click=make_switch(i),
-                            ),
-                            ft.IconButton(icon=ft.Icons.EDIT_ROUNDED, icon_color=PURPLE_TEXT, icon_size=16, on_click=make_rename(i)),
-                        ],
-                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                    )
-                )
-
-            dlg = ft.AlertDialog(scrollable=True, 
-                modal=True,
-                bgcolor="#FFFFFF",
-                title=ft.Text("Switch Profile", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-                content=ft.Container(content=ft.Column(rows, spacing=6, tight=True), width=270),
-                actions=[ft.TextButton("Close", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))],
+                on = i == active_profile_state["value"]
+                rows.append(ft.Container(
+                    ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED if on else ft.Icons.RADIO_BUTTON_UNCHECKED, color="#2E8B57" if on else "#888888", size=22),
+                            ft.Text(profile_name(i), color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=15, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                            ft.IconButton(icon=ft.Icons.EDIT_ROUNDED, icon_color="#1E88E5", icon_size=18, tooltip="Rename", on_click=lambda ev, n=i: open_rename_dialog(n))],
+                           spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    on_click=switch(i), ink=True, border_radius=12, bgcolor="#F3E9FF" if on else None, padding=ft.Padding(left=10, right=0, top=4, bottom=4)))
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF",
+                title=ft.Text("Profiles", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(ft.Column([ft.Text("Keep separate books, for example Personal and Business. Each one has its own entries and budgets.",
+                                                        color=DARK_TEXT, size=12)] + rows, spacing=6, tight=True), width=290),
+                actions=[ft.TextButton("Close", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))],
                 actions_alignment=ft.MainAxisAlignment.END,
-            )
-            show_dialog(dlg)
+            ))
 
         # ==================================================================
         # MONEY PAGE
@@ -6660,7 +6648,7 @@ async def build_ui(page: ft.Page):
                 if due:
                     day = f"{due.strftime('%A')} {due.day} {due.strftime('%B')}"
                     lines.append(f"Payment was due on {day}." if days_left < 0 else ("Payment is due today." if days_left == 0 else f"Payment is due on {day} ({days_left} day{'s' if days_left != 1 else ''} left)."))
-                lines += ["", f"Yet to pay {fmt_money(contribution, 0)}:"] + [f"• {m}" for m in missing]
+                lines += ["", f"Yet to pay {fmt_money(contribution, 0)}{' each' if len(missing) > 1 else ''}:"] + [f"• {m}" for m in missing]
                 late = logic.ajo_still_owing(active_group)
                 if late:
                     lines += ["", "Still owing from earlier rounds:"] + [f"• {o['member']}: {fmt_money(o['amount'], 0)} to {o['collector']} (round {o['round']})" for o in late]
@@ -7555,7 +7543,7 @@ async def build_ui(page: ft.Page):
                     return
                 if await prefs.get("hide_amounts") == "1":
                     for r in urgent:
-                        r["title"], r["sub"] = (re.sub(r"-?\s?₦\s?[\d,]+(?:\.\d+)?", "₦•••", r[k]) for k in ("title", "sub"))
+                        r["title"], r["sub"] = hide_naira(r["title"]), hide_naira(r["sub"])
                 await prefs.set("reminders_shown_on", today_s)
                 show_dialog(ft.AlertDialog(
                     scrollable=True, modal=True, bgcolor="#FFFFFF",
@@ -8096,7 +8084,7 @@ async def build_ui(page: ft.Page):
                 return MASK if hidden else naira(value)
 
             def mask_text(text):
-                return re.sub(r"-?\s?₦\s?[\d,]+(?:\.\d+)?", "₦•••", text) if hidden else text
+                return hide_naira(text) if hidden else text
 
             # ---- the month: what is left, how fast it is going, and what is safe to spend a day
             all_todos = await load_todos()
@@ -9171,7 +9159,8 @@ async def build_ui(page: ft.Page):
                     spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER), on_click=open_month, ink=True, border_radius=8, padding=ft.Padding(left=2, right=2, top=5, bottom=5))
             year_body.controls = [
                 head,
-                ft.Row([year_card(r, rounds, goals, amounts)], alignment=ft.MainAxisAlignment.CENTER),
+                ft.Row([ft.Container(year_card(r, rounds, goals, amounts), border_radius=20, clip_behavior=ft.ClipBehavior.ANTI_ALIAS)],
+                       alignment=ft.MainAxisAlignment.CENTER),
                 panel([ft.Row([ft.Column([ft.Text("Show amounts on the picture", size=14, color="white", weight=ft.FontWeight.BOLD),
                                           ft.Text("Off: only percentages, safe to post", size=12, color=SOFT_TEXT)], spacing=0, tight=True, expand=True),
                                ft.Switch(value=amounts, on_change=switch_amounts, active_color="#43A047")]),
@@ -9493,6 +9482,7 @@ async def build_ui(page: ft.Page):
                     return
                 await save_pin(a, word)
                 page.pop_dialog()
+                await refresh_if_open("Settings")
                 snack("App lock is on. You'll be asked for the PIN when you open the app.", color="#2E8B57", seconds=4)
 
             show_dialog(ft.AlertDialog(
@@ -9540,6 +9530,7 @@ async def build_ui(page: ft.Page):
                 if pin_ok():
                     await clear_pin()
                     page.pop_dialog()
+                    await refresh_if_open("Settings")
                     snack("App lock is off.", seconds=3)
 
             def change_pin(ev):
