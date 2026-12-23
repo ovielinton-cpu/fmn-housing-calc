@@ -20,7 +20,6 @@ import hashlib
 import time
 import traceback
 import zlib
-from fpdf import FPDF
 import finance_logic as logic
 from finance_logic import split_transfer_fee
 # Two add-ons that only the newer builds carry: reminders that ring while the app is closed, and
@@ -598,6 +597,7 @@ def read_branded_file(raw):
 def make_pdf():
     """Returns (pdf, font_name). Uses the bundled DejaVu font so names/notes with ₦, ’, —, Ọ, Ẹ etc.
     print correctly; falls back to Helvetica if the font files are missing."""
+    from fpdf import FPDF  # loaded only when a PDF is made: it would slow down every opening of the app
     pdf = FPDF()
     regular, bold = _asset_path("DejaVuSans.ttf"), _asset_path("DejaVuSans-Bold.ttf")
     if regular and bold:
