@@ -126,6 +126,7 @@ def update():
     logs("bank")
     guarded(lambda: speed(PERSONAL, "new"))
     say("space used:", sh(f"du -sk /data/data/{PERSONAL}/files /data/data/{PERSONAL}/files/flet/* /data/data/{PERSONAL}/app_flutter").replace("\n", " | "))
+    guarded(lambda: advert(PERSONAL, "new"))
     guarded(lambda: rebuilt(PERSONAL, "new"))
     guarded(lambda: other_app("play", PLAY))
     guarded(lambda: rebuilt(PLAY, "play"))
@@ -133,8 +134,10 @@ def update():
     guarded(finger)
     logs("finger")
     guarded(dark)
+    guarded(lambda: draw(PERSONAL, "new"))
     guarded(reboot)
     logs("reboot")
+    guarded(lambda: new_user(PERSONAL))
 
 
 def reminders():
@@ -254,18 +257,31 @@ def shapes():
     section("three phone buttons, then on its side")
     sh("cmd overlay enable com.android.internal.systemui.navbar.threebutton"); wait(4)
     start(PERSONAL, "three_buttons", (9,))
-    tap("Add income or expense"); shot("three_buttons_add"); back()
+    tap("Add income or expense"); shot("three_buttons_add")
+    type_note("three_buttons")
+    back(); back()
     sh("cmd overlay enable com.android.internal.systemui.navbar.gestural"); wait(4)
     sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); wait(4)
     shot("side_home"); tap("Add income or expense"); shot("side_add"); back()
     sh("settings put system user_rotation 0"); wait(3); shot("upright_again")
 
 
+def gestures_on():
+    """True when the phone has the thin line at the bottom, False with three buttons."""
+    import re
+    t = sh("dumpsys window displays")
+    _w, h, k = p.size()
+    m = re.findall(r"type=navigationBars frame=\[\d+,(\d+)\]\[\d+,(\d+)\]", t)
+    if m:
+        return (int(m[0][1]) - int(m[0][0])) / k < 40
+    m = re.findall(r"mStable=\[\d+,\d+\]\[\d+,(\d+)\]", t)
+    return bool(m) and (h - int(m[0])) / k < 40
+
+
 def rebuilt(pkg, name):
     """Changing the way of navigating (like a new wallpaper on newer phones) makes Android build the app's screen anew."""
     section(f"Android builds the screen anew: {name}")
-    gestures = "gestural" in sh("cmd overlay list | grep -E '^.x. com.android.internal.systemui.navbar'")
-    other, usual = ("threebutton", "gestural") if gestures else ("gestural", "threebutton")
+    other, usual = ("threebutton", "gestural") if gestures_on() else ("gestural", "threebutton")
     start(pkg, f"{name}_rebuild_before", (9,))
     pid = sh(f"pidof {pkg}")
     sh(f"cmd overlay enable com.android.internal.systemui.navbar.{other}")
@@ -278,7 +294,7 @@ def rebuilt(pkg, name):
     sh(f"cmd overlay enable com.android.internal.systemui.navbar.{usual}"); wait(4)
     start(pkg, f"{name}_rebuilt_behind", (3, 6, 10))
     say("process", sh(f"pidof {pkg}") or "gone", "| on the screen:", front())
-    say(sh(f"dumpsys activity recents | grep -E 'Recent #' | grep -c naira"), "entry in the list of open apps")
+    say(sh("dumpsys activity recents | grep -E 'Recent #' | grep -c naira"), "entry in the list of open apps")
     logs(f"{name}_rebuilt")
 
 
@@ -312,21 +328,21 @@ def dark():
 
 
 def is_home(im, name):
-    """The new Home shows the round gold + in the middle of the bottom bar, the old one its wide green button."""
+    """The new Home shows the round gold + in the middle of the bottom bar, the old one its gold "Change Name" button."""
     w, h = im.size
-    (l, t, r, b), (R, G, B) = ((.42, .72, .58, .93), (255, 213, 79)) if not name.startswith("old") else ((.1, .55, .9, .92), (46, 139, 87))
+    (l, t, r, b), (R, G, B) = ((.42, .72, .58, .93), (255, 213, 79)) if not name.startswith("old") else ((.03, .17, .28, .40), (255, 215, 0))
     part = im.crop((round(w * l), round(h * t), round(w * r), round(h * b))).resize((60, 60))
     hits = sum(abs(x - R) < 20 and abs(y - G) < 20 and abs(z - B) < 26 for x, y, z in part.getdata())
     return hits > 150
 
 
-def speed(pkg=PERSONAL, name="", times=4):
+def speed(pkg=PERSONAL, name="", times=6):
     section(f"how long the app takes to open: {name}")
     import io
     from PIL import Image
-    seen = []
+    seen, sent = [], []
     for i in range(times):
-        sh(f"am force-stop {pkg}"); wait(3)
+        key(3, 1); sh(f"am force-stop {pkg}"); wait(4)  # (the home screen first: another app could look like ours)
         sh(f"rm -f /data/data/{pkg}/cache/console.log")
         t0 = float(sh("date +%s.%N")); t = time.time()
         sh(f"am start -n {pkg}/.MainActivity")
@@ -345,7 +361,8 @@ def speed(pkg=PERSONAL, name="", times=4):
         marks = [l.split() for l in sh(f"cat /data/data/{pkg}/cache/console.log").splitlines() if l.startswith("NFH-MARK")]
         say(f"{name} opening {i + 1}: Home on the screen after {ready and round(ready, 1)} s |", ", ".join(f"{m[1]} {float(m[2]) - t0:.1f}" for m in marks))
         seen.append(ready or 40)
-    say(f"{name}: typical {sorted(seen)[len(seen) // 2]:.1f} s |", sh(f"dumpsys meminfo {pkg} | grep -E 'TOTAL PSS|TOTAL:'"))
+        sent += [float(m[2]) - t0 for m in marks if m[1] == "home-sent"]
+    say(f"{name}: typical {sorted(seen)[len(seen) // 2]:.1f} s on the screen, {sorted(sent)[len(sent) // 2] if sent else 0:.1f} s sent |", sh(f"dumpsys meminfo {pkg} | grep -E 'TOTAL PSS|TOTAL:'"))
 
 
 def reboot():
@@ -382,21 +399,60 @@ def play():
     guarded(lambda: look_round("play", PLAY))
     logs("play_pages")
     guarded(lambda: speed(PLAY, "play"))
+    guarded(lambda: advert(PLAY, "play"))
     guarded(lambda: rebuilt(PLAY, "play"))
+    guarded(lambda: other_app("old", PERSONAL))
     guarded(lambda: other_app("new", PERSONAL))
     guarded(small_phone)
     guarded(share)
+    guarded(lambda: draw(PLAY, "play"))
     guarded(play_reminder)
     logs("play_end")
     guarded(new_user)
 
 
-def new_user():
+def advert(pkg, name):
+    section(f"the advert comes after the app: {name}")
+    key(3, 1); sh(f"am force-stop {pkg}"); wait(2); adb("logcat", "-c")
+    start(pkg, f"{name}_advert", (5, 9, 14, 20))
+    say("adverts in the log:", sh("logcat -d | grep -c -i 'Ads *: '"), sh("logcat -d -v time | grep -i 'Ads *: ' | head -4")[:500])
+
+
+def new_user(pkg=PLAY):
     section("a new user")
-    sh(f"pm clear {PLAY}")
-    start(PLAY, "first", (0.5, 1, 2, 3, 4, 5, 6, 8, 12))
+    sh(f"pm clear {pkg}")
+    start(pkg, "first", (0.5, 1, 2, 3, 4, 5, 6, 8, 12))
     texts("first")
+    tap("I agree", exact=True); shot("first_tour")
+    tap("Next", exact=True); shot("first_tour2")
+    tap("Skip", exact=True, after=4); shot("first_home"); texts("first home")
+    sh("input text 'Ada'"); wait(1); shot("first_name")
+    tap("Save", exact=True, after=2); shot("first_named")
     logs("first")
+
+
+def draw(pkg, prefix):
+    """The live Ajo draw, with its sounds (they are loaded only when a draw is near)."""
+    section(f"a live Ajo draw: {prefix}")
+    today = str(now_on_phone().date())
+    group = {"id": "1798016726342", "name": "Street Ajo", "members": ["Ada", "Bola", "Chidi", "Dayo"], "contribution_amount": 5000.0, "order": [], "current_round": 1,
+             "payments": {}, "history": [], "rules": "", "is_admin": True, "updated_at": f"{today}T07:05:41", "every": "week", "pending_due_date": today}
+    seed(pkg, data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": today, "ajo_groups": json.dumps([group]), "active_ajo_group_id": group["id"]}))
+    start(pkg, f"{prefix}_draw_open", (8,))
+    uid = sh(f"stat -c %u /data/data/{pkg}")
+
+    def sounds(when):
+        own = [l.strip()[:150] for l in sh("dumpsys audio | grep 'AudioPlaybackConfiguration'").splitlines() if f"/{uid} " in l or f"u/pid:{uid}" in l]
+        say(f"players {when}: {len(own)}, playing {sum('state:started' in l for l in own)}", own[:2])
+    sounds("at Home")
+    tap("Ajo", exact=True); swipe_up(500)
+    tap("Draw the order live", after=2); shot(f"{prefix}_draw_review")
+    tap("Looks good, continue", after=1.5)
+    tap("I'm ready, start the draw", after=3)
+    sounds("during the draw"); shot(f"{prefix}_draw_now")
+    wait(14); shot(f"{prefix}_draw_end"); sounds("at the end")
+    tap("Continue", exact=True, after=2); shot(f"{prefix}_draw_done"); texts("after the draw")
+    logs(f"{prefix}_draw")
 
 
 def share():
