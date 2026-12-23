@@ -13,6 +13,8 @@ import re
 import hashlib
 import time
 from fpdf import FPDF
+import finance_logic as logic
+from finance_logic import split_transfer_fee
 try:
     from bank_notification_parser import parse as parse_bank_notification
     PARSER_LOAD_ERROR = None
@@ -42,7 +44,24 @@ _POSIX_TZ = {
     "America/New_York": "EST5EDT,M3.2.0,M11.1.0", "America/Chicago": "CST6CDT,M3.2.0,M11.1.0",
     "America/Denver": "MST7MDT,M3.2.0,M11.1.0", "America/Los_Angeles": "PST8PDT,M3.2.0,M11.1.0",
     "America/Toronto": "EST5EDT,M3.2.0,M11.1.0", "UTC": "UTC0", "Etc/UTC": "UTC0",
+    "Africa/Khartoum": "CAT-2", "Africa/Juba": "CAT-2", "Africa/Maputo": "CAT-2", "Africa/Blantyre": "CAT-2",
+    "Africa/Gaborone": "CAT-2", "Africa/Windhoek": "CAT-2", "Africa/Lubumbashi": "CAT-2", "Africa/Bujumbura": "CAT-2",
+    "Africa/Libreville": "WAT-1", "Africa/Brazzaville": "WAT-1", "Africa/Malabo": "WAT-1", "Africa/Bangui": "WAT-1",
+    "Africa/Bamako": "GMT0", "Africa/Ouagadougou": "GMT0", "Africa/Conakry": "GMT0", "Africa/Bissau": "GMT0",
+    "Africa/Nouakchott": "GMT0", "Africa/Tripoli": "EET-2", "Africa/Mogadishu": "EAT-3", "Africa/Djibouti": "EAT-3",
 }
+
+
+def _zone_from_phone():
+    """The phone's present offset from UTC, for a zone that isn't in the list above."""
+    from jnius import autoclass
+    minutes = autoclass("java.util.TimeZone").getDefault().getOffset(int(time.time() * 1000)) // 60000
+    if not minutes:
+        return None
+    sign, m = ("+", minutes) if minutes > 0 else ("-", -minutes)
+    hhmm = f"{m // 60:02d}" + (f":{m % 60:02d}" if m % 60 else "")
+    # In TZ rules the sign is the other way round: <+02>-2 means two hours ahead of UTC.
+    return f"<{sign}{hhmm.replace(':', '')}>{'-' if minutes > 0 else ''}{hhmm}"
 
 
 def _fix_local_timezone():
@@ -52,9 +71,9 @@ def _fix_local_timezone():
         import subprocess
         zone = subprocess.run(["getprop", "persist.sys.timezone"], capture_output=True,
                               text=True, timeout=2).stdout.strip()
-        posix = _POSIX_TZ.get(zone)
+        posix = _POSIX_TZ.get(zone) or _zone_from_phone()
         if posix is None:
-            return  # unknown zone: leave it rather than guess wrong
+            return
         os.environ["TZ"] = posix
         time.tzset()
     except Exception:
@@ -94,6 +113,12 @@ def _install_fast_patch():
         return
     if getattr(Session, "_nfh_fast_patch", False) or not hasattr(Session, "_Session__get_update_control_patch"):
         return
+    try:
+        from flet.version import flet_version
+        if not str(flet_version).startswith("0."):
+            return  # Flet 1.0 and later compare screens fast by themselves
+    except Exception:
+        pass
 
     def patch_control(self, control, prev_control=None, parent=None, path=None, frozen=False):
         patch, added_controls, removed_controls = self._Session__get_update_control_patch(
@@ -246,7 +271,8 @@ def current_package_name():
 
 
 def is_personal_build():
-    return current_package_name().endswith(".personal")
+    """The side-by-side build that can read bank alerts. (NFH_PERSONAL is only used in tests.)"""
+    return os.getenv("NFH_PERSONAL") == "1" or current_package_name().endswith(".personal")
 
 
 def _has_permission(perm):
@@ -373,6 +399,11 @@ def native_notify(title, text, notif_id=1):
 # kept in memory, and saves update both the memory copy and the phone.
 # ---------------------------------------------------------------------------
 class _PrefsCache:
+    """The phone's saved data, kept in memory after the first read.
+
+    Safety rule: if a saved list could not be read (or is damaged), saving over it is refused.
+    Otherwise a screen that got "nothing" back would save that nothing, plus one new entry,
+    on top of the whole history."""
     _LAZY_PREFIXES = ("money_transactions_",)  # big lists: fetched only when needed
 
     def __init__(self, real):
@@ -380,6 +411,25 @@ class _PrefsCache:
         self.cache = {}
         self.known_keys = set()
         self.loaded = False
+        self.unreadable = set()   # keys whose last read failed
+        self.on_blocked = None    # called with the key when a save is refused
+        self.restoring = False    # True while a backup is being put back: then nothing is refused
+
+    @staticmethod
+    def _is_collection(value):
+        return isinstance(value, str) and value[:1] in ("[", "{")
+
+    def _accept(self, key, value):
+        """Remember a value that was read properly. A damaged list counts as unreadable."""
+        if self._is_collection(value):
+            try:
+                json.loads(value)
+            except ValueError:
+                self.unreadable.add(key)
+                raise RuntimeError(f"saved data for {key} is damaged")
+        self.unreadable.discard(key)
+        self.cache[key] = value
+        return value
 
     async def preload(self):
         try:
@@ -388,8 +438,13 @@ class _PrefsCache:
             values = await asyncio.wait_for(
                 asyncio.gather(*(self.real.get(k) for k in keys), return_exceptions=True), timeout=15)
             for k, v in zip(keys, values):
-                if not isinstance(v, BaseException):
-                    self.cache[k] = v
+                if isinstance(v, BaseException):
+                    self.unreadable.add(k)
+                    continue
+                try:
+                    self._accept(k, v)
+                except RuntimeError:
+                    pass
             self.known_keys = set(keys)
             self.loaded = True
         except Exception:
@@ -398,11 +453,24 @@ class _PrefsCache:
     async def get(self, key):
         if key in self.cache:
             return self.cache[key]
-        value = await self.real.get(key)
-        self.cache[key] = value
-        return value
+        try:
+            value = await self.real.get(key)
+        except Exception:
+            self.unreadable.add(key)
+            raise
+        return self._accept(key, value)
 
     async def set(self, key, value):
+        """Saves a value. Returns False (and saves nothing) when the list on the phone could not
+        be read just before, because `value` was then built from an empty list."""
+        if key in self.unreadable and self._is_collection(value) and not self.restoring:
+            if self.on_blocked is not None:
+                try:
+                    self.on_blocked(key)
+                except Exception:
+                    pass
+            return False
+        self.unreadable.discard(key)
         self.cache[key] = value
         return await self.real.set(key, value)
 
@@ -412,6 +480,7 @@ class _PrefsCache:
 
     async def clear(self):
         self.cache.clear()
+        self.unreadable.clear()
         self.loaded = False
         return await self.real.clear()
 
@@ -522,32 +591,6 @@ def to_number(text, required=False):
     if value != value or value in (float("inf"), float("-inf")) or value < 0:
         raise ValueError("bad number")
     return value
-
-
-# Nigerian bank transfer (NIP) fees, VAT included: ₦10 / ₦25 / ₦50 + 7.5% VAT.
-_NIP_FEE_BANDS = ((5_000.0, 10.75), (50_000.0, 26.88), (float("inf"), 53.75))
-_TRANSFER_WORDS = ("TRF", "TRANSFER", "MOB/", "NIP", "FT/", "NEFT", "USSD", "MOBILE", "TO ")
-
-
-def split_transfer_fee(amount, text):
-    """A transfer alert often shows price + fee as one debit, e.g. ₦6,026.88 = ₦6,000 + ₦26.88.
-    Splits it only when it is clearly a transfer AND the leftover is exactly the official fee
-    for that amount band, so ordinary purchases like ₦1,226.88 are left alone.
-    Returns (amount_without_fee, fee)."""
-    try:
-        amount = float(amount)
-    except (TypeError, ValueError):
-        return amount, 0.0
-    upper = f" {(text or '').upper()} "
-    if not any(w in upper for w in _TRANSFER_WORDS):
-        return amount, 0.0
-    for limit, fee in _NIP_FEE_BANDS:
-        base = round(amount - fee, 2)
-        if base > 0 and abs(base - round(base)) < 0.005:
-            band_fee = next(f for lim, f in _NIP_FEE_BANDS if base <= lim)
-            if band_fee == fee:
-                return float(round(base)), fee
-    return amount, 0.0
 
 
 def safe_filename(name):
@@ -805,10 +848,12 @@ MONEY_RED = "#FF8A80"     # money out / negative balance
 CAPTION_GOLD = "#FFD54F"  # field captions on the dark cards
 
 
-BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "salary_history", "alert_category_rules", "savings_goals", "month_todos")
+BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "salary_history", "alert_category_rules", "savings_goals", "month_todos",
+                     "debts")
 # Your app settings, so a restore after reinstalling brings them back too (theme, animations,
 # vibration, hidden amounts, and how far the bank-SMS import had got).
-BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms")
+BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms",
+                       "salary_pension_on", "salary_nhf_on")
 
 PHOTO_STRIPPED_MSG = ("This picture has no data inside. It was probably sent as a photo, which removes the data. "
                       "Ask the sender to send it again on WhatsApp as a Document (📎 → Document).")
@@ -819,6 +864,38 @@ async def build_ui(page: ft.Page):
     page.adaptive = True
     page.padding = 0
     prefs = _PrefsCache(page.shared_preferences)
+
+    def storage_problem(key=""):
+        """The phone could not read a saved list, so nothing was saved over it."""
+        page.show_dialog(ft.SnackBar(
+            ft.Text("Your saved records couldn't be read just now, so nothing was changed or lost. "
+                    "Close the app fully, open it again and retry.", color="white"),
+            bgcolor="#C62828", duration=ft.Duration(seconds=6), behavior=ft.SnackBarBehavior.FLOATING,
+            margin=ft.Margin.only(bottom=300, left=10, right=10)))
+        page.update()
+
+    prefs.on_blocked = storage_problem
+
+    problem_log = []  # the last few errors, for Settings > Copy problem details
+
+    def friendly_error(message):
+        """Flet's own way of reporting an error in a button's code is to replace the whole app with
+        an error page. The records are safe, so say so, and keep the details for a report."""
+        problem_log.insert(0, f"{datetime.datetime.now():%d %b %Y %H:%M}\n{message}"[:3000])
+        del problem_log[5:]
+        try:
+            page.show_dialog(ft.SnackBar(
+                ft.Text("Something went wrong with that tap. Your records are safe. Please try again.", color="white"),
+                bgcolor="#C62828", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING,
+                margin=ft.Margin.only(bottom=300, left=10, right=10)))
+            page.update()
+        except Exception:
+            pass
+
+    try:
+        page.session.error = friendly_error
+    except Exception:
+        pass
 
     def with_length_warning(field, max_len, existing_handler=None):
         async def _check(e):
@@ -842,28 +919,6 @@ async def build_ui(page: ft.Page):
     # ==================================================================
     # NIGERIA PAYE TAX (Nigeria Tax Act 2025, effective 1 Jan 2026)
     # ==================================================================
-    def compute_paye_annual(taxable_annual: float) -> float:
-        bands = [
-            (800_000, 0.00),
-            (3_000_000, 0.15),
-            (12_000_000, 0.18),
-            (25_000_000, 0.21),
-            (50_000_000, 0.23),
-            (float("inf"), 0.25),
-        ]
-        tax = 0.0
-        lower = 0.0
-        remaining = max(taxable_annual, 0.0)
-        for upper, rate in bands:
-            band_size = upper - lower
-            if remaining <= 0:
-                break
-            taxed_in_band = min(remaining, band_size)
-            tax += taxed_in_band * rate
-            remaining -= taxed_in_band
-            lower = upper
-        return tax
-
     # ==================================================================
     # TERMS AND CONDITIONS (full-page, scroll-gated)
     # ==================================================================
@@ -1025,26 +1080,7 @@ async def build_ui(page: ft.Page):
         page.show_dialog(name_dialog)
 
     def show_error_screen(ex):
-        import traceback
-        page.controls.clear()
-        page.bgcolor = "#4B0082"
-        page.add(
-            ft.Container(
-                content=ft.Column(
-                    [
-                        ft.Text("Startup Error", size=20, weight=ft.FontWeight.BOLD, color="white"),
-                        ft.Text(str(ex), size=14, color="yellow", selectable=True),
-                        ft.Divider(color="white"),
-                        ft.Text(traceback.format_exc(), size=10, color="white", selectable=True),
-                    ],
-                    scroll=ft.ScrollMode.AUTO,
-                    expand=True,
-                ),
-                padding=20,
-                expand=True,
-            )
-        )
-        page.update()
+        startup_error_page(page, ex)
 
     TUTORIAL_SLIDES = [
         {
@@ -1854,42 +1890,43 @@ async def build_ui(page: ft.Page):
 
         last_sm_result = {}
 
+        # What is taken off before tax. NHF is optional for staff of private companies, and small
+        # employers may not run a pension scheme, so each has its own switch (remembered).
+        sm_pension_switch = ft.Switch(value=(await load_saved("salary_pension_on", "1")) != "0", active_color="#2E8B57")
+        sm_nhf_switch = ft.Switch(value=(await load_saved("salary_nhf_on", "1")) != "0", active_color="#2E8B57")
+
+        def deduction_row(title, hint, switch):
+            return ft.Row(
+                [ft.Column([ft.Text(title, color="white", size=14, weight=ft.FontWeight.BOLD),
+                            ft.Text(hint, color="#DDDDDD", size=11)], spacing=0, tight=True, expand=True), switch],
+                spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+        async def on_deduction_switch(e):
+            await prefs.set("salary_pension_on", "1" if sm_pension_switch.value else "0")
+            await prefs.set("salary_nhf_on", "1" if sm_nhf_switch.value else "0")
+            if last_sm_result:
+                await sm_on_calculate_click(e)  # a result is on screen: keep it true
+
+        sm_pension_switch.on_change = on_deduction_switch
+        sm_nhf_switch.on_change = on_deduction_switch
+
         async def sm_on_calculate_click(e):
             try:
-                basic = to_number(sm_basic_input.value)
-                housing = to_number(sm_housing_input.value)
-                transport = to_number(sm_transport_input.value)
-                other = to_number(sm_other_input.value)
-                annual_rent = to_number(sm_rent_input.value)
-
-                gross_monthly = basic + housing + transport + other
-                gross_annual = gross_monthly * 12.0
-
-                pension_basis_annual = (basic + housing + transport) * 12.0
-                pension_annual = pension_basis_annual * 0.08
-                nhf_annual = (basic * 12.0) * 0.025
-                rent_relief = min(annual_rent * 0.20, 500_000.0) if annual_rent > 0 else 0.0
-
-                taxable_annual = max(gross_annual - pension_annual - nhf_annual - rent_relief, 0.0)
-                paye_annual = compute_paye_annual(taxable_annual)
-                paye_monthly = paye_annual / 12.0
-
-                total_deductions_monthly = (pension_annual / 12.0) + (nhf_annual / 12.0) + paye_monthly
-                net_monthly = gross_monthly - total_deductions_monthly
-
-                sm_result_gross.spans[1].text = f"₦{gross_monthly:,.2f}"
-                sm_result_pension.spans[1].text = f"₦{pension_annual/12.0:,.2f}"
-                sm_result_nhf.spans[1].text = f"₦{nhf_annual/12.0:,.2f}"
-                sm_result_paye.spans[1].text = f"₦{paye_monthly:,.2f}"
-                sm_result_net.spans[1].text = fmt_money(net_monthly)
+                r = logic.payslip(
+                    to_number(sm_basic_input.value), to_number(sm_housing_input.value),
+                    to_number(sm_transport_input.value), to_number(sm_other_input.value),
+                    to_number(sm_rent_input.value),
+                    pension_on=bool(sm_pension_switch.value), nhf_on=bool(sm_nhf_switch.value))
+                sm_result_gross.spans[1].text = f"₦{r['gross_monthly']:,.2f}"
+                sm_result_pension.spans[1].text = f"₦{r['pension_monthly']:,.2f}" if r["pension_on"] else "off"
+                sm_result_nhf.spans[1].text = f"₦{r['nhf_monthly']:,.2f}" if r["nhf_on"] else "off"
+                sm_result_paye.spans[1].text = f"₦{r['paye_monthly']:,.2f}"
+                sm_result_net.spans[1].text = fmt_money(r["net_monthly"])
 
                 last_sm_result.clear()
-                last_sm_result.update({
-                    "basic": basic, "housing": housing, "transport": transport, "other": other,
-                    "gross_monthly": gross_monthly, "pension_monthly": pension_annual/12.0,
-                    "nhf_monthly": nhf_annual/12.0, "paye_monthly": paye_monthly, "net_monthly": net_monthly,
-                })
-                sm_status_text.value = ""
+                last_sm_result.update(r)
+                sm_status_text.value = ("No PAYE: pay up to the national minimum wage (₦70,000 a month) is not taxed."
+                                        if 0 < r["gross_monthly"] <= logic.MINIMUM_WAGE_MONTHLY else "")
                 sm_results.scale = 0.92
                 page.update()
                 await asyncio.sleep(0.08)
@@ -1933,9 +1970,9 @@ async def build_ui(page: ft.Page):
                 f"Transport Allowance: ₦{r['transport']:,.2f}\n"
                 f"Other Allowances: ₦{r['other']:,.2f}\n"
                 f"Gross Pay (Monthly): ₦{r['gross_monthly']:,.2f}\n"
-                f"Pension (8%): ₦{r['pension_monthly']:,.2f}\n"
-                f"NHF (2.5%): ₦{r['nhf_monthly']:,.2f}\n"
-                f"PAYE Tax: ₦{r['paye_monthly']:,.2f}\n"
+                + (f"Pension (8%): ₦{r['pension_monthly']:,.2f}\n" if r["pension_monthly"] else "")
+                + (f"NHF (2.5%): ₦{r['nhf_monthly']:,.2f}\n" if r["nhf_monthly"] else "")
+                + f"PAYE Tax: ₦{r['paye_monthly']:,.2f}\n"
                 f"Net Pay (Monthly): ₦{r['net_monthly']:,.2f}"
             )
             sm_status_text.value = ""
@@ -2004,6 +2041,13 @@ async def build_ui(page: ft.Page):
                     field_with_caption("Transport Allowance (₦, monthly)", sm_transport_input),
                     field_with_caption("Other Allowances (₦, monthly)", sm_other_input),
                     field_with_caption("Annual Rent Paid (₦, optional - for rent relief)", sm_rent_input),
+                    ft.Container(
+                        content=ft.Column([
+                            deduction_row("Pension (8%)", "Of basic, housing and transport", sm_pension_switch),
+                            deduction_row("NHF (2.5%)", "Of basic. Private company? You can switch it off.", sm_nhf_switch),
+                        ], spacing=6, tight=True),
+                        width=300,
+                    ),
                     sm_calc_btn,
                 ],
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=30, tight=True
@@ -2032,7 +2076,9 @@ async def build_ui(page: ft.Page):
         )
 
         sm_note = ft.Text(
-            "Based on Nigeria Tax Act 2025 (effective Jan 2026): first ₦800k/year tax-free, Pension 8% of Basic+Housing+Transport, NHF 2.5% of Basic. For guidance only — confirm with your HR/tax professional.",
+            "Based on the Nigeria Tax Act 2025 (in force since January 2026): the first ₦800,000 a year is tax-free. "
+            "Pension is 8% of basic, housing and transport. NHF is 2.5% of basic and is optional for staff of private "
+            "companies. For guidance only: confirm with your HR or a tax professional.",
             size=11, color="white", text_align=ft.TextAlign.CENTER, italic=True
         )
 
@@ -2148,6 +2194,8 @@ async def build_ui(page: ft.Page):
 
         # -------------------- PROFILES --------------------
         PROFILE_COUNT = 3
+        # Reading bank alerts exists only in the personal build; the Play version never shows it.
+        alerts_on = parse_bank_notification is not None and is_personal_build()
         active_profile_state = {"value": 1}
         profile_names_state = {}
 
@@ -2178,15 +2226,37 @@ async def build_ui(page: ft.Page):
         def profile_key(base_key):
             return f"{base_key}_{active_profile_state['value']}"
 
+        txn_read = {"failed": False}  # True while the open profile's records can't be read
+        mt_shown = {"n": 30}          # how many entries of the month are on screen
+
         async def load_transactions():
+            """The open profile's entries, for showing. (To change them, use transactions_for_change.)"""
             try:
                 raw = await prefs.get(profile_key("money_transactions"))
-                return json.loads(raw) if raw else []
+                full = json.loads(raw) if raw else []
+                txn_read["failed"] = False
+                return full if isinstance(full, list) else []
             except Exception:
+                txn_read["failed"] = True
                 return []
 
-        async def save_transactions(transactions):
-            await prefs.set(profile_key("money_transactions"), json.dumps(transactions))
+        async def transactions_for_change(profile_num=None):
+            """The saved entries, ready to be changed and saved back. Returns None, with a message
+            on screen, when they can't be read: then the caller must stop."""
+            try:
+                raw = await prefs.get(f"money_transactions_{profile_num or active_profile_state['value']}")
+                full = json.loads(raw) if raw else []
+                if isinstance(full, list):
+                    return full
+            except Exception:
+                pass
+            storage_problem()
+            return None
+
+        async def save_transactions(transactions, profile_num=None):
+            """Returns False if nothing was saved (the message is already on screen)."""
+            key = f"money_transactions_{profile_num or active_profile_state['value']}"
+            return (await prefs.set(key, json.dumps(transactions))) is not False
 
         # -------------------- AUTOMATED CAPTURE (banking SMS/app notifications, personal build only) --------------------
         NOTIF_DATA_DIR = f"/storage/emulated/0/Android/data/{current_package_name()}/files"
@@ -2197,7 +2267,7 @@ async def build_ui(page: ft.Page):
         NOTIF_PROCESSED_FILE = f"{NOTIF_DATA_DIR}/processed_hashes.json"
         CHAT_APP_HINTS = ("whatsapp", "facebook", "instagram", "telegram", "snapchat", "twitter",
                           "tiktok", "musically", "orca", "barcelona", "discord", "imo")
-        notif_sync_state = {"added": 0, "skipped": 0, "dupes": 0, "last_run": "never"}
+        notif_sync_state = {"added": 0, "skipped": 0, "dupes": 0, "last_run": "never", "saved_total": 0, "read_errors": 0}
 
         # The old tick-box allow-list could silently block SMS; it's retired.
         try:
@@ -2297,7 +2367,9 @@ async def build_ui(page: ft.Page):
                 rule["note"] = note
             rules.append(rule)
             await save_alert_rules(rules)
-            transactions = await load_transactions()
+            transactions = await transactions_for_change()
+            if transactions is None:
+                return 0
             moved = 0
             for t in transactions:
                 cur_note = t.get("note", "") or ""
@@ -2377,19 +2449,41 @@ async def build_ui(page: ft.Page):
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
 
-        ingest_lock = asyncio.Lock()
+        ingest_run = {"task": None}
+        ingest_lock = asyncio.Lock()  # one batch at a time, whoever asks for it
+
+        async def _ingest_run():
+            try:
+                await _ingest_pending_notifications()
+            except Exception:
+                pass
+            try:
+                await import_sms_history()
+            except Exception:
+                pass
 
         async def ingest_pending_notifications():
-            # One run at a time: two overlapping runs could each load the transactions list
-            # and the second save would wipe what the first one added.
-            if ingest_lock.locked():
+            """Reads new bank alerts into Money Tracker. One run at a time. The run is a task of its
+            own and is shielded: a screen that gives up waiting on a slow phone no longer cuts it off
+            halfway, which used to leave alerts marked "added" without being saved."""
+            if not alerts_on:
                 return
-            async with ingest_lock:
-                await _ingest_pending_notifications()
-                try:
-                    await import_sms_history()
-                except Exception:
-                    pass
+            if ingest_run["task"] is None or ingest_run["task"].done():
+                ingest_run["task"] = asyncio.create_task(_ingest_run())
+            await asyncio.shield(ingest_run["task"])
+
+        async def ingest_then_refresh():
+            """Background check while a page is open: redraw it only if something new came in."""
+            before = notif_sync_state["saved_total"]
+            await ingest_pending_notifications()
+            if notif_sync_state["saved_total"] == before or build_gen["n"] != my_gen:
+                return
+            label = tab_labels[current_tab_index["value"]]
+            if label == "Money Tracker":
+                await refresh_money_ui()
+            elif label == "Home":
+                await refresh_home_ui()
+            page.update()
 
         def _read_inbox_tail(path, max_bytes=8_000_000):
             """Reads the inbox (at most its last 8 MB). Bank/SMS lines are all kept (up to 800);
@@ -2416,7 +2510,9 @@ async def build_ui(page: ft.Page):
         def _process_inbox_sync(alert_rules):
             """All the slow work (file reading, parsing, regexes, saving the log files).
             Runs in a background thread so the screen never freezes while alerts are read.
-            Returns (new_transactions, added, skipped, dupes) or None if there was nothing to do."""
+            Returns (new_transactions, added, skipped, dupes, log) or None if there was nothing to do.
+            The batch file stays where it is until _finish_inbox_sync(log) runs, after the entries
+            are safely saved. If anything goes wrong in between, the same batch is read again."""
             if not (os.path.exists(NOTIF_INBOX_FILE) or os.path.exists(NOTIF_INBOX_FILE + ".processing")):
                 return None
             # Move the inbox aside first: the listener then starts a fresh file, so an alert
@@ -2426,13 +2522,16 @@ async def build_ui(page: ft.Page):
                 if not os.path.exists(processing):
                     os.replace(NOTIF_INBOX_FILE, processing)
                 lines = _read_inbox_tail(processing)
+                notif_sync_state["read_errors"] = 0
             except Exception:
-                lines = []
-            try:
-                os.remove(processing)  # always clear it, so a bad file can't block every future check
-            except Exception:
-                pass
+                lines = None
+                notif_sync_state["read_errors"] += 1
             if not lines:
+                if lines is not None or notif_sync_state["read_errors"] >= 3:
+                    try:
+                        os.remove(processing)  # empty, or unreadable three times: don't let it block new alerts
+                    except Exception:
+                        pass
                 return None
 
             seen = _load_seen_packages()
@@ -2550,10 +2649,18 @@ async def build_ui(page: ft.Page):
 
             if latest:
                 seen["_last_capture_ms"] = max(latest, seen.get("_last_capture_ms", 0))
+            return new_txns, added, skipped, dupes, (seen, recent[:40], processed[-6000:])
+
+        def _finish_inbox_sync(log):
+            """The entries are saved: remember these alerts as done and clear the batch."""
+            seen, recent, processed = log
             _write_json(NOTIF_SEEN_PACKAGES_FILE, seen)
-            _write_json(NOTIF_RECENT_FILE, recent[:40])
-            _write_json(NOTIF_PROCESSED_FILE, processed[-6000:])
-            return new_txns, added, skipped, dupes
+            _write_json(NOTIF_RECENT_FILE, recent)
+            _write_json(NOTIF_PROCESSED_FILE, processed)
+            try:
+                os.remove(NOTIF_INBOX_FILE + ".processing")
+            except Exception:
+                pass
 
         def drop_already_recorded(new_txns, existing):
             """Skip alerts that are already in Money Tracker: same type, day and amount, and within
@@ -2604,6 +2711,7 @@ async def build_ui(page: ft.Page):
             return kept
 
         SMS_CURSOR_KEY = "sms_import_cursor_ms"
+        sms_import_lock = asyncio.Lock()
 
         async def capture_loop():
             """Personal build: read new alerts every 45 s while the app is open or alive in the
@@ -2611,16 +2719,7 @@ async def build_ui(page: ft.Page):
             while build_gen["n"] == my_gen:
                 await asyncio.sleep(45)
                 try:
-                    before = notif_sync_state.get("last_run")
-                    await ingest_pending_notifications()
-                    if app_active["value"] and notif_sync_state.get("last_run") != before \
-                            and notif_sync_state.get("added", 0):
-                        label = tab_labels[current_tab_index["value"]]
-                        if label == "Money Tracker":
-                            await refresh_money_ui()
-                        elif label == "Home":
-                            await refresh_home_ui()
-                        page.update()
+                    await ingest_then_refresh()
                 except Exception:
                     pass
 
@@ -2628,8 +2727,12 @@ async def build_ui(page: ft.Page):
             """Personal build: copy bank SMS from the phone's inbox into the capture pipeline.
             Picks up where it stopped last time; the first run starts at the beginning of this month.
             Returns how many bank-looking SMS were read."""
-            if parse_bank_notification is None or not sms_permission_granted():
+            if not alerts_on or not sms_permission_granted():
                 return 0
+            async with sms_import_lock:  # the automatic check and a hand-started import take turns
+                return await _import_sms_history(since_ms)
+
+        async def _import_sms_history(since_ms):
             if since_ms is None:
                 saved = await prefs.get(SMS_CURSOR_KEY)
                 try:
@@ -2663,35 +2766,49 @@ async def build_ui(page: ft.Page):
             return total
 
         async def _ingest_pending_notifications():
+            async with ingest_lock:
+                for _ in range(3):  # a batch left from last time, then whatever arrived since
+                    if not (os.path.exists(NOTIF_INBOX_FILE) or os.path.exists(NOTIF_INBOX_FILE + ".processing")):
+                        break
+                    if not await _ingest_one_batch():
+                        break
+
+        async def _ingest_one_batch():
+            """Returns True when the batch was dealt with (saved, or nothing in it)."""
             if parse_bank_notification is None:
-                return
-            if not (os.path.exists(NOTIF_INBOX_FILE) or os.path.exists(NOTIF_INBOX_FILE + ".processing")):
-                return
+                return False
             alert_rules = await load_alert_rules()
             try:
                 result = await asyncio.to_thread(_process_inbox_sync, alert_rules)
             except Exception:
-                return
+                return False
             if not result:
-                return
-            new_txns, added, skipped, dupes = result
-            notif_sync_state.update(added=added, skipped=skipped, dupes=dupes,
-                                    last_run=datetime.datetime.now().strftime("%H:%M:%S"))
+                return notif_sync_state["read_errors"] == 0
+            new_txns, added, skipped, dupes, log = result
+            fresh = []
             if new_txns:
-                ticked = []
+                # Load the list only now, right before saving, so nothing typed meanwhile is lost.
+                transactions = await transactions_for_change()
+                if transactions is None:
+                    return False  # the alerts stay in the batch and are tried again next time
+                fresh = drop_already_recorded(new_txns, transactions)
+                for t in fresh:  # newest alert ends up on top
+                    transactions.insert(0, {k: v for k, v in t.items() if not k.startswith("_")})
+                if fresh and not await save_transactions(transactions[:10000]):
+                    return False
+            await asyncio.to_thread(_finish_inbox_sync, log)
+            notif_sync_state.update(added=added, skipped=skipped, dupes=dupes,
+                                    saved_total=notif_sync_state["saved_total"] + len(fresh),
+                                    last_run=datetime.datetime.now().strftime("%H:%M:%S"))
+            await _tick_todos_for(fresh)
+            return True
+
+        async def _tick_todos_for(fresh):
+            if fresh:
                 try:
-                    ticked = await auto_tick_todos(new_txns)
+                    ticked = await auto_tick_todos(fresh)
                 except Exception:
                     ticked = []
-                # Load the list only now, right before saving, so nothing typed meanwhile is lost.
-                transactions = await load_transactions()
-                new_txns = drop_already_recorded(new_txns, transactions)
-                for t in new_txns:
-                    t.pop("_desc", None)
-                    t.pop("_sms_db", None)
-                for t in new_txns:  # newest alert ends up on top
-                    transactions.insert(0, t)
-                await save_transactions(transactions[:10000])
                 if ticked:
                     names = ", ".join(f"“{n}”" for n in ticked[:3]) + (" and more" if len(ticked) > 3 else "")
                     native_notify("To-do done ✓", f"{names} ticked off from your bank alert.",
@@ -2779,7 +2896,9 @@ async def build_ui(page: ft.Page):
                         form_err.value = "Enter a valid amount."
                         page.update()
                         return
-                    transactions = await load_transactions()
+                    transactions = await transactions_for_change()
+                    if transactions is None:
+                        return
                     transactions.insert(0, {
                         "type": type_dd.value or "expense",
                         "category": cat_dd.value or "Other",
@@ -2938,11 +3057,7 @@ async def build_ui(page: ft.Page):
                 status_text.value = "Reading your bank SMS… this can take a minute."
                 page.update()
                 try:
-                    if start_ms is not None:
-                        await prefs.set(SMS_CURSOR_KEY, str(start_ms))
-                    before = notif_sync_state.get("added", 0)
-                    async with ingest_lock:
-                        n = await import_sms_history()
+                    n = await import_sms_history(start_ms)
                     await refresh_money_ui()
                     render()
                     status_text.value = f"Read {n} bank SMS. New ones were added; ones already in Money Tracker were skipped."
@@ -3156,7 +3271,8 @@ async def build_ui(page: ft.Page):
                     raw = await prefs.get(deleted_from_key)
                     full = json.loads(raw) if raw else []
                 except Exception:
-                    full = []
+                    storage_problem()
+                    return
                 if deleted_entry in full:
                     return  # already back (e.g. restored from a backup in the meantime)
                 full.insert(max(0, min(original_pos, len(full))), deleted_entry)
@@ -3204,24 +3320,54 @@ async def build_ui(page: ft.Page):
             pdf.cell(0, 7, f"Net: NGN {net:,.2f}", ln=True)
             pdf.ln(6)
 
-            pdf.set_font(PF, "B", 10)
-            pdf.set_fill_color(230, 230, 230)
-            pdf.cell(25, 8, "Date", border=1, fill=True)
-            pdf.cell(20, 8, "Type", border=1, fill=True)
-            pdf.cell(35, 8, "Category", border=1, fill=True)
-            pdf.cell(65, 8, "Note", border=1, fill=True)
-            pdf.cell(35, 8, "Amount", border=1, fill=True, ln=True)
+            widths = (("Date", 24), ("Time", 17), ("Category", 31), ("Details", 60), ("Charge", 22), ("Amount", 36))
 
-            pdf.set_font(PF, "", 9)
-            sorted_txns = sorted(txn_list, key=lambda t: t.get("date", ""))
-            for t in sorted_txns:
-                sign = "+" if t["type"] == "income" else "-"
-                note = pdf_text((t.get("note", "") or "-"), PF)[:35]
-                pdf.cell(25, 7, pdf_text(t.get("date", ""), PF), border=1)
-                pdf.cell(20, 7, t["type"].capitalize(), border=1)
-                pdf.cell(35, 7, pdf_text(t.get("category", "Other"), PF)[:20], border=1)
-                pdf.cell(65, 7, note, border=1)
-                pdf.cell(35, 7, f"{sign}NGN {t['amount']:,.2f}", border=1, ln=True)
+            def table_head():
+                pdf.set_font(PF, "B", 9)
+                pdf.set_fill_color(75, 0, 130)
+                pdf.set_text_color(255, 255, 255)
+                for name, w in widths:
+                    pdf.cell(w, 8, name, border=1, fill=True, align="R" if name in ("Charge", "Amount") else "L")
+                pdf.ln(8)
+                pdf.set_text_color(0, 0, 0)
+                pdf.set_font(PF, "", 8.5)
+
+            def fit(text, width):
+                """The text, shortened to what the column can really hold."""
+                text = pdf_text(text, PF)
+                if pdf.get_string_width(text) <= width - 2:
+                    return text
+                while text and pdf.get_string_width(text + "...") > width - 2:
+                    text = text[:-1]
+                return text.rstrip() + "..."
+
+            table_head()
+            for t in sorted(txn_list, key=lambda t: (t.get("date", ""), t.get("time") or "")):
+                if pdf.get_y() > 270:
+                    pdf.add_page()
+                    table_head()
+                is_in = t["type"] == "income"
+                try:
+                    hh, mm = (int(x) for x in (t.get("time") or "").split(":")[:2])
+                    when = f"{hh % 12 or 12}:{mm:02d} {'AM' if hh < 12 else 'PM'}"
+                except Exception:
+                    when = ""
+                try:
+                    day = datetime.date.fromisoformat(t.get("date", "")).strftime("%d %b %Y")
+                except Exception:
+                    day = t.get("date", "")
+                note = re.sub(r"^\s*Auto:\s*", "", t.get("note", "") or "") or ("Income" if is_in else "Expense")
+                charge = t.get("charge", 0.0) or 0.0
+                pdf.cell(24, 7, fit(day, 24), border=1)
+                pdf.cell(17, 7, when, border=1)
+                pdf.cell(31, 7, fit(t.get("category", "Other"), 31), border=1)
+                pdf.cell(60, 7, fit(note, 60), border=1)
+                pdf.cell(22, 7, f"{charge:,.2f}" if charge else "", border=1, align="R")
+                if is_in:
+                    pdf.set_text_color(0, 120, 60)
+                pdf.cell(36, 7, f"{'+' if is_in else '-'}{t['amount']:,.2f}", border=1, align="R")
+                pdf.set_text_color(0, 0, 0)
+                pdf.ln(7)
 
             return bytes(pdf.output())
 
@@ -3307,64 +3453,121 @@ async def build_ui(page: ft.Page):
             mt_status_text.value = "Annual log saved!" if file_path else "Save cancelled."
             page.update()
 
-        # -------------------- BACKUP & RESTORE (acts on the currently active profile) --------------------
-        async def backup_data(e):
-            try:
-                saved_username = await prefs.get("user_name")
-            except Exception:
-                saved_username = ""
+        # -------------------- BACKUP, RESTORE AND DAILY SAFETY COPIES --------------------
+        async def collect_backup():
+            """Everything the app has saved, as one dictionary. Fails if any part can't be read, so a
+            half-empty backup is never made."""
+            async def read(key, default):
+                raw = await prefs.get(key)
+                return json.loads(raw) if raw else default
 
             profiles_data = {}
             for i in range(1, PROFILE_COUNT + 1):
-                try:
-                    raw_txn = await prefs.get(f"money_transactions_{i}")
-                    txns = json.loads(raw_txn) if raw_txn else []
-                except Exception:
-                    txns = []
-                try:
-                    raw_budget = await prefs.get(f"category_budgets_{i}")
-                    budgets = json.loads(raw_budget) if raw_budget else {}
-                except Exception:
-                    budgets = {}
-                try:
-                    raw_qa = await prefs.get(f"quick_add_shortcuts_{i}")
-                    quick = json.loads(raw_qa) if raw_qa else []
-                except Exception:
-                    quick = []
-                profiles_data[str(i)] = {"transactions": txns, "budgets": budgets, "quick_add": quick,
-                                         "recurring": await load_recurring(i)}
+                profiles_data[str(i)] = {
+                    "transactions": await read(f"money_transactions_{i}", []),
+                    "budgets": await read(f"category_budgets_{i}", {}),
+                    "quick_add": await read(f"quick_add_shortcuts_{i}", []),
+                    "recurring": await read(f"recurring_rules_{i}", []),
+                }
 
-            # Everything else you'd hate to lose on a new phone: Ajo groups, your custom
-            # categories, alert rules and saved salary calculations.
+            # Everything else you'd hate to lose on a new phone: Ajo groups, debts, goals, your
+            # custom categories, alert rules and saved salary calculations.
             extras = {}
             for key in BACKUP_EXTRA_KEYS:
-                try:
-                    val = await prefs.get(key)
-                    if val:
-                        extras[key] = val
-                except Exception:
-                    pass
-
+                val = await prefs.get(key)
+                if val:
+                    extras[key] = val
             settings = {}
             for key in BACKUP_SETTING_KEYS:
-                try:
-                    val = await prefs.get(key)
-                    if val not in (None, ""):
-                        settings[key] = str(val)
-                except Exception:
-                    pass
+                val = await prefs.get(key)
+                if val not in (None, ""):
+                    settings[key] = str(val)
             if settings:
                 extras["settings"] = settings
 
-            backup_obj = {
+            return {
                 "app": "Naira Finance Hub",
                 "backup_version": 3,
                 "extras": extras,
                 "created": datetime.datetime.now().isoformat(),
-                "user_name": saved_username or "",
-                "profile_names": profile_names_state,
+                "user_name": (await prefs.get("user_name")) or "",
+                "profile_names": dict(profile_names_state),
                 "profiles": profiles_data,
             }
+
+        # The app also keeps its own copy of everything, once a day, in its private folder. If a
+        # record is ever lost or changed by mistake, one of the last 7 days can be put back.
+        SAFETY_NAME = re.compile(r"(\d{4}-\d{2}-\d{2})_(\d+)(_before)?\.nfh")
+
+        def safety_dir():
+            base = os.getenv("FLET_APP_STORAGE_DATA")
+            return os.path.join(base, "safety_copies") if base else None
+
+        def list_safety_copies():
+            """[{path, date, entries, before}], newest first."""
+            folder = safety_dir()
+            out = []
+            try:
+                for name in os.listdir(folder):
+                    m = SAFETY_NAME.fullmatch(name)
+                    if m:
+                        path = os.path.join(folder, name)
+                        out.append({"path": path, "date": m.group(1), "entries": int(m.group(2)),
+                                    "before": bool(m.group(3)), "saved": os.path.getmtime(path)})
+            except (OSError, TypeError):
+                return []
+            return sorted(out, key=lambda c: c["saved"], reverse=True)
+
+        async def make_safety_copy(before_restore=False):
+            """Returns True if a copy was written. An empty app is not copied."""
+            folder = safety_dir()
+            if not folder:
+                return False
+            data = await collect_backup()
+            entries = sum(len(p["transactions"]) for p in data["profiles"].values())
+            if not entries and not any(k != "settings" for k in data["extras"]):
+                return False
+            today_s = datetime.date.today().isoformat()
+
+            def write():
+                os.makedirs(folder, exist_ok=True)
+                path = os.path.join(folder, f"{today_s}_{entries}{'_before' if before_restore else ''}.nfh")
+                with open(path + ".tmp", "wb") as f:
+                    f.write(zlib.compress(json.dumps(data).encode("utf-8"), 6))
+                os.replace(path + ".tmp", path)
+                copies = list_safety_copies()
+                daily = [c for c in copies if not c["before"]]
+                seen_days, keep = set(), set()
+                for c in daily:                       # the newest copy of each of the last 7 days
+                    if c["date"] not in seen_days and len(seen_days) < 7:
+                        seen_days.add(c["date"])
+                        keep.add(c["path"])
+                if daily:                             # and always the fullest one
+                    keep.add(max(daily, key=lambda c: c["entries"])["path"])
+                keep |= {c["path"] for c in [c for c in copies if c["before"]][:2]}
+                for c in copies:
+                    if c["path"] not in keep:
+                        try:
+                            os.remove(c["path"])
+                        except OSError:
+                            pass
+            await asyncio.to_thread(write)
+            return True
+
+        async def daily_safety_copy():
+            try:
+                today_s = datetime.date.today().isoformat()
+                if not any(c["date"] == today_s and not c["before"] for c in list_safety_copies()):
+                    await make_safety_copy()
+            except Exception:
+                pass  # e.g. a list couldn't be read: better no copy than a half-empty one
+
+        async def backup_data(e):
+            try:
+                backup_obj = await collect_backup()
+            except Exception:
+                storage_problem()
+                return
             backup_bytes, ext = make_branded_file("backup_card.png", json.dumps(backup_obj).encode("utf-8"))
 
             file_path = await picker_save_file(
@@ -3374,8 +3577,87 @@ async def build_ui(page: ft.Page):
                 allowed_extensions=[ext],
                 src_bytes=backup_bytes,
             )
+            file_path = file_path or (page.web and file_path is None)  # web: the browser downloads it and returns nothing
+            if file_path:
+                await prefs.set("last_backup_on", datetime.date.today().isoformat())
             page.show_dialog(ft.SnackBar(ft.Text("Backup saved for all 3 profiles! Keep this file somewhere safe." if file_path else "Backup cancelled.", color="white"), bgcolor=PURPLE_TEXT, duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
             page.update()
+
+        async def open_backup_dialog(e=None):
+            last = await prefs.get("last_backup_on")
+            try:
+                last_d = datetime.date.fromisoformat(last)
+                ago = (datetime.date.today() - last_d).days
+                last_text = (f"Last backup file: {last_d.strftime('%d %b %Y').lstrip('0')} "
+                             f"({'today' if ago == 0 else 'yesterday' if ago == 1 else f'{ago} days ago'})")
+                last_color = "#2E7D32" if ago <= 30 else "#C62828"
+            except (TypeError, ValueError):
+                last_text, last_color = "You haven't saved a backup file yet.", "#C62828"
+
+            async def save_now(ev):
+                page.pop_dialog()
+                await backup_data(ev)
+
+            async def pick_file(ev):
+                page.pop_dialog()
+                await restore_data(ev)
+
+            def copy_row(c):
+                d = datetime.date.fromisoformat(c["date"])
+                days = (datetime.date.today() - d).days
+                when = "Today" if days == 0 else "Yesterday" if days == 1 else d.strftime("%a %d %b").replace(" 0", " ")
+                what = f"{c['entries']} entr{'y' if c['entries'] == 1 else 'ies'}" + (", before your last restore" if c["before"] else "")
+
+                async def put_back(ev):
+                    page.pop_dialog()
+
+                    def read():
+                        with open(c["path"], "rb") as f:
+                            return json.loads(zlib.decompress(f.read()).decode("utf-8"))
+                    try:
+                        ask_restore(await asyncio.to_thread(read))
+                    except Exception:
+                        page.show_dialog(ft.SnackBar(ft.Text("That copy couldn't be opened. Please choose another one.", color="white"),
+                                                     bgcolor="#C62828", behavior=ft.SnackBarBehavior.FLOATING,
+                                                     margin=ft.Margin.only(bottom=300, left=10, right=10)))
+                        page.update()
+
+                return ft.Row(
+                    [ft.Icon(ft.Icons.HISTORY_ROUNDED, color=PURPLE_TEXT, size=18),
+                     ft.Column([ft.Text(when, color=PURPLE_TEXT, size=13, weight=ft.FontWeight.BOLD),
+                                ft.Text(what, color="#666666", size=11)], spacing=0, tight=True, expand=True),
+                     ft.TextButton("Put back", on_click=put_back, style=ft.ButtonStyle(color="#C62828"))],
+                    spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+            copies = list_safety_copies()
+            page.show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF",
+                title=ft.Text("Backup & restore", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(
+                    content=ft.Column(
+                        [
+                            ft.Text(last_text, color=last_color, size=13, weight=ft.FontWeight.BOLD),
+                            ft.ElevatedButton(content=ft.Text("Save a backup file", color="white", weight=ft.FontWeight.BOLD),
+                                              on_click=save_now, style=ft.ButtonStyle(bgcolor="#2E8B57")),
+                            ft.OutlinedButton(content=ft.Text("Restore from a file", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                                              on_click=pick_file, style=ft.ButtonStyle(side=ft.BorderSide(1, PURPLE_TEXT))),
+                            ft.Divider(height=1, color="#DDDDDD"),
+                            ft.Text("Copies on this phone", color=PURPLE_TEXT, size=13, weight=ft.FontWeight.BOLD),
+                            ft.Text("The app keeps a copy of everything once a day, for 7 days. Deleting the app deletes "
+                                    "them too, so save a backup file as well.", color="#666666", size=11),
+                        ] + ([copy_row(c) for c in copies] or
+                             [ft.Text("No copy yet. The first one is made a few seconds after you open the app with records in it.",
+                                      color="#666666", size=12)]),
+                        tight=True, spacing=10, horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                    ),
+                    width=300,
+                ),
+                actions=[
+                    ft.TextButton("How it works", on_click=lambda ev: (page.pop_dialog(), show_backup_help(ev)), style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                    ft.TextButton("Close", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                ],
+                actions_alignment=ft.MainAxisAlignment.END,
+            ))
 
         async def restore_data(e):
             result = await picker_pick_files(
@@ -3415,35 +3697,50 @@ async def build_ui(page: ft.Page):
                     page.update()
                     return
 
-                created = str(backup_obj.get("created", ""))[:10]
-
-                async def do_restore(ev):
-                    page.pop_dialog()
-                    try:
-                        await apply_backup(backup_obj)
-                    except Exception:
-                        page.show_dialog(ft.SnackBar(ft.Text("Restore failed — your current data was not changed by the failed step. Please try again.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                        page.update()
-
-                page.show_dialog(ft.AlertDialog(
-                    scrollable=True, modal=True, bgcolor="#FFFFFF",
-                    title=ft.Text("Restore this backup?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-                    content=ft.Text(
-                        (f"Backup made on {created}.\n\n" if created else "") +
-                        "Your Money Tracker transactions, budgets, Quick Add shortcuts and repeating entries on this "
-                        "phone will be REPLACED by the ones in the backup. Ajo groups, categories, alert rules and "
-                        "savings goals from the backup are added to what you already have.",
-                        color=DARK_TEXT, size=13),
-                    actions=[
-                        ft.TextButton("Cancel", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
-                        ft.ElevatedButton("Restore", on_click=do_restore, style=ft.ButtonStyle(bgcolor="#C62828", color="white")),
-                    ],
-                    actions_alignment=ft.MainAxisAlignment.END,
-                ))
-                page.update()
+                ask_restore(backup_obj)
             except Exception:
                 page.show_dialog(ft.SnackBar(ft.Text("That doesn't look like a valid backup file.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
                 page.update()
+
+        def ask_restore(backup_obj):
+            try:
+                made = datetime.date.fromisoformat(str(backup_obj.get("created", ""))[:10]).strftime("%d %B %Y").lstrip("0")
+            except ValueError:
+                made = ""
+            entries = sum(len(p.get("transactions") or []) for p in (backup_obj.get("profiles") or {}).values())
+            entries = entries or len(backup_obj.get("money_transactions") or [])
+
+            async def do_restore(ev):
+                page.pop_dialog()
+                try:
+                    await make_safety_copy(before_restore=True)  # so this restore can itself be undone
+                except Exception:
+                    pass
+                prefs.restoring = True
+                try:
+                    await apply_backup(backup_obj)
+                except Exception:
+                    page.show_dialog(ft.SnackBar(ft.Text("The restore stopped before the end. Please try it again.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
+                    page.update()
+                finally:
+                    prefs.restoring = False
+
+            page.show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF",
+                title=ft.Text("Restore this backup?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Text(
+                    (f"Made on {made}, with {entries} entries.\n\n" if made else "") +
+                    "Your Money Tracker entries, budgets, Quick Add shortcuts and repeating entries on this phone will be "
+                    "REPLACED by the ones in it. Ajo groups, debts, categories, to-dos and savings goals are added to what "
+                    "you already have.",
+                    color=DARK_TEXT, size=13),
+                actions=[
+                    ft.TextButton("Cancel", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                    ft.ElevatedButton("Restore", on_click=do_restore, style=ft.ButtonStyle(bgcolor="#C62828", color="white")),
+                ],
+                actions_alignment=ft.MainAxisAlignment.END,
+            ))
+            page.update()
 
         async def apply_backup(backup_obj):
             if "profiles" in backup_obj:
@@ -3550,6 +3847,15 @@ async def build_ui(page: ft.Page):
                 cur.extend(t for t in b_todos if t["id"] not in have)
                 await prefs.set("month_todos", json.dumps(cur))
 
+            # Debts: add the ones this phone doesn't have yet.
+            b_debts = [d for d in parse("debts", []) if isinstance(d, dict) and d.get("id")]
+            if b_debts:
+                cur = await get_json("debts", [])
+                cur = cur if isinstance(cur, list) else []
+                have = {d.get("id") for d in cur if isinstance(d, dict)}
+                cur.extend(d for d in b_debts if d["id"] not in have)
+                await prefs.set("debts", json.dumps(cur))
+
             # Saved salary calculations: only fill in if this phone has none.
             if "salary_history" in extras and not await get_json("salary_history", []):
                 await prefs.set("salary_history", extras["salary_history"])
@@ -3558,41 +3864,39 @@ async def build_ui(page: ft.Page):
             dlg = ft.AlertDialog(scrollable=True, 
                 modal=True,
                 bgcolor="#FFFFFF",
-                title=ft.Text("Backup & Restore — How It Works", color="#C62828", weight=ft.FontWeight.BOLD),
+                title=ft.Text("How backup works", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
                     content=ft.Column(
                         [
                             ft.Text(
-                                "This app has no login or account — everything lives only on this phone. Backup & Restore lets you keep a safe copy so nothing is lost.",
+                                "This app has no login. Everything is saved on this phone only, so a backup file is the only way "
+                                "to move to a new phone or to come back after deleting the app.",
                                 color=DARK_TEXT, size=13
                             ),
-                            ft.Text("📤 Backup", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
+                            ft.Text("Saving a backup file", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
                             ft.Text(
-                                "Tap 'Backup Data' to save everything into one file: all 3 profiles (transactions, budgets, Quick Add shortcuts, repeating entries and profile names), your Ajo groups, savings goals, custom categories, alert rules and saved salary calculations. Your App Lock PIN is not included. Choose where to save it — Downloads, Google Drive, or email it to yourself.",
+                                "One file holds everything: all 3 profiles, your Ajo groups, debts, savings goals, to-dos, categories "
+                                "and saved salary calculations. Your app lock PIN is not in it. Save it to Google Drive or email it to "
+                                "yourself, not only to this phone.",
                                 color=DARK_TEXT, size=12
                             ),
-                            ft.Text("📥 Restore", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
+                            ft.Text("What the file looks like", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
                             ft.Text(
-                                "On a new phone, or after reinstalling the app, tap 'Restore Data' and select your saved backup file. Your transactions will load right back in.",
+                                "It looks like a picture with the Naira Finance Hub logo and the word BACKUP. Your records are inside "
+                                "that picture. Older .json backups still work too.",
                                 color=DARK_TEXT, size=12
                             ),
-                            ft.Text("🖼 How to spot your backup", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
+                            ft.Text("Sending it on WhatsApp", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
                             ft.Text(
-                                "Your backup is saved as a picture with the Naira Finance Hub logo and the word BACKUP on it "
-                                "(e.g. NairaFinanceHub_Backup_2026-10-04.png). Your data is safely stored inside that picture. "
-                                "Older .json backups can still be restored.",
-                                color=DARK_TEXT, size=12
-                            ),
-                            ft.Text("💬 Sharing on WhatsApp", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
-                            ft.Text(
-                                "Always send the backup (or a shared Ajo group file) as a DOCUMENT: tap 📎 → Document, then pick the file. "
-                                "Do NOT send it as a photo or from the Gallery — WhatsApp shrinks photos and the data inside is lost. "
-                                "The same applies to Telegram and email: attach it as a file, not as an image.",
+                                "Send it as a DOCUMENT (📎, then Document), never as a photo. WhatsApp shrinks photos and the records "
+                                "inside are lost. Ajo group files work the same way.",
                                 color=DARK_TEXT, size=12, weight=ft.FontWeight.BOLD
                             ),
+                            ft.Text("Copies on this phone", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
                             ft.Text(
-                                "⚠ Back up regularly, and keep the file somewhere safe. If the file is lost, the data inside it cannot be recovered.",
-                                color="#C62828", size=12, weight=ft.FontWeight.BOLD
+                                "Once a day the app also keeps its own copy, for 7 days. Use one if an entry was deleted or changed by "
+                                "mistake. Before every restore the app makes a copy first, so a restore can be undone.",
+                                color=DARK_TEXT, size=12
                             ),
                         ],
                         spacing=10, tight=True,
@@ -3697,6 +4001,8 @@ async def build_ui(page: ft.Page):
             current_view_date["month"] = datetime.date.today().month
             page.pop_dialog()
             await refresh_money_ui()
+            await refresh_quick_add_row()  # the shortcuts belong to the profile too
+            await refresh_home_ui()
             page.update()
 
         def open_rename_dialog(profile_num):
@@ -3876,7 +4182,7 @@ async def build_ui(page: ft.Page):
             )
             edit_amount_input.on_change = with_length_warning(edit_amount_input, 15)
             edit_charge_input = NFTextField(
-                value=str(entry.get("charge", "")) if entry.get("charge") else "",
+                value=_plain_amount(entry.get("charge")) if entry.get("charge") else "",
                 keyboard_type=ft.KeyboardType.NUMBER, max_length=15,
                 hint_text="e.g. bank/POS fee",
                 bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT,
@@ -4012,7 +4318,9 @@ async def build_ui(page: ft.Page):
                     page.update()
                     return
 
-                full = await load_transactions()
+                full = await transactions_for_change()
+                if full is None:
+                    return
                 pos = find_txn_index(full, actual_idx, entry)
                 if pos >= 0:
                     full[pos]["type"] = edit_type_state["value"]
@@ -4047,7 +4355,9 @@ async def build_ui(page: ft.Page):
                         behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
 
             async def delete_from_edit(e):
-                full = await load_transactions()
+                full = await transactions_for_change()
+                if full is None:
+                    return
                 deleted_entry = None
                 pos = find_txn_index(full, actual_idx, entry)
                 if pos >= 0:
@@ -4072,7 +4382,7 @@ async def build_ui(page: ft.Page):
                             field_with_caption("Note", edit_note_input, on_white=True),
                             field_with_caption("Date", edit_date_button, on_white=True),
                             field_with_caption("Time", edit_time_button, on_white=True),
-                            remember_box,
+                            *([remember_box] if alerts_on else []),
                             edit_error_text,
                         ],
                         tight=True, spacing=15,
@@ -4093,9 +4403,10 @@ async def build_ui(page: ft.Page):
         async def refresh_money_ui():
             # Reading captured alerts used to run on EVERY screen refresh (each add, edit, delete,
             # month change). Now it runs at most once every 20 s; "Check now" still runs it at once.
-            if time.monotonic() - last_auto_ingest["t"] > 20:
+            # It runs in the background, so the page never waits for it.
+            if alerts_on and time.monotonic() - last_auto_ingest["t"] > 20:
                 last_auto_ingest["t"] = time.monotonic()
-                await ingest_pending_notifications()
+                asyncio.create_task(ingest_then_refresh())
             mt_month_label.value = datetime.date(current_view_date["year"], current_view_date["month"], 1).strftime("%B %Y")
 
             def bouncy_icon(cat, size=16, color="white"):
@@ -4308,7 +4619,7 @@ async def build_ui(page: ft.Page):
                                              color="white", weight=ft.FontWeight.BOLD, size=13))
                     breakdown.append(compare_row(this_label, this_spent, "#FF6B6B"))
                     breakdown.append(compare_row(last_label, last_spent, "#64B5F6"))
-                    if last_spent > 0:
+                    if last_spent > 0 and this_spent > 0:
                         diff = (this_spent - last_spent) / last_spent * 100.0
                         versus = "at this point last month" if viewing_now else "the month before"
                         if abs(diff) < 1:
@@ -4340,48 +4651,48 @@ async def build_ui(page: ft.Page):
                     )
                     for cat, kind, amt in sorted_cats_full
                 ]
-
-                budgets = await load_budgets()
-                if budgets:
-                    budget_rows = []
-                    for cat, limit in budgets.items():
-                        spent = category_totals.get(cat, {}).get("expense", 0.0)
-                        pct = (spent / limit * 100.0) if limit > 0 else 0.0
-                        if pct >= 100:
-                            status_color = "#C62828"
-                            status_text = f"Over budget! ₦{spent:,.0f} of ₦{limit:,.0f}"
-                        elif pct >= 80:
-                            status_color = "#FF8C00"
-                            status_text = f"{pct:.0f}% used — ₦{spent:,.0f} of ₦{limit:,.0f}"
-                        else:
-                            status_color = "#2E8B57"
-                            status_text = f"{pct:.0f}% used — ₦{spent:,.0f} of ₦{limit:,.0f}"
-                        budget_rows.append(
-                            ft.Column(
-                                [
-                                    ft.Row([bouncy_icon(cat), ft.Text(f"{cat} Budget", color="white", size=12, weight=ft.FontWeight.BOLD)], spacing=6),
-                                    ft.Container(
-                                        content=ft.Container(
-                                            width=min(pct, 100) * 2.2,
-                                            height=8,
-                                            bgcolor=status_color,
-                                            border_radius=4,
-                                        ),
-                                        width=220, height=8, bgcolor=ft.Colors.with_opacity(0.2, ft.Colors.WHITE), border_radius=4,
-                                        alignment=ft.Alignment(-1, 0),
-                                    ),
-                                    ft.Text(status_text, color=status_color, size=11, weight=ft.FontWeight.BOLD),
-                                ],
-                                spacing=4,
-                            )
-                        )
-                    category_rows.append(ft.Divider(height=1, color="#4B0082"))
-                    category_rows.append(ft.Text("Budgets", color="white", weight=ft.FontWeight.BOLD, size=13))
-                    category_rows.extend(budget_rows)
-
-                mt_category_list_view.controls = category_rows
             else:
-                mt_category_list_view.controls = [ft.Text("No transactions this month yet.", color="white", size=12)]
+                category_rows = [ft.Text("No transactions this month yet.", color="white", size=12)]
+
+            budgets = await load_budgets()
+            if budgets:
+                budget_rows = []
+                for cat, limit in budgets.items():
+                    spent = category_totals.get(cat, {}).get("expense", 0.0)
+                    pct = (spent / limit * 100.0) if limit > 0 else 0.0
+                    if pct >= 100:
+                        status_color, text_color = "#EF5350", MONEY_RED
+                        status_text = f"Over budget: ₦{spent:,.0f} of ₦{limit:,.0f}"
+                    elif pct >= 80:
+                        status_color, text_color = "#FFA726", "#FFB74D"
+                        status_text = f"{pct:.0f}% used: ₦{spent:,.0f} of ₦{limit:,.0f}"
+                    else:
+                        status_color, text_color = "#43A047", MONEY_GREEN
+                        status_text = f"{pct:.0f}% used: ₦{spent:,.0f} of ₦{limit:,.0f}"
+                    budget_rows.append(
+                        ft.Column(
+                            [
+                                ft.Row([bouncy_icon(cat), ft.Text(f"{cat} Budget", color="white", size=12, weight=ft.FontWeight.BOLD)], spacing=6),
+                                ft.Container(
+                                    content=ft.Container(
+                                        width=min(pct, 100) * 2.2,
+                                        height=8,
+                                        bgcolor=status_color,
+                                        border_radius=4,
+                                    ),
+                                    width=220, height=8, bgcolor=ft.Colors.with_opacity(0.2, ft.Colors.WHITE), border_radius=4,
+                                    alignment=ft.Alignment(-1, 0),
+                                ),
+                                ft.Text(status_text, color=text_color, size=11, weight=ft.FontWeight.BOLD),
+                            ],
+                            spacing=4,
+                        )
+                    )
+                category_rows.append(ft.Divider(height=1, color="#4B0082"))
+                category_rows.append(ft.Text("Budgets", color="white", weight=ft.FontWeight.BOLD, size=13))
+                category_rows.extend(budget_rows)
+
+            mt_category_list_view.controls = category_rows
 
             def make_delete(actual_idx, entry):
                 async def _delete(e):
@@ -4389,7 +4700,9 @@ async def build_ui(page: ft.Page):
                         return  # ignore a second tap while the first delete is still saving
                     txn_busy["value"] = True
                     try:
-                        full = await load_transactions()
+                        full = await transactions_for_change()
+                        if full is None:
+                            return
                         deleted_entry = None
                         pos = find_txn_index(full, actual_idx, entry)
                         if pos >= 0:
@@ -4410,11 +4723,14 @@ async def build_ui(page: ft.Page):
                         "category": source_entry.get("category", "Other"),
                         "amount": source_entry.get("amount", 0),
                         "charge": source_entry.get("charge", 0.0),
-                        "note": source_entry.get("note", ""),
+                        # you repeated it yourself, so it is not a bank alert any more
+                        "note": re.sub(r"^\s*Auto:\s*", "", source_entry.get("note", "") or ""),
                         "date": datetime.date.today().isoformat(),
                         "time": datetime.datetime.now().strftime("%H:%M"),
                     }
-                    full = await load_transactions()
+                    full = await transactions_for_change()
+                    if full is None:
+                        return
                     full.insert(0, new_entry)
                     full = full[:10000]
                     await save_transactions(full)
@@ -4450,7 +4766,8 @@ async def build_ui(page: ft.Page):
             display_filtered.sort(key=_when_key, reverse=True)
 
             rows = []
-            for actual_idx, t in display_filtered[:30]:
+            shown = max(30, mt_shown["n"])
+            for actual_idx, t in display_filtered[:shown]:
                 color = "#5DE88C" if t["type"] == "income" else "#FF6B6B"  # brighter so it reads on the dark card
                 sign = "+" if t["type"] == "income" else "-"
                 note = (t.get("note", "") or "").strip()
@@ -4498,15 +4815,28 @@ async def build_ui(page: ft.Page):
                         ink=True,
                     )
                 )
+            left_over = len(display_filtered) - shown
+            if left_over > 0:
+                async def show_more(e):
+                    mt_shown["n"] = shown + 30
+                    await refresh_money_ui()
+                rows.append(ft.TextButton(
+                    content=ft.Text(f"Show older entries ({left_over} more)", color="#FFD54F", weight=ft.FontWeight.BOLD, size=13),
+                    on_click=show_more))
             if rows:
                 mt_transactions_list_view.controls = rows
+            elif txn_read["failed"]:
+                mt_transactions_list_view.controls = [ft.Text(
+                    "Your saved entries couldn't be read just now. Nothing is lost: close the app fully and open it again.",
+                    color=MONEY_RED, size=13)]
             elif search_q:
-                mt_transactions_list_view.controls = [ft.Text(f"No results for '{mt_search_input.value}'.", color=DARK_TEXT, size=12)]
+                mt_transactions_list_view.controls = [ft.Text(f"No results for '{mt_search_input.value}'.", color="#DDDDDD", size=13)]
             else:
-                mt_transactions_list_view.controls = [ft.Text("No transactions this month. Tap a row to edit.", color=DARK_TEXT, size=12)]
+                mt_transactions_list_view.controls = [ft.Text("Nothing recorded this month yet.", color="#DDDDDD", size=13)]
             page.update()
 
         async def go_prev_month(e):
+            mt_shown["n"] = 30
             m = current_view_date["month"] - 1
             y = current_view_date["year"]
             if m < 1:
@@ -4515,6 +4845,7 @@ async def build_ui(page: ft.Page):
             await refresh_money_ui()
 
         async def go_next_month(e):
+            mt_shown["n"] = 30
             m = current_view_date["month"] + 1
             y = current_view_date["year"]
             if m > 12:
@@ -4566,7 +4897,9 @@ async def build_ui(page: ft.Page):
             }
             if not mt_selected_date["value"]:
                 entry["time"] = datetime.datetime.now().strftime("%H:%M")  # logged now -> keep the time
-            transactions = await load_transactions()
+            transactions = await transactions_for_change()
+            if transactions is None:
+                return
             transactions.insert(0, entry)
             transactions = transactions[:10000]
             await save_transactions(transactions)
@@ -4600,7 +4933,9 @@ async def build_ui(page: ft.Page):
                         "date": datetime.date.today().isoformat(),
                         "time": datetime.datetime.now().strftime("%H:%M"),
                     }
-                    full = await load_transactions()
+                    full = await transactions_for_change()
+                    if full is None:
+                        return
                     full.insert(0, entry)
                     full = full[:10000]
                     await save_transactions(full)
@@ -4961,17 +5296,12 @@ async def build_ui(page: ft.Page):
             rows = [
                 make_option_row(ft.Icons.PICTURE_AS_PDF_ROUNDED, "Export Month (PDF)", "#C62828", export_month_pdf),
                 make_option_row(ft.Icons.PICTURE_AS_PDF_ROUNDED, "Export Year (PDF)", "#C62828", export_year_pdf),
-                make_option_row(ft.Icons.BACKUP_ROUNDED, "Backup Data", "#1E88E5", backup_data),
-                make_option_row(ft.Icons.RESTORE_ROUNDED, "Restore Data", "#1E88E5", restore_data),
-                make_sync_option_row(ft.Icons.HELP_OUTLINE_ROUNDED, "Backup & Restore Help", "#1E88E5", show_backup_help),
+                make_option_row(ft.Icons.BACKUP_ROUNDED, "Backup & restore", "#1E88E5", open_backup_dialog),
                 make_option_row(ft.Icons.REPEAT_ROUNDED, "Repeating Entries", "#2E8B57", manage_recurring_dialog),
                 make_option_row(ft.Icons.FLASH_ON_ROUNDED, "Quick Add Shortcuts", "#2E8B57", manage_quick_add_dialog),
                 make_option_row(ft.Icons.CATEGORY_ROUNDED, "Manage Categories", "#2E8B57", manage_categories_dialog),
             ]
-            # Show the button once the listener has captured anything at all (these files are
-            # only ever created by the personal build's notification listener).
-            if any(os.path.exists(f) for f in (NOTIF_INBOX_FILE, NOTIF_INBOX_FILE + ".processing",
-                                               NOTIF_SEEN_PACKAGES_FILE, NOTIF_RECENT_FILE)):
+            if is_personal_build():
                 rows.append(make_option_row(ft.Icons.SYNC_ROUNDED, "Notification Sync", "#2E8B57", open_notification_sync_dialog))
             show_menu_dialog("Money Tracker Options", rows, min(520, 54 * len(rows) + 8),
                              back_to=open_more_options_menu if from_main_menu else None)
@@ -5379,6 +5709,15 @@ async def build_ui(page: ft.Page):
                     pdf.cell(0, 8, "This Ajo cycle is complete.", ln=True)
                     pdf.ln(4)
 
+            owing = logic.ajo_still_owing(group)
+            if owing:
+                pdf.set_font(PF, "B", 12)
+                pdf.cell(0, 8, f"Still Owing From Earlier Rounds ({len(owing)})", ln=True)
+                pdf.set_font(PF, "", 10)
+                for o in owing:
+                    pdf.cell(0, 6, _san(f"{o['member']}: NGN {o['amount']:,.2f} to {o['collector']} (round {o['round']})"), ln=True)
+                pdf.ln(4)
+
             history = group.get("history", [])
             if history:
                 pdf.set_font(PF, "B", 12)
@@ -5410,7 +5749,7 @@ async def build_ui(page: ft.Page):
                         [
                             ft.Text("You're not in any Ajo group yet.", color="white", size=14, text_align=ft.TextAlign.CENTER),
                             ft.ElevatedButton("Create Your First Group", on_click=create_ajo_group_dialog, style=ft.ButtonStyle(bgcolor="#8E24AA", color="white")),
-                            ft.Text("— or —", color="#888888", size=12),
+                            ft.Text("or", color="#DDDDDD", size=13),
                             ft.ElevatedButton(
                                 content=ft.Row([ft.Icon(ft.Icons.DOWNLOAD_ROUNDED, color="white", size=18), ft.Text("Import a Shared Group", color="white", weight=ft.FontWeight.BOLD)], spacing=8, tight=True),
                                 on_click=import_ajo_group,
@@ -6131,7 +6470,7 @@ async def build_ui(page: ft.Page):
                             [
                                 ft.Text(f"#{i + 1} of {len(chosen_order)}", color="#FFD700", weight=ft.FontWeight.BOLD, size=20),
                                 ft.Text(name, color="white", weight=ft.FontWeight.BOLD, size=40, text_align=ft.TextAlign.CENTER),
-                                ft.Text(month_labels[i], color="#2E8B57", weight=ft.FontWeight.BOLD, size=20),
+                                ft.Text(month_labels[i], color=MONEY_GREEN, weight=ft.FontWeight.BOLD, size=20),
                             ],
                             horizontal_alignment=ft.CrossAxisAlignment.CENTER, alignment=ft.MainAxisAlignment.CENTER, spacing=14, expand=True,
                         )
@@ -6218,7 +6557,7 @@ async def build_ui(page: ft.Page):
                                 [
                                     ft.Text("Set Up Your Group", color="white", weight=ft.FontWeight.BOLD, size=15),
                                     ft.TextButton(
-                                        content=ft.Row([ft.Icon(ft.Icons.UNDO_ROUNDED, color="#C62828", size=14), ft.Text("Discard", color="#C62828", size=12)], spacing=4),
+                                        content=ft.Row([ft.Icon(ft.Icons.UNDO_ROUNDED, color=MONEY_RED, size=14), ft.Text("Discard", color=MONEY_RED, size=12)], spacing=4),
                                         on_click=discard_setup,
                                     ) if (is_admin and has_something_to_discard) else ft.Container(width=0),
                                 ],
@@ -6261,6 +6600,40 @@ async def build_ui(page: ft.Page):
                     pass
                 return
 
+            def owing_card():
+                """Members who hadn't paid when the admin moved on. The admin ticks them when they pay."""
+                owing = logic.ajo_still_owing(active_group)
+                if not owing:
+                    return ft.Container(height=0)
+
+                def make_paid_late(item):
+                    async def _paid(e):
+                        for h in active_group.get("history", []):
+                            if h.get("round") == item["round"] and item["member"] in (h.get("unpaid") or []):
+                                h["unpaid"].remove(item["member"])
+                                h["amount"] = float(h.get("amount") or 0) + item["amount"]
+                                h.setdefault("paid_late", []).append({"member": item["member"], "date": datetime.date.today().isoformat()})
+                                if not h["unpaid"]:
+                                    h.pop("unpaid")
+                                break
+                        await save_ajo_groups(groups)
+                        await refresh_ajo_ui()
+                        await refresh_home_ui()
+                        snack(f"{item['member']}'s payment for round {item['round']} is recorded.", color="#2E8B57")
+                    return _paid
+
+                rows = [ft.Text(f"Still owing from earlier rounds ({len(owing)})", color=MONEY_RED, weight=ft.FontWeight.BOLD, size=14)]
+                for item in owing:
+                    rows.append(ft.Row(
+                        [ft.Column([ft.Text(item["member"], color="white", size=14, weight=ft.FontWeight.BOLD),
+                                    ft.Text(f"Round {item['round']}, {fmt_money(item['amount'], 0)} to {item['collector']}", color="#DDDDDD", size=12)],
+                                   spacing=0, tight=True, expand=True)]
+                        + ([ft.OutlinedButton(content=ft.Text("Has paid", color=MONEY_GREEN, weight=ft.FontWeight.BOLD, size=12),
+                                              on_click=make_paid_late(item), style=ft.ButtonStyle(side=ft.BorderSide(1, MONEY_GREEN)))] if is_admin else []),
+                        spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER))
+                return ft.Container(ft.Column(rows, spacing=8, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+                                    padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.18, ft.Colors.RED))
+
             # Group has an order set — show round tracker
             order = active_group["order"]
             current_round = active_group.get("current_round", 1)
@@ -6295,7 +6668,8 @@ async def build_ui(page: ft.Page):
                         [
                             ft.Text("🎉 This Ajo Cycle is Complete!", color="#FFD700", weight=ft.FontWeight.BOLD, size=17, text_align=ft.TextAlign.CENTER),
                             ft.Text("Everyone has collected their round.", color="white", size=13, text_align=ft.TextAlign.CENTER),
-                            ft.Divider(height=1, color="#4B0082"),
+                            owing_card(),
+                            ft.Divider(height=1, color=ft.Colors.with_opacity(0.2, ft.Colors.WHITE)),
                             ft.Text("History", color="white", weight=ft.FontWeight.BOLD, size=13),
                             ft.Column(history_rows, spacing=6),
                             ft.Divider(height=1, color="#4B0082"),
@@ -6445,7 +6819,7 @@ async def build_ui(page: ft.Page):
 
             due_day = active_group.get("due_day", "")
             countdown_text = ""
-            countdown_color = "#2E8B57"
+            countdown_color = MONEY_GREEN
             countdown_fill_ratio = 1.0
             if current_round - 1 < len(round_months):
                 y_str, m_str = round_months[current_round - 1].split("-")
@@ -6467,7 +6841,7 @@ async def build_ui(page: ft.Page):
                         safe_due_day = min(due_day, last_day_of_month)
                         actual_due_date = datetime.date(due_year, due_month, safe_due_day)
                         days_left = (actual_due_date - datetime.date.today()).days
-                        countdown_color = blend_countdown_color(days_left)
+                        countdown_color = MONEY_RED if days_left <= 0 else ("#FFB74D" if days_left <= 7 else MONEY_GREEN)
                         countdown_fill_ratio = max(0.05, min(1.0, days_left / 30))
                         if days_left > 1:
                             countdown_text = f"⏰ {days_left} days left"
@@ -6500,9 +6874,9 @@ async def build_ui(page: ft.Page):
                 return ft.Container(
                     content=ft.Row(
                         [
-                            ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED if paid else ft.Icons.RADIO_BUTTON_UNCHECKED, color="#2E8B57" if paid else "#888888", size=20),
+                            ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED if paid else ft.Icons.RADIO_BUTTON_UNCHECKED, color=MONEY_GREEN if paid else "#DDDDDD", size=22),
                             ft.Container(
-                                content=ft.Text(m, color="#2E8B57" if paid else "white", size=14, weight=ft.FontWeight.BOLD),
+                                content=ft.Text(m, color=MONEY_GREEN if paid else "white", size=14, weight=ft.FontWeight.BOLD),
                                 width=110,
                             ),
                             ft.Icon(ft.Icons.ARROW_FORWARD_ROUNDED, color="#FFD700", size=14),
@@ -6524,26 +6898,48 @@ async def build_ui(page: ft.Page):
                 paid = payments.get(m, False)
                 target = paid_rows if paid else unpaid_rows
                 if target:
-                    target.append(ft.Divider(height=1, color="#4B0082"))
+                    target.append(ft.Divider(height=1, color=ft.Colors.with_opacity(0.15, ft.Colors.WHITE)))
                 target.append(build_member_row(m, paid))
 
             paid_count = sum(1 for v in payments.values() if v)
             total_pot = contribution * (1 + paid_count)
 
             async def advance_round(e):
-                if paid_count < len(payments):
-                    page.show_dialog(ft.SnackBar(ft.Text("⚠️ All payments have not been completed yet.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                    page.update()
+                missing = [m for m in order if m != collector and not payments.get(m)]
+                if not missing:
+                    await do_advance()
                     return
-                await do_advance()
+                names = ", ".join(missing[:-1]) + (" and " if len(missing) > 1 else "") + missing[-1]
 
-            async def do_advance():
+                async def move_on(ev):
+                    page.pop_dialog()
+                    await do_advance(missing)
+
+                page.show_dialog(ft.AlertDialog(
+                    scrollable=True, modal=True, bgcolor="#FFFFFF",
+                    title=ft.Text(f"{len(missing)} member{'s have' if len(missing) != 1 else ' has'} not paid", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                    content=ft.Text(
+                        f"{names} still owe{'s' if len(missing) == 1 else ''} {collector} {fmt_money(contribution, 0)}"
+                        f"{' each' if len(missing) != 1 else ''} for this round.\n\nYou can wait, or move on to the next round. If you "
+                        "move on, they stay on a “Still owing” list and you tick them off when they pay.",
+                        color=DARK_TEXT, size=14),
+                    actions=[
+                        ft.TextButton("Wait", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                        ft.ElevatedButton("Move on", on_click=move_on, style=ft.ButtonStyle(bgcolor="#C62828", color="white")),
+                    ],
+                    actions_alignment=ft.MainAxisAlignment.END,
+                ))
+
+            async def do_advance(missing=()):
                 if active_group.get("current_round", 1) != current_round:
-                    return  # a second tap on "Advance" — this round was already closed
-                active_group.setdefault("history", []).append({
+                    return  # a second tap on "Advance": this round was already closed
+                closed = {
                     "round": current_round, "collector": collector, "amount": total_pot,
                     "date": datetime.date.today().isoformat(),
-                })
+                }
+                if missing:
+                    closed["unpaid"] = list(missing)
+                active_group.setdefault("history", []).append(closed)
                 active_group["current_round"] = current_round + 1
                 next_round = current_round + 1
                 if next_round <= len(order):
@@ -6590,25 +6986,26 @@ async def build_ui(page: ft.Page):
                         ft.Container(
                             content=ft.Column(
                                 [
-                                    ft.Text(f"👑 {collector}'s Turn to Collect", color="#FFD700", weight=ft.FontWeight.BOLD, size=17, text_align=ft.TextAlign.CENTER),
-                                    ft.Text(f"₦{total_pot:,.2f}", color="#2E8B57", weight=ft.FontWeight.BOLD, size=22, text_align=ft.TextAlign.CENTER),
+                                    ft.Text(f"👑 {collector} collects", color="#FFD54F", weight=ft.FontWeight.BOLD, size=16, text_align=ft.TextAlign.CENTER),
+                                    ft.Text(fmt_money(contribution * len(order), 0), color="white", weight=ft.FontWeight.W_800, size=28, text_align=ft.TextAlign.CENTER),
+                                    ft.Text(f"{fmt_money(total_pot, 0)} in so far, {fmt_money(contribution, 0)} each", color="#DDDDDD", size=13, text_align=ft.TextAlign.CENTER),
                                 ],
-                                horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=4,
+                                horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=2,
                             ),
                             padding=15, border_radius=12,
-                            bgcolor=ft.Colors.with_opacity(0.3, ft.Colors.WHITE),
+                            bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.WHITE),
                             alignment=ft.Alignment(0, 0),
                         ),
-                        ft.Divider(height=1, color="#4B0082"),
-                        ft.Text(f"⏳ Unpaid ({len(order) - 1 - paid_count})", color="#C62828", weight=ft.FontWeight.BOLD, size=13),
+                        owing_card(),
+                        ft.Text(f"⏳ Unpaid ({len(order) - 1 - paid_count})", color=MONEY_RED, weight=ft.FontWeight.BOLD, size=14),
                         ft.Container(
-                            content=ft.Column(unpaid_rows, spacing=2) if unpaid_rows else ft.Text("Everyone has paid! 🎉", color="#2E8B57", size=12, italic=True),
+                            content=ft.Column(unpaid_rows, spacing=2) if unpaid_rows else ft.Text("Everyone has paid! 🎉", color=MONEY_GREEN, size=13),
                             padding=10, border_radius=10,
                             bgcolor=ft.Colors.with_opacity(0.25, ft.Colors.RED),
                         ),
-                        ft.Text(f"✅ Paid ({paid_count})", color="#2E8B57", weight=ft.FontWeight.BOLD, size=13),
+                        ft.Text(f"✅ Paid ({paid_count})", color=MONEY_GREEN, weight=ft.FontWeight.BOLD, size=14),
                         ft.Container(
-                            content=ft.Column(paid_rows, spacing=2) if paid_rows else ft.Text("No one has paid yet.", color="#888888", size=12, italic=True),
+                            content=ft.Column(paid_rows, spacing=2) if paid_rows else ft.Text("No one has paid yet.", color="#DDDDDD", size=13),
                             padding=10, border_radius=10,
                             bgcolor=ft.Colors.with_opacity(0.2, ft.Colors.GREEN),
                         ),
@@ -6617,7 +7014,7 @@ async def build_ui(page: ft.Page):
                             content=ft.Column(
                                 [ft.Text(f"{h['collector']} — Round {h['round']} (₦{h['amount']:,.2f})", color="#FFD700", size=13, weight=ft.FontWeight.BOLD) for h in active_group.get("history", [])],
                                 spacing=6,
-                            ) if active_group.get("history") else ft.Text("No one has collected yet.", color="#888888", size=12, italic=True),
+                            ) if active_group.get("history") else ft.Text("No one has collected yet.", color="#DDDDDD", size=13),
                             padding=10, border_radius=10,
                             bgcolor=ft.Colors.with_opacity(0.2, ft.Colors.AMBER),
                         ),
@@ -7554,12 +7951,14 @@ async def build_ui(page: ft.Page):
         async def auto_tick_todos(new_txns):
             """Bank alerts (personal build): when a debit matches an open to-do of this month, by its
             words (e.g. "rent", "DSTV") or by the exact planned amount, tick that to-do as done.
+            Only payments made this month, on or after the day the to-do was written, count: an old
+            SMS from the inbox must never tick today's list.
             Returns the names of the to-dos that were ticked."""
-            debits = [t for t in new_txns if t.get("type") == "expense"]
+            this_key = month_key()
+            debits = [t for t in new_txns if t.get("type") == "expense" and str(t.get("date", ""))[:7] == this_key]
             if not debits:
                 return []
             items = await load_todos()
-            this_key = month_key()
             open_items = [t for t in items if t.get("month") == this_key and not t.get("done")]
             if not open_items:
                 return []
@@ -7573,7 +7972,7 @@ async def build_ui(page: ft.Page):
                     amount = 0.0
                 best, best_score = None, 0
                 for t in open_items:
-                    if t.get("done"):
+                    if t.get("done") or str(txn.get("date", "")) < str(t.get("created") or "")[:10]:
                         continue
                     words = todo_words(t.get("text", ""))
                     word_hit = any(w in desc_words or (len(w) >= 4 and w in desc_low) for w in words)
@@ -7790,7 +8189,10 @@ async def build_ui(page: ft.Page):
                     return
                 busy["v"] = True
                 if add_expense:
-                    transactions = await load_transactions()
+                    transactions = await transactions_for_change()
+                    if transactions is None:
+                        busy["v"] = False
+                        return
                     transactions.insert(0, {
                         "type": "expense",
                         "category": category or "Other",
@@ -8073,7 +8475,7 @@ async def build_ui(page: ft.Page):
             else:
                 p_year, p_month = prev_month(today_d.year, today_d.month)
                 last_by_now = month_stats(transactions, p_year, p_month, up_to_day=today_d.day)["spent"]
-                if last_by_now > 0:
+                if last_by_now > 0 and this["spent"] > 0:
                     diff = (this["spent"] - last_by_now) / last_by_now * 100.0
                     last_name = datetime.date(p_year, p_month, 1).strftime("%B")
                     if abs(diff) < 1:
@@ -8651,8 +9053,8 @@ async def build_ui(page: ft.Page):
                 share_line("Other allowances", fmt_money(result["other"])),
                 ft.Divider(height=1, color=ft.Colors.with_opacity(0.3, ft.Colors.WHITE)),
                 share_line("Gross pay (monthly)", fmt_money(result["gross_monthly"]), MONEY_GREEN),
-                share_line("Pension (8%)", f"-{fmt_money(result['pension_monthly'])}", MONEY_RED),
-                share_line("NHF (2.5%)", f"-{fmt_money(result['nhf_monthly'])}", MONEY_RED),
+                *([share_line("Pension (8%)", f"-{fmt_money(result['pension_monthly'])}", MONEY_RED)] if result["pension_monthly"] else []),
+                *([share_line("NHF (2.5%)", f"-{fmt_money(result['nhf_monthly'])}", MONEY_RED)] if result["nhf_monthly"] else []),
                 share_line("PAYE tax", f"-{fmt_money(result['paye_monthly'])}", MONEY_RED),
                 ft.Container(
                     content=ft.Column([ft.Text("Net pay (monthly)", color=SOFT_TEXT, size=12),
@@ -8671,8 +9073,8 @@ async def build_ui(page: ft.Page):
                 ("Other allowances", fmt_money(result["other"]), "text"),
                 ("", "gap"),
                 ("Gross pay (monthly)", fmt_money(result["gross_monthly"]), "good"),
-                ("Pension (8%)", f"-{fmt_money(result['pension_monthly'])}", "bad"),
-                ("NHF (2.5%)", f"-{fmt_money(result['nhf_monthly'])}", "bad"),
+                *([("Pension (8%)", f"-{fmt_money(result['pension_monthly'])}", "bad")] if result["pension_monthly"] else []),
+                *([("NHF (2.5%)", f"-{fmt_money(result['nhf_monthly'])}", "bad")] if result["nhf_monthly"] else []),
                 ("PAYE tax", f"-{fmt_money(result['paye_monthly'])}", "bad"),
                 ("", "gap"),
                 ("Net pay (monthly)", "soft"),
@@ -9231,12 +9633,14 @@ async def build_ui(page: ft.Page):
                 except Exception:
                     pass
             asyncio.create_task(todo_reminder_loop())
-            if parse_bank_notification is not None:
+            if alerts_on:
                 asyncio.create_task(capture_loop())
             await maybe_show_reminders_popup()
             await asyncio.sleep(1.5)
             if build_gen["n"] == my_gen:
                 load_banner_ad()
+            await asyncio.sleep(3)
+            await daily_safety_copy()
 
         asyncio.create_task(after_first_screen())
         resume_state = {"task": None}
@@ -9331,30 +9735,52 @@ async def build_ui(page: ft.Page):
         await check_name()
 
 
+def startup_error_page(page, ex):
+    """Shown only if the app cannot open at all: plain words first, the technical part for a report."""
+    import traceback
+    details = traceback.format_exc()
+
+    async def copy_details(e):
+        try:
+            await page.clipboard.set(details)
+            e.control.content = ft.Text("Copied", color="#2A0845", weight=ft.FontWeight.BOLD)
+            page.update()
+        except Exception:
+            pass
+
+    page.controls.clear()
+    page.bgcolor = "#4B0082"
+    page.add(
+        ft.Container(
+            content=ft.Column(
+                [
+                    ft.Container(height=30),
+                    ft.Text("The app couldn't open", size=22, weight=ft.FontWeight.BOLD, color="white"),
+                    ft.Text("Your records are still saved on this phone. Close the app fully and open it again. "
+                            "If this page comes back, tap the button and send the details to the developer.",
+                            size=14, color="white"),
+                    ft.ElevatedButton(content=ft.Text("Copy problem details", color="#2A0845", weight=ft.FontWeight.BOLD),
+                                      on_click=copy_details, style=ft.ButtonStyle(bgcolor="#FFD54F")),
+                    ft.Divider(color="white"),
+                    ft.Text(f"{type(ex).__name__}: {ex}", size=12, color="#DDDDDD", selectable=True),
+                    ft.Text(details[-1500:], size=9, color="#BBBBBB", selectable=True),
+                ],
+                scroll=ft.ScrollMode.AUTO,
+                expand=True,
+            ),
+            padding=20,
+            expand=True,
+        )
+    )
+    page.update()
+
+
 async def main(page: ft.Page):
     try:
         await build_ui(page)
     except Exception as ex:
-        import traceback
-        page.controls.clear()
-        page.bgcolor = "#4B0082"
-        page.add(
-            ft.Container(
-                content=ft.Column(
-                    [
-                        ft.Text("Startup Error", size=20, weight=ft.FontWeight.BOLD, color="white"),
-                        ft.Text(str(ex), size=14, color="yellow", selectable=True),
-                        ft.Divider(color="white"),
-                        ft.Text(traceback.format_exc(), size=10, color="white", selectable=True),
-                    ],
-                    scroll=ft.ScrollMode.AUTO,
-                    expand=True,
-                ),
-                padding=20,
-                expand=True,
-            )
-        )
-        page.update()
+        startup_error_page(page, ex)
+
 
 if __name__ == "__main__":
     ft.run(main)
