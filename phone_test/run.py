@@ -103,7 +103,7 @@ def update():
     texts("old home")
     logs("old")
     guarded(lambda: speed(PERSONAL, "old"))
-    guarded(lambda: rebuilt(PERSONAL, "old"))
+    guarded(lambda: advert(PERSONAL, "old"))
     say("space used:", sh(f"du -sk /data/data/{PERSONAL}/files /data/data/{PERSONAL}/files/flet/* /data/data/{PERSONAL}/app_flutter").replace("\n", " | "))
     section("the new one, installed over it")
     before = saved(PERSONAL, "money_transactions_1")
@@ -129,6 +129,7 @@ def update():
     guarded(lambda: advert(PERSONAL, "new"))
     guarded(lambda: rebuilt(PERSONAL, "new"))
     guarded(lambda: other_app("play", PLAY))
+    guarded(lambda: advert(PLAY, "play"))
     guarded(lambda: rebuilt(PLAY, "play"))
     guarded(shapes)
     guarded(finger)
@@ -386,6 +387,7 @@ def play():
     seed(PLAY, data(now_on_phone(), {"motion_effects": "off"}))
     start(PLAY, "oldplay_home", (12,))
     guarded(lambda: speed(PLAY, "oldplay"))
+    guarded(lambda: advert(PLAY, "oldplay"))
     section("the update, installed over it")
     before = saved(PLAY, "money_transactions_1")
     sh(f"am force-stop {PLAY}")
@@ -411,11 +413,25 @@ def play():
     guarded(new_user)
 
 
-def advert(pkg, name):
-    section(f"the advert comes after the app: {name}")
-    key(3, 1); sh(f"am force-stop {pkg}"); wait(2); adb("logcat", "-c")
-    start(pkg, f"{name}_advert", (5, 9, 14, 20))
-    say("adverts in the log:", sh("logcat -d | grep -c -i 'Ads *: '"), sh("logcat -d -v time | grep -i 'Ads *: ' | head -4")[:500])
+def advert(pkg, name, times=4):
+    """When is the advert asked for, and when is it there?"""
+    section(f"adverts: {name}")
+    waits = []
+    for i in range(times):
+        key(3, 1); sh(f"am force-stop {pkg}"); wait(3); sh(f"rm -f /data/data/{pkg}/cache/console.log")
+        t0 = float(sh("date +%s.%N")); t = time.time()
+        sh(f"am start -n {pkg}/.MainActivity")
+        while time.time() - t < 60:
+            wait(2)
+            marks = {l.split()[1]: float(l.split()[2]) - t0 for l in sh(f"cat /data/data/{pkg}/cache/console.log").splitlines() if l.startswith("NFH-MARK")}
+            if "advert-loaded" in marks or "advert-error" in marks:
+                break
+        say(f"{name} advert {i + 1}:", ", ".join(f"{k} {v:.1f}" for k, v in marks.items() if k in ("home-sent", "advert-wanted", "advert-loaded", "advert-error")) or "nothing")
+        if "advert-loaded" in marks:
+            waits.append(marks["advert-loaded"] - marks["advert-wanted"])
+        if i == 0:
+            wait(1); shot(f"{name}_advert")
+    say(f"{name}: {len(waits)} of {times} adverts came, waiting", " ".join(f"{w:.1f}" for w in waits), "s")
 
 
 def new_user(pkg=PLAY):
