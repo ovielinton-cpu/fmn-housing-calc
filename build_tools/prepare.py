@@ -1,0 +1,124 @@
+"""Gets the Android project ready for a build. Both workflows run it on their own throw-away copy of the
+code, so the files in the repository stay as they are.
+
+    python build_tools/prepare.py play     FOLDER    the Google Play app
+    python build_tools/prepare.py personal FOLDER    your own app: reads bank alerts, rings reminders
+                                                     while it is closed, opens with a fingerprint
+
+It fetches Flet's own Android project template (for the Flet version this build uses) into FOLDER and
+adds our few files to it. "flet build ... --template FOLDER/build" then uses it. If Flet ever changes
+its template, the build stops here with a clear message instead of making a broken app.
+"""
+import io
+import re
+import shutil
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+APP = HERE.parent
+TEMPLATE = "https://github.com/flet-dev/flet/releases/download/v{0}/flet-build-template.zip"
+
+LISTENER = """        <!-- Bank alerts: reads the notifications of other apps, once you allow it in the phone's settings.
+             It runs in a process of its own, so it keeps working while the app is closed. -->
+        <service
+            android:name=".NotificationCaptureService"
+            android:process=":capture"
+            android:label="Transaction capture"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+"""
+LISTENER_GOES_BEFORE = "        <!-- Don't delete the meta-data below."
+
+PERSONAL_ANDROID = """[tool.flet.android]
+res_dir = "build_tools/personal/android_res"
+extract_packages = ["fpdf"]
+"""
+# READ_SMS: import bank alerts from the SMS inbox. SCHEDULE_EXACT_ALARM: reminders on the minute (the
+# phone asks you first). Google Play is strict about both, so they are never in the Play build.
+PERSONAL_PERMISSIONS = """[tool.flet.android.permission]
+"android.permission.READ_SMS" = true
+"android.permission.SCHEDULE_EXACT_ALARM" = true
+"""
+
+
+def swap(text, old, new, where):
+    """Replaces exactly one place, or stops the build with a clear message."""
+    if text.count(old) != 1:
+        sys.exit(f"{where}: expected this once, found it {text.count(old)} times:\n{old}")
+    return text.replace(old, new)
+
+
+def read(path):
+    return path.read_text(encoding="utf-8")
+
+
+def packages(path):
+    lines = (line.split("#")[0].strip() for line in read(path).splitlines())
+    return [line for line in lines if line]
+
+
+def get_template(version, folder):
+    shutil.rmtree(folder, ignore_errors=True)
+    with urllib.request.urlopen(TEMPLATE.format(version), timeout=120) as answer:
+        zipfile.ZipFile(io.BytesIO(answer.read())).extractall(folder)
+    project = folder / "build" / "{{cookiecutter.out_dir}}"
+    main = project / "android" / "app" / "src" / "main"
+    code = main / "kotlin" / "{{ cookiecutter.kotlin_dir }}"
+    if not (code / "MainActivity.kt").exists():
+        sys.exit(f"The template of Flet {version} looks different: no MainActivity.kt in {code}")
+    print(f"Template of Flet {version}: {folder / 'build'}")
+    return project, main, code
+
+
+def play(folder):
+    version = re.search(r'"flet==([\d.]+)"', read(APP / "pyproject.toml")).group(1)
+    project, _main, code = get_template(version, folder)
+    shutil.copy(HERE / "play" / "MainActivity.kt", code / "MainActivity.kt")
+    # The purple opening screen (Flet 1.1 has a setting for it: [tool.flet.boot_screen.flet]).
+    path = project / "lib" / "main.dart"
+    text = read(path)
+    text = swap(text, "List<FletExtension> extensions = [\n", "List<FletExtension> extensions = [\nFirstPageWatcher(),\n", "main.dart")
+    text, n = re.subn(r"return FletApp\((.*?)\);", lambda m: f"return WithOpeningScreen(child: FletApp({m.group(1)}));", text, count=2, flags=re.S)
+    if n != 1:
+        sys.exit(f"main.dart: expected one 'return FletApp(...)', found {n}")
+    text, n = re.subn(r"class BlankScreen extends StatelessWidget \{.*?\n\}\n", "", text, count=1, flags=re.S)
+    if n != 1:
+        sys.exit("main.dart: no BlankScreen in the template")
+    path.write_text(text + read(HERE / "play" / "opening_screen.dart"), encoding="utf-8")
+    print("Added: the opening screen, and a clean start after Android closes the app")
+
+
+def personal(folder):
+    mine = HERE / "personal"
+    wanted = packages(mine / "requirements.txt")
+    version = next(p.split("==")[1] for p in wanted if p.startswith("flet=="))
+    _project, main, code = get_template(version, folder)
+    for name in ("MainActivity.kt", "NotificationCaptureService.kt"):
+        shutil.copy(mine / name, code / name)
+    manifest = main / "AndroidManifest.xml"
+    manifest.write_text(swap(read(manifest), LISTENER_GOES_BEFORE, LISTENER + LISTENER_GOES_BEFORE, "AndroidManifest.xml"), encoding="utf-8")
+    # The newer packages, in place of the ones for Google Play.
+    path = APP / "pyproject.toml"
+    text = read(path)
+    block = "dependencies = [\n" + "".join(f'  "{p}",\n' for p in wanted) + "]\n"
+    text, n = re.subn(r'^dependencies = \[\n  "flet==[^\]]*\]\n', lambda _m: block, text, count=1, flags=re.M)
+    if n != 1:
+        sys.exit("pyproject.toml: could not find the list of packages")
+    text = swap(text, "[tool.flet.android]\n", PERSONAL_ANDROID, "pyproject.toml")
+    text = swap(text, "[tool.flet.android.permission]\n", PERSONAL_PERMISSIONS, "pyproject.toml")
+    path.write_text(text, encoding="utf-8")
+    print("Added: the bank-alert listener. Packages:", ", ".join(wanted))
+
+
+if __name__ == "__main__":
+    kinds = {"play": play, "personal": personal}
+    if len(sys.argv) != 3 or sys.argv[1] not in kinds:
+        sys.exit(__doc__)
+    kinds[sys.argv[1]](Path(sys.argv[2]).resolve())

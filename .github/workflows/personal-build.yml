@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 # Your own app: it reads bank alerts, rings reminders while it is closed, and opens with a fingerprint.
-# It runs on a newer Flet than the Google Play build. What makes it different is in personal_build/.
+# It runs on a newer Flet than the Google Play build. What makes it different is in build_tools/personal/.
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,10 +16,10 @@ jobs:
         with: { distribution: "temurin", java-version: "17" }
 
       - name: Install Flet and dependencies
-        run: pip install -r personal_build/requirements.txt
+        run: pip install -r build_tools/personal/requirements.txt
 
       - name: Add the bank-alert listener and the extra packages
-        run: python personal_build/prepare.py "$RUNNER_TEMP/template"
+        run: python build_tools/prepare.py personal "$RUNNER_TEMP/template"
 
       # Sign every personal build with the SAME key (your upload keystore, already saved as
       # repository secrets for the Play build). Then a new APK installs right over the old one:
