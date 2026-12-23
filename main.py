@@ -1046,11 +1046,30 @@ def phone_look(bottom_bar):
         system_navigation_bar_color=bottom_bar, system_navigation_bar_icon_brightness=ft.Brightness.LIGHT))
 
 
-async def build_ui(page: ft.Page):
+def opening_page(page: ft.Page):
+    """The very first page: the logo on purple while the saved data loads. Flet runs this before main()
+    and sends the result to the screen by itself, so there is no white page in between."""
     page.title = "Naira Finance Hub"
     page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
     page.adaptive = True
     page.padding = 0
+    page.bgcolor = "#4B0082"
+    page.theme_mode = ft.ThemeMode.LIGHT
+    page.theme = page.dark_theme = phone_look("#4B0082")
+    page.controls = [ft.Container(
+        content=ft.Column(
+            [ft.Image(src="logo_small.jpg", width=110, height=110, fit=ft.BoxFit.COVER, border_radius=24),
+             ft.Text("Naira Finance Hub", size=20, weight=ft.FontWeight.BOLD, color="white"),
+             ft.ProgressRing(width=22, height=22, stroke_width=3, color="#FFD700")],
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            alignment=ft.MainAxisAlignment.CENTER,
+            spacing=14,
+        ),
+        expand=True, alignment=ft.Alignment(0, 0),
+    )]
+
+
+async def build_ui(page: ft.Page):
     # (newer Flet has no page.shared_preferences; the saved data is the same on the phone)
     prefs = _PrefsCache(page.shared_preferences if hasattr(page, "shared_preferences") else ft.SharedPreferences())
 
@@ -4647,7 +4666,7 @@ async def build_ui(page: ft.Page):
             # Only as tall as what is in it (newer Flet stretches anything that can scroll to the full screen).
             body = ft.Row([ft.Container(body, expand=True)], intrinsic_height=True)
             show_dialog(ft.BottomSheet(
-                content=ft.Container(body, padding=ft.Padding(left=16, right=16, top=10, bottom=14)),
+                content=ft.Container(body, padding=ft.Padding(left=16, right=16, top=10, bottom=14 + screen_space()[1])),
                 bgcolor=sheet_bg, scrollable=True, use_safe_area=True, maintain_bottom_view_insets_padding=True, draggable=True, on_dismiss=keep_draft,
                 shape=ft.RoundedRectangleBorder(radius=ft.BorderRadius.only(top_left=26, top_right=26)),
             ))
@@ -10433,23 +10452,9 @@ async def build_ui(page: ft.Page):
     # ==================================================================
     # STARTUP FLOW
     # ==================================================================
-    # Show the logo straight away while saved data loads, instead of a blank screen.
-    page.bgcolor = "#4B0082"
-    page.theme_mode = ft.ThemeMode.LIGHT
-    page.theme = page.dark_theme = phone_look("#4B0082")
-    page.controls.clear()
-    page.add(ft.Container(
-        content=ft.Column(
-            [ft.Image(src="logo_small.jpg", width=110, height=110, fit=ft.BoxFit.COVER, border_radius=24),
-             ft.Text("Naira Finance Hub", size=20, weight=ft.FontWeight.BOLD, color="white"),
-             ft.ProgressRing(width=22, height=22, stroke_width=3, color="#FFD700")],
-            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-            alignment=ft.MainAxisAlignment.CENTER,
-            spacing=14,
-        ),
-        expand=True, alignment=ft.Alignment(0, 0),
-    ))
-    redraw()
+    if not page.controls:
+        opening_page(page)
+        redraw()
     await prefs.preload()
 
     try:
@@ -10509,5 +10514,12 @@ async def main(page: ft.Page):
         startup_error_page(page, ex)
 
 
+def before_main(page: ft.Page):
+    try:
+        opening_page(page)
+    except Exception:
+        pass  # main() tries again, and explains itself if the app really can't open
+
+
 if __name__ == "__main__":
-    ft.run(main)
+    ft.run(main, before_main=before_main)
