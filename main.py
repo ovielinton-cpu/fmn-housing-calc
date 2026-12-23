@@ -9273,7 +9273,7 @@ async def build_ui(page: ft.Page):
                 done = False
                 for d in items:
                     if d["id"] == debt["id"]:
-                        d.setdefault("payments", []).append({"date": datetime.date.today().isoformat(), "amount": amount})
+                        d["payments"] = (d.get("payments") or []) + [{"date": datetime.date.today().isoformat(), "amount": amount}]
                         done = logic.debt_left(d) <= 0
                 if not await save_debts(items):
                     busy["v"] = False
