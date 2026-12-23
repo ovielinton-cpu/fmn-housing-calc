@@ -113,6 +113,15 @@ def personal(folder):
     path = project / "lib" / "main.dart"
     text = swap(read(path), "import 'flet_generated.dart';\n", "import 'flet_generated.dart';\nimport 'package:flet_ads/flet_ads.dart' as flet_ads;\n", "main.dart")
     path.write_text(adverts_later(text), encoding="utf-8")
+    # Taps are handed to Python by a helper, so the screen never waits for it (see courier.dart).
+    path = project / "lib" / "native_runtime.dart"
+    text = swap(read(path), "import 'dart:io';\n", "import 'dart:ffi' show AllocatorAlloc, Uint8, Uint8Pointer;\nimport 'dart:io';\nimport 'dart:isolate';\n", "native_runtime.dart")
+    text = swap(text, "import 'package:flet/flet.dart';\n", "import 'package:ffi/ffi.dart' show malloc;\nimport 'package:flet/flet.dart';\n", "native_runtime.dart")
+    text = swap(text, "    if (_pending.isEmpty && _bridge.send(packet)) return;\n    _pending.add(packet);\n    _retryTimer ??= _retryPending();\n  }\n",
+                "    if (!_Courier.to(_bridge.port, _sendOldWay).take(packet)) _sendOldWay(packet);\n  }\n\n"
+                "  void _sendOldWay(Uint8List packet) {\n    if (_pending.isEmpty && _bridge.send(packet)) return;\n    _pending.add(packet);\n"
+                "    _retryTimer ??= _retryPending();\n  }\n", "native_runtime.dart")
+    path.write_text(text + read(mine / "courier.dart"), encoding="utf-8")
     manifest = main / "AndroidManifest.xml"
     manifest.write_text(swap(read(manifest), LISTENER_GOES_BEFORE, LISTENER + LISTENER_GOES_BEFORE, "AndroidManifest.xml"), encoding="utf-8")
     # Newer Flet leaves more room around the phone icon, so it needs its own picture.
@@ -127,7 +136,7 @@ def personal(folder):
     text = swap(text, "[tool.flet.android]\n", PERSONAL_ANDROID, "pyproject.toml")
     text = swap(text, "[tool.flet.android.permission]\n", PERSONAL_PERMISSIONS, "pyproject.toml")
     path.write_text(text, encoding="utf-8")
-    print("Added: the bank-alert listener, and adverts after the app. Packages:", ", ".join(wanted))
+    print("Added: the bank-alert listener, a helper that hands taps to Python, and adverts after the app. Packages:", ", ".join(wanted))
 
 
 if __name__ == "__main__":

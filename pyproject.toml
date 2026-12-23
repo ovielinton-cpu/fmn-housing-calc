@@ -15,7 +15,7 @@ dependencies = [
 product = "Naira Finance Hub"
 org = "com.linton"
 
-# Never packed inside the app: things that only the repository needs (and, above all, no keys).
+# Only the app's own files go inside the app: these are for the repository and the builds.
 [tool.flet.app]
 exclude = [
   ".git", ".github", ".gitignore", "__pycache__", "build_tools", "upload-keystore.jks",

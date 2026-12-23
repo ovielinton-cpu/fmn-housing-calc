@@ -111,8 +111,7 @@ def smooth(pkg, name):
         if h:
             spots[label] = h[1]
     say("places", spots)
-    for look, extra in (("light, still", {}), ("light, moving", {"motion_effects": "on"}), ("galaxy, still", {"theme_override": "dark"}),
-                        ("galaxy, moving", {"theme_override": "dark", "motion_effects": "on"})):
+    for look, extra in (("galaxy, still", {"theme_override": "dark"}), ("galaxy, moving", {"theme_override": "dark", "motion_effects": "on"})):
         seed(pkg, base(extra)); start(pkg, f"{name}_{look.replace(', ', '_')}", (12,))
         moving = "moving" in look
         threads(pkg, f"{name} {look}")
@@ -125,7 +124,7 @@ def smooth(pkg, name):
                     continue
                 sh(f"input tap {spots[page][0]} {spots[page][1]}"); wait(2)
             adb("logcat", "-c"); wait(0.3)
-            t = time.time(); scrolling(); wait(1.1)
+            t = time.time(); scrolling(14); wait(1.1)
             r = screen_notes(); secs = time.time() - t
             say(f"SCROLL {name} | {look} | {page}: {r['frames'] / secs:.0f} pictures a second, making one: {r['build']} ms (90%: {r['build90']}, worst {r['worst']}), painting {r['raster']} ms (90%: {r['raster90']}), stood still {r['stalls'][:6]}")
         stop.set()
@@ -154,42 +153,109 @@ def bank_window(pkg, name):
     say("the listener's files:", sh(f"ls -la /sdcard/Android/data/{pkg}/files/"))
 
 
-def away(pkg, name):
+def python_busy(pkg, name):
+    """Python is busy for 9 seconds without a pause: does the screen still answer?"""
+    section(f"Python busy: {name}")
+    seed(pkg, base({"theme_override": "dark"})); start(pkg, f"{name}_busy_open", (14,))
+    uid = sh(f"stat -c %u /data/data/{pkg}")
+    sh("rm -rf /data/anr/*"); adb("logcat", "-c")
+    sh(f"touch /data/data/{pkg}/cache/nfh_hold; chown {uid}:{uid} /data/data/{pkg}/cache/nfh_hold")
+    wait(1.5)
+    w, h, k = p.size()
+    t0 = time.time()
+    sh(f"input tap {round(135 * k)} {round(h - 97 * k)}")
+    scrolling(9)
+    shot(f"{name}_busy_now")
+    wait(max(0, 11 - (time.time() - t0)))
+    r = screen_notes()
+    say(f"BUSY {name}: stood still {r['stalls'][:8]} ms, pictures {r['frames']}, ANR {r['ANR']}")
+    wait(3); shot(f"{name}_busy_after")
+    say([l for l in app_notes(pkg) if "NFH-HOLD" in l])
+    say("process", sh(f"pidof {pkg}") or "gone")
+    start(pkg, f"{name}_busy_again", (12,))
+    tap("Settings"); p.swipe_up(700); texts("settings after the busy moment"); shot(f"{name}_busy_settings")
+    for l in app_notes(pkg):
+        if "NFH-PROBLEM" in l:
+            say("   ", l[:300])
+
+
+def stacks(pid, label, times=9, gap=0.22):
+    """What the screen's own thread is doing, several times in the first seconds."""
+    sh("rm -f /data/anr/trace_*")
+    return lambda: sh(f"for i in {' '.join(str(i) for i in range(times))}; do kill -3 {pid}; sleep {gap}; done", timeout=40)
+
+
+def read_stacks(name, label):
+    files = [f for f in sh("ls -tr /data/anr").split() if f.startswith("trace")]
+    say(f"{label}: {len(files)} looks at the screen's thread")
+    for f in files:
+        raw = adb("exec-out", "cat", f"/data/anr/{f}", binary=True, timeout=60).decode("utf-8", "replace")
+        when = re.search(r"----- pid \d+ at [\d-]+ ([\d:.]+)", raw)
+        m = re.search(r'^"main" prio.*?\n(.*?)\n\n', raw, re.S | re.M)
+        rows = [re.sub(r"^\s*(native: )?(#\d+ pc [0-9a-f]+\s+)?", "", l)[:120] for l in (m[1].splitlines() if m else []) if "native:" in l or l.strip().startswith("at ")]
+        say(f"   {when[1] if when else '?'} | " + " < ".join(rows[:16]))
+        with open(f"{p.OUT}/{p.state['name']}_stack_{name}_{label}_{f}.txt", "w") as g:
+            g.write(raw[:400_000])
+
+
+def away(pkg, name, rounds=5):
+    """Minimized, squeezed out of the memory and frozen, as a real phone does after a while; then opened again."""
     section(f"minimized, then opened again: {name}")
     seed(pkg, base({"theme_override": "dark", "motion_effects": "on"})); start(pkg, f"{name}_away_open", (20,))
     stop = threading.Event(); threading.Thread(target=hand, args=(stop,), daemon=True).start()
-    for minutes, squeeze in ((1.2, False), (4, True), (7, True)):
+    sh("rm -f /data/anr/*")
+    still = []
+    for i in range(rounds):
         pid = sh(f"pidof {pkg}")
         key(3, 2)
-        t = time.time()
-        if squeeze:
-            for other in ("com.android.settings/.Settings", "com.google.android.apps.messaging/.ui.ConversationListActivity", "com.android.chrome/com.google.android.apps.chrome.Main"):
-                sh(f"am start -n {other}"); wait(4)
-            key(3, 1)
-            wait(20)
-            say("squeeze:", sh(f"am compact full {pkg} 0 2>&1 | tail -1; am freeze --sticky {pkg} 2>&1 | tail -1")[:200])
-        time.sleep(max(0, minutes * 60 - (time.time() - t)))
-        say(f"after {minutes} min away: process {pid} -> {sh(f'pidof {pkg}') or 'gone'} |", sh(f"dumpsys activity processes | grep -A14 'ProcessRecord.*{pkg}/' | grep -oE 'frozen=[a-z]+|curProcState=[0-9]+|isFrozen=[a-z]+|adj=[a-z0-9 +]+' | head -4").replace("\n", " "))
-        say("memory:", sh(f"dumpsys meminfo {pkg} | grep -E 'TOTAL PSS|TOTAL SWAP|TOTAL:'").replace("\n", " ")[:200])
+        sh("am start -n com.android.settings/.Settings"); wait(3); key(3, 1); wait(8)
+        say("squeeze:", sh(f"am compact full {pkg} 0 2>&1 | tail -1; am freeze --sticky {pkg} 2>&1 | tail -1")[:160]); wait(18)
         adb("logcat", "-c")
-        if squeeze:
-            sh(f"am unfreeze --sticky {pkg}")
+        look = i in (1, 3)
+        t = threading.Thread(target=stacks(pid, f"{name}{i}"), daemon=True)
+        sh(f"am unfreeze --sticky {pkg}")
         t0 = time.time()
+        if look:
+            t.start()
         sh(f"am start -n {pkg}/.MainActivity")
-        for i in range(6):
+        for k in range(5):
             scrolling(1)
-            if i in (0, 2, 5):
-                shot(f"{name}_back_{minutes}m_{i}")
-        wait(8)
+        if i == 0:
+            shot(f"{name}_back")
+        wait(6)
         r = screen_notes()
-        say(f"BACK {name} after {minutes} min: stood still {r['stalls'][:12]} ms, ANR {r['ANR']}, pictures {r['frames']} in {time.time() - t0:.0f} s, making one {r['build']} ms (worst {r['worst']})")
-        busy = [l[:500] for l in app_notes(pkg) if "NFH-BUSY" in l and float(l.split()[1]) > t0 - 5]
-        say("long Python work after coming back:", len(busy), "\n     " + "\n     ".join(busy[:8]))
+        first = [x for x in r["stalls"] if x < 20000]
+        if not look:
+            still.append(sum(first))
+        busy = [l[:420] for l in app_notes(pkg) if "NFH-BUSY" in l and float(l.split()[1]) > t0 - 3]
+        say(f"BACK {name} round {i + 1}{' (looked at)' if look else ''}: process {pid} -> {sh(f'pidof {pkg}') or 'gone'}, stood still {first} ms, ANR {r['ANR']}, pictures {r['frames']}, making one {r['build']} ms (worst {r['worst']}); Python busy {len(busy)}x " + " / ".join(busy[:3]))
+        if look:
+            read_stacks(name, f"round{i + 1}")
     stop.set()
-    traces = sh("ls /data/anr").split()
-    say("ANR files:", traces)
-    for f in traces[:4]:
-        raw = adb("exec-out", "cat", f"/data/anr/{f}", binary=True, timeout=60)
-        with open(f"{p.OUT}/{p.state['name']}_{name}_{f}.txt", "wb") as g:
-            g.write(raw[:3_000_000])
+    say(f"RETURN {name}: the screen stood still in total {still} ms")
     p.logs(f"{name}_away")
+
+
+def odd_alerts(pkg, name):
+    """Messages as real phones have them: a half emoji, an impossible time, empty ones, a half line."""
+    section(f"Bank alerts with odd messages: {name}")
+    d = f"/sdcard/Android/data/{pkg}/files"
+    sh(f"am force-stop {pkg}")
+    ms = int((now_on_phone() - datetime.datetime(1970, 1, 1)).total_seconds() * 1000) - 3600_000
+    lines = [{"package": "com.some.app", "title": "Odd app", "text": "hello", "posted_at": 9223372036854775807},
+             {"package": "com.hihonor.mms", "title": "\ud83d", "text": "half an emoji \ud83d", "posted_at": ms - 9000},
+             {"package": "com.hihonor.mms", "title": "", "text": "", "posted_at": 0},
+             {"package": "com.whatsapp", "title": "Mama \U0001F970", "text": "hi \u202a \u200d", "posted_at": 9223372036854775},
+             {"package": "com.hihonor.mms", "title": "UBA", "text": "Txn:DR\nAc:2XX..26X\nAmt:NGN 7,350.00\nDes:POS Trf ODD TEST\nDate:23-12-2026 12:40\nBal:NGN 41,200.00", "posted_at": ms - 5000}]
+    with open("/tmp/inbox.jsonl", "w") as f:
+        f.write("\n".join(json.dumps(x) for x in lines) + '\n{"half a line\n')
+    owner = sh(f"stat -c %U:%G {d}")
+    adb("push", "/tmp/inbox.jsonl", f"{d}/notification_inbox.jsonl"); sh(f"chown {owner} {d}/notification_inbox.jsonl; chmod 660 {d}/notification_inbox.jsonl")
+    seed(pkg, base({"theme_override": "dark"})); start(pkg, f"{name}_odd_open", (12,))
+    for turn in (1, 2):
+        tap("Tools", exact=True); tap("Bank alerts", after=5); shot(f"{name}_odd_{turn}"); texts(f"window {turn}")
+        tap("Close", exact=True) or back(1)
+    say("entries with ODD TEST:", (saved(pkg, "money_transactions_1") or "").count("ODD TEST"), "| files:", sh(f"cat {d}/seen_packages.json")[:300])
+    for l in app_notes(pkg):
+        if "NFH-PROBLEM" in l:
+            say("   PROBLEM", l[:300])

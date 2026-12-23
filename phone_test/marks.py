@@ -16,9 +16,17 @@ def _nfh_watch():
             await asyncio.sleep(0.05)
     globals()["_nfh_heart"] = asyncio.get_running_loop().create_task(heart())
     def look():
-        seen, began = None, 0
+        import ctypes, os
+        hold = os.path.join(os.path.dirname(os.environ.get("FLET_APP_CONSOLE") or "/tmp/x"), "nfh_hold")
+        seen, began, turn = None, 0, 0
         while True:
             time.sleep(0.04)
+            turn += 1
+            if turn % 12 == 0 and os.path.exists(hold):  # the test asks: keep Python to yourself for 9 seconds
+                os.remove(hold)
+                print("NFH-HOLD starts", time.time(), flush=True)
+                ctypes.PyDLL("libc.so").sleep(9)
+                print("NFH-HOLD ends", time.time(), flush=True)
             if time.monotonic() - beat[0] > 0.2:
                 if seen is None:
                     seen, began = collections.Counter(), beat[0]

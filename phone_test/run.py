@@ -504,10 +504,10 @@ def trouble_run():
     prepare()
     sh("wm size 540x1200; wm density 210"); wait(3)
     guarded(t.many_sms)
-    here = [n for n in ("old", "new", "play", "fixed") if os.path.isdir(f"apks/apk-{n}")]
+    here = [n for n in ("new", "fixed", "play", "fixedplay", "fixedlist") if os.path.isdir(f"apks/apk-{n}")]
     say("builds", here)
     for name in here:
-        pkg = PLAY if name == "play" else PERSONAL
+        pkg = PLAY if "play" in name else PERSONAL
         section(f"######## {name}")
         sh(f"pm uninstall {PERSONAL}; pm uninstall {PLAY}")
         install(apk(name), pkg)
@@ -515,10 +515,13 @@ def trouble_run():
             sh(f"pm grant {pkg} android.permission.READ_SMS; cmd notification allow_listener {pkg}/{pkg}.NotificationCaptureService")
         start(pkg, f"{name}_first", (12,))
         guarded(lambda: t.smooth(pkg, name))
-        if pkg == PERSONAL:
-            guarded(lambda: t.bank_window(pkg, name))
-        logs(f"{name}_bank")
+        if name == "fixedlist":
+            continue
         guarded(lambda: t.away(pkg, name))
+        if pkg == PERSONAL:
+            guarded(lambda: t.odd_alerts(pkg, name))
+        guarded(lambda: t.python_busy(pkg, name))
+        logs(f"{name}_end")
 
 
 guarded({"update": update, "play": play, "trouble": trouble_run}[what])

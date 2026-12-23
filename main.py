@@ -173,13 +173,6 @@ _install_fast_patch()
 _TAP_HOOK = {"fn": None}
 _TAP_EVENTS = {"click", "tap", "long_press"}
 
-# Motion sensor flood guard. Some phones (e.g. Xiaomi/Redmi) ignore the requested sensor
-# speed and send 100+ tilt readings a second. Flet redraws the WHOLE page after every event,
-# so the readings piled up and a tap on Menu could wait a minute behind them. Readings that
-# arrive too soon after the last one (or while Motion effects is off) are now thrown away
-# before Flet touches them.
-_SENSOR_GATE = {"on": False, "last": 0.0, "min_gap": 0.15}
-
 
 def _install_tap_hook():
     try:
@@ -191,14 +184,7 @@ def _install_tap_hook():
     original_dispatch = Session.dispatch_event
 
     async def dispatch_event(self, control_id, event_name, event_data, *args, **kwargs):
-        if event_name == "reading":
-            if not _SENSOR_GATE["on"]:
-                return
-            now = time.monotonic()
-            if now - _SENSOR_GATE["last"] < _SENSOR_GATE["min_gap"]:
-                return
-            _SENSOR_GATE["last"] = now
-        elif event_name in _TAP_EVENTS:
+        if event_name in _TAP_EVENTS:
             fn = _TAP_HOOK["fn"]
             if fn is not None:
                 try:
@@ -333,6 +319,17 @@ def request_sms_permission():
 _BANKISH_SMS = re.compile(r"(?i)(\bdebit|\bcredit|\bdr\b|\bcr\b|acct|a/c|\bamt|ngn|naira|txn|trans|₦)")
 
 
+def clean_text(value, limit=0):
+    """Text from another app, made safe to show: some messages are cut in the middle of an emoji, and
+    such a half can't be sent to the screen."""
+    text = value if isinstance(value, str) else ("" if value is None else str(value))
+    if not text.isascii():
+        text = text.encode("utf-16", "surrogatepass").decode("utf-16", "ignore")
+    if not text.isprintable():
+        text = "".join(ch for ch in text if ch >= " " or ch in "\n\r\t")
+    return text[:limit] if limit else text
+
+
 def read_sms_inbox_since(since_ms, limit=400):
     """Bank-looking SMS from the phone's inbox newer than since_ms, oldest first:
     [(address, body, date_ms), ...]. Also returns the newest date seen (even for skipped SMS)."""
@@ -345,6 +342,7 @@ def read_sms_inbox_since(since_ms, limit=400):
         Uri.parse("content://sms/inbox"), ["address", "body", "date"],
         "date > ?", [str(int(since_ms))], "date ASC")
     rows, newest = [], since_ms
+    ahead = int(time.time() * 1000) + 86_400_000
     if cursor is None:
         return rows, newest
     try:
@@ -353,13 +351,74 @@ def read_sms_inbox_since(since_ms, limit=400):
         while scanned < limit and cursor.moveToNext():
             scanned += 1
             date_ms = int(cursor.getLong(di))
+            if date_ms > ahead:
+                continue  # sent with a wrong date, far in the future
             newest = max(newest, date_ms)
-            body = cursor.getString(bi) or ""
-            if _BANKISH_SMS.search(body) and re.search(r"\d", body):
-                rows.append((cursor.getString(ai) or "", body, date_ms))
+            try:
+                body = cursor.getString(bi) or ""
+                if _BANKISH_SMS.search(body) and re.search(r"\d", body):
+                    rows.append((cursor.getString(ai) or "", body, date_ms))
+            except Exception:
+                continue  # one that can't be read must not hold up those that come after it
     finally:
         cursor.close()
     return rows, newest
+
+
+def why_it_stopped(after_ms):
+    """Android 11 and newer remembers why it closed an app. When the app had stopped responding or had
+    broken down, the phone also kept what it was doing at that moment, and that tells where to look.
+    Returns [(time in ms, text)], newest first. Slow: run it in a thread of its own."""
+    from jnius import autoclass
+    activity = _android_activity()
+    if activity is None or autoclass("android.os.Build$VERSION").SDK_INT < 30:
+        return []
+    names = {4: "it broke down", 5: "it broke down (deep inside)", 6: "it stopped responding"}
+    found = []
+    notes = activity.getSystemService("activity").getHistoricalProcessExitReasons(activity.getPackageName(), 0, 6)
+    for i in range(notes.size()):
+        note = notes.get(i)
+        reason, when = note.getReason(), note.getTimestamp()
+        if when <= after_ms or reason not in names:
+            continue
+        text = f"The phone closed the app at {datetime.datetime.fromtimestamp(when / 1000):%d %b %H:%M}: {names[reason]}. {note.getDescription() or ''}\nprocess {note.getProcessName()}"
+        try:
+            stream = note.getTraceInputStream() if reason == 6 else None
+            if stream is not None:
+                text += "\n" + _busy_parts(autoclass("java.io.BufferedReader")(autoclass("java.io.InputStreamReader")(stream)))
+        except Exception as ex:
+            text += f"\n(its notes could not be read: {ex})"
+        found.append((int(when), text[:14000]))
+    return found
+
+
+def _busy_parts(reader):
+    """From the phone's long list of everything the app was doing: the screen, the drawing and Python."""
+    kept, part = [], []
+
+    def close_part():
+        if part and (part[0].startswith('"main"') or ".raster" in part[0] or any("libpython" in x or "dart_bridge" in x for x in part)) and len(kept) < 220:
+            kept.extend(part[:46 if part[0].startswith('"main"') else 24])
+            kept.append("")
+
+    for _ in range(30000):
+        line = reader.readLine()
+        if line is None:
+            break
+        line = line.strip()[:150]
+        if line.startswith('"'):
+            close_part()
+            part = [line]
+        elif not line:
+            close_part()
+            part = []
+        elif part:
+            part.append(line)
+        elif line.startswith(("Subject", "Reason")):
+            kept.append(line)
+    close_part()
+    reader.close()
+    return "\n".join(kept)
 
 
 def on_android(page):
@@ -1108,11 +1167,41 @@ async def build_ui(page: ft.Page):
 
     problem_log = []  # the last few errors, for Settings > Copy problem details
 
+    def remember_problem(where, ex=None, details=None):
+        """Keeps the last few problems, also after the app is closed."""
+        if ex is not None:
+            details = f"{type(ex).__name__}: {ex}\n{traceback.format_exc()}"
+        problem_log.insert(0, f"{datetime.datetime.now():%d %b %Y %H:%M}\n{where}: {details or ''}"[:15000])
+        del problem_log[5:]
+
+        async def keep():
+            try:
+                await prefs.set("problem_log", json.dumps(problem_log))
+            except Exception:
+                pass
+        try:
+            asyncio.get_running_loop().create_task(keep())
+        except RuntimeError:
+            pass
+
+    async def earlier_problems():
+        """Those from before the app was opened this time, of the last two weeks."""
+        try:
+            kept = json.loads(await prefs.get("problem_log") or "[]")
+        except Exception:
+            kept = []
+        for p in [k for k in kept if isinstance(k, str)] if isinstance(kept, list) else []:
+            try:
+                fresh = datetime.datetime.now() - datetime.datetime.strptime(p[:17], "%d %b %Y %H:%M") < datetime.timedelta(days=14)
+            except ValueError:
+                continue
+            if fresh and p not in problem_log and len(problem_log) < 5:
+                problem_log.append(p)
+
     def friendly_error(message):
         """Flet's own way of reporting an error in a button's code is to replace the whole app with
         an error page. The records are safe, so say so, and keep the details for a report."""
-        problem_log.insert(0, f"{datetime.datetime.now():%d %b %Y %H:%M}\n{message}"[:3000])
-        del problem_log[5:]
+        remember_problem("Tap", details=message)
         try:
             tell_problem("Something went wrong", "Something went wrong with that tap. Your records are safe. Please try again.")
         except Exception:
@@ -1389,12 +1478,11 @@ async def build_ui(page: ft.Page):
 
     async def build_main_app():
         # "Replay Tutorial" rebuilds the app. Stop the old animation loops and drop the old
-        # sound players/sensors so they don't pile up and slow the phone down.
+        # sound players so they don't pile up and slow the phone down.
         build_gen["n"] += 1
         my_gen = build_gen["n"]
         try:
             page.services.clear()
-            _SENSOR_GATE["on"] = False
         except Exception:
             pass
         # The "live show" sounds of the Ajo draw (original, generated for this app). They are loaded when
@@ -1498,7 +1586,7 @@ async def build_ui(page: ft.Page):
         # background, draining battery and piling up redraws (a likely cause of the
         # blank screen after returning to the app).
         app_active = {"value": True}
-        page_now = {"name": "Home"}  # the page on screen (see "PAGES, TOP BAR AND BOTTOM BAR")
+        page_now = {"name": "Home", "day": datetime.date.today()}  # the page on screen (see "PAGES, TOP BAR AND BOTTOM BAR")
 
         def _refresh(*controls):
             for c in controls:
@@ -1513,7 +1601,7 @@ async def build_ui(page: ft.Page):
                     if not app_active["value"] or not motion["on"]:
                         await asyncio.sleep(1.0)  # resting while the app is in the background
                         continue
-                    for angle, pause in ((0.35, 0.3), (-0.35, 0.3), (0.35, 0.3), (0, 1.5)):
+                    for angle, pause in ((0.35, 0.3), (-0.35, 0.3), (0.35, 0.3), (0, 6)):
                         wave_hand.rotate = angle
                         _refresh(wave_hand)
                         await asyncio.sleep(pause)
@@ -1530,135 +1618,134 @@ async def build_ui(page: ft.Page):
 
         use_phone_theme()
 
-        galaxy_stars_active = {"value": False}
-        galaxy_current = {"anim": None}   # only the newest galaxy keeps animating
+        # -------------------- THE GALAXY --------------------
+        # The sky is a painted picture. With animations on it comes alive: the galaxy slowly turns and
+        # breathes, two layers of stars float up along the Milky Way, sparkles light up here and there,
+        # and shooting stars pass by. Before, each of 40 stars faded by itself, and a phone paints
+        # everything that fades separately: every picture of the screen cost it several times the work,
+        # and scrolling stuttered. Now nothing fades: a whole layer of stars is one drawing that moves
+        # in one piece, and the phone makes the moves without asking Python.
+        galaxy_now = {"anim": None}  # only the newest galaxy keeps moving
+        STAR_COLOURS = ["#FFFFFF", "#CFE3FF", "#FFFFFF", "#FFE4C4", "#FFFFFF", "#FFC8E8"]
+        SHOOTER_W, SHOOTER_H = 250, 23
 
-        GALAXY_W, GALAXY_H = 470, 980          # roughly the background area (screen plus tilt margin)
-        STAR_DRIFT = (11.0, -24.0)             # stars float up-right, along the Milky Way band
-        GALAXY_TICK = 2.0                      # seconds between moves
+        def star_layer(tile_w, tile_h, count, sizes, seconds, room):
+            """Stars that float up and to the right. Their pattern repeats, so after one round the
+            layer starts again without anybody seeing it."""
+            def apart(p, q):
+                dx, dy = abs(p[0] - q[0]), abs(p[1] - q[1])
+                return math.hypot(min(dx, tile_w - dx), min(dy, tile_h - dy))
 
-        def build_galaxy_background():
-            # A painted Milky Way (stars, nebula clouds and dust lanes) as one picture, which costs a
-            # low-end phone almost nothing. With animations on it comes alive: the galaxy slowly turns
-            # and breathes, stars drift along the band and twinkle, and now and then a star shoots past.
-            anim = {"stars": [], "speeds": [], "sky": None, "shooters": []}
-            sky = ft.Container(
-                content=ft.Image(src="galaxy.jpg", fit=ft.BoxFit.COVER),
-                left=0, top=0, right=0, bottom=0,
-                scale=1.1, rotate=0,
-                animate_scale=ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT),
-                animate_rotation=ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT),
-            )
-            layers = [ft.Container(bgcolor="#07041A", left=0, top=0, right=0, bottom=0), sky]
-            anim["sky"] = sky
-            galaxy_current["anim"] = anim
-            if motion["on"]:
-                for _ in range(40):
-                    dot_size = random.choice([3, 3, 4, 4, 5, 6, 7])
-                    colour = random.choice(["white", "white", "#CFE3FF", "#FFE4C4", "#FFC8E8"])
-                    star = ft.Container(
-                        width=dot_size, height=dot_size,
-                        border_radius=dot_size,
-                        bgcolor=colour,
-                        # the bigger stars get a soft glow so they read as stars, not dots
-                        shadow=ft.BoxShadow(blur_radius=dot_size * 2, spread_radius=1,
-                                            color=ft.Colors.with_opacity(0.7, colour)) if dot_size >= 5 else None,
-                        left=random.uniform(0, GALAXY_W),
-                        top=random.uniform(0, GALAXY_H),
-                        opacity=random.uniform(0.5, 1.0),
-                        animate_opacity=ft.Animation(random.randint(900, 1800), ft.AnimationCurve.EASE_IN_OUT),
-                        animate_position=ft.Animation(int(GALAXY_TICK * 1000), ft.AnimationCurve.LINEAR),
-                    )
-                    anim["stars"].append(star)
-                    anim["speeds"].append(random.uniform(0.6, 1.7))  # nearer stars move faster
-                for _ in range(3):  # up to three shooting stars can cross at once
-                    shooter = ft.Container(
-                        width=190, height=3, border_radius=3, rotate=-0.5, opacity=0,
-                        left=GALAXY_W, top=60,
-                        gradient=ft.LinearGradient(begin=ft.Alignment(-1, 0), end=ft.Alignment(1, 0),
-                                                   colors=["#FFFFFF", "#CFE3FF", ft.Colors.with_opacity(0.0, "#9FB8FF")]),
-                        shadow=ft.BoxShadow(blur_radius=8, spread_radius=1,
-                                            color=ft.Colors.with_opacity(0.6, "#CFE3FF")),
-                        animate_position=ft.Animation(750, ft.AnimationCurve.EASE_IN),
-                        animate_opacity=ft.Animation(200, ft.AnimationCurve.EASE_OUT),
-                    )
-                    anim["shooters"].append(shooter)
-                layers += anim["stars"] + anim["shooters"]
-            return anim, ft.Stack(controls=layers, expand=True)
+            stars = []
+            for _ in range(count):  # the best of ten places, so that they don't huddle together
+                tries = [(random.uniform(0, tile_w), random.uniform(0, tile_h)) for _ in range(10)]
+                stars.append(max(tries, key=lambda p: min((apart(p, q) for q in stars), default=0)))
+            wide, high = room + tile_w, room + tile_h
+            looks = {}
+            for n, (x, y) in enumerate(stars):
+                spots = looks.setdefault((sizes[n % len(sizes)], STAR_COLOURS[n % len(STAR_COLOURS)]), [])
+                spots += [(round(x + i * tile_w, 1), round(y + j * tile_h, 1))
+                          for i in range(math.ceil(wide / tile_w)) for j in range(math.ceil(high / tile_h))]
 
-        async def shooting_star(shooter, delay=0.0):
-            # Jump (invisibly) to a start point in the upper half, then streak down-left and fade.
-            if delay:
-                await asyncio.sleep(delay)
-            shooter.opacity = 0
-            shooter.left = random.uniform(GALAXY_W * 0.45, GALAXY_W)
-            shooter.top = random.uniform(20, GALAXY_H * 0.45)
-            _refresh(background_layer)
-            await asyncio.sleep(0.8)
-            if not galaxy_stars_active["value"]:
+            def dots(spots, size, colour):
+                return cv.Points(points=spots, point_mode=cv.PointMode.POINTS,
+                                 paint=ft.Paint(color=colour, stroke_width=size, stroke_cap=ft.StrokeCap.ROUND))
+
+            drawing = []
+            for (size, colour), spots in looks.items():
+                if size >= 4:  # the nearer stars have a soft glow
+                    drawing.append(dots(spots, size * 3.2, ft.Colors.with_opacity(0.10, colour)))
+                    drawing.append(dots(spots, size * 1.9, ft.Colors.with_opacity(0.22, colour)))
+                drawing.append(dots(spots, size, ft.Colors.with_opacity(0.95 if size >= 4 else 0.75, colour)))
+            box = ft.Container(ft.Screenshot(cv.Canvas(drawing, width=wide, height=high)), width=wide, height=high,
+                               left=-tile_w, top=0, offset=ft.Offset(0, 0), animate_offset=ft.Animation(1))
+            return {"box": box, "end": ft.Offset(tile_w / wide, -tile_h / high), "seconds": seconds, "until": 0.0}
+
+        def paint_background():
+            """The picture behind everything, for the look that is on now."""
+            galaxy_now["anim"] = None  # the old one stops moving
+            if not dark_mode_state["value"]:
+                background_layer.bgcolor = None
+                background_layer.content = build_light_background()
                 return
-            shooter.opacity = 1
-            shooter.left -= 380
-            shooter.top += 210
-            _refresh(background_layer)
-            await asyncio.sleep(0.55)
-            shooter.opacity = 0
-            _refresh(background_layer)
+            background_layer.bgcolor = "#07041A"
+            sky = ft.Container(content=ft.Image(src="galaxy.jpg", fit=ft.BoxFit.COVER), left=0, top=0, right=0, bottom=0,
+                               scale=1.1, rotate=0, animate_scale=ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT),
+                               animate_rotation=ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT))
+            if not motion["on"]:
+                background_layer.content = ft.Stack([sky])
+                return
+            wide, high = float(page.width or 412), float(page.height or 900)
+            room = max(wide, high, 700)
+            layers = [star_layer(460, 990, 28, [2.4, 3.2], 88, room), star_layer(540, 1160, 15, [4.5, 5.5, 4.5, 6.5], 54, room)]
+            sparkles = [ft.Container(ft.Image(src="sparkle.png", width=46, height=46), width=46, height=46, left=0, top=0, scale=0,
+                                     animate_scale=ft.Animation(1500, ft.AnimationCurve.EASE_IN_OUT)) for _ in range(7)]
+            sparkle_box = ft.Stack(sparkles, left=0, top=0, right=0, bottom=0)
+            shooters = [ft.Container(ft.Image(src="shooting_star.png", width=SHOOTER_W, height=SHOOTER_H), width=SHOOTER_W, height=SHOOTER_H,
+                                     rotate=-0.5, left=-2 * SHOOTER_W, top=0, animate_position=ft.Animation(1)) for _ in range(3)]
+            # A page of its own for the moving things: the rest of the screen isn't painted again with them.
+            background_layer.content = ft.Screenshot(ft.Stack([sky] + [d["box"] for d in layers] + [sparkle_box] + shooters))
+            anim = galaxy_now["anim"] = {"sky": sky, "layers": layers, "sparkles": sparkles, "sparkle_box": sparkle_box,
+                                         "shooters": shooters, "size": (wide, high)}
+            asyncio.create_task(move_galaxy(anim))
 
-        async def twinkle_galaxy(anim):
-            stars, speeds, sky, shooters = anim["stars"], anim["speeds"], anim["sky"], anim["shooters"]
-            tick, next_turn, next_shot = 0, 0, 1
+        async def float_on(layer):
+            box = layer["box"]
+            layer["until"] = time.monotonic() + layer["seconds"] + 0.2
+            box.animate_offset, box.offset = ft.Animation(1), ft.Offset(0, 0)  # back to the start, in one step
+            _refresh(box)
+            await asyncio.sleep(0.12)
+            box.animate_offset, box.offset = ft.Animation(int(layer["seconds"] * 1000), ft.AnimationCurve.LINEAR), layer["end"]
+            _refresh(box)
+
+        async def shooting_star(anim, shooter, delay):
+            """Crosses the whole screen, from beyond the right edge to beyond the left one."""
+            await asyncio.sleep(delay)
+            wide, high = anim["size"]
+            top = random.uniform(-0.3, 0.45) * high
+            shooter.animate_position, shooter.left, shooter.top = ft.Animation(1), wide + 40, top
+            _refresh(shooter)
+            await asyncio.sleep(0.15)
+            if galaxy_now["anim"] is not anim:
+                return
+            way = wide + SHOOTER_W + 100
+            shooter.animate_position = ft.Animation(1050, ft.AnimationCurve.EASE_IN)
+            shooter.left, shooter.top = wide + 40 - way, top + way * 0.546
+            _refresh(shooter)
+
+        async def move_galaxy(anim):
+            """Starts the next move of each part. The phone does the moving, so this has little to do."""
+            wide, high = anim["size"]
+            turn_at, shoot_at = 0.0, time.monotonic() + 1.5
+            sky = anim["sky"]
             try:
-                while galaxy_stars_active["value"] and build_gen["n"] == my_gen and galaxy_current["anim"] is anim:
-                    if not app_active["value"] or not motion["on"] or not stars:
-                        await asyncio.sleep(1.0)
+                while galaxy_now["anim"] is anim and build_gen["n"] == my_gen:
+                    if not app_active["value"] or not motion["on"]:
+                        await asyncio.sleep(1.0)  # resting while the app is out of sight
                         continue
-                    for s, k in zip(stars, speeds):
-                        # A star that floats off the top/right edge fades out, jumps (unseen) back to
-                        # the bottom/left edge, then fades in again: three quiet steps.
-                        if s.data == "hiding":
-                            s.data = "wrap"
-                            if random.random() < 0.5:
-                                s.left, s.top = random.uniform(-5, GALAXY_W * 0.6), GALAXY_H + random.uniform(0, 20)
-                            else:
-                                s.left, s.top = -random.uniform(0, 20), random.uniform(GALAXY_H * 0.3, GALAXY_H)
-                            continue
-                        if s.data == "wrap":
-                            s.data = None
-                            s.opacity = random.uniform(0.35, 1.0)
-                            continue
-                        if s.left > GALAXY_W or s.top < -5:
-                            s.data = "hiding"
-                            s.opacity = 0
-                            continue
-                        s.left += STAR_DRIFT[0] * k
-                        s.top += STAR_DRIFT[1] * k
-                        s.opacity = random.uniform(0.3, 1.0)
-                    if tick >= next_turn:              # the whole galaxy slowly turns and breathes
+                    now = time.monotonic()
+                    for layer in anim["layers"]:
+                        if now >= layer["until"]:
+                            await float_on(layer)
+                    for s in anim["sparkles"]:
+                        if s.data == "lit":
+                            s.scale, s.data = 0, None
+                        elif random.random() < 0.55:  # gone: it lights up again somewhere else
+                            s.left, s.top = random.uniform(-10, wide - 36), random.uniform(10, high * 0.86)
+                            s.scale, s.data = random.uniform(0.55, 1.25), "lit"
+                    _refresh(anim["sparkle_box"])
+                    if now >= turn_at:  # the whole galaxy slowly turns and breathes
                         sky.scale = 1.1 if sky.scale > 1.12 else 1.16
                         sky.rotate = -0.035 if (sky.rotate or 0) >= 0 else 0.035
-                        next_turn = tick + 13          # 13 ticks x 2 s ~ the 26 s animation
-                    _refresh(background_layer)
-                    if shooters and tick >= next_shot:
-                        # One, two or sometimes three shooting stars, a moment apart.
-                        count = random.choice([1, 1, 2, 2, 3])
-                        for i, sh in enumerate(shooters[:count]):
-                            asyncio.create_task(shooting_star(sh, delay=i * random.uniform(0.25, 0.7)))
-                        next_shot = tick + random.randint(2, 4)   # every 4-8 seconds
-                    tick += 1
-                    await asyncio.sleep(GALAXY_TICK)
+                        turn_at = now + 26
+                        _refresh(sky)
+                    if now >= shoot_at:  # one, two or sometimes three shooting stars, a moment apart
+                        for i, shooter in enumerate(anim["shooters"][:random.choice([1, 1, 2, 2, 3])]):
+                            asyncio.create_task(shooting_star(anim, shooter, i * random.uniform(0.25, 0.7)))
+                        shoot_at = now + random.uniform(4, 8)
+                    await asyncio.sleep(1.65)
             except Exception:
                 pass
-
-        def restart_galaxy():
-            """Rebuild the dark background (e.g. after animations are switched on or off)."""
-            if not dark_mode_state["value"]:
-                return
-            galaxy_stars_active["value"] = False
-            anim, stack = build_galaxy_background()
-            background_layer.content = stack
-            galaxy_stars_active["value"] = True
-            asyncio.create_task(twinkle_galaxy(anim))
 
         def build_light_background():
             # The "h" picture glows at the top and fades into deep purple lower down, so it never
@@ -1680,14 +1767,7 @@ async def build_ui(page: ft.Page):
 
         async def toggle_dark_mode(e=None):
             dark = dark_mode_state["value"] = ui_theme["dark"] = not dark_mode_state["value"]
-            if dark:
-                galaxy_stars, galaxy_stack = build_galaxy_background()
-                background_layer.content = galaxy_stack
-                galaxy_stars_active["value"] = True
-                asyncio.create_task(twinkle_galaxy(galaxy_stars))
-            else:
-                galaxy_stars_active["value"] = False
-                background_layer.content = build_light_background()
+            paint_background()
             logo_image.src = "logo_bw_small.jpg" if dark else "logo_small.jpg"
             logo_backing_square.bgcolor = "#FFFFFF" if dark else GOLD
             use_phone_theme()
@@ -1723,11 +1803,8 @@ async def build_ui(page: ft.Page):
             height=40,
         )
 
-        logo_wrapper = ft.Container(
-            content=logo_stack,
-            offset=ft.Offset(0, 0),
-            animate_offset=ft.Animation(80, ft.AnimationCurve.EASE_OUT),
-        )
+        # On a page of its own, so the rest of the screen isn't painted again when it turns.
+        logo_wrapper = ft.Container(content=ft.Screenshot(logo_stack))
 
         async def animate_logo_pulse_loop():
             try:
@@ -2224,10 +2301,11 @@ async def build_ui(page: ft.Page):
         except Exception:
             pass
 
-        def _read_json(path, default):
+        def _read_json(path, default, kind=None):
             try:
-                with open(path, "r") as f:
-                    return json.load(f)
+                with open(path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                return data if kind is None or isinstance(data, kind) else default
             except Exception:
                 return default
 
@@ -2240,7 +2318,18 @@ async def build_ui(page: ft.Page):
                 pass
 
         def _load_seen_packages():
-            return _read_json(NOTIF_SEEN_PACKAGES_FILE, {})
+            return _read_json(NOTIF_SEEN_PACKAGES_FILE, {}, dict)
+
+        def last_capture(seen):
+            """When the listener last caught something, in ms; 0 when unknown."""
+            try:
+                when = int(seen.get("_last_capture_ms") or 0)
+            except (TypeError, ValueError, OverflowError):
+                return 0
+            return when if 0 < when < (time.time() + 86400) * 1000 else 0
+
+        def _recent_alerts():
+            return [r for r in _read_json(NOTIF_RECENT_FILE, [], list) if isinstance(r, dict)]
 
         def _pick_category(hints):
             for c in hints or ():
@@ -2399,11 +2488,18 @@ async def build_ui(page: ft.Page):
         ingest_run = {"task": None}
         ingest_lock = asyncio.Lock()  # one batch at a time, whoever asks for it
 
+        sms_checked = {"t": -1e9}
+
         async def _ingest_run():
             try:
                 await _ingest_pending_notifications()
             except Exception:
                 pass
+            # Out of sight, the listener catches the alerts; the SMS inbox is then only looked through
+            # every ten minutes, so the phone doesn't count the app as one that never rests.
+            if not app_active["value"] and time.monotonic() - sms_checked["t"] < 600:
+                return
+            sms_checked["t"] = time.monotonic()
             try:
                 await import_sms_history()
             except Exception:
@@ -2477,25 +2573,25 @@ async def build_ui(page: ft.Page):
                 return None
 
             seen = _load_seen_packages()
-            recent = _read_json(NOTIF_RECENT_FILE, [])
-            processed = _read_json(NOTIF_PROCESSED_FILE, [])
+            recent = _recent_alerts()
+            processed = _read_json(NOTIF_PROCESSED_FILE, [], list)
             processed_set = set(processed)
             new_txns = []
             added = skipped = dupes = 0
-            latest = 0
+            latest, now_ms = 0, int(time.time() * 1000)
 
-            for line in lines:
-                try:
-                    raw = json.loads(line)
-                except Exception:
-                    continue  # a half-written line must never lose the rest of the batch
-                pkg = raw.get("package", "") or ""
-                title = (raw.get("title", "") or "")[:200]
-                text = (raw.get("text", "") or "")[:1500]  # bank alerts are short; cap huge chat texts
+            def read_line(line):
+                nonlocal added, skipped, dupes, latest
+                raw = json.loads(line)
+                pkg = clean_text(raw.get("package"), 120)
+                title = clean_text(raw.get("title"), 200)
+                text = clean_text(raw.get("text"), 1500)  # bank alerts are short; cap huge chat texts
                 try:
                     posted_at = int(raw.get("posted_at", 0) or 0)
                 except Exception:
                     posted_at = 0
+                if not 0 < posted_at < now_ms + 86_400_000:
+                    posted_at = 0  # some apps give their messages an impossible time
                 latest = max(latest, posted_at)
 
                 info = seen.get(pkg, {"count": 0, "sample": ""})
@@ -2508,7 +2604,7 @@ async def build_ui(page: ft.Page):
                 key = hashlib.md5(legacy_key.encode("utf-8", "ignore")).hexdigest()[:16]
                 if key in processed_set or legacy_key in processed_set:
                     dupes += 1
-                    continue
+                    return
                 # The same SMS can reach us twice: as a notification and from the SMS inbox.
                 body_key = None
                 if _is_sms_app(pkg):
@@ -2516,7 +2612,7 @@ async def build_ui(page: ft.Page):
                     body_key = "b" + hashlib.md5(norm.encode("utf-8", "ignore")).hexdigest()[:15]
                     if body_key in processed_set:
                         dupes += 1
-                        continue
+                        return
                     processed_set.add(body_key)
                     processed.append(body_key)
                 processed_set.add(key)
@@ -2532,7 +2628,7 @@ async def build_ui(page: ft.Page):
                         "category": "Other", "note": (title or pkg)[:60], "status": "ignored",
                     })
                     skipped += 1
-                    continue
+                    return
 
                 try:
                     when = datetime.datetime.fromtimestamp(posted_at / 1000) if posted_at else datetime.datetime.now()
@@ -2589,8 +2685,14 @@ async def build_ui(page: ft.Page):
 
                 recent.insert(0, rec)
 
+            for line in lines:
+                try:
+                    read_line(line)
+                except Exception:
+                    continue  # a half-written or odd line must never lose the rest of the batch
+
             if latest:
-                seen["_last_capture_ms"] = max(latest, seen.get("_last_capture_ms", 0))
+                seen["_last_capture_ms"] = max(latest, last_capture(seen))
             return new_txns, added, skipped, dupes, (seen, recent[:40], processed[-6000:])
 
         def _finish_inbox_sync(log):
@@ -2681,7 +2783,7 @@ async def build_ui(page: ft.Page):
                     since_ms = int(saved) if saved else None
                 except ValueError:
                     since_ms = None
-            if since_ms is None:
+            if since_ms is None or since_ms > (time.time() + 86400) * 1000:  # never, or an SMS with a date far ahead
                 first = datetime.date.today().replace(day=1)
                 since_ms = int(datetime.datetime.combine(first, datetime.time()).timestamp() * 1000)
             total = 0
@@ -2778,7 +2880,7 @@ async def build_ui(page: ft.Page):
                         newest = max(newest, os.path.getmtime(f) * 1000)
                     except OSError:
                         pass
-                newest = max(newest, _load_seen_packages().get("_last_capture_ms", 0))
+                newest = max(newest, last_capture(_load_seen_packages()))
                 if newest:
                     when = datetime.datetime.fromtimestamp(newest / 1000)
                     hours = (datetime.datetime.now() - when).total_seconds() / 3600
@@ -2803,7 +2905,7 @@ async def build_ui(page: ft.Page):
             editing = {"id": None}
 
             def _mark_added(rec_id):
-                recent = _read_json(NOTIF_RECENT_FILE, [])
+                recent = _recent_alerts()
                 for r in recent:
                     if r.get("id") == rec_id:
                         r["status"] = "added_manual"
@@ -2874,7 +2976,7 @@ async def build_ui(page: ft.Page):
                 s = notif_sync_state
                 status_text.value = (f"Last check {s['last_run']}: {s['added']} added, "
                                      f"{s['skipped']} not added, {s['dupes']} repeats")
-                recent = _read_json(NOTIF_RECENT_FILE, [])
+                recent = _recent_alerts()
                 if not show_all["value"]:
                     recent = [r for r in recent if r.get("status") in ("added", "added_manual", "possible", "hidden")
                               or _is_sms_app(r.get("package", ""))]
@@ -2885,34 +2987,36 @@ async def build_ui(page: ft.Page):
                     "hidden": ("Text hidden by Android", "#C62828"),
                     "ignored": ("Not added", "#757575"),
                 }
-                rows = []
-                for r in recent[:30]:
+                def alert_card(r):
                     st = r.get("status", "ignored")
                     label, color = labels.get(st, labels["ignored"])
                     if st in ("added", "added_manual") and r.get("amount") is not None:
                         kind = "income" if r.get("direction") == "credit" else "expense"
-                        label = f"{label}: {kind} ₦{r['amount']:,.2f} · {r.get('category', 'Other')}"
-
+                        label = f"{label}: {kind} ₦{float(r['amount']):,.2f} · {r.get('category', 'Other')}"
+                    head = clean_text(r.get("title")) or clean_text(r.get("package"))
                     parts = [
-                        ft.Text(f"{r.get('time','')}  ·  {r.get('title','') or r.get('package','')}", size=12, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-                        ft.Text(r.get("text", ""), size=11, color=DARK_TEXT, selectable=True),
+                        ft.Text(f"{r.get('time', '')}  ·  {head}", size=12, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                        ft.Text(clean_text(r.get("text")), size=11, color=DARK_TEXT, selectable=True),
                     ]
                     if editing["id"] == r.get("id"):
                         parts.append(build_add_form(r))
                     else:
                         status_row = [ft.Text(label, size=11, color=color, weight=ft.FontWeight.BOLD, expand=True)]
                         if st not in ("added", "added_manual"):
-                            def make_open(rid):
-                                def _open(ev):
-                                    editing["id"] = rid
-                                    render()
-                                    redraw()
-                                return _open
-                            status_row.append(ft.TextButton("+ Add", on_click=make_open(r.get("id")),
-                                                            style=ft.ButtonStyle(color="#2E8B57")))
+                            def open_form(ev, rid=r.get("id")):
+                                editing["id"] = rid
+                                render()
+                                redraw()
+                            status_row.append(ft.TextButton("+ Add", on_click=open_form, style=ft.ButtonStyle(color="#2E8B57")))
                         parts.append(ft.Row(status_row, vertical_alignment=ft.CrossAxisAlignment.CENTER))
-                    rows.append(ft.Container(content=ft.Column(parts, spacing=2, tight=True),
-                                             padding=8, border_radius=8, bgcolor="#F3EEF8"))
+                    return ft.Container(content=ft.Column(parts, spacing=2, tight=True), padding=8, border_radius=8, bgcolor="#F3EEF8")
+
+                rows = []
+                for r in recent[:30]:
+                    try:
+                        rows.append(alert_card(r))
+                    except Exception:
+                        continue  # one odd record must not hide the others
                 if not rows:
                     rows = [ft.Text(
                         "Nothing captured from SMS yet. Wait for a bank alert, then tap Check now.\n\n"
@@ -2954,7 +3058,7 @@ async def build_ui(page: ft.Page):
                     saved = await prefs.get(SMS_CURSOR_KEY)
                     try:
                         upto = datetime.datetime.fromtimestamp(int(saved) / 1000).strftime("%d %b %H:%M") if saved else "not yet"
-                    except ValueError:
+                    except (ValueError, OverflowError, OSError):
                         upto = "not yet"
                     sms_col.controls = [
                         ft.Text(f"✓ Reading bank SMS from your inbox. Checked up to: {upto}", size=11,
@@ -3017,15 +3121,20 @@ async def build_ui(page: ft.Page):
                     await run_backfill(int(start.timestamp() * 1000))
                 return go
 
-            try:
-                await ingest_pending_notifications()
-                await money_changed()
-            except Exception as ex:
-                error_text.value = f"Error: {ex}"
-            render()
-            await render_sms()
+            async def fill():
+                """Every part by itself: if one of them fails, the window still opens and says so."""
+                for part in (render, render_sms):
+                    try:
+                        done = part()
+                        if asyncio.iscoroutine(done):
+                            await done
+                    except Exception as ex:
+                        remember_problem(f"Bank alerts, {part.__name__}", ex)
+                        error_text.value = f"A part of this window could not be shown ({type(ex).__name__}). Settings → Copy problem details has the reason."
 
-            show_dialog(ft.AlertDialog(scrollable=True, 
+            await fill()
+            status_text.value = "Looking for new alerts…"
+            show_dialog(ft.AlertDialog(scrollable=True,
                 modal=True,
                 bgcolor="#FFFFFF",
                 title=ft.Text("Bank alerts", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
@@ -3052,6 +3161,18 @@ async def build_ui(page: ft.Page):
                 actions=[ft.TextButton("Close", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))],
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
+            # The window is there at once; new alerts are looked for while you read.
+            before = notif_sync_state["saved_total"]
+            try:
+                await ingest_pending_notifications()
+                if notif_sync_state["saved_total"] != before:
+                    await money_changed()
+            except Exception as ex:
+                remember_problem("Bank alerts", ex)
+                error_text.value = f"Error: {ex}"
+            if editing["id"] is None:  # (not while an entry is being typed)
+                await fill()
+            redraw()
 
         # -------------------- CATEGORY BUDGETS (per profile; category list itself is shared) --------------------
         async def load_budgets():
@@ -8110,8 +8231,7 @@ async def build_ui(page: ft.Page):
                         alarms["phone"].android_default_icon = "flet_notifications_icon"
                         redraw()
                         continue
-                    problem_log.insert(0, f"{datetime.datetime.now():%d %b %Y %H:%M}\nReminders: {type(ex).__name__}: {ex}\n{traceback.format_exc()}"[:3000])
-                    del problem_log[5:]
+                    remember_problem("Reminders", ex)
                 if alarms["at"] == stamp:
                     return
 
@@ -8165,7 +8285,7 @@ async def build_ui(page: ft.Page):
                 page.services.append(alarms["phone"])
             except Exception as ex:
                 alarms["phone"] = None
-                problem_log.insert(0, f"Reminders: {type(ex).__name__}: {ex}"[:3000])
+                remember_problem("Reminders", ex)
                 return
             prefs.on_saved = alarms_changed
             alarms_changed()
@@ -10127,6 +10247,9 @@ async def build_ui(page: ft.Page):
             turned = screen_state["sig"] is None or screen_state["sig"][3] != sig[3]
             screen_state["sig"], screen_state["typing"] = sig, typing
             fit_screen()
+            if galaxy_now["anim"] is not None and abs(galaxy_now["anim"]["size"][0] - (page.width or 0)) > 60:
+                paint_background()  # turned: the stars need the new shape of the screen
+                _refresh(background_layer)
             # The page itself only changes when the phone is turned, not each time the keyboard opens.
             _refresh(top_bar, bottom_holder, lock_overlay, *([page_area] if turned else []))
             if sheet_strip["box"] is not None:
@@ -10149,13 +10272,13 @@ async def build_ui(page: ft.Page):
 
         async def bring_up_to_date(name):
             refresh = PAGES[name][2]
+            page_now["day"] = datetime.date.today()
             if refresh is None:
                 return
             try:
                 await refresh()
             except Exception as ex:
-                problem_log.insert(0, f"{datetime.datetime.now():%d %b %Y %H:%M}\n{name}: {type(ex).__name__}: {ex}\n{traceback.format_exc()}"[:3000])
-                del problem_log[5:]
+                remember_problem(name, ex)
                 snack("This page could not be brought up to date. Your records are safe.", color="#C62828", seconds=4)
 
         async def refresh_open_page():
@@ -10233,97 +10356,11 @@ async def build_ui(page: ft.Page):
         try:
             await refresh_home_ui()
         except Exception as ex:
-            problem_log.insert(0, f"Home: {type(ex).__name__}: {ex}\n{traceback.format_exc()}"[:3000])
+            remember_problem("Home", ex)
             home_body.controls = [ft.Text("Home could not load. Use the buttons below to open a page.", color="white", size=13)]
 
-        TILT_OVERSCAN = 45
-
-        if is_dark_mode:
-            initial_galaxy_stars, initial_galaxy_stack = build_galaxy_background()
-        else:
-            initial_galaxy_stars, initial_galaxy_stack = [], None
-
-        background_layer = ft.Container(
-            content=initial_galaxy_stack if is_dark_mode else build_light_background(),
-            bgcolor=None,
-            left=-TILT_OVERSCAN, top=-TILT_OVERSCAN, right=-TILT_OVERSCAN, bottom=-TILT_OVERSCAN,
-            animate_position=ft.Animation(80, ft.AnimationCurve.EASE_OUT),
-        )
-        if is_dark_mode:
-            galaxy_stars_active["value"] = True
-            asyncio.create_task(twinkle_galaxy(initial_galaxy_stars))
-
-        last_tilt_update = {"time": 0.0}
-
-        def handle_tilt_reading(e: ft.AccelerometerReadingEvent):
-            try:
-                # Never let a tilt reading trigger Flet's automatic whole-page redraw;
-                # we redraw just the background and logo ourselves below.
-                ft.context.mark_update_called()
-            except Exception:
-                pass
-            try:
-                if not app_active["value"] or not motion["on"]:
-                    return
-                now = asyncio.get_event_loop().time()
-                if now - last_tilt_update["time"] < 0.12:
-                    return
-                last_tilt_update["time"] = now
-
-                tilt_x = max(-9.8, min(9.8, e.x))
-                tilt_y = max(-9.8, min(9.8, e.y))
-                # Ignore tiny sensor jitter so a phone lying still doesn't redraw the screen 8x a second.
-                if abs(tilt_x - last_tilt_update.get("x", 99)) < 0.15 and abs(tilt_y - last_tilt_update.get("y", 99)) < 0.15:
-                    return
-                last_tilt_update["x"], last_tilt_update["y"] = tilt_x, tilt_y
-
-                bg_shift_x = tilt_x * 3.6
-                bg_shift_y = tilt_y * 3.6
-                background_layer.left = -TILT_OVERSCAN + bg_shift_x
-                background_layer.right = -TILT_OVERSCAN - bg_shift_x
-                background_layer.top = -TILT_OVERSCAN + bg_shift_y
-                background_layer.bottom = -TILT_OVERSCAN - bg_shift_y
-
-                logo_offset_x = max(-0.15, min(0.15, tilt_x * 0.02))
-                logo_offset_y = max(-0.15, min(0.15, tilt_y * 0.02))
-                logo_wrapper.offset = ft.Offset(logo_offset_x, logo_offset_y)
-
-                _refresh(background_layer, logo_wrapper)
-            except Exception:
-                pass
-
-        def handle_tilt_error(e: ft.SensorErrorEvent):
-            pass
-
-        tilt_sensor = {"control": None}
-
-        def start_tilt_sensor():
-            _SENSOR_GATE["on"] = True
-            if tilt_sensor["control"] is None:
-                tilt_sensor["control"] = ft.Accelerometer(
-                    on_reading=handle_tilt_reading,
-                    on_error=handle_tilt_error,
-                    interval=ft.Duration(milliseconds=120),
-                    cancel_on_error=False,
-                )
-                page.services.append(tilt_sensor["control"])
-
-        def stop_tilt_sensor():
-            _SENSOR_GATE["on"] = False
-            sensor = tilt_sensor["control"]
-            tilt_sensor["control"] = None
-            if sensor is not None:
-                try:
-                    page.services.remove(sensor)
-                except Exception:
-                    pass
-            # Put the background and logo back in the middle.
-            background_layer.left = background_layer.top = -TILT_OVERSCAN
-            background_layer.right = background_layer.bottom = -TILT_OVERSCAN
-            logo_wrapper.offset = ft.Offset(0, 0)
-
-        if motion["on"]:
-            start_tilt_sensor()
+        background_layer = ft.Container(left=0, top=0, right=0, bottom=0)
+        paint_background()
 
         async def set_motion_effects(on):
             motion["on"] = bool(on)
@@ -10331,13 +10368,10 @@ async def build_ui(page: ft.Page):
                 await prefs.set("motion_effects", "on" if on else "off")
             except Exception:
                 pass
-            if on:
-                start_tilt_sensor()
-            else:
-                stop_tilt_sensor()
+            if not on:
                 logo_container.scale = 1.0
                 wave_hand.rotate = 0
-            restart_galaxy()
+            paint_background()
             redraw()
 
         settings_actions["motion"] = set_motion_effects
@@ -10404,38 +10438,60 @@ async def build_ui(page: ft.Page):
                     pass
             await daily_safety_copy()
             await asyncio.to_thread(remove_old_engine)
+            await look_back()
+
+        async def look_back():
+            """Did the phone close the app because something was wrong? Then keep the reason for a report."""
+            await earlier_problems()
+            if not on_android(page):
+                return
+            try:
+                since = max(int(await prefs.get("exit_notes_seen") or 0), int((time.time() - 3 * 86400) * 1000))
+                notes = await asyncio.to_thread(why_it_stopped, since)
+                if not notes:
+                    return
+                await prefs.set("exit_notes_seen", str(notes[0][0]))
+            except Exception:
+                return
+            for _when, text in reversed(notes):
+                remember_problem("Look back", details=text)
+            if is_personal_build() and build_gen["n"] == my_gen:
+                snack("The app stopped by itself last time. Settings → Copy problem details has the reason.", color="#5B1372", seconds=8)
 
         asyncio.create_task(after_first_screen())
         resume_state = {"task": None}
 
-        async def _catch_up_after_resume():
-            # Runs in the background so the screen is usable the instant you come back,
-            # and gives up after 10 s instead of freezing the app if something is stuck.
-            try:
-                await asyncio.wait_for(check_todo_reminders(), timeout=5)
-            except Exception:
-                pass
-            try:
-                await asyncio.wait_for(apply_recurring_all(), timeout=5)
-            except Exception:
-                pass
-            if alerts_on:
-                last_auto_ingest["t"] = time.monotonic()
-                asyncio.create_task(ingest_then_refresh())
-            try:
-                on_screen_change()
-                paint_top_bar()  # the greeting follows the clock
-                await asyncio.wait_for(refresh_if_open("Home", "Money Tracker", "Tools", "Debts", "Settings"), timeout=10)
-            except Exception:
-                pass
-            retry_ad_if_needed()
-            try:
-                redraw()
-            except Exception:
-                pass
+        async def _catch_up_after_resume(away):
+            """What can have changed while you were away. The phone is busy waking the app up at that
+            moment, so the screen goes first, and the rest follows step by step."""
             if draw_sound.pop("resume_after", False) and ajo_draw_overlay_container.visible:
                 try:
                     await asyncio.wait_for(start_draw_music(), timeout=3)
+                except Exception:
+                    pass
+            await asyncio.sleep(0.8)
+            for step in (check_todo_reminders, apply_recurring_all):
+                if not app_active["value"] or build_gen["n"] != my_gen:
+                    return  # gone again already
+                try:
+                    await asyncio.wait_for(step(), timeout=5)
+                except Exception:
+                    pass
+                await asyncio.sleep(0.05)
+            try:
+                on_screen_change()
+                if away > 60 or page_now["day"] != datetime.date.today():
+                    paint_top_bar()  # the greeting follows the clock
+                    _refresh(top_bar)
+                    await asyncio.wait_for(refresh_if_open("Home", "Money Tracker", "Tools", "Debts", "Settings"), timeout=10)
+            except Exception:
+                pass
+            retry_ad_if_needed()
+            if alerts_on and app_active["value"]:
+                await asyncio.sleep(0.7)
+                last_auto_ingest["t"] = time.monotonic()
+                try:
+                    await ingest_then_refresh()
                 except Exception:
                     pass
 
@@ -10461,7 +10517,7 @@ async def build_ui(page: ft.Page):
                     app_active["value"] = True
                     running = resume_state["task"]
                     if running is None or running.done():
-                        resume_state["task"] = asyncio.create_task(_catch_up_after_resume())
+                        resume_state["task"] = asyncio.create_task(_catch_up_after_resume(time.time() - hidden_at if hidden_at else 0))
 
         page.on_app_lifecycle_state_change = on_app_lifecycle
         asyncio.create_task(animate_logo_pulse_loop())

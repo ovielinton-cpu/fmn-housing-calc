@@ -27,9 +27,9 @@ class MainActivity : FlutterFragmentActivity() {
         // listener component off and on again forces Android to reconnect it - the same as
         // turning Notification access OFF/ON by hand, but done for you every time the app opens.
         // It keeps the whole phone busy for a moment, so it waits until the app is open.
-        if (hasNotificationAccess()) {
-            Handler(Looper.getMainLooper()).postDelayed({ thread { restartListener() } }, 4000)
-        }
+        Handler(Looper.getMainLooper()).postDelayed({
+            thread { if (hasNotificationAccess()) restartListener() }
+        }, 4000)
     }
 
     private fun restartListener() {
@@ -46,12 +46,15 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Every time you come back to the app, also ask Android to reconnect the listener.
-        if (hasNotificationAccess()) {
-            try {
-                NotificationListenerService.requestRebind(listenerComponent())
-            } catch (e: Exception) { }
-        }
+        // Every time you come back to the app, also ask Android to reconnect the listener. In the
+        // background and a moment later: the phone is busy bringing the screen back just then.
+        Handler(Looper.getMainLooper()).postDelayed({
+            thread {
+                try {
+                    if (hasNotificationAccess()) NotificationListenerService.requestRebind(listenerComponent())
+                } catch (e: Exception) { }
+            }
+        }, 2500)
     }
 
     override fun onDestroy() {

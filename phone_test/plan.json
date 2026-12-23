@@ -1,1 +1,1 @@
-{"builds": ["old", "new", "play"], "phones": [{"run":"trouble","api":35,"target":"google_apis","profile":"pixel_6"}], "apk_run": ""}
+{"builds": ["fixed", "fixedplay", "fixedlist"], "phones": [{"run":"trouble","api":35,"target":"google_apis","profile":"pixel_6"}], "apk_run": "51331953489"}

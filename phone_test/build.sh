@@ -8,6 +8,14 @@ cd code || exit 1
 {
   date
   python "$ROOT/tests/phone_test/marks.py" main.py
+  if [ $APP = fixedlist ]; then
+    python - <<'L'
+s = open("main.py", encoding="utf-8").read()
+a = s.index('            page_area.content = ft.Column([ft.Container(PAGES[page_now["name"]][1], padding=page_padding())], scroll=ft.ScrollMode.AUTO'); b = s.index("\n\n", a)
+s = s[:a] + '            page_area.content = ft.ListView([ft.Container(PAGES[page_now["name"]][1], padding=page_padding())], expand=True, padding=0, spacing=0)' + s[b:]
+open("main.py", "w", encoding="utf-8").write(s)
+L
+  fi
   case $APP in
     old)  pip install -q flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
           git clone -q --depth 1 https://github.com/ovielinton-cpu/flet-android-template "$RUNNER_TEMP/template"
@@ -16,13 +24,13 @@ cd code || exit 1
             --bundle-id com.linton.naira_finance_hub.personal --product "Naira Hub (Personal)" --build-number 56 "${SIGN[@]}" ;;
     oldplay) pip install -q flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
           flet build apk --yes --verbose --arch x86_64 --build-number 20 "${SIGN[@]}" ;;
-    new|newarm)
+    new|newarm|fixed|fixedlist)
           pip install -q -r build_tools/personal/requirements.txt && python build_tools/prepare.py personal "$RUNNER_TEMP/template" && cat pyproject.toml
           python "$ROOT/tests/phone_test/frames.py" "$RUNNER_TEMP/template/build/{{cookiecutter.out_dir}}/lib/main.dart"
           ARCH="x86_64"; [ $APP = newarm ] && ARCH="arm64-v8a armeabi-v7a"
           flet build apk --yes --verbose --arch $ARCH --template "$RUNNER_TEMP/template/build" \
             --bundle-id com.linton.naira_finance_hub.personal --product "Naira Hub (Personal)" --build-number 57 "${SIGN[@]}" ;;
-    play) pip install -q flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
+    play|fixedplay) pip install -q flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
           python build_tools/prepare.py play "$RUNNER_TEMP/template"
           python "$ROOT/tests/phone_test/frames.py" "$RUNNER_TEMP/template/build/{{cookiecutter.out_dir}}/lib/main.dart"
           flet build apk --yes --verbose --arch x86_64 --template "$RUNNER_TEMP/template/build" --build-number 21 "${SIGN[@]}" ;;
