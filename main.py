@@ -16,6 +16,7 @@ import random
 import calendar
 import os
 import re
+import shutil
 import hashlib
 import time
 import traceback
@@ -3468,7 +3469,18 @@ async def build_ui(page: ft.Page):
 
         def safety_dir():
             base = os.getenv("FLET_APP_STORAGE_DATA")
-            return os.path.join(base, "safety_copies") if base else None
+            if not base:
+                return None
+            folder = os.path.join(base, "safety_copies")
+            # Newer Flet keeps the app's files in another folder of the phone: bring older copies along.
+            older = os.path.join(os.path.dirname(os.path.dirname(base)), "app_flutter", "safety_copies")
+            if os.path.isdir(older) and not os.path.exists(folder):
+                try:
+                    os.makedirs(base, exist_ok=True)
+                    os.replace(older, folder)
+                except OSError:
+                    pass
+            return folder
 
         def list_safety_copies():
             """[{path, date, entries, before}], newest first."""
@@ -3520,6 +3532,14 @@ async def build_ui(page: ft.Page):
                             pass
             await asyncio.to_thread(write)
             return True
+
+        def remove_old_engine():
+            """An update to a newer Flet leaves the old Python engine behind in the app's private folder
+            (tens of megabytes). These two folders only ever hold program files, never your records."""
+            data = os.getenv("FLET_APP_STORAGE_DATA") or ""
+            if os.path.basename(data) == "data" and os.path.basename(os.path.dirname(data)) == "files":
+                for name in ("python_bundle", "python_site_packages"):
+                    shutil.rmtree(os.path.join(os.path.dirname(data), "flet", name), ignore_errors=True)
 
         async def daily_safety_copy():
             try:
@@ -10385,6 +10405,7 @@ async def build_ui(page: ft.Page):
                 load_banner_ad()
             await asyncio.sleep(3)
             await daily_safety_copy()
+            await asyncio.to_thread(remove_old_engine)
 
         asyncio.create_task(after_first_screen())
         resume_state = {"task": None}
