@@ -611,6 +611,8 @@ def NFTextField(*args, **kwargs):
     """A text box without the small "6/40" counter under it (the app already warns at the limit)."""
     if kwargs.get("max_length") and "counter" not in kwargs:
         kwargs["counter"] = ""
+    # An example inside an empty box is lighter than what you type, so nobody takes it for an answer.
+    kwargs.setdefault("hint_style", ft.TextStyle(color="#9A8FB0", weight=ft.FontWeight.NORMAL))
     return ft.TextField(*args, **kwargs)
 
 
@@ -883,12 +885,12 @@ def page_field(**kwargs):
 # In galaxy mode a bright white pop-up is hard on the eyes. The pop-ups are written once, in their
 # light colours, and this turns those exact colours into their dark partners before one is shown.
 # Text on a gold or coloured button is left alone.
-_DARK_BG = {"#ffffff": "#1E0F31", "white": "#1E0F31", "#f3e9ff": "#2C1A45", "#f1e7fd": "#2C1A45", "#f3e8ff": "#2C1A45"}
+_DARK_BG = {"#ffffff": "#26153C", "white": "#26153C", "#f3e9ff": "#35214F", "#f1e7fd": "#35214F", "#f3e8ff": "#35214F"}
 _DARK_INK = {
     "#4b0082": "#E9DDFB", "#2a0845": "#E9DDFB", "#222222": "#E3DAEE", "black": "#E3DAEE", "#555555": "#B9ACCB",
     "#666666": "#B9ACCB", "#757575": "#B9ACCB", "#888888": "#B9ACCB", "#c62828": "#FF8A80", "red": "#FF8A80",
     "#2e7d32": "#5DE88C", "#2e8b57": "#5DE88C", "#1e88e5": "#64B5F6", "#8e24aa": "#CE93D8", "#e65100": "#FFB74D",
-    "#ef6c00": "#FFB74D", "#dddddd": "#43325C",
+    "#ef6c00": "#FFB74D", "#dddddd": "#4A3766",
 }
 _KID_PROPS = ("content", "title", "subtitle", "leading", "trailing", "controls", "actions", "items", "suffix_icon",
               "prefix_icon", "suffix", "prefix", "icon", "spans")
@@ -926,12 +928,12 @@ def darken(control, on_button=False):
         bg = getattr(control, "bgcolor", None)
         if isinstance(bg, str):
             if bg.lower() in _DARK_BG:
-                control.bgcolor = "#2C1A45" if isinstance(control, (ft.TextField, ft.Dropdown)) else _DARK_BG[bg.lower()]
+                control.bgcolor = "#35214F" if isinstance(control, (ft.TextField, ft.Dropdown)) else _DARK_BG[bg.lower()]
             elif not isinstance(control, (ft.TextField, ft.Dropdown)) and bg.startswith("#") and "," not in bg \
-                    and bg not in _DARK_BG.values() and bg not in ("#2C1A45", "#43325C"):
+                    and bg not in _DARK_BG.values() and bg not in ("#35214F", "#4A3766"):
                 on_button = True  # e.g. a gold chip: its text is already dark on bright
         elif isinstance(control, (ft.TextField, ft.Dropdown)):
-            control.bgcolor = "#2C1A45"
+            control.bgcolor = "#35214F"
         if not on_button:
             for prop in ("color", "icon_color"):
                 v = getattr(control, prop, None)
@@ -1743,17 +1745,17 @@ async def build_ui(page: ft.Page):
             new_basic = salary + increment_amount
             annual_salary = new_basic * 12.0
             upfront = annual_salary * (rate_pct / 100.0)
-            housing_result.controls = [
-                ft.Text("Your housing upfront", color=SOFT_TEXT, size=13),
-                ft.Text(naira(upfront), color="white", size=36, weight=ft.FontWeight.W_800, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-            ]
-            if salary <= 0:
-                housing_result.controls.append(ft.Text("Type your basic salary below and the answer shows here.", color=SOFT_TEXT, size=13))
-                return
-            housing_now.update({"upfront": upfront, "lines": [
+            lines = [
                 ("That is, every month", naira(upfront / 12.0)), ("New basic salary", naira(new_basic)),
-                (increment_name, "+" + naira(increment_amount)), ("Basic salary for a year", naira(annual_salary)), ("Upfront rate", f"{rate_pct:g}%")]})
-            housing_result.controls += [ft.Divider(height=1, color=LINE)] + [result_line(a, b, MONEY_GREEN if i == 0 else "white") for i, (a, b) in enumerate(housing_now["lines"])]
+                (increment_name, "+" + naira(increment_amount)), ("Basic salary for a year", naira(annual_salary)), ("Upfront rate", f"{rate_pct:g}%")]
+            if salary > 0:
+                housing_now.update({"upfront": upfront, "lines": lines})
+            # (the card keeps the same height with or without figures, so the boxes below never jump)
+            housing_result.controls = [
+                ft.Text("Your housing upfront" if salary > 0 else "Type your basic salary below", color=SOFT_TEXT, size=13),
+                ft.Text(naira(upfront), color="white", size=36, weight=ft.FontWeight.W_800, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                ft.Divider(height=1, color=LINE),
+            ] + [result_line(a, b, MONEY_GREEN if i == 0 else "white") for i, (a, b) in enumerate(lines)]
 
         async def calculate_housing(e):
             show_housing()
@@ -1819,23 +1821,20 @@ async def build_ui(page: ft.Page):
             except ValueError:
                 sm_result.controls = [ft.Text("Check the figures: use numbers only.", color=MONEY_RED, size=14)]
                 return
+            typed = r["gross_monthly"] > 0
+            if typed:
+                last_sm_result.update(r)
+            no_tax = 0 < r["gross_monthly"] <= logic.MINIMUM_WAGE_MONTHLY
+            # (the card keeps the same height with or without figures, so the boxes below never jump)
             sm_result.controls = [
-                ft.Text("Your take-home pay a month", color=SOFT_TEXT, size=13),
+                ft.Text("Your take-home pay a month" if typed else "Type your pay below", color=SOFT_TEXT, size=13),
                 ft.Text(naira(round(r["net_monthly"], 2)), color="white", size=36, weight=ft.FontWeight.W_800, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-            ]
-            if r["gross_monthly"] <= 0:
-                sm_result.controls.append(ft.Text("Type your pay below and the answer shows here.", color=SOFT_TEXT, size=13))
-                return
-            last_sm_result.update(r)
-            sm_result.controls += [
                 ft.Divider(height=1, color=LINE),
                 result_line("Gross pay", naira(round(r["gross_monthly"], 2)), MONEY_GREEN),
                 result_line("Pension (8%)", naira(-round(r["pension_monthly"], 2)) if r["pension_on"] else "off", MONEY_RED if r["pension_on"] else SOFT_TEXT),
                 result_line("NHF (2.5%)", naira(-round(r["nhf_monthly"], 2)) if r["nhf_on"] else "off", MONEY_RED if r["nhf_on"] else SOFT_TEXT),
-                result_line("PAYE tax", naira(-round(r["paye_monthly"], 2)), MONEY_RED),
+                result_line("PAYE tax (none up to ₦70,000 a month)" if no_tax else "PAYE tax", naira(-round(r["paye_monthly"], 2)), MONEY_GREEN if no_tax else MONEY_RED),
             ]
-            if r["gross_monthly"] <= logic.MINIMUM_WAGE_MONTHLY:
-                sm_result.controls.append(ft.Text("No PAYE: pay up to the national minimum wage (₦70,000 a month) is not taxed.", color=GOLD, size=12))
             buttons = [(ft.Icons.SAVE_ROUNDED, "Save", sm_on_save_click), (ft.Icons.HISTORY_ROUNDED, "Saved", sm_show_history), (ft.Icons.IOS_SHARE_ROUNDED, "Share", sm_on_share_click)]
             sm_result.controls.append(ft.Row([ft.OutlinedButton(
                 content=ft.Row([ft.Icon(icon, color="white", size=16), ft.Text(text, color="white", weight=ft.FontWeight.BOLD, size=13)], spacing=5, tight=True,
@@ -1878,6 +1877,7 @@ async def build_ui(page: ft.Page):
 
         async def sm_on_save_click(e):
             if not last_sm_result:
+                snack("Type your pay first.")
                 return
             entry = dict(last_sm_result)
             entry["date"] = datetime.datetime.now().strftime("%d %b %Y, %I:%M %p")
@@ -1888,6 +1888,7 @@ async def build_ui(page: ft.Page):
 
         def sm_on_share_click(e):
             if not last_sm_result:
+                snack("Type your pay first.")
                 return
             r = last_sm_result
             summary = (
@@ -4354,16 +4355,23 @@ async def build_ui(page: ft.Page):
             full.insert(0, entry)
             return await save_transactions(full[:10000])
 
+        add_draft = {"at": 0.0}  # what was typed when the sheet was closed by accident
+
         async def open_add_sheet(e=None, kind="expense"):
             dark = ui_theme["dark"]
             sheet_bg, ink, quiet = ("#1B0C2C", "white", "#B9ACCB") if dark else ("#FFFFFF", INK, "#6B5A7E")
             soft = ft.Colors.with_opacity(0.09 if dark else 0.07, "white" if dark else INK)
             transactions = await load_transactions()
             shortcuts = await load_quick_add()
-            small = (page.height or 800) < 700
+            top_space, bottom_space, _typing = screen_space()
+            usable = (page.height or 800) - top_space - bottom_space
+            small, tiny = usable < 700, usable < 605
             st = {"type": kind, "typed": "", "category": None, "picked": False, "date": None, "busy": False}
+            draft = add_draft if time.monotonic() - add_draft["at"] < 600 and add_draft.get("st") else None
+            if draft:
+                st.update(draft["st"], busy=False)
 
-            amount_text = ft.Text("₦0", size=36 if small else 42, weight=ft.FontWeight.W_800, color=quiet, text_align=ft.TextAlign.CENTER,
+            amount_text = ft.Text("₦0", size=30 if tiny else (36 if small else 42), weight=ft.FontWeight.W_800, color=quiet, text_align=ft.TextAlign.CENTER,
                                   max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
             message = ft.Text("", size=12, color="#FF8A80" if dark else "#C62828", text_align=ft.TextAlign.CENTER, visible=False)
             save_text = ft.Text("", size=16, weight=ft.FontWeight.BOLD, color="white")
@@ -4374,7 +4382,16 @@ async def build_ui(page: ft.Page):
             note_field = NFTextField(hint_text="What for? (optional)", max_length=100, capitalization=ft.TextCapitalization.SENTENCES,
                                      prefix_icon=ft.Icon(ft.Icons.EDIT_ROUNDED, size=18, color=quiet), **box)
             charge_field = NFTextField(hint_text="Bank charge", keyboard_type=ft.KeyboardType.NUMBER, max_length=10, expand=True, **box)
-            date_text = ft.Text("Today", size=14, color=ink, weight=ft.FontWeight.BOLD)
+            date_text = ft.Text(day_name(st["date"].isoformat()) if st["date"] else "Today", size=14, color=ink, weight=ft.FontWeight.BOLD)
+            if draft:
+                note_field.value, charge_field.value = draft["note"], draft["charge"]
+
+            def keep_draft(ev=None):
+                """The sheet was closed without saving: bring it back as it was if + is tapped again soon."""
+                if not st["busy"] and (st["typed"] or note_field.value):
+                    add_draft.update(at=time.monotonic(), st=dict(st), note=note_field.value, charge=charge_field.value)
+                else:
+                    add_draft.update(at=0.0, st=None)
 
             def amount_value():
                 try:
@@ -4482,9 +4499,9 @@ async def build_ui(page: ft.Page):
             keypad = ft.Column([
                 ft.Row([ft.Container(
                     ft.Icon(ft.Icons.BACKSPACE_OUTLINED, size=20, color=ink) if k == "back" else ft.Text(k, size=21, color=ink, weight=ft.FontWeight.BOLD),
-                    expand=True, height=42 if small else 47, border_radius=12, bgcolor=soft, alignment=ft.Alignment(0, 0), on_click=press(k), ink=True)
-                    for k in line], spacing=7)
-                for line in (("1", "2", "3"), ("4", "5", "6"), ("7", "8", "9"), (".", "0", "back"))], spacing=7, tight=True)
+                    expand=True, height=36 if tiny else (42 if small else 47), border_radius=12, bgcolor=soft, alignment=ft.Alignment(0, 0), on_click=press(k), ink=True)
+                    for k in line], spacing=6 if tiny else 7)
+                for line in (("1", "2", "3"), ("4", "5", "6"), ("7", "8", "9"), (".", "0", "back"))], spacing=6 if tiny else 7, tight=True)
 
             # Writing a note needs the phone's keyboard, so the number keys step aside meanwhile.
             def keyboard_on(ev):
@@ -4555,6 +4572,7 @@ async def build_ui(page: ft.Page):
 
             paint_type()
             paint_chips()
+            paint_amount()
             body = ft.Column(
                 [
                     ft.Row([ft.Container(width=44, height=5, border_radius=3, bgcolor=ft.Colors.with_opacity(0.25, ink))], alignment=ft.MainAxisAlignment.CENTER),
@@ -4566,13 +4584,16 @@ async def build_ui(page: ft.Page):
                                          alignment=ft.Alignment(-1, 0), on_click=lambda ev: show_dialog(date_picker), ink=True),
                             charge_field], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
                     keypad,
-                    ft.Container(save_text, height=50, border_radius=25, bgcolor="#2E8B57", alignment=ft.Alignment(0, 0), on_click=save, ink=True),
                 ],
                 spacing=8 if small else 10, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH, scroll=ft.ScrollMode.HIDDEN,
+                expand=True, expand_loose=True,
             )
+            # The Save button stays in view; on a very small screen the part above it scrolls.
+            body = ft.Column([body, ft.Container(save_text, height=46 if tiny else 50, border_radius=25, bgcolor="#2E8B57", alignment=ft.Alignment(0, 0), on_click=save, ink=True)],
+                             spacing=8 if small else 10, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
             show_dialog(ft.BottomSheet(
                 content=ft.Container(body, padding=ft.Padding(left=16, right=16, top=10, bottom=14)),
-                bgcolor=sheet_bg, scrollable=True, use_safe_area=True, maintain_bottom_view_insets_padding=True, draggable=True,
+                bgcolor=sheet_bg, scrollable=True, use_safe_area=True, maintain_bottom_view_insets_padding=True, draggable=True, on_dismiss=keep_draft,
                 shape=ft.RoundedRectangleBorder(radius=ft.BorderRadius.only(top_left=26, top_right=26)),
             ))
 
@@ -8883,7 +8904,7 @@ async def build_ui(page: ft.Page):
             date_text = ft.Text("", color=INK, size=13, weight=ft.FontWeight.BOLD)
             error_text = ft.Text("", color="red", size=12, visible=False)
             also_box = ft.Checkbox(value=False, active_color="#2E8B57",
-                                   label=f"Also add it to Money Tracker as money {'out' if mine else 'in'}",
+                                   label=f"Also record it as money {'out' if mine else 'in'}",
                                    label_style=ft.TextStyle(color=DARK_TEXT, size=13))
             busy = {"v": False}
 
@@ -8957,7 +8978,7 @@ async def build_ui(page: ft.Page):
             person = debt.get("person", "")
             when, _c = debt_when(debt, datetime.date.today())
             pay_field = dlg_field(value=plain_number(left), keyboard_type=ft.KeyboardType.NUMBER, max_length=15)
-            also_box = ft.Checkbox(value=False, active_color="#2E8B57", label=f"Also add it to Money Tracker as money {'in' if mine else 'out'}",
+            also_box = ft.Checkbox(value=False, active_color="#2E8B57", label=f"Also record it as money {'in' if mine else 'out'}",
                                    label_style=ft.TextStyle(color=DARK_TEXT, size=13))
             error_text = ft.Text("", color="red", size=12, visible=False)
             busy = {"v": False}
