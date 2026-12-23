@@ -7590,6 +7590,8 @@ async def build_ui(page: ft.Page):
                     line(ft.Icons.ADD_CIRCLE_ROUNDED, "#EF6C00", "Tap + to add income or an expense", "From any page"),
                     line(ft.Icons.GRID_VIEW_ROUNDED, "#1E88E5", "Look in Tools", "Salary, Housing upfront, Backup and Settings are there"),
                     line(ft.Icons.AUTO_AWESOME_ROUNDED, "#2E8B57", "New for you", "Safe to spend, debts, search, Excel files, your year in one picture, weekly Ajo and WhatsApp reminders"),
+                    *([line(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#C62828", "Reminders ring with the app closed", "Try one in Settings. You can open the app with your fingerprint too")]
+                      if alarms["phone"] is not None else []),
                     ft.Text("All your records are still here.", color=DARK_TEXT, size=13, weight=ft.FontWeight.BOLD),
                 ], spacing=14, tight=True), width=300),
                 actions=[ft.ElevatedButton("Got it", on_click=close, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
