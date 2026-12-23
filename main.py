@@ -1169,106 +1169,69 @@ async def build_ui(page: ft.Page):
         except Exception as ex:
             show_error_screen(ex)
 
-    def decline_terms(e=None):
+    def first_page(content):
+        """The pages you see before the app itself. They stay clear of the status bar and the phone's own buttons."""
         page.controls.clear()
-        page.bgcolor = "#4B0082"
-        page.add(
-            ft.Container(
-                content=ft.Column(
-                    [
-                        ft.Text("Agreement Required", size=22, weight=ft.FontWeight.BOLD, color="white", text_align=ft.TextAlign.CENTER),
-                        ft.Text(
-                            "You must accept the Terms and Conditions to use this app. Please close and reopen the app if you'd like to review and accept them.",
-                            size=15, color="white", text_align=ft.TextAlign.CENTER
-                        ),
-                    ],
-                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                    spacing=15,
-                ),
-                padding=30,
-                alignment=ft.Alignment(0, 0),
-                expand=True,
-            )
-        )
+        page.bgcolor = INK
+        page.theme = page.dark_theme = phone_look(INK)
+        page.add(ft.Container(
+            ft.SafeArea(content, minimum_padding=ft.Padding(left=24, right=24, top=32, bottom=20)), expand=True,
+            gradient=ft.LinearGradient(begin=ft.Alignment(0, -1), end=ft.Alignment(0, 1), colors=["#5A1899", INK]),
+        ))
         redraw()
+
+    def first_button(text, handler):
+        return ft.Container(text, height=54, border_radius=27, bgcolor=GOLD, alignment=ft.Alignment(0, 0), on_click=handler, ink=True)
+
+    def decline_terms(e=None):
+        first_page(ft.Column(
+            [ft.Container(ft.Column(
+                [ft.Text("You have to agree first", size=24, weight=ft.FontWeight.W_800, color="white", text_align=ft.TextAlign.CENTER),
+                 ft.Text("The app can only be used by people who accept the terms and conditions. You can read them again now.",
+                         size=16, color="#EADFF6", text_align=ft.TextAlign.CENTER)],
+                spacing=16, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), expand=True, alignment=ft.Alignment(0, 0)),
+             first_button(ft.Text("Read the terms", weight=ft.FontWeight.BOLD, color=INK, size=16), lambda ev: show_terms_screen())],
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH))
+
+    TERMS = [
+        ("Purpose",
+         "This application is provided as a general tool to help staff of any organization estimate their housing upfront payments and salary breakdowns, based on figures you enter yourself."),
+        ("Accuracy",
+         "All calculations, including PAYE tax estimates, are based on the Nigeria Tax Act 2025 as understood at the time of writing and are for guidance only. Verify against your organization's official payroll policy and current tax law. Official sources: Nigeria Revenue Service (www.nrs.gov.ng) for PAYE and the Nigeria Tax Act 2025; National Pension Commission (www.pencom.gov.ng) for pension; Federal Mortgage Bank of Nigeria (www.fmbn.gov.ng) for the National Housing Fund."),
+        ("Not a government app",
+         "Naira Finance Hub is an independent app. It is not affiliated with, endorsed by, or representing the Nigerian government or any government agency."),
+        ("Disclaimer",
+         "The developer is not responsible for any financial or tax decisions made based on these calculations. Please consult your HR department or a tax professional for official confirmation."),
+        ("Privacy",
+         "Your salary figures, transactions, Ajo groups and other entries are stored only on your device and are never sent to the developer. The app shows ads from Google AdMob; to serve and measure ads, Google may collect device information such as your advertising ID and approximate location, as described in Google's privacy policy (policies.google.com/privacy). You can reset or delete your advertising ID in your phone's Settings → Google → Ads."),
+    ]
 
     def show_terms_screen():
-        scroll_hint = ft.Text(
-            "⬇ Please scroll down to read the full agreement before continuing.",
-            color="#FF3B30", size=12, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER
-        )
-
-        agree_btn = ft.ElevatedButton(
-            content=ft.Container(
-                content=ft.Text("I Agree", weight=ft.FontWeight.BOLD, size=16, color="white"),
-                padding=ft.Padding(left=10, right=10, top=6, bottom=6),
-            ),
-            on_click=close_terms,
-            style=ft.ButtonStyle(bgcolor="#2E8B57"),
-            width=280,
-        )
-        disagree_btn = ft.ElevatedButton(
-            content=ft.Container(
-                content=ft.Text("I Don't Agree", weight=ft.FontWeight.BOLD, size=16, color="white"),
-                padding=ft.Padding(left=10, right=10, top=6, bottom=6),
-            ),
-            on_click=decline_terms,
-            style=ft.ButtonStyle(bgcolor="#C62828"),
-            width=280,
-        )
-
-        buttons_column = ft.Column([agree_btn, disagree_btn], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=10)
+        hint = ft.Row([ft.Icon(ft.Icons.ARROW_DOWNWARD_ROUNDED, size=16, color=GOLD), ft.Text("Scroll down to read all of it", size=13, color=GOLD)],
+                      alignment=ft.MainAxisAlignment.CENTER, spacing=6, opacity=1)
 
         def on_terms_scroll(e):
-            if e.pixels >= (e.max_scroll_extent - 15):
-                scroll_hint.visible = False
+            if hint.opacity and e.pixels >= e.max_scroll_extent - 15:
+                hint.opacity = 0
                 redraw()
 
-        terms_listview = ft.ListView(
-            controls=[
-                ft.Text("Terms and Conditions", size=18, weight=ft.FontWeight.BOLD, color=PURPLE_TEXT),
-                ft.Text(
-                    "1. Purpose: This application is provided as a general tool to help staff of any organization estimate their housing upfront payments and salary breakdowns, based on figures you enter yourself.\n\n"
-                    "2. Accuracy: All calculations, including PAYE tax estimates, are based on the Nigeria Tax Act 2025 as understood at the time of writing and are for guidance only. Verify against your organization's official payroll policy and current tax law. Official sources: Nigeria Revenue Service (www.nrs.gov.ng) for PAYE and the Nigeria Tax Act 2025; National Pension Commission (www.pencom.gov.ng) for pension; Federal Mortgage Bank of Nigeria (www.fmbn.gov.ng) for the National Housing Fund.\n\n"
-                    "Not a government app: Naira Finance Hub is an independent app. It is not affiliated with, endorsed by, or representing the Nigerian government or any government agency.\n\n"
-                    "3. Disclaimer: The developer is not responsible for any financial or tax decisions made based on these calculations. Please consult your HR department or a tax professional for official confirmation.\n\n"
-                    "4. Privacy: Your salary figures, transactions, Ajo groups and other entries are stored only on your device and are never sent to the developer. The app shows ads from Google AdMob; to serve and measure ads, Google may collect device information such as your advertising ID and approximate location, as described in Google's privacy policy (policies.google.com/privacy). You can reset or delete your advertising ID in your phone's Settings → Google → Ads.",
-                    color=DARK_TEXT,
-                    size=14
-                ),
+        rows = []
+        for heading, words in TERMS:
+            rows += [ft.Text(heading, size=15, weight=ft.FontWeight.BOLD, color="white"), ft.Text(words, size=14, color="#EADFF6"), ft.Container(height=6)]
+        first_page(ft.Column(
+            [
+                ft.Row([ft.Image(src="logo_small.jpg", width=52, height=52, fit=ft.BoxFit.COVER, border_radius=14),
+                        ft.Column([ft.Text("Welcome to", size=14, color=SOFT_TEXT), ft.Text("Naira Finance Hub", size=22, weight=ft.FontWeight.W_800, color="white")],
+                                  spacing=0, tight=True, expand=True)], spacing=14),
+                ft.Text("Terms and conditions", size=17, weight=ft.FontWeight.BOLD, color=GOLD),
+                ft.Container(ft.ListView(rows, spacing=4, padding=ft.Padding(left=16, right=16, top=14, bottom=14), on_scroll=on_terms_scroll),
+                             expand=True, border_radius=20, bgcolor=CARD_BG, clip_behavior=ft.ClipBehavior.ANTI_ALIAS),
+                hint,
+                first_button(ft.Text("I agree", weight=ft.FontWeight.BOLD, color=INK, size=16), close_terms),
+                ft.Row([ft.TextButton(content=ft.Text("I don't agree", color="white", size=15), on_click=decline_terms)],
+                       alignment=ft.MainAxisAlignment.CENTER),
             ],
-            spacing=10,
-            on_scroll=on_terms_scroll,
-            expand=True,
-        )
-
-        page.controls.clear()
-        page.bgcolor = "#4B0082"
-        page.add(
-            ft.Container(
-                content=ft.Column(
-                    [
-                        ft.Text("Welcome & Agreement", size=20, weight=ft.FontWeight.BOLD, color="white", text_align=ft.TextAlign.CENTER),
-                        ft.Container(
-                            content=terms_listview,
-                            bgcolor="#FFFFFF",
-                            border_radius=10,
-                            padding=15,
-                            expand=True,
-                        ),
-                        scroll_hint,
-                        buttons_column,
-                        ft.Container(height=25),
-                    ],
-                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                    spacing=15,
-                    expand=True,
-                ),
-                padding=20,
-                expand=True,
-            )
-        )
-        redraw()
+            spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH))
 
     # ==================================================================
     # NAME PROMPT
@@ -1367,20 +1330,13 @@ async def build_ui(page: ft.Page):
         back_btn = ft.TextButton(content=ft.Text("Back", color="white", size=15), on_click=go_back)
         skip_btn = ft.TextButton(content=ft.Text("Skip", color="white", size=15), on_click=finish_tutorial)
         paint()
-        page.controls.clear()
-        page.bgcolor = INK
-        page.add(ft.Container(
-            ft.Column([
-                ft.Container(ft.Column([ft.Row([tile], alignment=ft.MainAxisAlignment.CENTER), title, text], spacing=20, tight=True,
-                                       horizontal_alignment=ft.CrossAxisAlignment.STRETCH), expand=True, alignment=ft.Alignment(0, 0)),
-                dots,
-                ft.Container(next_text, height=54, border_radius=27, bgcolor=GOLD, alignment=ft.Alignment(0, 0), on_click=go_next, ink=True),
-                ft.Row([back_btn, ft.Container(expand=True), skip_btn], height=48),
-            ], spacing=16, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
-            padding=ft.Padding(left=28, right=28, top=40, bottom=28), expand=True,
-            gradient=ft.LinearGradient(begin=ft.Alignment(0, -1), end=ft.Alignment(0, 1), colors=["#5A1899", INK]),
-        ))
-        redraw()
+        first_page(ft.Column([
+            ft.Container(ft.Column([ft.Row([tile], alignment=ft.MainAxisAlignment.CENTER), title, text], spacing=20, tight=True,
+                                   horizontal_alignment=ft.CrossAxisAlignment.STRETCH), expand=True, alignment=ft.Alignment(0, 0)),
+            dots,
+            first_button(next_text, go_next),
+            ft.Row([back_btn, ft.Container(expand=True), skip_btn], height=48),
+        ], spacing=16, horizontal_alignment=ft.CrossAxisAlignment.STRETCH))
 
     async def check_name():
         try:
@@ -2414,7 +2370,7 @@ async def build_ui(page: ft.Page):
             await render_rules()
             show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
-                title=ft.Text("Alert Category Rules", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                title=ft.Text("Alert category rules", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(content=ft.Column([
                     ft.Text("When a bank alert contains these words, it goes into the chosen category. "
                             "Example: “MOB TOPUP” → Airtime.", size=12, color="#555555"),
@@ -2425,7 +2381,7 @@ async def build_ui(page: ft.Page):
                 ], spacing=8, tight=True), width=300),
                 actions=[
                     ft.TextButton("Close", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
-                    ft.ElevatedButton("Add Rule", on_click=add_rule, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
+                    ft.ElevatedButton("Add rule", on_click=add_rule, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
                 ],
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
@@ -2899,7 +2855,7 @@ async def build_ui(page: ft.Page):
                     type_dd, amount_tf, cat_dd, note_tf, remember_cb, remember_tf, form_err,
                     ft.Row([
                         ft.TextButton("Cancel", on_click=cancel, style=ft.ButtonStyle(color="#757575")),
-                        ft.ElevatedButton("Save to Money Tracker", on_click=save,
+                        ft.ElevatedButton("Save to Money", on_click=save,
                                           style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
                     ], alignment=ft.MainAxisAlignment.END, wrap=True),
                 ], spacing=6, tight=True)
@@ -3033,7 +2989,7 @@ async def build_ui(page: ft.Page):
                     n = await import_sms_history(start_ms)
                     await money_changed()
                     render()
-                    status_text.value = f"Read {n} bank SMS. New ones were added; ones already in Money Tracker were skipped."
+                    status_text.value = f"Read {n} bank SMS. New ones were added; the ones you already have were skipped."
                 except Exception as ex:
                     error_text.value = f"Error: {ex}"
                 finally:
@@ -3214,7 +3170,7 @@ async def build_ui(page: ft.Page):
                         [
                             ft.Text("The most you want to spend on a category in a month. The app warns you at 80%.", color=DARK_TEXT, size=13),
                             field_with_caption("Category", budget_category_picker, on_white=True),
-                            field_with_caption("Monthly Limit (₦)", budget_amount_input, on_white=True),
+                            field_with_caption("Monthly limit (₦)", budget_amount_input, on_white=True),
                             budget_error_text,
                         ],
                         tight=True, spacing=15,
@@ -3730,7 +3686,7 @@ async def build_ui(page: ft.Page):
                 title=ft.Text("Restore this backup?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Text(
                     (f"Made on {made}, with {entries} entries.\n\n" if made else "") +
-                    "Your Money Tracker entries, budgets, Quick Add shortcuts and repeating entries on this phone will be "
+                    "Your money entries, budgets, Quick Add shortcuts and repeating entries on this phone will be "
                     "REPLACED by the ones in it. Ajo groups, debts, categories, to-dos and savings goals are added to what "
                     "you already have.",
                     color=DARK_TEXT, size=13),
@@ -4016,7 +3972,7 @@ async def build_ui(page: ft.Page):
             rename_dlg = ft.AlertDialog(scrollable=True, 
                 modal=True,
                 bgcolor="#FFFFFF",
-                title=ft.Text("Rename Profile", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                title=ft.Text("Rename profile", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(content=name_field, width=260),
                 actions=[
                     ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
@@ -4304,7 +4260,7 @@ async def build_ui(page: ft.Page):
             def line(label, value, colour="white"):
                 return ft.Row([ft.Text(label, size=13, color=SOFT_TEXT, expand=True), ft.Text(value, size=14, color=colour, weight=ft.FontWeight.BOLD)])
             cards.append(panel([
-                panel_title(f"All of {year}", ft.TextButton(content=ft.Text(f"See My {year}", color=GOLD, size=13, weight=ft.FontWeight.BOLD), on_click=open_year)),
+                panel_title(f"All of {year}", ft.TextButton(content=ft.Text(f"See my {year}", color=GOLD, size=13, weight=ft.FontWeight.BOLD), on_click=open_year)),
                 line("Money in", naira(r["income"]), MONEY_GREEN),
                 line("Money out", naira(r["spent"]), MONEY_RED),
                 line("Bank charges (inside money out)", naira(r["charges"])),
@@ -5076,7 +5032,7 @@ async def build_ui(page: ft.Page):
                             field_with_caption("Type", edit_type_row, on_white=True),
                             field_with_caption("Category", edit_category_picker, on_white=True),
                             field_with_caption("Amount (₦)", edit_amount_input, on_white=True),
-                            field_with_caption("Bank Charges (₦, optional)", edit_charge_input, on_white=True),
+                            field_with_caption("Bank charges (₦, optional)", edit_charge_input, on_white=True),
                             field_with_caption("Note", edit_note_input, on_white=True),
                             field_with_caption("Date", edit_date_button, on_white=True),
                             field_with_caption("Time", edit_time_button, on_white=True),
@@ -5105,7 +5061,7 @@ async def build_ui(page: ft.Page):
 
             list_col = ft.Column([], spacing=6)
             selected_icon_key = {"value": None}
-            new_cat_field = NFTextField(label="New Category Name", bgcolor="#FFFFFF", color="black", text_style=ft.TextStyle(color="black"), capitalization=ft.TextCapitalization.WORDS, dense=True, max_length=25)
+            new_cat_field = NFTextField(label="New category name", bgcolor="#FFFFFF", color="black", text_style=ft.TextStyle(color="black"), capitalization=ft.TextCapitalization.WORDS, dense=True, max_length=25)
             new_cat_field.on_change = with_length_warning(new_cat_field, 25)
             add_error_text = ft.Text("", color="red", size=12)
 
@@ -5191,19 +5147,19 @@ async def build_ui(page: ft.Page):
 
             dlg = ft.AlertDialog(scrollable=True, 
                 modal=True, bgcolor="#FFFFFF",
-                title=ft.Text("Manage Categories", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                title=ft.Text("Manage categories", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 # No fixed height: the dialog itself scrolls and shrinks with the keyboard.
-                # "Add Category" sits in the bottom button bar, so the keyboard can't hide it.
+                # "Add category" sits in the bottom button bar, so the keyboard can't hide it.
                 content=ft.Container(
                     content=ft.Column(
                         [
-                            ft.Text("Add New", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=13),
+                            ft.Text("Add a new one", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=13),
                             new_cat_field,
                             ft.Text("Pick an icon:", color=PURPLE_TEXT, size=12),
                             icon_grid,
                             add_error_text,
                             ft.Divider(height=1, color="#DDDDDD"),
-                            ft.Text("Your Categories", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=13),
+                            ft.Text("Your categories", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=13),
                             list_col,
                         ],
                         spacing=8, tight=True,
@@ -5212,7 +5168,7 @@ async def build_ui(page: ft.Page):
                 ),
                 actions=[
                     ft.TextButton("Close", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
-                    ft.ElevatedButton("Add Category", on_click=add_category, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
+                    ft.ElevatedButton("Add category", on_click=add_category, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
                 ],
                 actions_alignment=ft.MainAxisAlignment.END,
             )
@@ -5287,18 +5243,18 @@ async def build_ui(page: ft.Page):
             dlg = ft.AlertDialog(scrollable=True, 
                 modal=True,
                 bgcolor="#FFFFFF",
-                title=ft.Text("Manage Quick Add Shortcuts", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                title=ft.Text("Quick Add shortcuts", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
                     content=ft.Column(
                         [
-                            ft.Text("Add New", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=13),
+                            ft.Text("Add a new one", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=13),
                             new_label,
                             new_type_row,
                             new_category_picker,
                             new_amount,
                             error_text,
                             ft.Divider(height=1, color="#DDDDDD"),
-                            ft.Text("Your Shortcuts", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=13),
+                            ft.Text("Your shortcuts", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=13),
                             list_col,
                         ],
                         spacing=10, tight=True,
@@ -5307,7 +5263,7 @@ async def build_ui(page: ft.Page):
                 ),
                 actions=[
                     ft.TextButton("Done", on_click=close_manager, style=ft.ButtonStyle(color=PURPLE_TEXT)),
-                    ft.ElevatedButton("Save Shortcut", on_click=add_shortcut, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
+                    ft.ElevatedButton("Save shortcut", on_click=add_shortcut, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
                 ],
                 actions_alignment=ft.MainAxisAlignment.END,
             )
@@ -6002,15 +5958,15 @@ async def build_ui(page: ft.Page):
 
                     manual_dlg = ft.AlertDialog(scrollable=True, 
                         modal=True, bgcolor="#FFFFFF",
-                        title=ft.Text("Set Order Manually", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                        title=ft.Text("Set the order yourself", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                         content=ft.Container(
                             content=ft.Column(
                                 [
                                     ft.Text("Tap members below in the order they should collect:", color=DARK_TEXT, size=12),
-                                    ft.Text("Selected Order:", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=13),
+                                    ft.Text("Selected order:", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=13),
                                     order_display,
                                     ft.Divider(height=1, color="#DDDDDD"),
-                                    ft.Text("Remaining Members:", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=13),
+                                    ft.Text("Remaining members:", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=13),
                                     remaining_display,
                                     manual_error_text,
                                 ],
@@ -6020,7 +5976,7 @@ async def build_ui(page: ft.Page):
                         ),
                         actions=[
                             ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
-                            ft.TextButton("Confirm Order", on_click=confirm_manual_order, style=ft.ButtonStyle(color="#2E8B57")),
+                            ft.TextButton("Confirm order", on_click=confirm_manual_order, style=ft.ButtonStyle(color="#2E8B57")),
                         ],
                         actions_alignment=ft.MainAxisAlignment.END,
                     )
@@ -6056,14 +6012,14 @@ async def build_ui(page: ft.Page):
 
                         reminder_dlg = ft.AlertDialog(scrollable=True, 
                             modal=True, bgcolor="#FFFFFF",
-                            title=ft.Text("Ready to Draw?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                            title=ft.Text("Ready to draw?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                             content=ft.Text(
                                 "For a bias-free record you can share with the group, swipe down now and start your phone's built-in Screen Recorder before continuing.",
                                 color=DARK_TEXT, size=13,
                             ),
                             actions=[
                                 ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
-                                ft.TextButton("I'm Ready — Start Draw", on_click=start_after_reminder, style=ft.ButtonStyle(color="#2E8B57")),
+                                ft.TextButton("I'm ready, start the draw", on_click=start_after_reminder, style=ft.ButtonStyle(color="#2E8B57")),
                             ],
                             actions_alignment=ft.MainAxisAlignment.END,
                         )
@@ -6079,7 +6035,7 @@ async def build_ui(page: ft.Page):
                                     await save_ajo_groups(groups)
                                 members[:] = list(active_group.get("members", []))
                                 build_review_rows()
-                                review_dlg.title = ft.Text(f"Review Members ({len(members)})", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD)
+                                review_dlg.title = ft.Text(f"Review members ({len(members)})", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD)
                                 redraw()
                             return _delete
 
@@ -6107,7 +6063,7 @@ async def build_ui(page: ft.Page):
 
                     review_dlg = ft.AlertDialog(scrollable=True, 
                         modal=True, bgcolor="#FFFFFF",
-                        title=ft.Text(f"Review Members ({len(members)})", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                        title=ft.Text(f"Review members ({len(members)})", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                         content=ft.Container(
                             content=ft.Column(
                                 [ft.Text("Check the list below for mistakes or missing names before drawing. Tap ✕ to remove someone.", color=DARK_TEXT, size=12), review_rows_col],
@@ -6116,8 +6072,8 @@ async def build_ui(page: ft.Page):
                             width=280, height=320,
                         ),
                         actions=[
-                            ft.TextButton("Go Back & Edit", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
-                            ft.TextButton("Looks Good, Continue", on_click=proceed_to_reminder, style=ft.ButtonStyle(color="#2E8B57")),
+                            ft.TextButton("Go back and edit", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                            ft.TextButton("Looks good, continue", on_click=proceed_to_reminder, style=ft.ButtonStyle(color="#2E8B57")),
                         ],
                         actions_alignment=ft.MainAxisAlignment.END,
                     )
@@ -6312,7 +6268,7 @@ async def build_ui(page: ft.Page):
 
                     slide_container.content = ft.Column(
                         [
-                            ft.Text("✅ Final Order", color="#FFD700", weight=ft.FontWeight.BOLD, size=24),
+                            ft.Text("✅ Final order", color="#FFD700", weight=ft.FontWeight.BOLD, size=24),
                             ft.Text(f"Drawn live on {draw_started.strftime('%d %b %Y, %I:%M %p')}", color="white", size=12),
                             ft.Container(
                                 content=ft.Row(summary_chips, wrap=True, alignment=ft.MainAxisAlignment.CENTER, spacing=8, run_spacing=8, scroll=ft.ScrollMode.AUTO),
@@ -6366,7 +6322,7 @@ async def build_ui(page: ft.Page):
 
                     await start_draw_music()
                     slide_container.content = ft.Column(
-                        [ft.Text("📝 Confirming Your Arrangement", color="#FFD700", weight=ft.FontWeight.BOLD, size=22, text_align=ft.TextAlign.CENTER)],
+                        [ft.Text("📝 Confirming your arrangement", color="#FFD700", weight=ft.FontWeight.BOLD, size=22, text_align=ft.TextAlign.CENTER)],
                         horizontal_alignment=ft.CrossAxisAlignment.CENTER, alignment=ft.MainAxisAlignment.CENTER, expand=True,
                     )
                     redraw()
@@ -6417,7 +6373,7 @@ async def build_ui(page: ft.Page):
 
                     slide_container.content = ft.Column(
                         [
-                            ft.Text("✅ Final Order", color="#FFD700", weight=ft.FontWeight.BOLD, size=24),
+                            ft.Text("✅ Final order", color="#FFD700", weight=ft.FontWeight.BOLD, size=24),
                             ft.Container(
                                 content=ft.Row(summary_chips, wrap=True, alignment=ft.MainAxisAlignment.CENTER, spacing=8, run_spacing=8, scroll=ft.ScrollMode.AUTO),
                                 width=340, height=350,
@@ -6671,7 +6627,7 @@ async def build_ui(page: ft.Page):
 
                 edit_dlg = ft.AlertDialog(scrollable=True, 
                     modal=True, bgcolor="#FFFFFF",
-                    title=ft.Text("Edit Order", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                    title=ft.Text("Edit order", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                     content=ft.Container(
                         content=ft.Column(
                             [
@@ -6685,7 +6641,7 @@ async def build_ui(page: ft.Page):
                     ),
                     actions=[
                         ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
-                        ft.TextButton("Save Changes", on_click=save_edit_order, style=ft.ButtonStyle(color="#2E8B57")),
+                        ft.TextButton("Save changes", on_click=save_edit_order, style=ft.ButtonStyle(color="#2E8B57")),
                     ],
                     actions_alignment=ft.MainAxisAlignment.END,
                 )
@@ -6859,7 +6815,7 @@ async def build_ui(page: ft.Page):
                         return
                     raise
                 if not is_valid_ajo_group(imported_group):
-                    msg = ("That's a Money Tracker backup, not an Ajo group. Open it from Tools → Backup & restore."
+                    msg = ("That's a backup of your records, not an Ajo group. Open it from Tools → Backup & restore."
                            if isinstance(imported_group, dict) and "profiles" in imported_group
                            else "That doesn't look like a valid group file.")
                     show_dialog(ft.SnackBar(ft.Text(msg, color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=5), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
@@ -6903,10 +6859,10 @@ async def build_ui(page: ft.Page):
                 redraw()
 
         async def create_ajo_group_dialog(e=None):
-            name_field = NFTextField(label="Group Name", bgcolor="#FFFFFF", color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD), capitalization=ft.TextCapitalization.WORDS, max_length=30)
+            name_field = NFTextField(label="Group name", bgcolor="#FFFFFF", color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD), capitalization=ft.TextCapitalization.WORDS, max_length=30)
             name_field.on_change = with_length_warning(name_field, 30)
             rules_field = NFTextField(
-                label="Rules & Regulations (optional)", multiline=True, min_lines=3, max_lines=6,
+                label="Rules (optional)", multiline=True, min_lines=3, max_lines=6,
                 bgcolor="#FFFFFF", color="black", text_style=ft.TextStyle(color="black"),
                 capitalization=ft.TextCapitalization.SENTENCES, max_length=500,
             )
@@ -6934,7 +6890,7 @@ async def build_ui(page: ft.Page):
 
             dlg = ft.AlertDialog(scrollable=True, 
                 modal=True, bgcolor="#FFFFFF",
-                title=ft.Text("New Ajo Group", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                title=ft.Text("New Ajo group", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(content=ft.Column([name_field, rules_field, error_text], tight=True, spacing=10), width=300),
                 actions=[
                     ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
@@ -7008,7 +6964,7 @@ async def build_ui(page: ft.Page):
 
                     rename_dlg = ft.AlertDialog(scrollable=True, 
                         modal=True, bgcolor="#FFFFFF",
-                        title=ft.Text("Rename Group", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                        title=ft.Text("Rename group", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                         content=ft.Container(content=rename_field, width=260),
                         actions=[
                             ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
@@ -7113,7 +7069,7 @@ async def build_ui(page: ft.Page):
                         if isinstance(cycle, dict) and cycle.get("order"):
                             cycle_sections.append(
                                 ft.TextButton(
-                                    content=ft.Row([ft.Icon(ft.Icons.ROCKET_LAUNCH_ROUNDED, color="#2E8B57", size=14), ft.Text("Launch This Arrangement", color="#2E8B57", weight=ft.FontWeight.BOLD, size=12)], spacing=6),
+                                    content=ft.Row([ft.Icon(ft.Icons.ROCKET_LAUNCH_ROUNDED, color="#2E8B57", size=14), ft.Text("Launch this arrangement", color="#2E8B57", weight=ft.FontWeight.BOLD, size=12)], spacing=6),
                                     on_click=make_launch(cycle),
                                 )
                             )
@@ -7121,7 +7077,7 @@ async def build_ui(page: ft.Page):
 
                 dlg = ft.AlertDialog(scrollable=True, 
                     modal=True, bgcolor="#FFFFFF",
-                    title=ft.Text("Past Cycles", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                    title=ft.Text("Past cycles", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                     content=ft.Container(
                         content=ft.Column(cycle_sections, spacing=6, scroll=ft.ScrollMode.AUTO, tight=True),
                         width=280, height=400,
@@ -7154,7 +7110,7 @@ async def build_ui(page: ft.Page):
 
                     rules_dlg = ft.AlertDialog(scrollable=True, 
                         modal=True, bgcolor="#FFFFFF",
-                        title=ft.Text("Rules & Regulations", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                        title=ft.Text("Rules", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                         content=ft.Container(content=rules_edit_field, width=280),
                         actions=[
                             ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
@@ -7165,7 +7121,7 @@ async def build_ui(page: ft.Page):
                 else:
                     rules_dlg = ft.AlertDialog(scrollable=True, 
                         modal=True, bgcolor="#FFFFFF",
-                        title=ft.Text("Rules & Regulations", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                        title=ft.Text("Rules", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                         content=ft.Container(
                             content=ft.Text(current_rules or "No rules have been set by the Admin yet.", color=DARK_TEXT, size=13),
                             width=280,
@@ -7189,7 +7145,7 @@ async def build_ui(page: ft.Page):
                 if not current_active_group:
                     return
                 if not current_active_group.get("is_admin", True):
-                    show_dialog(ft.SnackBar(ft.Text("Only the Admin can export a progress report.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                    show_dialog(ft.SnackBar(ft.Text("Only the admin can make a progress report.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
                     redraw()
                     return
 
@@ -7219,7 +7175,7 @@ async def build_ui(page: ft.Page):
 
                 note_dlg = ft.AlertDialog(scrollable=True, 
                     modal=True, bgcolor="#FFFFFF",
-                    title=ft.Text("Add a Note? (Optional)", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                    title=ft.Text("Add a note? (optional)", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                     content=ft.Container(
                         content=ft.Column(
                             [ft.Text("Anything you type here will be included in the PDF. Leave blank to skip.", color=DARK_TEXT, size=12), note_field],
@@ -7229,7 +7185,7 @@ async def build_ui(page: ft.Page):
                     ),
                     actions=[
                         ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
-                        ft.TextButton("Generate PDF", on_click=generate_with_note, style=ft.ButtonStyle(color="#2E8B57")),
+                        ft.TextButton("Make the PDF", on_click=generate_with_note, style=ft.ButtonStyle(color="#2E8B57")),
                     ],
                     actions_alignment=ft.MainAxisAlignment.END,
                 )
@@ -7399,7 +7355,7 @@ async def build_ui(page: ft.Page):
 
             show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
-                title=ft.Text("Edit Goal" if editing else "New Savings Goal", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                title=ft.Text("Edit goal" if editing else "New savings goal", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
                     content=ft.Column(
                         [
@@ -7423,7 +7379,7 @@ async def build_ui(page: ft.Page):
                 ),
                 actions=[
                     ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
-                    ft.ElevatedButton("Save Goal", on_click=save_goal, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
+                    ft.ElevatedButton("Save goal", on_click=save_goal, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
                 ],
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
@@ -7502,7 +7458,7 @@ async def build_ui(page: ft.Page):
                                     color=DARK_TEXT, size=13, weight=ft.FontWeight.BOLD),
                             field_with_caption("Amount (₦)", amount_field, on_white=True),
                             error_text,
-                            ft.Text("This only tracks your goal. It does not add a transaction to Money Tracker.",
+                            ft.Text("This only tracks your goal. It does not add an entry to Money.",
                                     color="#666666", size=11),
                             ft.Row(
                                 [
@@ -7923,7 +7879,7 @@ async def build_ui(page: ft.Page):
                                              style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")))
             show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
-                title=ft.Text("Edit To-Do" if editing else "New To-Do", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                title=ft.Text("Edit to-do" if editing else "New to-do", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
                     content=ft.Column(
                         [
@@ -8058,7 +8014,7 @@ async def build_ui(page: ft.Page):
                                 padding=12, border_radius=12, bgcolor="#F3E9FF",
                             ),
                             ft.Text("Did you spend this money? Before this to-do is deleted, you can record it "
-                                    "as an expense in Money Tracker (dated today).", color=DARK_TEXT, size=13),
+                                    "as an expense in Money (dated today).", color=DARK_TEXT, size=13),
                             ft.Text("Category", color=PURPLE_TEXT, size=12, weight=ft.FontWeight.BOLD),
                             category_picker,
                         ],
@@ -8823,19 +8779,19 @@ async def build_ui(page: ft.Page):
                 if added_now:
                     current_view_date["year"], current_view_date["month"] = datetime.date.today().year, datetime.date.today().month
                     await money_changed()
-                info_text.value = ("Saved, and added to Money Tracker today. It will repeat every month." if added_now
+                info_text.value = ("Saved, and added to Money today. It will repeat every month." if added_now
                                    else f"Saved. The first one will be added on {first.strftime('%d %b %Y').lstrip('0')}.")
                 redraw()
 
             rebuild()
             show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
-                title=ft.Text("Repeating Entries", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                title=ft.Text("Repeating entries", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
                     content=ft.Column(
                         [
                             ft.Text("For things that happen every month, like rent, salary or a subscription. "
-                                    "The app adds them to this profile's Money Tracker by itself on the day you choose.",
+                                    "The app adds them to this profile's entries by itself on the day you choose.",
                                     color=DARK_TEXT, size=12),
                             list_col,
                             ft.Divider(height=1, color="#DDDDDD"),
@@ -8856,7 +8812,7 @@ async def build_ui(page: ft.Page):
                 ),
                 actions=[
                     ft.TextButton("Done", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
-                    ft.ElevatedButton("Save Entry", on_click=add_rule, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
+                    ft.ElevatedButton("Save", on_click=add_rule, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
                 ],
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
@@ -9077,7 +9033,7 @@ async def build_ui(page: ft.Page):
             plain.append(("", "gap"))
             plain.append((f"As at {datetime.datetime.now().strftime('%d %b %Y, %I:%M %p').lstrip('0')} · from the Naira Finance Hub app", "soft"))
             open_share_card(
-                "Share This Round", share_card_shell(children), f"Ajo_{safe_filename(st['name'])}_Round_{st['round']}",
+                "Share this round", share_card_shell(children), f"Ajo_{safe_filename(st['name'])}_Round_{st['round']}",
                 share_text=f"{st['name']} · Round {st['round']} of {st['rounds']}: {len(st['paid'])} paid, {len(st['unpaid'])} yet to pay.",
                 plain_lines=plain,
             )
@@ -9121,7 +9077,7 @@ async def build_ui(page: ft.Page):
                 ("Estimate for guidance only, using the Nigeria Tax Act 2025 bands. Not an official payslip. "
                  "Made with the Naira Finance Hub app.", "soft"),
             ]
-            open_share_card("Share Payslip", share_card_shell(children), "Payslip_Estimate",
+            open_share_card("Share payslip", share_card_shell(children), "Payslip_Estimate",
                             share_text="My payslip estimate from Naira Finance Hub", copy_text=copy_text, plain_lines=plain)
 
         # -------------------- DEBTS: who owes you, and who you owe --------------------
@@ -9690,7 +9646,7 @@ async def build_ui(page: ft.Page):
             if answer == "yes" and lock_state["locked"]:
                 await unlock_app()
             elif answer == "blocked":
-                lock_message.value = "Too many tries with the finger. Enter your PIN"
+                lock_message.value = "Too many tries. Enter your PIN"
                 _refresh(lock_message)
 
         finger_button.on_click = finger_unlock
@@ -9842,27 +9798,36 @@ async def build_ui(page: ft.Page):
             return ft.Container(content=content, width=68, height=68, alignment=ft.Alignment(0, 0), border_radius=34,
                                 bgcolor=bg, on_click=make_lock_key(key), ink=True)
 
+        lock_logo = ft.Image(src="logo_small.jpg", width=76, height=76, fit=ft.BoxFit.COVER, border_radius=18)
+        lock_name = ft.Text("Naira Finance Hub", color="white", size=18, weight=ft.FontWeight.BOLD)
+        lock_keys = [lock_key_button(k) for k in ("1", "2", "3", "4", "5", "6", "7", "8", "9", "forgot", "0", "back")]
+        lock_top = ft.Container(ft.Column([lock_logo, lock_name, lock_message, lock_dots], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=14, tight=True))
+        lock_pad = ft.Column([ft.Row(lock_keys[i:i + 3], spacing=22, tight=True) for i in (0, 3, 6, 9)] + [finger_button],
+                             horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=14, tight=True)
         lock_overlay = ft.Container(
-            visible=lock_state["locked"],
-            left=0, top=0, right=0, bottom=0,
-            bgcolor="#2A0845",
-            alignment=ft.Alignment(0, 0),
-            content=ft.Column(
-                [
-                    ft.Image(src="logo_small.jpg", width=76, height=76, fit=ft.BoxFit.COVER, border_radius=18),
-                    ft.Text("Naira Finance Hub", color="white", size=18, weight=ft.FontWeight.BOLD),
-                    ft.Container(height=4),
-                    lock_message,
-                    lock_dots,
-                    ft.Container(height=4),
-                ] + [
-                    ft.Row([lock_key_button(k) for k in row], alignment=ft.MainAxisAlignment.CENTER, spacing=22)
-                    for row in (("1", "2", "3"), ("4", "5", "6"), ("7", "8", "9"), ("forgot", "0", "back"))
-                ] + [finger_button],
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER, alignment=ft.MainAxisAlignment.CENTER,
-                spacing=14, tight=True,
-            ),
-        )
+            visible=lock_state["locked"], left=0, top=0, right=0, bottom=0, bgcolor=INK, alignment=ft.Alignment(0, 0),
+            # The keys go below the logo, or beside it when the phone is on its side.
+            content=ft.Row([lock_top, lock_pad], wrap=True, spacing=40, run_spacing=22, alignment=ft.MainAxisAlignment.CENTER,
+                           run_alignment=ft.MainAxisAlignment.CENTER, vertical_alignment=ft.CrossAxisAlignment.CENTER))
+
+        def fit_lock():
+            """All the keys stay on the screen, however short it is."""
+            top, bottom, _typing = screen_space()
+            width, room = page.width or 400, (page.height or 800) - top - bottom - 16
+            beside = width > 580 and width > room
+            tight = not beside and room < 625
+            gap = 10 if tight or beside else 14
+            above = 0 if beside else (48 + 22 + 16 + 3 * gap if tight else 76 + 26 + 22 + 16 + 4 * gap + 8)
+            size = max(40, min(68, (room - above - 44 - 4 * gap) / 4))
+            for key in lock_keys:
+                key.width, key.height, key.border_radius = max(size, 60), size, size / 2
+            lock_logo.width = lock_logo.height = 48 if tight else 76
+            lock_logo.border_radius = 12 if tight else 18
+            lock_name.visible = not tight
+            lock_top.content.spacing = lock_pad.spacing = gap
+            lock_overlay.content.run_spacing = gap if tight else 22
+            lock_top.width = 220 if beside else width
+            lock_overlay.padding = ft.Padding(left=0, right=0, top=top, bottom=bottom)
 
         def open_set_pin_dialog():
             def pin_field(hint):
@@ -9893,7 +9858,7 @@ async def build_ui(page: ft.Page):
 
             show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
-                title=ft.Text("Set App Lock PIN", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                title=ft.Text("Set a PIN", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
                     content=ft.Column(
                         [
@@ -9912,7 +9877,7 @@ async def build_ui(page: ft.Page):
                 ),
                 actions=[
                     ft.TextButton("Cancel", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
-                    ft.ElevatedButton("Turn On", on_click=save_new_pin, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
+                    ft.ElevatedButton("Turn on", on_click=save_new_pin, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
                 ],
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
@@ -9946,7 +9911,7 @@ async def build_ui(page: ft.Page):
 
             show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
-                title=ft.Text("App Lock is On", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                title=ft.Text("App lock is on", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
                     content=ft.Column(
                         [ft.Text("Enter your current PIN to turn the lock off or change the PIN.", color=DARK_TEXT, size=13),
@@ -10141,6 +10106,7 @@ async def build_ui(page: ft.Page):
             side_pad["v"] = max(14, ((page.width or 400) - 520) / 2)
             top_bar.padding = ft.Padding(left=side_pad["v"], right=side_pad["v"], top=max(top, 6) + 6, bottom=8)
             nav_bar.padding = ft.Padding(left=max(6, side_pad["v"] - 8), right=max(6, side_pad["v"] - 8), top=0, bottom=0)
+            fit_lock()
             if page_area.content is not None:
                 page_area.content.controls[0].padding = page_padding()
             place_bottom()
@@ -10163,7 +10129,7 @@ async def build_ui(page: ft.Page):
             screen_state["sig"], screen_state["typing"] = sig, typing
             fit_screen()
             # The page itself only changes when the phone is turned, not each time the keyboard opens.
-            _refresh(top_bar, bottom_holder, *([page_area] if turned else []))
+            _refresh(top_bar, bottom_holder, lock_overlay, *([page_area] if turned else []))
             if sheet_strip["box"] is not None:
                 sheet_strip["box"].height = 0 if typing else bottom  # the keyboard takes that place
                 _refresh(sheet_strip["box"])
