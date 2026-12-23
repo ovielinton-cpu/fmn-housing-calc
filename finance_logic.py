@@ -309,6 +309,96 @@ def debts_in_order(debts):
 
 
 # ---------------------------------------------------------------------------
+# REMINDERS THE PHONE RINGS BY ITSELF, ALSO WHILE THE APP IS CLOSED
+# ---------------------------------------------------------------------------
+def _some_names(people, show=2):
+    """'Ada', 'Ada and Bola', 'Ada, Bola and Chidi', 'Ada, Bola and 3 more'."""
+    people = [str(p) for p in people]
+    if len(people) <= show + 1:
+        return " and ".join([", ".join(people[:-1])] + people[-1:]) if len(people) > 1 else "".join(people)
+    return f"{', '.join(people[:show])} and {len(people) - show} more"
+
+
+def phone_reminders(todos, debts, groups, after, show_amounts=True, hour=9, limit=60):
+    """Everything the phone should ring for after a moment, the soonest first:
+    [{"key", "when", "title", "body", "page", "todo"}].
+
+    To-dos ring at the time you chose. Debts ring the day before and on the day. An Ajo round rings
+    three days before and on the day (the round now running, and the next one)."""
+    out = []
+
+    def money(value):
+        return f"₦{value:,.0f}"
+
+    def add(key, when, title, body, page, todo=""):
+        if when > after:
+            out.append({"key": key, "when": when, "title": title, "body": body, "page": page, "todo": todo})
+
+    def at(day):
+        return datetime.datetime.combine(day, datetime.time(hour, 0))
+
+    def short(day):  # the date is always in the text: a phone that was off can ring a day late
+        return f"{day.day} {day.strftime('%b')}"
+
+    for t in todos or []:
+        try:
+            when = datetime.datetime.fromisoformat(str(t.get("due") or "")).replace(tzinfo=None)
+        except ValueError:
+            continue
+        try:
+            amount = max(float(t.get("amount") or 0), 0.0)
+        except (TypeError, ValueError):
+            amount = 0.0
+        add(f"todo:{t.get('id')}", when, "To-do reminder",
+            str(t.get("text") or "") + (f" ({money(amount)})" if amount and show_amounts else ""), "Home", str(t.get("id")))
+
+    for d in debts or []:
+        due, left = debt_due(d), debt_left(d)
+        if due is None or left <= 0:
+            continue
+        who = str(d.get("person") or "").strip() or "Someone"
+        note = f" ({d['note']})" if d.get("note") else ""
+        for days, word in ((1, "tomorrow"), (0, "today")):
+            title = f"{who} should pay you back {word}" if d.get("kind") == "owed_to_me" else f"Pay {who} back {word}"
+            body = (f"{money(left)} is due" if show_amounts else "The date you agreed is") + f" {word}, {short(due)}{note}."
+            add(f"debt:{d.get('id')}:{days}", at(due - datetime.timedelta(days=days)), title, body, "Debts")
+
+    for g in groups or []:
+        try:
+            order = list(g.get("order") or [])
+            now_on = int(g.get("current_round") or 1)
+            each = float(g.get("contribution_amount") or 0)
+        except (TypeError, ValueError):
+            continue
+        name, admin = str(g.get("name") or "Ajo"), g.get("is_admin", True)
+        for number in range(max(now_on, 1), min(now_on + 1, len(order)) + 1):
+            due = ajo_due_date(g, number - 1)
+            if due is None:
+                continue
+            collector = order[number - 1]
+            paid = (g.get("payments") or {}).get(str(number)) or {}
+            unpaid = [m for m in order if m != collector and not paid.get(m)]
+            for days, word in ((3, "in 3 days"), (0, "today")):
+                if not admin:
+                    # A member's copy doesn't know who has paid by now.
+                    body = f"Send your {money(each)}. " if show_amounts and each else "Time to send your money. "
+                    body += f"{collector} collects this time."
+                elif number > now_on:
+                    body = f"{collector} collects. Time to remind everyone."
+                elif unpaid:
+                    body = f"Not paid yet: {_some_names(unpaid)}."
+                elif days == 0:
+                    pot = f"the {money(each * len(order))}" if show_amounts and each else "the money"
+                    body = f"Everyone has paid. Give {collector} {pot} today."
+                else:
+                    continue
+                add(f"ajo:{g.get('id')}:{number}:{days}", at(due - datetime.timedelta(days=days)),
+                    f"{name}: round {number} is {word} ({short(due)})", body, "Ajo Groups")
+    out.sort(key=lambda r: r["when"])
+    return out[:limit]
+
+
+# ---------------------------------------------------------------------------
 # SEARCH
 # ---------------------------------------------------------------------------
 def search_transactions(transactions, words="", kind="", category="", limit=None):

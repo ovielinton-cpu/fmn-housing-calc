@@ -24,11 +24,15 @@ jobs:
       - name: Install Flet and dependencies
         run: pip install flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
 
+      # Flet's own Android template, plus our purple opening screen.
+      - name: Prepare the Android template
+        run: python build_tools/prepare.py play "$RUNNER_TEMP/template"
+
       - name: Decode keystore from secret
-        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$GITHUB_WORKSPACE/upload-keystore.jks"
+        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
 
       - name: Verify keystore is valid
-        run: keytool -list -keystore "$GITHUB_WORKSPACE/upload-keystore.jks" -storepass "${{ secrets.KEYSTORE_PASSWORD }}"
+        run: keytool -list -keystore "$RUNNER_TEMP/upload-keystore.jks" -storepass "${{ secrets.KEYSTORE_PASSWORD }}"
 
       # --build-number uses this workflow's run count, so every AAB you upload
       # has a higher version code than the last one (Google Play requires that).
@@ -36,8 +40,9 @@ jobs:
         run: |
           flet build aab \
             --yes \
+            --template "$RUNNER_TEMP/template/build" \
             --build-number ${{ github.run_number }} \
-            --android-signing-key-store "$GITHUB_WORKSPACE/upload-keystore.jks" \
+            --android-signing-key-store "$RUNNER_TEMP/upload-keystore.jks" \
             --android-signing-key-alias "${{ secrets.KEY_ALIAS }}" \
             --android-signing-key-store-password "${{ secrets.KEYSTORE_PASSWORD }}" \
             --android-signing-key-password "${{ secrets.KEY_PASSWORD }}"
