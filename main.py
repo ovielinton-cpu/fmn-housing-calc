@@ -12,6 +12,8 @@ import os
 import re
 import hashlib
 import time
+import traceback
+import zlib
 from fpdf import FPDF
 import finance_logic as logic
 from finance_logic import split_transfer_fee
@@ -493,7 +495,6 @@ class _PrefsCache:
 # file shows the app's logo in Files / WhatsApp / Gallery. Old .json files still load.
 # ---------------------------------------------------------------------------
 import struct
-import zlib
 
 _PNG_SIG = b"\x89PNG\r\n\x1a\n"
 _DATA_CHUNK = b"nfHd"  # private, ancillary chunk: image viewers ignore it
@@ -591,6 +592,15 @@ def to_number(text, required=False):
     if value != value or value in (float("inf"), float("-inf")) or value < 0:
         raise ValueError("bad number")
     return value
+
+
+def plain_number(value):
+    """1000000.0 -> '1000000', 1250.5 -> '1250.5', 0 -> '' (for putting a saved figure back in a box)."""
+    try:
+        value = float(value or 0)
+    except (TypeError, ValueError):
+        return ""
+    return f"{value:.2f}".rstrip("0").rstrip(".") if value else ""
 
 
 def safe_filename(name):
@@ -712,17 +722,8 @@ def ajo_round_status(group, today=None):
         contribution = float(group.get("contribution_amount") or 0)
     except Exception:
         return None
-    due = None
-    month_label = ""
-    months = group.get("round_months") or []
-    if cur - 1 < len(months):
-        try:
-            y, m = (int(x) for x in str(months[cur - 1]).split("-")[:2])
-            month_label = datetime.date(y, m, 1).strftime("%B %Y")
-            if group.get("due_day"):
-                due = datetime.date(y, m, min(int(group["due_day"]), calendar.monthrange(y, m)[1]))
-        except Exception:
-            due = None
+    due = logic.ajo_due_date(group, cur - 1)
+    month_label = logic.ajo_round_label(group, cur - 1)
     return {"name": group.get("name", "Ajo Group"), "round": cur, "rounds": len(order), "collector": collector,
             "paid": paid, "unpaid": unpaid, "contribution": contribution,
             "pot": contribution * (1 + len(paid)), "full_pot": contribution * len(order),
@@ -846,6 +847,117 @@ RING_COLORS = ("#FF6B6B", "#FFD54F", "#64B5F6", "#81C784", "#BA68C8", "#FFB74D")
 MONEY_GREEN = "#5DE88C"   # money in / positive balance (bright enough for the dark cards)
 MONEY_RED = "#FF8A80"     # money out / negative balance
 CAPTION_GOLD = "#FFD54F"  # field captions on the dark cards
+GOLD = "#FFD54F"
+SKY = "#80D8FF"
+INK = "#2A0845"           # dark text on gold buttons
+SOFT_TEXT = "#D9CFE6"     # quieter text on the dark cards
+CARD_BG = ft.Colors.with_opacity(0.78, "#190A2C")
+LINE = ft.Colors.with_opacity(0.13, ft.Colors.WHITE)
+SNACK_MARGIN = ft.Margin.only(bottom=150, left=12, right=12)  # floats just above the bottom bar
+
+
+def category_colour(name):
+    """Every category keeps its own colour, in lists, chips and charts."""
+    known = {"Food": "#FFB74D", "Transport": "#64B5F6", "Housing": "#FF8A65", "Utilities": "#FFD54F",
+             "Airtime/Data": "#4DD0E1", "Health": "#81C784", "Entertainment": "#F06292", "Salary": "#5DE88C",
+             "Business": "#7986CB", "Miscellaneous": "#BCAAA4", "Fee": "#90A4AE", "Borrowed": "#CE93D8",
+             "Other": "#B0BEC5"}
+    if name in known:
+        return known[name]
+    spare = ("#AED581", "#FF8A80", "#9FA8DA", "#80CBC4", "#FFF176", "#F48FB1", "#A1887F", "#4FC3F7")
+    return spare[sum(ord(c) for c in str(name)) % len(spare)]
+
+
+def page_field(**kwargs):
+    """A text box for the dark cards (the white ones are for pop-ups)."""
+    look = dict(
+        bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.WHITE), border_color=ft.Colors.with_opacity(0.28, ft.Colors.WHITE),
+        focused_border_color=GOLD, border_radius=12, color="white", cursor_color=GOLD,
+        text_style=ft.TextStyle(color="white", weight=ft.FontWeight.BOLD), hint_style=ft.TextStyle(color="#A99BBE"),
+        content_padding=ft.Padding(left=14, right=14, top=12, bottom=12),
+    )
+    look.update(kwargs)
+    return NFTextField(**look)
+
+
+# In galaxy mode a bright white pop-up is hard on the eyes. The pop-ups are written once, in their
+# light colours, and this turns those exact colours into their dark partners before one is shown.
+# Text on a gold or coloured button is left alone.
+_DARK_BG = {"#ffffff": "#1E0F31", "white": "#1E0F31", "#f3e9ff": "#2C1A45", "#f1e7fd": "#2C1A45", "#f3e8ff": "#2C1A45"}
+_DARK_INK = {
+    "#4b0082": "#E9DDFB", "#2a0845": "#E9DDFB", "#222222": "#E3DAEE", "black": "#E3DAEE", "#555555": "#B9ACCB",
+    "#666666": "#B9ACCB", "#757575": "#B9ACCB", "#888888": "#B9ACCB", "#c62828": "#FF8A80", "red": "#FF8A80",
+    "#2e7d32": "#5DE88C", "#2e8b57": "#5DE88C", "#1e88e5": "#64B5F6", "#8e24aa": "#CE93D8", "#e65100": "#FFB74D",
+    "#ef6c00": "#FFB74D", "#dddddd": "#43325C",
+}
+_KID_PROPS = ("content", "title", "subtitle", "leading", "trailing", "controls", "actions", "items", "suffix_icon",
+              "prefix_icon", "suffix", "prefix", "icon", "spans")
+
+
+def _dark(table, value):
+    return table.get(value.lower(), value) if isinstance(value, str) else value
+
+
+def darken(control, on_button=False):
+    """Give a pop-up (and everything in it) its galaxy-mode colours. Safe to run twice."""
+    if control is None or isinstance(control, (str, int, float)):
+        return
+    if isinstance(control, (list, tuple)):
+        for c in control:
+            darken(c, on_button)
+        return
+    if isinstance(control, (ft.SnackBar, ft.DatePicker, ft.TimePicker, ft.Screenshot)):
+        return
+    try:
+        style = getattr(control, "style", None)
+        if isinstance(style, ft.ButtonStyle):
+            bg = style.bgcolor
+            if isinstance(bg, str) and bg.lower() in _DARK_BG:
+                style.bgcolor = _DARK_BG[bg.lower()]
+                bg = None
+            if bg is None:
+                style.color = _dark(_DARK_INK, style.color)
+                if isinstance(style.side, ft.BorderSide):
+                    style.side.color = _dark(_DARK_INK, style.side.color)
+            else:
+                on_button = True  # a coloured button keeps its own text colour
+        elif isinstance(style, ft.TextStyle) and not on_button:
+            style.color = _dark(_DARK_INK, style.color)
+        bg = getattr(control, "bgcolor", None)
+        if isinstance(bg, str):
+            if bg.lower() in _DARK_BG:
+                control.bgcolor = "#2C1A45" if isinstance(control, (ft.TextField, ft.Dropdown)) else _DARK_BG[bg.lower()]
+            elif not isinstance(control, (ft.TextField, ft.Dropdown)) and bg.startswith("#") and "," not in bg \
+                    and bg not in _DARK_BG.values() and bg not in ("#2C1A45", "#43325C"):
+                on_button = True  # e.g. a gold chip: its text is already dark on bright
+        elif isinstance(control, (ft.TextField, ft.Dropdown)):
+            control.bgcolor = "#2C1A45"
+        if not on_button:
+            for prop in ("color", "icon_color"):
+                v = getattr(control, prop, None)
+                if isinstance(v, str) and v.lower() in _DARK_INK:
+                    setattr(control, prop, _DARK_INK[v.lower()])
+            for prop in ("text_style", "label_style", "hint_style"):
+                ts = getattr(control, prop, None)
+                if isinstance(ts, ft.TextStyle):
+                    ts.color = _dark(_DARK_INK, ts.color)
+            if isinstance(control, (ft.TextField, ft.Dropdown)):
+                if getattr(control, "color", None) is None:
+                    control.color = "#E9DDFB"
+                if getattr(control, "label_style", None) is None:
+                    control.label_style = ft.TextStyle(color="#B9ACCB")
+                control.border_color = "#7E5CB5"
+            sides = getattr(control, "border", None)
+            if isinstance(sides, ft.Border):
+                for side in (sides.top, sides.right, sides.bottom, sides.left):
+                    if isinstance(side, ft.BorderSide):
+                        side.color = _dark(_DARK_INK, side.color)
+    except Exception:
+        pass  # a colour that can't be changed is never worth a crash
+    for prop in _KID_PROPS:
+        kid = getattr(control, prop, None)
+        if kid is not None and not isinstance(kid, (str, int)):
+            darken(kid, on_button)
 
 
 BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "salary_history", "alert_category_rules", "savings_goals", "month_todos",
@@ -854,6 +966,9 @@ BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "s
 # vibration, hidden amounts, and how far the bank-SMS import had got).
 BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms",
                        "salary_pension_on", "salary_nhf_on")
+
+APP_VERSION = "2.0"
+PRIVACY_URL = "https://ovielinton-cpu.github.io/fmn-housing-calc/privacy.html"
 
 PHOTO_STRIPPED_MSG = ("This picture has no data inside. It was probably sent as a photo, which removes the data. "
                       "Ask the sender to send it again on WhatsApp as a Document (📎 → Document).")
@@ -867,12 +982,12 @@ async def build_ui(page: ft.Page):
 
     def storage_problem(key=""):
         """The phone could not read a saved list, so nothing was saved over it."""
-        page.show_dialog(ft.SnackBar(
+        show_dialog(ft.SnackBar(
             ft.Text("Your saved records couldn't be read just now, so nothing was changed or lost. "
                     "Close the app fully, open it again and retry.", color="white"),
             bgcolor="#C62828", duration=ft.Duration(seconds=6), behavior=ft.SnackBarBehavior.FLOATING,
-            margin=ft.Margin.only(bottom=300, left=10, right=10)))
-        page.update()
+            margin=SNACK_MARGIN))
+        redraw()
 
     prefs.on_blocked = storage_problem
 
@@ -884,11 +999,11 @@ async def build_ui(page: ft.Page):
         problem_log.insert(0, f"{datetime.datetime.now():%d %b %Y %H:%M}\n{message}"[:3000])
         del problem_log[5:]
         try:
-            page.show_dialog(ft.SnackBar(
+            show_dialog(ft.SnackBar(
                 ft.Text("Something went wrong with that tap. Your records are safe. Please try again.", color="white"),
                 bgcolor="#C62828", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING,
-                margin=ft.Margin.only(bottom=300, left=10, right=10)))
-            page.update()
+                margin=SNACK_MARGIN))
+            redraw()
         except Exception:
             pass
 
@@ -897,11 +1012,29 @@ async def build_ui(page: ft.Page):
     except Exception:
         pass
 
+    ui_theme = {"dark": False}
+    open_popups = []  # the pop-ups on screen, so parts added later get their dark colours too
+
+    def show_dialog(dlg):
+        if ui_theme["dark"] and not isinstance(dlg, ft.SnackBar):
+            darken(dlg)
+        if not isinstance(dlg, (ft.SnackBar, ft.DatePicker, ft.TimePicker)):
+            open_popups.append(dlg)
+            del open_popups[:-4]
+        page.show_dialog(dlg)
+
+    def redraw():
+        if ui_theme["dark"]:
+            for dlg in open_popups:
+                if getattr(dlg, "open", False):
+                    darken(dlg)
+        page.update()
+
     def with_length_warning(field, max_len, existing_handler=None):
         async def _check(e):
             if len(field.value or "") >= max_len:
-                page.show_dialog(ft.SnackBar(ft.Text(f"Maximum {max_len} characters reached.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=2), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                page.update()
+                show_dialog(ft.SnackBar(ft.Text(f"Maximum {max_len} characters reached.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=2), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                redraw()
             if existing_handler:
                 result = existing_handler(e)
                 if asyncio.iscoroutine(result):
@@ -950,7 +1083,7 @@ async def build_ui(page: ft.Page):
                 expand=True,
             )
         )
-        page.update()
+        redraw()
 
     def show_terms_screen():
         scroll_hint = ft.Text(
@@ -982,7 +1115,7 @@ async def build_ui(page: ft.Page):
         def on_terms_scroll(e):
             if e.pixels >= (e.max_scroll_extent - 15):
                 scroll_hint.visible = False
-                page.update()
+                redraw()
 
         terms_listview = ft.ListView(
             controls=[
@@ -1028,228 +1161,119 @@ async def build_ui(page: ft.Page):
                 expand=True,
             )
         )
-        page.update()
+        redraw()
 
     # ==================================================================
     # NAME PROMPT
     # ==================================================================
-    greeting_name = ft.Text("Staff!", size=20, weight=ft.FontWeight.BOLD, color="white")
+    saved_name_state = {"value": "", "changed": None}  # "changed" is called after a new name is saved
 
     def open_name_dialog(e=None):
+        first_time = not saved_name_state["value"]
+
         async def save_name(e):
-            new_name = name_field.value
-            greeting_name.value = f"{new_name}!" if new_name else "Staff!"
+            new_name = " ".join((name_field.value or "").split())
+            saved_name_state["value"] = new_name
             await prefs.set("user_name", new_name)
             page.pop_dialog()
-            page.update()
+            if saved_name_state["changed"] is not None:
+                saved_name_state["changed"]()
+            redraw()
 
         name_field = NFTextField(
-            label="Your Name",
-            value=greeting_name.value.rstrip("!") if greeting_name.value != "Staff!" else "",
-            autofocus=True,
-            bgcolor="#FFFFFF",
-            color=PURPLE_TEXT,
-            label_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-            capitalization=ft.TextCapitalization.WORDS,
-            max_length=30,
+            value=saved_name_state["value"], hint_text="Your name", autofocus=True, bgcolor="#FFFFFF", border_color=PURPLE_TEXT,
+            color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+            capitalization=ft.TextCapitalization.WORDS, max_length=30, on_submit=save_name,
         )
         name_field.on_change = with_length_warning(name_field, 30)
-        name_dialog = ft.AlertDialog(scrollable=True, 
-            modal=True,
-            bgcolor="#FFFFFF",
-            title=ft.Text("Welcome!", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+        show_dialog(ft.AlertDialog(
+            scrollable=True, modal=True, bgcolor="#FFFFFF",
+            title=ft.Text("Welcome!" if first_time else "Your name", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
             content=ft.Container(
-                content=ft.Column(
-                    [
-                        ft.Text(
-                            "Please enter your name so we can greet you personally.",
-                            color=DARK_TEXT,
-                            size=14
-                        ),
-                        name_field,
-                    ],
-                    tight=True,
-                    spacing=15
-                ),
-                width=300,
-                padding=10
-            ),
-            actions=[ft.TextButton("Save", on_click=save_name, style=ft.ButtonStyle(color=PURPLE_TEXT))],
+                ft.Column([ft.Text("What should the app call you?", color=DARK_TEXT, size=14), name_field], tight=True, spacing=15),
+                width=300),
+            actions=[ft.TextButton("Not now" if first_time else "Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                     ft.ElevatedButton("Save", on_click=save_name, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
             actions_alignment=ft.MainAxisAlignment.END,
-        )
-        page.show_dialog(name_dialog)
+        ))
 
     def show_error_screen(ex):
         startup_error_page(page, ex)
 
     TUTORIAL_SLIDES = [
-        {
-            "icon": ft.Icons.DASHBOARD_ROUNDED,
-            "icon_color": "#FFD54F",
-            "title": "Home",
-            "text": "Home shows your month at a glance: money in, money out and your balance, how much budget is left, your next Ajo due date, your savings goals and any reminders. Tap a card or one of the four big buttons to jump straight to that tool. The ☰ menu (top-left) also takes you anywhere.",
-        },
-        {
-            "icon": ft.Icons.HOME_ROUNDED,
-            "icon_color": "#FF8C00",
-            "title": "Housing Upfront",
-            "text": "Calculate your housing upfront payment based on your basic salary, any increment, and your organization's rate — plus see your equivalent monthly housing allowance.",
-        },
-        {
-            "icon": ft.Icons.WORK_ROUNDED,
-            "icon_color": "#E53935",
-            "title": "Salary Management",
-            "text": "Get a full payslip breakdown — Gross Pay, Pension, NHF, and PAYE tax — using the current Nigeria Tax Act 2025 bands. Save calculations to compare over time.",
-        },
-        {
-            "icon": ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED,
-            "icon_color": "#1E88E5",
-            "title": "Money Tracker: Log Transactions",
-            "text": "Add Income or Expense entries with a Category (with its own icon), an optional Bank Charge for transfer/POS fees, an optional Note, and a Date — pick one from the calendar, or leave it blank to use today automatically. Save your regular transactions as 'Quick Add' shortcuts for one-tap logging, and tap the ↻ icon on any past entry to repeat it instantly with today's date.",
-        },
-        {
-            "icon": ft.Icons.SWITCH_ACCOUNT_ROUNDED,
-            "icon_color": "#1E88E5",
-            "title": "Money Tracker: Profiles",
-            "text": "Keep separate records for different purposes — e.g. Work, Business, Personal. Tap the blue profile button to switch between up to 3 profiles, each with its own transactions and budgets. Tap the pencil icon next to any profile to rename it.",
-        },
-        {
-            "icon": ft.Icons.BAR_CHART_ROUNDED,
-            "icon_color": "#1E88E5",
-            "title": "Money Tracker: Summaries & Budgets",
-            "text": "See Monthly and Annual totals, a category-by-category chart, and a full breakdown list. Use the month arrows to browse past months. Set a monthly spending limit per category and get a visual warning when you're close to or over it.",
-        },
-        {
-            "icon": ft.Icons.MENU_ROUNDED,
-            "icon_color": "#1E88E5",
-            "title": "Money Tracker: Export & Backup",
-            "text": "Tap the green Options button on the Money Tracker page for PDF export of any month or year, and Backup/Restore to save all 3 profiles to a file — useful when switching phones. Search your transactions anytime, and deleted entries can be undone within 5 seconds.",
-        },
-        {
-            "icon": ft.Icons.GROUPS_ROUNDED,
-            "icon_color": "#8E24AA",
-            "title": "Ajo Groups: Setup & Admin",
-            "text": "Run multiple Ajo/esusu groups at once. Whoever creates a group becomes its Admin — only they can edit it. Set the contribution amount, add members, pick your first payment due date, and optionally write Rules & Regulations everyone can view. Share a group as a file so others can load it read-only on their own phone.",
-        },
-        {
-            "icon": ft.Icons.CASINO_ROUNDED,
-            "icon_color": "#8E24AA",
-            "title": "Ajo Groups: Choosing the Order",
-            "text": "Two ways to set the order: 'Draw Order' runs a fair, full-screen animated random draw (with a reminder to screen-record for a bias-free record) — or 'Set Order Manually' if your group already agreed on a sequence. Either way, you'll review the full member list first, then see a full-screen reveal of the final order with each person's assigned month.",
-        },
-        {
-            "icon": ft.Icons.CHECK_CIRCLE_ROUNDED,
-            "icon_color": "#8E24AA",
-            "title": "Ajo Groups: Tracking & Sharing",
-            "text": "Each round shows Unpaid and Paid boxes — tap a name to move it between them as contributions come in. A separate 'Already Collected' list tracks everyone who's had their turn. The Admin can Edit Order (reposition or remove upcoming members) anytime, and export a full PDF progress report to share with the group. To keep members' apps up to date, the Admin taps 'Send update' (or Send Group File to Members) after ticking payments and sends the file on WhatsApp as a Document; members open it with Import Group from File and their copy updates.",
-        },
-        {
-            "icon": ft.Icons.AUTO_AWESOME_ROUNDED,
-            "icon_color": "#FFD54F",
-            "title": "More Helpful Tools",
-            "text": "Savings Goals (on Home): set a target, add money as you save and watch the bar fill. Repeating Entries (Money Tracker → Options): rent, salary or subscriptions are added for you every month. Share as Picture: send an Ajo round or a payslip estimate to WhatsApp as a clean image. App Lock (☰ → Settings): protect the app with a 4-digit PIN.",
-        },
+        (ft.Icons.WAVING_HAND_ROUNDED, "#FFD54F", "Welcome",
+         "See where your salary goes, plan the month, run your Ajo and keep track of who owes who. Everything stays on your phone."),
+        (ft.Icons.HOME_ROUNDED, "#FFD54F", "Home",
+         "What is left this month, how fast the money is going, and how much you can safely spend each day. "
+         "Your to-dos, budgets, Ajo and savings goals are here too."),
+        (ft.Icons.ADD_CIRCLE_ROUNDED, "#FFD54F", "The + button",
+         "Tap it on any page to add what you spent or received: type the amount, tap a category, save. "
+         "What you buy often can be one tap, with Quick Add shortcuts."),
+        (ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED, "#64B5F6", "Money",
+         "Every entry, day by day. Tap one to change it. Charts show where the money went, and Budgets warn you before you spend too much."),
+        (ft.Icons.GROUPS_ROUNDED, "#CE93D8", "Ajo",
+         "Draw the order live, tick each member who pays, and remind the others on WhatsApp. Rounds can be weekly or monthly."),
+        (ft.Icons.GRID_VIEW_ROUNDED, "#81C784", "Tools",
+         "Your pay after tax, housing upfront, debts, your year in one picture, Excel and PDF files, backup, app lock and galaxy mode."),
     ]
 
     def show_tutorial_screen():
-        slide_index = {"value": 0}
-        slide_icon = ft.Icon(TUTORIAL_SLIDES[0]["icon"], size=70, color=TUTORIAL_SLIDES[0]["icon_color"])
-        slide_title = ft.Text(TUTORIAL_SLIDES[0]["title"], size=22, weight=ft.FontWeight.BOLD, color="white", text_align=ft.TextAlign.CENTER)
-        slide_text = ft.Text(TUTORIAL_SLIDES[0]["text"], size=14, color="white", text_align=ft.TextAlign.CENTER)
-        dots_row = ft.Row(alignment=ft.MainAxisAlignment.CENTER, spacing=8)
-        next_btn_text = ft.Text("Next", weight=ft.FontWeight.BOLD, color="#4B0082")
-
-        def build_dots():
-            def make_jump(idx):
-                def _jump(e):
-                    slide_index["value"] = idx
-                    render_slide()
-                return _jump
-
-            dots_row.controls = [
-                ft.Container(
-                    width=9, height=9, border_radius=5,
-                    bgcolor="#FFD700" if i == slide_index["value"] else ft.Colors.with_opacity(0.3, ft.Colors.WHITE),
-                    on_click=make_jump(i),
-                )
-                for i in range(len(TUTORIAL_SLIDES))
-            ]
-
-        def render_slide():
-            s = TUTORIAL_SLIDES[slide_index["value"]]
-            slide_icon.icon = s["icon"]
-            slide_icon.color = s["icon_color"]
-            slide_title.value = s["title"]
-            slide_text.value = s["text"]
-            next_btn_text.value = "Get Started" if slide_index["value"] == len(TUTORIAL_SLIDES) - 1 else "Next"
-            back_btn.visible = slide_index["value"] > 0
-            build_dots()
-            page.update()
+        at = {"n": 0}
+        tile_icon = ft.Icon(TUTORIAL_SLIDES[0][0], size=60)
+        tile = ft.Container(tile_icon, width=112, height=112, border_radius=34, alignment=ft.Alignment(0, 0))
+        title = ft.Text("", size=26, weight=ft.FontWeight.W_800, color="white", text_align=ft.TextAlign.CENTER)
+        text = ft.Text("", size=16, color="#EADFF6", text_align=ft.TextAlign.CENTER)
+        dots = ft.Row(alignment=ft.MainAxisAlignment.CENTER, spacing=8)
+        next_text = ft.Text("", weight=ft.FontWeight.BOLD, color=INK, size=16)
 
         async def finish_tutorial(e=None):
             await prefs.set("tutorial_seen", True)
+            await prefs.set("whats_new_seen", APP_VERSION)  # the tour already told you
+            build_gen["stay_unlocked"] = build_gen["n"] > 0  # the tour was opened from Settings
             await check_name()
 
+        def paint():
+            icon, colour, heading, words = TUTORIAL_SLIDES[at["n"]]
+            tile_icon.icon, tile_icon.color = icon, colour
+            tile.bgcolor = ft.Colors.with_opacity(0.16, colour)
+            title.value, text.value = heading, words
+            last = at["n"] == len(TUTORIAL_SLIDES) - 1
+            next_text.value = "Start" if last else "Next"
+            back_btn.visible = at["n"] > 0
+            skip_btn.visible = not last
+            dots.controls = [ft.Container(width=22 if i == at["n"] else 9, height=9, border_radius=5,
+                                          bgcolor=GOLD if i == at["n"] else ft.Colors.with_opacity(0.3, ft.Colors.WHITE)) for i in range(len(TUTORIAL_SLIDES))]
+
         async def go_next(e):
-            if slide_index["value"] < len(TUTORIAL_SLIDES) - 1:
-                slide_index["value"] += 1
-                render_slide()
-            else:
+            if at["n"] == len(TUTORIAL_SLIDES) - 1:
                 await finish_tutorial()
+                return
+            at["n"] += 1
+            paint()
+            redraw()
 
-        async def go_back(e):
-            if slide_index["value"] > 0:
-                slide_index["value"] -= 1
-                render_slide()
+        def go_back(e):
+            at["n"] = max(0, at["n"] - 1)
+            paint()
+            redraw()
 
-        async def skip_tutorial(e):
-            await finish_tutorial()
-
-        back_btn = ft.TextButton(
-            content=ft.Row([ft.Icon(ft.Icons.ARROW_BACK_ROUNDED, color="white", size=16), ft.Text("Back", color="white")], spacing=4, tight=True),
-            on_click=go_back,
-            visible=False,
-        )
-
-        build_dots()
-
+        back_btn = ft.TextButton(content=ft.Text("Back", color="white", size=15), on_click=go_back)
+        skip_btn = ft.TextButton(content=ft.Text("Skip", color="white", size=15), on_click=finish_tutorial)
+        paint()
         page.controls.clear()
-        page.bgcolor = "#4B0082"
-        page.add(
-            ft.Container(
-                content=ft.Column(
-                    [
-                        ft.Container(height=20),
-                        slide_icon,
-                        ft.Container(height=10),
-                        slide_title,
-                        ft.Container(height=10),
-                        ft.Container(content=slide_text, padding=ft.Padding(left=20, right=20, top=0, bottom=0)),
-                        ft.Container(height=20),
-                        dots_row,
-                        ft.Container(height=30),
-                        back_btn,
-                        ft.ElevatedButton(
-                            content=next_btn_text,
-                            on_click=go_next,
-                            style=ft.ButtonStyle(bgcolor="#FFD700"),
-                            width=200,
-                        ),
-                        ft.TextButton(
-                            content=ft.Text("Skip", color="white"),
-                            on_click=skip_tutorial,
-                        ),
-                    ],
-                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                    alignment=ft.MainAxisAlignment.CENTER,
-                    spacing=4,
-                ),
-                padding=20,
-                alignment=ft.Alignment(0, 0),
-                expand=True,
-            )
-        )
-        page.update()
+        page.bgcolor = INK
+        page.add(ft.Container(
+            ft.Column([
+                ft.Container(ft.Column([ft.Row([tile], alignment=ft.MainAxisAlignment.CENTER), title, text], spacing=20, tight=True,
+                                       horizontal_alignment=ft.CrossAxisAlignment.STRETCH), expand=True, alignment=ft.Alignment(0, 0)),
+                dots,
+                ft.Container(next_text, height=54, border_radius=27, bgcolor=GOLD, alignment=ft.Alignment(0, 0), on_click=go_next, ink=True),
+                ft.Row([back_btn, ft.Container(expand=True), skip_btn], height=48),
+            ], spacing=16, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+            padding=ft.Padding(left=28, right=28, top=40, bottom=28), expand=True,
+            gradient=ft.LinearGradient(begin=ft.Alignment(0, -1), end=ft.Alignment(0, 1), colors=["#5A1899", INK]),
+        ))
+        redraw()
 
     async def check_name():
         try:
@@ -1262,10 +1286,12 @@ async def build_ui(page: ft.Page):
                 show_tutorial_screen()
                 return
 
-            existing_name = await prefs.get("user_name")
-            if not existing_name:
-                open_name_dialog()
+            saved_name_state["value"] = str(await prefs.get("user_name") or "").strip()
             await build_main_app()
+            if not saved_name_state["value"] and not await prefs.get("name_asked"):
+                await prefs.set("name_asked", "1")
+                open_name_dialog()
+                redraw()
         except Exception as ex:
             show_error_screen(ex)
 
@@ -1279,14 +1305,15 @@ async def build_ui(page: ft.Page):
                 ft.Text(caption_text, color=PURPLE_TEXT if on_white else CAPTION_GOLD, weight=ft.FontWeight.BOLD, size=12),
                 field,
             ],
-            spacing=2,
+            spacing=2 if on_white else 5,
+            horizontal_alignment=ft.CrossAxisAlignment.START if on_white else ft.CrossAxisAlignment.STRETCH,
             tight=True,
         )
 
     # ==================================================================
     # MAIN APP (Housing Upfront tab + Salary Management tab)
     # ==================================================================
-    build_gen = {"n": 0}
+    build_gen = {"n": 0, "stay_unlocked": False}
 
     async def build_main_app():
         # "Replay Tutorial" rebuilds the app. Stop the old animation loops and drop the old
@@ -1382,14 +1409,8 @@ async def build_ui(page: ft.Page):
             except Exception:
                 is_dark_mode = False
 
-        change_btn = ft.ElevatedButton(
-            content=ft.Text("Change Name", weight=ft.FontWeight.BOLD, size=11, color="#4B0082"),
-            on_click=open_name_dialog,
-            style=ft.ButtonStyle(bgcolor="#FFD700", padding=ft.Padding(left=8, right=8, top=4, bottom=4)),
-        )
-
         wave_hand = ft.Container(
-            content=ft.Text("🥰", size=26),
+            content=ft.Text("🥰", size=17),
             rotate=0,
             animate_rotation=ft.Animation(300, ft.AnimationCurve.EASE_IN_OUT),
         )
@@ -1399,6 +1420,7 @@ async def build_ui(page: ft.Page):
         # background, draining battery and piling up redraws (a likely cause of the
         # blank screen after returning to the app).
         app_active = {"value": True}
+        page_now = {"name": "Home"}  # the page on screen (see "PAGES, TOP BAR AND BOTTOM BAR")
 
         def _refresh(*controls):
             for c in controls:
@@ -1421,8 +1443,18 @@ async def build_ui(page: ft.Page):
                 pass
 
         dark_mode_state = {"value": is_dark_mode}
-        mode_badge_icon = ft.Icon(ft.Icons.DARK_MODE_ROUNDED if is_dark_mode else ft.Icons.LIGHT_MODE_ROUNDED, size=14, color="#FFD700")
-        mode_badge_text = ft.Text("Dark Mode" if is_dark_mode else "Light Mode", size=11, weight=ft.FontWeight.BOLD, color="white")
+        ui_theme["dark"] = is_dark_mode
+
+        def use_phone_theme():
+            """Date and time pickers, and the phone's own bars, follow the look of the app."""
+            page.theme_mode = ft.ThemeMode.DARK if dark_mode_state["value"] else ft.ThemeMode.LIGHT
+            bar = "#0B0414" if dark_mode_state["value"] else "#160726"
+            look = ft.Theme(color_scheme_seed="#6A1BB0", system_overlay_style=ft.SystemOverlayStyle(
+                status_bar_color=ft.Colors.TRANSPARENT, status_bar_icon_brightness=ft.Brightness.LIGHT,
+                system_navigation_bar_color=bar, system_navigation_bar_icon_brightness=ft.Brightness.LIGHT))
+            page.theme = page.dark_theme = look
+
+        use_phone_theme()
 
         galaxy_stars_active = {"value": False}
         galaxy_current = {"anim": None}   # only the newest galaxy keeps animating
@@ -1555,8 +1587,8 @@ async def build_ui(page: ft.Page):
             asyncio.create_task(twinkle_galaxy(anim))
 
         def build_light_background():
-            # The big "h" stays bright behind the header and fades into deep purple lower down,
-            # so it no longer cuts through the cards and text.
+            # The "h" picture glows at the top and fades into deep purple lower down, so it never
+            # cuts through the cards and text.
             return ft.Stack(
                 controls=[
                     ft.Image(src="background.png", fit=ft.BoxFit.COVER, left=0, top=0, right=0, bottom=0),
@@ -1564,71 +1596,36 @@ async def build_ui(page: ft.Page):
                         left=0, top=0, right=0, bottom=0,
                         gradient=ft.LinearGradient(
                             begin=ft.Alignment(0, -1), end=ft.Alignment(0, 1),
-                            colors=[ft.Colors.with_opacity(0.0, "#2A0845"), ft.Colors.with_opacity(0.78, "#2A0845"),
-                                    ft.Colors.with_opacity(0.90, "#2A0845")],
-                            stops=[0.10, 0.34, 1.0],
+                            colors=[ft.Colors.with_opacity(0.25, "#2A0845"), ft.Colors.with_opacity(0.80, "#2A0845"),
+                                    ft.Colors.with_opacity(0.92, "#2A0845")],
+                            stops=[0.0, 0.24, 1.0],
                         ),
                     ),
                 ],
             )
 
-        async def toggle_dark_mode(e):
-            dark_mode_state["value"] = not dark_mode_state["value"]
-            if dark_mode_state["value"]:
+        async def toggle_dark_mode(e=None):
+            dark = dark_mode_state["value"] = ui_theme["dark"] = not dark_mode_state["value"]
+            if dark:
                 galaxy_stars, galaxy_stack = build_galaxy_background()
                 background_layer.content = galaxy_stack
-                background_layer.bgcolor = None
                 galaxy_stars_active["value"] = True
                 asyncio.create_task(twinkle_galaxy(galaxy_stars))
-                mode_badge_icon.icon = ft.Icons.DARK_MODE_ROUNDED
-                mode_badge_text.value = "Dark Mode"
-                logo_image.src = "logo_bw.png"
-                logo_backing_square.bgcolor = "#FFFFFF"
             else:
                 galaxy_stars_active["value"] = False
                 background_layer.content = build_light_background()
-                background_layer.bgcolor = None
-                mode_badge_icon.icon = ft.Icons.LIGHT_MODE_ROUNDED
-                mode_badge_text.value = "Light Mode"
-                logo_image.src = "background.png"
-                logo_backing_square.bgcolor = "#FFD54F"
-            await prefs.set("theme_override", "dark" if dark_mode_state["value"] else "light")
-            page.update()
-
-        mode_badge = ft.Container(
-            content=ft.Row([mode_badge_icon, mode_badge_text], spacing=4, tight=True),
-            bgcolor=ft.Colors.with_opacity(0.35, ft.Colors.WHITE),
-            border_radius=20,
-            padding=ft.Padding(left=10, right=10, top=4, bottom=4),
-            on_click=toggle_dark_mode,
-            ink=True,
-        )
-
-        greeting_row = ft.Container(
-            content=ft.Column(
-                [
-                    ft.Row(
-                        controls=[change_btn, mode_badge],
-                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                    ),
-                    ft.Row(
-                        controls=[ft.Text("Welcome back,", size=20, color="white"), greeting_name, wave_hand],
-                        alignment=ft.MainAxisAlignment.CENTER,
-                        spacing=10,
-                        wrap=True,
-                    ),
-                ],
-                spacing=10,
-            ),
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-            border_radius=10,
-            padding=ft.Padding(left=12, right=12, top=8, bottom=8),
-        )
+            logo_image.src = "logo_bw.png" if dark else "background.png"
+            logo_backing_square.bgcolor = "#FFFFFF" if dark else GOLD
+            use_phone_theme()
+            await prefs.set("theme_override", "dark" if dark else "light")
+            paint_top_bar()
+            place_bottom()
+            redraw()
 
         # The purple "h" (same picture as the app icon), cropped to a rounded square.
         # In dark mode the logo turns black and white, on a white backing square instead of gold.
         logo_image = ft.Image(src="logo_bw.png" if is_dark_mode else "background.png",
-                              width=90, height=90, fit=ft.BoxFit.COVER, border_radius=20)
+                              width=40, height=40, fit=ft.BoxFit.COVER, border_radius=11)
         logo_container = ft.Container(
             content=logo_image,
             scale=1.0,
@@ -1638,18 +1635,18 @@ async def build_ui(page: ft.Page):
         )
 
         logo_backing_square = ft.Container(
-            width=90,
-            height=90,
+            width=40,
+            height=40,
             bgcolor="#FFFFFF" if is_dark_mode else "#FFD54F",
-            border_radius=20,
+            border_radius=11,
             rotate=0,
             animate_rotation=ft.Animation(18000, ft.AnimationCurve.LINEAR),
         )
 
         logo_stack = ft.Stack(
             controls=[logo_backing_square, logo_container],
-            width=90,
-            height=90,
+            width=40,
+            height=40,
         )
 
         logo_wrapper = ft.Container(
@@ -1691,33 +1688,6 @@ async def build_ui(page: ft.Page):
             except Exception:
                 pass
 
-        header_text = ft.Container(
-            content=ft.Text(
-                "Naira Finance Hub", size=22, weight=ft.FontWeight.BOLD, color="white",
-                text_align=ft.TextAlign.CENTER
-            ),
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-            border_radius=10,
-            padding=ft.Padding(left=16, right=16, top=8, bottom=8),
-        )
-
-        header_container = ft.Container(
-            content=ft.Column(
-                controls=[logo_wrapper, header_text],
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                spacing=8
-            ),
-            padding=20,
-            width=None,
-        )
-
-        try:
-            saved_name = await prefs.get("user_name")
-            if saved_name:
-                greeting_name.value = f"{saved_name}!"
-        except Exception:
-            pass
-
         async def load_saved(key, default=""):
             try:
                 val = await prefs.get(key)
@@ -1725,242 +1695,199 @@ async def build_ui(page: ft.Page):
             except Exception:
                 return default
 
-        # -------------------- HOUSING UPFRONT TAB --------------------
-        last_org = await load_saved("last_org", "")
-        last_salary = await load_saved("last_salary", "")
-        last_increment_label = await load_saved("last_increment_label", "Salary Increment")
-        last_increment_pct = await load_saved("last_increment_pct", "0")
-        last_rate_pct = await load_saved("last_rate_pct", "40")
+        def naira(value):
+            """₦9,300 or ₦9,326.88: the kobo only when there is some. A thin space keeps the minus
+            sign from running into the bars of the ₦."""
+            value = float(value or 0)
+            return fmt_money(value, 0 if abs(value - round(value)) < 0.005 else 2).replace("-₦", "-\u2009₦")
 
-        async def on_org_change(e):
-            await prefs.set("last_org", org_input.value)
+        # -------------------- HOUSING UPFRONT PAGE --------------------
+        def saved_box(key, value, limit, after=None, **kwargs):
+            """A text box that remembers what was typed, and brings the result up to date as you type."""
+            box = page_field(value=value, max_length=limit, **kwargs)
+            run = {"n": 0}
 
-        async def on_salary_change(e):
-            await prefs.set("last_salary", salary_input.value)
+            async def changed(e):
+                await prefs.set(key, box.value)
+                if after is not None:
+                    run["n"] += 1
+                    mine = run["n"]
+                    await asyncio.sleep(0.35)  # wait for a pause in the typing
+                    if mine == run["n"]:
+                        after()
+                        redraw()
+            box.on_change = with_length_warning(box, limit, changed)
+            return box
 
-        async def on_increment_label_change(e):
-            await prefs.set("last_increment_label", increment_label_input.value)
+        def result_line(label, value, colour="white"):
+            return ft.Row([ft.Text(label, color=SOFT_TEXT, size=14, expand=True), ft.Text(value, color=colour, size=15, weight=ft.FontWeight.BOLD)])
 
-        async def on_increment_change(e):
-            await prefs.set("last_increment_pct", increment_input.value)
+        def side_by_side(*items):
+            return ft.Row([ft.Container(i, expand=True) for i in items], spacing=10, vertical_alignment=ft.CrossAxisAlignment.END)
 
-        async def on_rate_change(e):
-            await prefs.set("last_rate_pct", rate_input.value)
+        NUMBER_BOX = dict(keyboard_type=ft.KeyboardType.NUMBER)
+        housing_now = {}  # the last result, for sharing
+        housing_result = ft.Column([], spacing=8, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
-        org_input = NFTextField(
-            value=last_org, bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT,
-            text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-            capitalization=ft.TextCapitalization.WORDS, max_length=40,
-        )
-        org_input.on_change = with_length_warning(org_input, 40, on_org_change)
-        salary_input = NFTextField(
-            value=last_salary, keyboard_type=ft.KeyboardType.NUMBER, bgcolor="#FFFFFF",
-            border_color=PURPLE_TEXT, color=PURPLE_TEXT, max_length=15,
-            text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-        )
-        salary_input.on_change = with_length_warning(salary_input, 15, on_salary_change)
-        increment_label_input = NFTextField(
-            value=last_increment_label, bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT,
-            text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-            capitalization=ft.TextCapitalization.WORDS, max_length=30,
-        )
-        increment_label_input.on_change = with_length_warning(increment_label_input, 30, on_increment_label_change)
-        increment_input = NFTextField(
-            value=last_increment_pct, keyboard_type=ft.KeyboardType.NUMBER, bgcolor="#FFFFFF",
-            border_color=PURPLE_TEXT, color=PURPLE_TEXT, max_length=6,
-            text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-        )
-        increment_input.on_change = with_length_warning(increment_input, 6, on_increment_change)
-        rate_input = NFTextField(
-            value=last_rate_pct, keyboard_type=ft.KeyboardType.NUMBER, bgcolor="#FFFFFF",
-            border_color=PURPLE_TEXT, color=PURPLE_TEXT, max_length=6,
-            text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-        )
-        rate_input.on_change = with_length_warning(rate_input, 6, on_rate_change)
-
-        result_upfront = ft.Text(spans=[ft.TextSpan("Upfront: ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_GREEN, weight=ft.FontWeight.BOLD))], size=18)
-        result_monthly_allowance = ft.Text(spans=[ft.TextSpan("Monthly Housing Allowance: ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_GREEN, weight=ft.FontWeight.BOLD))], size=14)
-        result_basic = ft.Text(spans=[ft.TextSpan("New Basic: ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_GREEN, weight=ft.FontWeight.BOLD))], size=14)
-        result_increment = ft.Text(spans=[ft.TextSpan("Increment Addition: ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_GREEN, weight=ft.FontWeight.BOLD))], size=14)
-        result_total = ft.Text(spans=[ft.TextSpan("Annual Salary: ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_GREEN, weight=ft.FontWeight.BOLD))], size=14)
-
-        async def on_calculate_click(e):
+        def show_housing():
+            housing_now.clear()
             try:
-                salary = to_number(salary_input.value, required=True)
+                salary = to_number(salary_input.value)
                 increment_pct = to_number(increment_input.value)
-                rate_pct = to_number(rate_input.value, required=True)
-                increment_name = increment_label_input.value.strip() or "Increment"
-
-                increment_amount = salary * (increment_pct / 100.0)
-                new_basic = salary + increment_amount
-                annual_salary = new_basic * 12.0
-                upfront_amount = annual_salary * (rate_pct / 100.0)
-                monthly_allowance = upfront_amount / 12.0
-
-                result_upfront.spans[1].text = f"₦{upfront_amount:,.2f}"
-                result_monthly_allowance.spans[1].text = f"₦{monthly_allowance:,.2f}"
-                result_basic.spans[1].text = f"₦{new_basic:,.2f}"
-                result_increment.spans[0].text = f"{increment_name} Addition: "
-                result_increment.spans[1].text = f"₦{increment_amount:,.2f}"
-                result_total.spans[1].text = f"₦{annual_salary:,.2f}"
-
-                housing_results.scale = 0.92
-                page.update()
-                await asyncio.sleep(0.08)
-                housing_results.scale = 1
-                page.update()
+                rate_pct = to_number(rate_input.value)
             except ValueError:
-                result_upfront.spans[1].text = "Invalid Input"
-                page.update()
+                housing_result.controls = [ft.Text("Check the figures: use numbers only.", color=MONEY_RED, size=14)]
+                return
+            increment_name = (increment_label_input.value or "").strip() or "Increment"
+            increment_amount = salary * (increment_pct / 100.0)
+            new_basic = salary + increment_amount
+            annual_salary = new_basic * 12.0
+            upfront = annual_salary * (rate_pct / 100.0)
+            housing_result.controls = [
+                ft.Text("Your housing upfront", color=SOFT_TEXT, size=13),
+                ft.Text(naira(upfront), color="white", size=36, weight=ft.FontWeight.W_800, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+            ]
+            if salary <= 0:
+                housing_result.controls.append(ft.Text("Type your basic salary below and the answer shows here.", color=SOFT_TEXT, size=13))
+                return
+            housing_now.update({"upfront": upfront, "lines": [
+                ("That is, every month", naira(upfront / 12.0)), ("New basic salary", naira(new_basic)),
+                (increment_name, "+" + naira(increment_amount)), ("Basic salary for a year", naira(annual_salary)), ("Upfront rate", f"{rate_pct:g}%")]})
+            housing_result.controls += [ft.Divider(height=1, color=LINE)] + [result_line(a, b, MONEY_GREEN if i == 0 else "white") for i, (a, b) in enumerate(housing_now["lines"])]
 
-        calc_btn = ft.ElevatedButton("Calculate Upfront", on_click=on_calculate_click, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white", text_style=ft.TextStyle(weight=ft.FontWeight.BOLD)))
+        async def calculate_housing(e):
+            show_housing()
+            redraw()
+            await to_page_top()
 
-        housing_form = ft.Container(
-            content=ft.Column(
-                controls=[
-                    field_with_caption("Company / Organization Name (optional)", org_input),
-                    field_with_caption("Basic Salary (₦)", salary_input),
-                    field_with_caption("Increment Name (e.g. NJIC)", increment_label_input),
-                    field_with_caption("Increment (%)", increment_input),
-                    field_with_caption("Housing Upfront Rate (%)", rate_input),
-                    calc_btn
-                ],
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=30, tight=True
-            ),
-            padding=20, border_radius=15,
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-            shadow=ft.BoxShadow(blur_radius=8, color=ft.Colors.with_opacity(0.20, ft.Colors.BLACK))
-        )
+        def share_housing(e):
+            if not housing_now:
+                snack("Type your basic salary first.")
+                return
+            org = (org_input.value or "").strip()
+            lines = housing_now["lines"]
+            kids = [brand_header("Housing upfront"), *([ft.Text(org, color="white", size=16, weight=ft.FontWeight.BOLD)] if org else []),
+                    ft.Container(ft.Column([ft.Text("Housing upfront", color=SOFT_TEXT, size=12), ft.Text(naira(housing_now["upfront"]), color=GOLD, size=28, weight=ft.FontWeight.BOLD)],
+                                           spacing=2, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE)),
+                    *[share_line(a, b) for a, b in lines],
+                    ft.Text("Estimate for guidance only. Made with the Naira Finance Hub app.", color=SOFT_TEXT, size=10)]
+            plain = [("Naira Finance Hub", "brand"), ("Housing upfront", "sub"), ("", "gap")] + ([(org, "title"), ("", "gap")] if org else []) + \
+                [(fmt_money(housing_now["upfront"], 0), "big"), ("", "gap")] + [(a, b, "text") for a, b in lines] + \
+                [("", "gap"), ("Estimate for guidance only. Made with the Naira Finance Hub app.", "soft")]
+            open_share_card("Share this estimate", share_card_shell(kids), "Housing_Upfront", share_text="My housing upfront estimate from Naira Finance Hub", plain_lines=plain)
 
-        housing_results = ft.Container(
-            content=ft.Column([result_upfront, result_monthly_allowance, ft.Divider(height=1, color="#4B0082"), result_basic, result_increment, result_total], spacing=8, tight=True),
-            padding=15, border_radius=15,
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-            border=ft.Border(ft.BorderSide(2, "#FFD700"), ft.BorderSide(2, "#FFD700"), ft.BorderSide(2, "#FFD700"), ft.BorderSide(2, "#FFD700")),
-            shadow=ft.BoxShadow(blur_radius=4, color=ft.Colors.with_opacity(0.15, ft.Colors.BLACK)),
-            scale=1,
-            animate_scale=ft.Animation(200, ft.AnimationCurve.EASE_OUT),
-        )
+        salary_input = saved_box("last_salary", await load_saved("last_salary", ""), 15, show_housing, hint_text="e.g. 150000", **NUMBER_BOX)
+        increment_label_input = saved_box("last_increment_label", await load_saved("last_increment_label", "Salary Increment"), 30, show_housing,
+                                          capitalization=ft.TextCapitalization.WORDS)
+        increment_input = saved_box("last_increment_pct", await load_saved("last_increment_pct", "0"), 6, show_housing, **NUMBER_BOX)
+        rate_input = saved_box("last_rate_pct", await load_saved("last_rate_pct", "40"), 6, show_housing, **NUMBER_BOX)
+        org_input = saved_box("last_org", await load_saved("last_org", ""), 40, hint_text="Optional", capitalization=ft.TextCapitalization.WORDS)
 
         housing_tab_content = ft.Column(
-            controls=[housing_form, ft.Container(height=10), housing_results],
-            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-            spacing=10,
+            [
+                ft.Container(housing_result, padding=16, border_radius=20, bgcolor=CARD_BG),
+                ft.Container(ft.Column([
+                    field_with_caption("Basic salary a month (₦)", salary_input),
+                    side_by_side(field_with_caption("Increment (%)", increment_input), field_with_caption("Upfront rate (%)", rate_input)),
+                    field_with_caption("Name of the increment, e.g. NJIC", increment_label_input),
+                    field_with_caption("Company", org_input),
+                    ft.ElevatedButton(content=ft.Text("Calculate", color="white", weight=ft.FontWeight.BOLD, size=15), on_click=calculate_housing,
+                                      style=ft.ButtonStyle(bgcolor="#2E8B57", padding=ft.Padding(left=8, right=8, top=13, bottom=13))),
+                    ft.OutlinedButton(content=ft.Row([ft.Icon(ft.Icons.IOS_SHARE_ROUNDED, color="white", size=16), ft.Text("Share as picture", color="white", weight=ft.FontWeight.BOLD)],
+                                                     spacing=6, tight=True, alignment=ft.MainAxisAlignment.CENTER), on_click=share_housing,
+                                      style=ft.ButtonStyle(side=ft.BorderSide(1, ft.Colors.with_opacity(0.4, ft.Colors.WHITE)))),
+                ], spacing=14, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), padding=16, border_radius=20, bgcolor=CARD_BG),
+                ft.Text("Some companies pay staff their housing allowance for the year in one go. This works out how much that is. "
+                        "Confirm the rate with your HR.", color=SOFT_TEXT, size=12, text_align=ft.TextAlign.CENTER),
+            ],
+            spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         )
 
-        # -------------------- SALARY MANAGEMENT TAB --------------------
-        sm_last_basic = await load_saved("sm_basic", "")
-        sm_last_housing = await load_saved("sm_housing", "")
-        sm_last_transport = await load_saved("sm_transport", "")
-        sm_last_other = await load_saved("sm_other", "")
-        sm_last_rent = await load_saved("sm_rent", "")
-
-        async def sm_on_basic_change(e):
-            await prefs.set("sm_basic", sm_basic_input.value)
-
-        async def sm_on_housing_change(e):
-            await prefs.set("sm_housing", sm_housing_input.value)
-
-        async def sm_on_transport_change(e):
-            await prefs.set("sm_transport", sm_transport_input.value)
-
-        async def sm_on_other_change(e):
-            await prefs.set("sm_other", sm_other_input.value)
-
-        async def sm_on_rent_change(e):
-            await prefs.set("sm_rent", sm_rent_input.value)
-
-        sm_basic_input = NFTextField(value=sm_last_basic, keyboard_type=ft.KeyboardType.NUMBER, max_length=15, bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD))
-        sm_basic_input.on_change = with_length_warning(sm_basic_input, 15, sm_on_basic_change)
-        sm_housing_input = NFTextField(value=sm_last_housing, keyboard_type=ft.KeyboardType.NUMBER, max_length=15, bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD))
-        sm_housing_input.on_change = with_length_warning(sm_housing_input, 15, sm_on_housing_change)
-        sm_transport_input = NFTextField(value=sm_last_transport, keyboard_type=ft.KeyboardType.NUMBER, max_length=15, bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD))
-        sm_transport_input.on_change = with_length_warning(sm_transport_input, 15, sm_on_transport_change)
-        sm_other_input = NFTextField(value=sm_last_other, keyboard_type=ft.KeyboardType.NUMBER, max_length=15, bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD))
-        sm_other_input.on_change = with_length_warning(sm_other_input, 15, sm_on_other_change)
-        sm_rent_input = NFTextField(value=sm_last_rent, keyboard_type=ft.KeyboardType.NUMBER, max_length=15, bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD))
-        sm_rent_input.on_change = with_length_warning(sm_rent_input, 15, sm_on_rent_change)
-
-        sm_result_gross = ft.Text(spans=[ft.TextSpan("Gross Pay (Monthly): ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_GREEN, weight=ft.FontWeight.BOLD))], size=16)
-        sm_result_pension = ft.Text(spans=[ft.TextSpan("Pension (8%): ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_RED, weight=ft.FontWeight.BOLD))], size=14)
-        sm_result_nhf = ft.Text(spans=[ft.TextSpan("NHF (2.5%): ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_RED, weight=ft.FontWeight.BOLD))], size=14)
-        sm_result_paye = ft.Text(spans=[ft.TextSpan("PAYE Tax: ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_RED, weight=ft.FontWeight.BOLD))], size=14)
-        sm_result_net = ft.Text(spans=[ft.TextSpan("Net Pay (Monthly): ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_GREEN, weight=ft.FontWeight.BOLD))], size=18)
-        sm_status_text = ft.Text("", color="white", size=12, text_align=ft.TextAlign.CENTER)
-
+        # -------------------- SALARY AND PAYE PAGE --------------------
         last_sm_result = {}
+        sm_result = ft.Column([], spacing=8, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
-        # What is taken off before tax. NHF is optional for staff of private companies, and small
-        # employers may not run a pension scheme, so each has its own switch (remembered).
-        sm_pension_switch = ft.Switch(value=(await load_saved("salary_pension_on", "1")) != "0", active_color="#2E8B57")
-        sm_nhf_switch = ft.Switch(value=(await load_saved("salary_nhf_on", "1")) != "0", active_color="#2E8B57")
-
-        def deduction_row(title, hint, switch):
-            return ft.Row(
-                [ft.Column([ft.Text(title, color="white", size=14, weight=ft.FontWeight.BOLD),
-                            ft.Text(hint, color="#DDDDDD", size=11)], spacing=0, tight=True, expand=True), switch],
-                spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
-
-        async def on_deduction_switch(e):
-            await prefs.set("salary_pension_on", "1" if sm_pension_switch.value else "0")
-            await prefs.set("salary_nhf_on", "1" if sm_nhf_switch.value else "0")
-            if last_sm_result:
-                await sm_on_calculate_click(e)  # a result is on screen: keep it true
-
-        sm_pension_switch.on_change = on_deduction_switch
-        sm_nhf_switch.on_change = on_deduction_switch
-
-        async def sm_on_calculate_click(e):
+        def show_payslip():
+            """Works the payslip out from what is typed. Never leaves an old result on screen to be saved or shared."""
+            last_sm_result.clear()
             try:
                 r = logic.payslip(
                     to_number(sm_basic_input.value), to_number(sm_housing_input.value),
                     to_number(sm_transport_input.value), to_number(sm_other_input.value),
                     to_number(sm_rent_input.value),
                     pension_on=bool(sm_pension_switch.value), nhf_on=bool(sm_nhf_switch.value))
-                sm_result_gross.spans[1].text = f"₦{r['gross_monthly']:,.2f}"
-                sm_result_pension.spans[1].text = f"₦{r['pension_monthly']:,.2f}" if r["pension_on"] else "off"
-                sm_result_nhf.spans[1].text = f"₦{r['nhf_monthly']:,.2f}" if r["nhf_on"] else "off"
-                sm_result_paye.spans[1].text = f"₦{r['paye_monthly']:,.2f}"
-                sm_result_net.spans[1].text = fmt_money(r["net_monthly"])
-
-                last_sm_result.clear()
-                last_sm_result.update(r)
-                sm_status_text.value = ("No PAYE: pay up to the national minimum wage (₦70,000 a month) is not taxed."
-                                        if 0 < r["gross_monthly"] <= logic.MINIMUM_WAGE_MONTHLY else "")
-                sm_results.scale = 0.92
-                page.update()
-                await asyncio.sleep(0.08)
-                sm_results.scale = 1
-                page.update()
             except ValueError:
-                last_sm_result.clear()  # never Save/Share an old result after a bad entry
-                for _r in (sm_result_gross, sm_result_pension, sm_result_nhf, sm_result_paye, sm_result_net):
-                    _r.spans[1].text = "—"
-                sm_result_gross.spans[1].text = "Invalid Input"
-                page.update()
-
-        async def sm_on_save_click(e):
-            if not last_sm_result:
-                sm_status_text.value = "Please calculate first before saving."
-                page.update()
+                sm_result.controls = [ft.Text("Check the figures: use numbers only.", color=MONEY_RED, size=14)]
                 return
-            entry = dict(last_sm_result)
-            entry["date"] = datetime.datetime.now().strftime("%d %b %Y, %I:%M %p")
+            sm_result.controls = [
+                ft.Text("Your take-home pay a month", color=SOFT_TEXT, size=13),
+                ft.Text(naira(round(r["net_monthly"], 2)), color="white", size=36, weight=ft.FontWeight.W_800, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+            ]
+            if r["gross_monthly"] <= 0:
+                sm_result.controls.append(ft.Text("Type your pay below and the answer shows here.", color=SOFT_TEXT, size=13))
+                return
+            last_sm_result.update(r)
+            sm_result.controls += [
+                ft.Divider(height=1, color=LINE),
+                result_line("Gross pay", naira(round(r["gross_monthly"], 2)), MONEY_GREEN),
+                result_line("Pension (8%)", naira(-round(r["pension_monthly"], 2)) if r["pension_on"] else "off", MONEY_RED if r["pension_on"] else SOFT_TEXT),
+                result_line("NHF (2.5%)", naira(-round(r["nhf_monthly"], 2)) if r["nhf_on"] else "off", MONEY_RED if r["nhf_on"] else SOFT_TEXT),
+                result_line("PAYE tax", naira(-round(r["paye_monthly"], 2)), MONEY_RED),
+            ]
+            if r["gross_monthly"] <= logic.MINIMUM_WAGE_MONTHLY:
+                sm_result.controls.append(ft.Text("No PAYE: pay up to the national minimum wage (₦70,000 a month) is not taxed.", color=GOLD, size=12))
+            buttons = [(ft.Icons.SAVE_ROUNDED, "Save", sm_on_save_click), (ft.Icons.HISTORY_ROUNDED, "Saved", sm_show_history), (ft.Icons.IOS_SHARE_ROUNDED, "Share", sm_on_share_click)]
+            sm_result.controls.append(ft.Row([ft.OutlinedButton(
+                content=ft.Row([ft.Icon(icon, color="white", size=16), ft.Text(text, color="white", weight=ft.FontWeight.BOLD, size=13)], spacing=5, tight=True,
+                               alignment=ft.MainAxisAlignment.CENTER), on_click=handler, expand=True,
+                style=ft.ButtonStyle(side=ft.BorderSide(1, ft.Colors.with_opacity(0.4, ft.Colors.WHITE)), padding=ft.Padding(left=4, right=4, top=8, bottom=8)))
+                for icon, text, handler in buttons], spacing=8))
+
+        async def sm_on_calculate_click(e):
+            show_payslip()
+            redraw()
+            await to_page_top()
+
+        # What is taken off before tax. NHF is optional for staff of private companies, and small
+        # employers may not run a pension scheme, so each has its own switch (remembered).
+        sm_pension_switch = ft.Switch(value=(await load_saved("salary_pension_on", "1")) != "0", active_color="#43A047")
+        sm_nhf_switch = ft.Switch(value=(await load_saved("salary_nhf_on", "1")) != "0", active_color="#43A047")
+
+        def deduction_row(title, hint, switch):
+            return ft.Row(
+                [ft.Column([ft.Text(title, color="white", size=14, weight=ft.FontWeight.BOLD),
+                            ft.Text(hint, color=SOFT_TEXT, size=12)], spacing=0, tight=True, expand=True), switch],
+                spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+        async def on_deduction_switch(e):
+            await prefs.set("salary_pension_on", "1" if sm_pension_switch.value else "0")
+            await prefs.set("salary_nhf_on", "1" if sm_nhf_switch.value else "0")
+            show_payslip()
+            redraw()
+
+        sm_pension_switch.on_change = on_deduction_switch
+        sm_nhf_switch.on_change = on_deduction_switch
+
+        async def load_salary_history():
             try:
                 raw = await prefs.get("salary_history")
                 history = json.loads(raw) if raw else []
+                return history if isinstance(history, list) else []
             except Exception:
-                history = []
-            history.insert(0, entry)
-            history = history[:20]
-            await prefs.set("salary_history", json.dumps(history))
-            sm_status_text.value = "Saved to history."
-            page.update()
+                return []
 
-        async def sm_on_share_click(e):
+        async def sm_on_save_click(e):
             if not last_sm_result:
-                sm_status_text.value = "Please calculate first before sharing."
-                page.update()
+                return
+            entry = dict(last_sm_result)
+            entry["date"] = datetime.datetime.now().strftime("%d %b %Y, %I:%M %p")
+            history = await load_salary_history()
+            history.insert(0, entry)
+            if await prefs.set("salary_history", json.dumps(history[:20])) is not False:
+                snack("Payslip saved.", color="#2E8B57")
+
+        def sm_on_share_click(e):
+            if not last_sm_result:
                 return
             r = last_sm_result
             summary = (
@@ -1975,142 +1902,89 @@ async def build_ui(page: ft.Page):
                 + f"PAYE Tax: ₦{r['paye_monthly']:,.2f}\n"
                 f"Net Pay (Monthly): ₦{r['net_monthly']:,.2f}"
             )
-            sm_status_text.value = ""
-            page.update()
             share_payslip(dict(r), summary)
 
         async def sm_show_history(e):
-            try:
-                raw = await prefs.get("salary_history")
-                history = json.loads(raw) if raw else []
-            except Exception:
-                history = []
+            history = await load_salary_history()
 
-            if not history:
-                rows = [ft.Text("No saved calculations yet.", color=DARK_TEXT)]
-            else:
-                rows = []
-                for item in history:
-                    rows.append(
-                        ft.Container(
-                            content=ft.Column(
-                                [
-                                    ft.Text(item.get("date", ""), size=12, color="#666666"),
-                                    ft.Text(f"Net Pay: ₦{item.get('net_monthly', 0):,.2f}", weight=ft.FontWeight.BOLD, color=PURPLE_TEXT),
-                                    ft.Text(f"Gross: ₦{item.get('gross_monthly', 0):,.2f}  |  PAYE: ₦{item.get('paye_monthly', 0):,.2f}", size=12, color=DARK_TEXT),
-                                ],
-                                spacing=2,
-                            ),
-                            padding=10,
-                            border=ft.Border(ft.BorderSide(1, "#DDDDDD"), ft.BorderSide(1, "#DDDDDD"), ft.BorderSide(1, "#DDDDDD"), ft.BorderSide(1, "#DDDDDD")),
-                            border_radius=8,
-                        )
-                    )
+            def use(item):
+                async def go(ev):
+                    """Puts a saved payslip back in the boxes."""
+                    for box, key, name in ((sm_basic_input, "sm_basic", "basic"), (sm_housing_input, "sm_housing", "housing"),
+                                           (sm_transport_input, "sm_transport", "transport"), (sm_other_input, "sm_other", "other")):
+                        box.value = plain_number(item.get(name))
+                        await prefs.set(key, box.value)
+                    show_payslip()
+                    page.pop_dialog()
+                    redraw()
+                return go
+            rows = [ft.Container(
+                ft.Column([ft.Text(item.get("date", ""), size=12, color="#666666"),
+                           ft.Text(f"Take-home {fmt_money(item.get('net_monthly', 0))}", weight=ft.FontWeight.BOLD, color=PURPLE_TEXT, size=15),
+                           ft.Text(f"Gross {fmt_money(item.get('gross_monthly', 0))}, PAYE {fmt_money(item.get('paye_monthly', 0))}", size=12, color=DARK_TEXT)],
+                          spacing=2, tight=True),
+                padding=12, border_radius=12, bgcolor="#F3E9FF", on_click=use(item), ink=True) for item in history if isinstance(item, dict)]
 
-            async def clear_history(e):
+            async def clear_history(ev):
                 await prefs.set("salary_history", json.dumps([]))
                 page.pop_dialog()
+                snack("Saved payslips cleared.")
 
-            history_dialog = ft.AlertDialog(scrollable=True, 
-                modal=True,
-                bgcolor="#FFFFFF",
-                title=ft.Text("Saved Calculations", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-                content=ft.Container(
-                    content=ft.ListView(controls=rows, spacing=10),
-                    width=320,
-                    height=350,
-                ),
-                actions=[
-                    ft.TextButton("Clear History", on_click=clear_history, style=ft.ButtonStyle(color="#C62828")),
-                    ft.TextButton("Close", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
-                ],
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF",
+                title=ft.Text("Saved payslips", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(ft.Column(
+                    ([ft.Text("Tap one to use its figures again.", color=DARK_TEXT, size=13)] + rows) if rows else [ft.Text("No saved payslips yet.", color=DARK_TEXT)],
+                    spacing=8, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), width=300),
+                actions=([ft.TextButton("Clear all", on_click=clear_history, style=ft.ButtonStyle(color="#C62828"))] if rows else [])
+                + [ft.TextButton("Close", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))],
                 actions_alignment=ft.MainAxisAlignment.END,
-            )
-            page.show_dialog(history_dialog)
+            ))
 
-        sm_calc_btn = ft.ElevatedButton("Calculate Payslip", on_click=sm_on_calculate_click, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white", text_style=ft.TextStyle(weight=ft.FontWeight.BOLD)))
-        sm_save_btn = ft.OutlinedButton(content=ft.Text("Save", color="white", weight=ft.FontWeight.BOLD), on_click=sm_on_save_click, style=ft.ButtonStyle(side=ft.BorderSide(1, "white")))
-        sm_history_btn = ft.OutlinedButton(content=ft.Text("History", color="white", weight=ft.FontWeight.BOLD), on_click=sm_show_history, style=ft.ButtonStyle(side=ft.BorderSide(1, "white")))
-        sm_share_btn = ft.OutlinedButton(content=ft.Text("Share", color="white", weight=ft.FontWeight.BOLD), on_click=sm_on_share_click, style=ft.ButtonStyle(side=ft.BorderSide(1, "white")))
-
-        sm_form = ft.Container(
-            content=ft.Column(
-                controls=[
-                    field_with_caption("Basic Salary (₦, monthly)", sm_basic_input),
-                    field_with_caption("Housing Allowance (₦, monthly)", sm_housing_input),
-                    field_with_caption("Transport Allowance (₦, monthly)", sm_transport_input),
-                    field_with_caption("Other Allowances (₦, monthly)", sm_other_input),
-                    field_with_caption("Annual Rent Paid (₦, optional - for rent relief)", sm_rent_input),
-                    ft.Container(
-                        content=ft.Column([
-                            deduction_row("Pension (8%)", "Of basic, housing and transport", sm_pension_switch),
-                            deduction_row("NHF (2.5%)", "Of basic. Private company? You can switch it off.", sm_nhf_switch),
-                        ], spacing=6, tight=True),
-                        width=300,
-                    ),
-                    sm_calc_btn,
-                ],
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=30, tight=True
-            ),
-            padding=20, border_radius=15,
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-            shadow=ft.BoxShadow(blur_radius=8, color=ft.Colors.with_opacity(0.20, ft.Colors.BLACK))
-        )
-
-        sm_results = ft.Container(
-            content=ft.Column(
-                [
-                    sm_result_gross, ft.Divider(height=1, color="#4B0082"),
-                    sm_result_pension, sm_result_nhf, sm_result_paye,
-                    ft.Divider(height=1, color="#4B0082"),
-                    sm_result_net,
-                    ft.Row([sm_save_btn, sm_history_btn, sm_share_btn], alignment=ft.MainAxisAlignment.CENTER, spacing=8, wrap=True),
-                    sm_status_text,
-                ],
-                spacing=8, tight=True
-            ),
-            padding=15, border_radius=15,
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-            border=ft.Border(ft.BorderSide(2, "#FFD700"), ft.BorderSide(2, "#FFD700"), ft.BorderSide(2, "#FFD700"), ft.BorderSide(2, "#FFD700")),
-            shadow=ft.BoxShadow(blur_radius=4, color=ft.Colors.with_opacity(0.15, ft.Colors.BLACK))
-        )
-
-        sm_note = ft.Text(
-            "Based on the Nigeria Tax Act 2025 (in force since January 2026): the first ₦800,000 a year is tax-free. "
-            "Pension is 8% of basic, housing and transport. NHF is 2.5% of basic and is optional for staff of private "
-            "companies. For guidance only: confirm with your HR or a tax professional.",
-            size=11, color="white", text_align=ft.TextAlign.CENTER, italic=True
-        )
+        sm_basic_input = saved_box("sm_basic", await load_saved("sm_basic", ""), 15, show_payslip, hint_text="e.g. 150000", **NUMBER_BOX)
+        sm_housing_input = saved_box("sm_housing", await load_saved("sm_housing", ""), 15, show_payslip, **NUMBER_BOX)
+        sm_transport_input = saved_box("sm_transport", await load_saved("sm_transport", ""), 15, show_payslip, **NUMBER_BOX)
+        sm_other_input = saved_box("sm_other", await load_saved("sm_other", ""), 15, show_payslip, **NUMBER_BOX)
+        sm_rent_input = saved_box("sm_rent", await load_saved("sm_rent", ""), 15, show_payslip, hint_text="Optional", **NUMBER_BOX)
 
         def _source_line(label, url):
             return ft.Text(spans=[
-                ft.TextSpan(f"{label}: ", ft.TextStyle(color="white", size=11)),
-                ft.TextSpan(url.replace("https://", ""), ft.TextStyle(color="#FFD54F", size=11, weight=ft.FontWeight.BOLD,
-                                                                   decoration=ft.TextDecoration.UNDERLINE), url=url),
-            ], text_align=ft.TextAlign.CENTER)
-
-        # Google Play requires the official source of any government information (tax/pension/NHF
-        # rules) and a clear statement that the app is not a government app.
-        sm_sources = ft.Container(
-            content=ft.Column([
-                ft.Text("Official sources (tap to open)", size=12, color="#FFD700", weight=ft.FontWeight.BOLD,
-                        text_align=ft.TextAlign.CENTER),
-                _source_line("PAYE tax bands – Nigeria Tax Act 2025 (Nigeria Revenue Service)", "https://www.nrs.gov.ng/"),
-                _source_line("Pension 8% – Pension Reform Act 2014 (PenCom)", "https://www.pencom.gov.ng/"),
-                _source_line("NHF 2.5% – National Housing Fund (FMBN)", "https://www.fmbn.gov.ng/"),
-                ft.Text("Naira Finance Hub is an independent app. It is not affiliated with, endorsed by, "
-                        "or representing the Nigerian government or any government agency.",
-                        size=10, color="white", italic=True, text_align=ft.TextAlign.CENTER),
-            ], spacing=4, horizontal_alignment=ft.CrossAxisAlignment.CENTER, tight=True),
-            padding=10, border_radius=10,
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-        )
+                ft.TextSpan(f"{label}: ", ft.TextStyle(color=SOFT_TEXT, size=12)),
+                ft.TextSpan(url.replace("https://", "").rstrip("/"), ft.TextStyle(color=GOLD, size=12, weight=ft.FontWeight.BOLD,
+                                                                                decoration=ft.TextDecoration.UNDERLINE), url=url)])
 
         salary_tab_content = ft.Column(
-            controls=[sm_form, ft.Container(height=10), sm_results, sm_note, sm_sources],
-            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-            spacing=10,
+            [
+                ft.Container(sm_result, padding=16, border_radius=20, bgcolor=CARD_BG),
+                ft.Container(ft.Column([
+                    field_with_caption("Basic salary a month (₦)", sm_basic_input),
+                    side_by_side(field_with_caption("Housing", sm_housing_input), field_with_caption("Transport", sm_transport_input)),
+                    side_by_side(field_with_caption("Other allowances", sm_other_input), field_with_caption("Rent you pay a year", sm_rent_input)),
+                    deduction_row("Pension (8%)", "Of basic, housing and transport", sm_pension_switch),
+                    deduction_row("NHF (2.5%)", "Of basic. Private company? You can switch it off", sm_nhf_switch),
+                    ft.ElevatedButton(content=ft.Text("Calculate", color="white", weight=ft.FontWeight.BOLD, size=15), on_click=sm_on_calculate_click,
+                                      style=ft.ButtonStyle(bgcolor="#2E8B57", padding=ft.Padding(left=8, right=8, top=13, bottom=13))),
+                ], spacing=14, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), padding=16, border_radius=20, bgcolor=CARD_BG),
+                # Google Play requires the official source of any government information (tax/pension/NHF
+                # rules) and a clear statement that the app is not a government app.
+                ft.Container(ft.Column([
+                    ft.Text("How it is worked out", size=14, color="white", weight=ft.FontWeight.BOLD),
+                    ft.Text("Based on the Nigeria Tax Act 2025 (in force since January 2026): the first ₦800,000 a year is tax-free, and "
+                            "20% of your rent, up to ₦500,000, is taken off before tax. NHF is optional for staff of private companies. "
+                            "For guidance only: confirm with your HR or a tax professional.", size=12, color=SOFT_TEXT),
+                    _source_line("PAYE, Nigeria Revenue Service", "https://www.nrs.gov.ng/"),
+                    _source_line("Pension, PenCom", "https://www.pencom.gov.ng/"),
+                    _source_line("National Housing Fund, FMBN", "https://www.fmbn.gov.ng/"),
+                    ft.Text("Naira Finance Hub is an independent app. It is not affiliated with, endorsed by, or representing the "
+                            "Nigerian government or any government agency.", size=11, color=SOFT_TEXT, italic=True),
+                ], spacing=6, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), padding=16, border_radius=20, bgcolor=CARD_BG),
+            ],
+            spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         )
+
+        async def refresh_calculators():
+            show_payslip()
+            show_housing()
 
         # -------------------- MONEY TRACKER TAB --------------------
         CATEGORY_OPTIONS = ["Food", "Transport", "Housing", "Utilities", "Airtime/Data", "Health", "Entertainment", "Salary", "Business", "Miscellaneous", "Fee", "Borrowed", "Other"]
@@ -2406,7 +2280,7 @@ async def build_ui(page: ft.Page):
                             await save_alert_rules([x for x in await load_alert_rules() if x["keyword"] != kw])
                             msg.value = f"Removed rule for “{kw}”."
                             await render_rules()
-                            page.update()
+                            redraw()
                         return _del
                     rows.append(ft.Row([
                         ft.Text(f"“{r['keyword']}”  →  {r['category']}" + (f", note “{r['note']}”" if r.get("note") else ""),
@@ -2420,18 +2294,17 @@ async def build_ui(page: ft.Page):
                 if not (kw_tf.value or "").strip():
                     msg.color = "#C62828"
                     msg.value = "Type a word from the alert first."
-                    page.update()
+                    redraw()
                     return
                 moved = await add_alert_rule(kw_tf.value, cat_dd.value or "Other")
                 msg.color = "#2E7D32"
                 msg.value = f"Saved. {moved} earlier auto-added item(s) moved to {cat_dd.value}." if moved else "Saved."
                 kw_tf.value = ""
                 await render_rules()
-                await refresh_money_ui()
-                page.update()
+                await money_changed()
 
             await render_rules()
-            page.show_dialog(ft.AlertDialog(
+            show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
                 title=ft.Text("Alert Category Rules", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(content=ft.Column([
@@ -2478,12 +2351,7 @@ async def build_ui(page: ft.Page):
             await ingest_pending_notifications()
             if notif_sync_state["saved_total"] == before or build_gen["n"] != my_gen:
                 return
-            label = tab_labels[current_tab_index["value"]]
-            if label == "Money Tracker":
-                await refresh_money_ui()
-            elif label == "Home":
-                await refresh_home_ui()
-            page.update()
+            await refresh_if_open("Money Tracker", "Home")
 
         def _read_inbox_tail(path, max_bytes=8_000_000):
             """Reads the inbox (at most its last 8 MB). Bank/SMS lines are all kept (up to 800);
@@ -2812,11 +2680,9 @@ async def build_ui(page: ft.Page):
                 if ticked:
                     names = ", ".join(f"“{n}”" for n in ticked[:3]) + (" and more" if len(ticked) > 3 else "")
                     native_notify("To-do done ✓", f"{names} ticked off from your bank alert.",
-                                  notif_id=abs(hash("autotick" + names)))
+                                  notif_id=zlib.crc32(("autotick" + names).encode("utf-8")))
                     try:
-                        if tab_labels[current_tab_index["value"]] == "Home":
-                            await refresh_home_ui()
-                            page.update()
+                        await refresh_if_open("Home")
                     except Exception:
                         pass
 
@@ -2894,7 +2760,7 @@ async def build_ui(page: ft.Page):
                         amount = float((amount_tf.value or "").replace(",", "").strip())
                     except ValueError:
                         form_err.value = "Enter a valid amount."
-                        page.update()
+                        redraw()
                         return
                     transactions = await transactions_for_change()
                     if transactions is None:
@@ -2913,14 +2779,13 @@ async def build_ui(page: ft.Page):
                         await add_alert_rule(remember_tf.value, cat_dd.value or "Other")
                     _mark_added(r.get("id"))
                     editing["id"] = None
-                    await refresh_money_ui()
                     render()
-                    page.update()
+                    await money_changed()
 
                 def cancel(ev):
                     editing["id"] = None
                     render()
-                    page.update()
+                    redraw()
 
                 return ft.Column([
                     type_dd, amount_tf, cat_dd, note_tf, remember_cb, remember_tf, form_err,
@@ -2967,7 +2832,7 @@ async def build_ui(page: ft.Page):
                                 def _open(ev):
                                     editing["id"] = rid
                                     render()
-                                    page.update()
+                                    redraw()
                                 return _open
                             status_row.append(ft.TextButton("+ Add", on_click=make_open(r.get("id")),
                                                             style=ft.ButtonStyle(color="#2E8B57")))
@@ -2986,22 +2851,22 @@ async def build_ui(page: ft.Page):
             async def check_now(ev):
                 try:
                     await ingest_pending_notifications()
-                    await refresh_money_ui()
+                    await money_changed()
                     error_text.value = ""
                 except Exception as ex:
                     error_text.value = f"Error: {ex}"
                 render()
-                page.update()
+                redraw()
 
             def toggle_all(ev):
                 show_all["value"] = not show_all["value"]
                 render()
-                page.update()
+                redraw()
 
             def clear_log(ev):
                 _write_json(NOTIF_RECENT_FILE, [])
                 render()
-                page.update()
+                redraw()
 
             small = dict(padding=ft.Padding(left=8, right=8, top=0, bottom=0))
             toggle_btn = ft.TextButton("All apps", on_click=toggle_all, style=ft.ButtonStyle(color="#1E88E5", **small))
@@ -3046,7 +2911,7 @@ async def build_ui(page: ft.Page):
                     if sms_permission_granted():
                         break
                 await render_sms()
-                page.update()
+                redraw()
                 if sms_permission_granted():
                     await run_backfill(None)
 
@@ -3055,10 +2920,10 @@ async def build_ui(page: ft.Page):
                     return
                 sms_busy["v"] = True
                 status_text.value = "Reading your bank SMS… this can take a minute."
-                page.update()
+                redraw()
                 try:
                     n = await import_sms_history(start_ms)
-                    await refresh_money_ui()
+                    await money_changed()
                     render()
                     status_text.value = f"Read {n} bank SMS. New ones were added; ones already in Money Tracker were skipped."
                 except Exception as ex:
@@ -3066,7 +2931,7 @@ async def build_ui(page: ft.Page):
                 finally:
                     sms_busy["v"] = False
                 await render_sms()
-                page.update()
+                redraw()
 
             def make_backfill(months):
                 async def go(ev):
@@ -3080,13 +2945,13 @@ async def build_ui(page: ft.Page):
 
             try:
                 await ingest_pending_notifications()
-                await refresh_money_ui()
+                await money_changed()
             except Exception as ex:
                 error_text.value = f"Error: {ex}"
             render()
             await render_sms()
 
-            page.show_dialog(ft.AlertDialog(scrollable=True, 
+            show_dialog(ft.AlertDialog(scrollable=True, 
                 modal=True,
                 bgcolor="#FFFFFF",
                 title=ft.Text("Notification Sync", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=20),
@@ -3192,8 +3057,15 @@ async def build_ui(page: ft.Page):
         async def save_quick_add(shortcuts):
             await prefs.set(profile_key("quick_add_shortcuts"), json.dumps(shortcuts))
 
-        def open_budget_dialog():
-            budget_category_picker, budget_category_state = build_category_picker("Food")
+        def open_budget_dialog(category=None):
+            async def show_present(cat):
+                now = (await load_budgets()).get(cat)
+                budget_amount_input.value = plain_number(now)
+                remove_btn.visible = bool(now)
+                redraw()
+
+            budget_category_picker, budget_category_state = build_category_picker(
+                category or "Food", on_pick=lambda cat: asyncio.create_task(show_present(cat)))
             budget_amount_input = NFTextField(
                 keyboard_type=ft.KeyboardType.NUMBER, max_length=15,
                 bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT,
@@ -3208,29 +3080,31 @@ async def build_ui(page: ft.Page):
                     amount = to_number(budget_amount_input.value, required=True)
                 except (ValueError, TypeError):
                     budget_error_text.value = "Enter a valid amount."
-                    page.update()
+                    redraw()
                     return
                 budgets = await load_budgets()
                 budgets[budget_category_state["value"]] = amount
                 await save_budgets(budgets)
                 page.pop_dialog()
-                await refresh_money_ui()
+                await money_changed()
 
             async def remove_budget(e):
                 budgets = await load_budgets()
                 budgets.pop(budget_category_state["value"], None)
                 await save_budgets(budgets)
                 page.pop_dialog()
-                await refresh_money_ui()
+                await money_changed()
+
+            remove_btn = ft.TextButton("Remove", on_click=remove_budget, style=ft.ButtonStyle(color="#C62828"), visible=False)
 
             dlg = ft.AlertDialog(scrollable=True, 
                 modal=True,
                 bgcolor="#FFFFFF",
-                title=ft.Text("Set Monthly Budget", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                title=ft.Text("Monthly budget", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
                     content=ft.Column(
                         [
-                            ft.Text("Set a monthly spending limit for a category. You'll get a visual warning as you approach or exceed it.", color=DARK_TEXT, size=12),
+                            ft.Text("The most you want to spend on a category in a month. The app warns you at 80%.", color=DARK_TEXT, size=13),
                             field_with_caption("Category", budget_category_picker, on_white=True),
                             field_with_caption("Monthly Limit (₦)", budget_amount_input, on_white=True),
                             budget_error_text,
@@ -3240,12 +3114,14 @@ async def build_ui(page: ft.Page):
                     width=300,
                 ),
                 actions=[
-                    ft.TextButton("Remove Budget", on_click=remove_budget, style=ft.ButtonStyle(color="#C62828")),
-                    ft.TextButton("Save", on_click=save_budget, style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                    remove_btn,
+                    ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                    ft.ElevatedButton("Save", on_click=save_budget, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
                 ],
                 actions_alignment=ft.MainAxisAlignment.END,
             )
-            page.show_dialog(dlg)
+            show_dialog(dlg)
+            asyncio.create_task(show_present(budget_category_state["value"]))
 
         def find_txn_index(full, idx, entry):
             """Where `entry` is now in the saved list — or -1 if it's gone. Never trusts the old
@@ -3277,12 +3153,11 @@ async def build_ui(page: ft.Page):
                     return  # already back (e.g. restored from a backup in the meantime)
                 full.insert(max(0, min(original_pos, len(full))), deleted_entry)
                 await prefs.set(deleted_from_key, json.dumps(full))
-                await refresh_money_ui()
-                page.update()
+                await money_changed()
 
             try:
-                snack = ft.SnackBar(
-                    ft.Text("Transaction deleted", color="white"),
+                note = ft.SnackBar(
+                    ft.Text("Entry deleted", color="white"),
                     action=ft.SnackBarAction(label="Undo", text_color="#FFD54F", on_click=handle_undo),
                     on_action=handle_undo,  # (only one of the two runs: handle_undo ignores a second call)
                     # Newer Android versions keep a message with a button on screen forever unless told
@@ -3291,12 +3166,12 @@ async def build_ui(page: ft.Page):
                     duration=ft.Duration(seconds=3),
                     bgcolor=PURPLE_TEXT,
                     behavior=ft.SnackBarBehavior.FLOATING,
-                    margin=ft.Margin.only(bottom=300, left=10, right=10),
+                    margin=SNACK_MARGIN,
                 )
-                page.show_dialog(snack)
+                show_dialog(note)
+                redraw()
             except Exception:
-                mt_status_text.value = "Transaction deleted."
-                page.update()
+                pass
 
         # -------------------- PDF LOG BOOK EXPORT --------------------
         def build_transactions_pdf_bytes(title, txn_list):
@@ -3411,8 +3286,7 @@ async def build_ui(page: ft.Page):
             try:
                 pdf_bytes = build_transactions_pdf_bytes(f"Monthly Log - {active_name} - {month_name}", month_txns)
             except Exception as ex:
-                mt_status_text.value = f"Couldn't create the PDF ({type(ex).__name__}). Please try again."
-                page.update()
+                snack(f"Couldn't create the PDF ({type(ex).__name__}). Please try again.", color="#C62828")
                 return
             file_path = await picker_save_file(
                 dialog_title="Save Monthly Log",
@@ -3421,8 +3295,8 @@ async def build_ui(page: ft.Page):
                 allowed_extensions=["pdf"],
                 src_bytes=pdf_bytes,
             )
-            mt_status_text.value = "Monthly log saved!" if file_path else "Save cancelled."
-            page.update()
+            file_path = file_path or (page.web and file_path is None)
+            snack("PDF saved." if file_path else "Save cancelled.", color="#2E8B57" if file_path else PURPLE_TEXT)
 
         async def export_year_pdf(e):
             transactions = await load_transactions()
@@ -3440,8 +3314,7 @@ async def build_ui(page: ft.Page):
             try:
                 pdf_bytes = build_transactions_pdf_bytes(f"Annual Log - {active_name} - {view_year}", year_txns)
             except Exception as ex:
-                mt_status_text.value = f"Couldn't create the PDF ({type(ex).__name__}). Please try again."
-                page.update()
+                snack(f"Couldn't create the PDF ({type(ex).__name__}). Please try again.", color="#C62828")
                 return
             file_path = await picker_save_file(
                 dialog_title="Save Annual Log",
@@ -3450,8 +3323,8 @@ async def build_ui(page: ft.Page):
                 allowed_extensions=["pdf"],
                 src_bytes=pdf_bytes,
             )
-            mt_status_text.value = "Annual log saved!" if file_path else "Save cancelled."
-            page.update()
+            file_path = file_path or (page.web and file_path is None)
+            snack("PDF saved." if file_path else "Save cancelled.", color="#2E8B57" if file_path else PURPLE_TEXT)
 
         # -------------------- BACKUP, RESTORE AND DAILY SAFETY COPIES --------------------
         async def collect_backup():
@@ -3580,8 +3453,8 @@ async def build_ui(page: ft.Page):
             file_path = file_path or (page.web and file_path is None)  # web: the browser downloads it and returns nothing
             if file_path:
                 await prefs.set("last_backup_on", datetime.date.today().isoformat())
-            page.show_dialog(ft.SnackBar(ft.Text("Backup saved for all 3 profiles! Keep this file somewhere safe." if file_path else "Backup cancelled.", color="white"), bgcolor=PURPLE_TEXT, duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-            page.update()
+            show_dialog(ft.SnackBar(ft.Text("Backup saved for all 3 profiles! Keep this file somewhere safe." if file_path else "Backup cancelled.", color="white"), bgcolor=PURPLE_TEXT, duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+            redraw()
 
         async def open_backup_dialog(e=None):
             last = await prefs.get("last_backup_on")
@@ -3617,10 +3490,10 @@ async def build_ui(page: ft.Page):
                     try:
                         ask_restore(await asyncio.to_thread(read))
                     except Exception:
-                        page.show_dialog(ft.SnackBar(ft.Text("That copy couldn't be opened. Please choose another one.", color="white"),
+                        show_dialog(ft.SnackBar(ft.Text("That copy couldn't be opened. Please choose another one.", color="white"),
                                                      bgcolor="#C62828", behavior=ft.SnackBarBehavior.FLOATING,
-                                                     margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                        page.update()
+                                                     margin=SNACK_MARGIN))
+                        redraw()
 
                 return ft.Row(
                     [ft.Icon(ft.Icons.HISTORY_ROUNDED, color=PURPLE_TEXT, size=18),
@@ -3630,7 +3503,7 @@ async def build_ui(page: ft.Page):
                     spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
             copies = list_safety_copies()
-            page.show_dialog(ft.AlertDialog(
+            show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
                 title=ft.Text("Backup & restore", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
@@ -3669,14 +3542,14 @@ async def build_ui(page: ft.Page):
             )
             files = getattr(result, "files", result)
             if not files:
-                page.show_dialog(ft.SnackBar(ft.Text("Restore cancelled.", color="white"), bgcolor=PURPLE_TEXT, duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                page.update()
+                show_dialog(ft.SnackBar(ft.Text("Restore cancelled.", color="white"), bgcolor=PURPLE_TEXT, duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                redraw()
                 return
 
             picked = files[0]
             if not getattr(picked, "bytes", None):
-                page.show_dialog(ft.SnackBar(ft.Text("Could not read that file. Please try again.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                page.update()
+                show_dialog(ft.SnackBar(ft.Text("Could not read that file. Please try again.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                redraw()
                 return
 
             try:
@@ -3684,8 +3557,8 @@ async def build_ui(page: ft.Page):
                     backup_obj = json.loads(read_branded_file(bytes(picked.bytes)).decode("utf-8"))
                 except ValueError as ve:
                     if str(ve) == "photo":
-                        page.show_dialog(ft.SnackBar(ft.Text(PHOTO_STRIPPED_MSG, color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=7), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                        page.update()
+                        show_dialog(ft.SnackBar(ft.Text(PHOTO_STRIPPED_MSG, color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=7), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                        redraw()
                         return
                     raise
 
@@ -3693,14 +3566,14 @@ async def build_ui(page: ft.Page):
                     msg = ("That's an Ajo group file, not a backup. Import it from the Ajo tab instead."
                            if isinstance(backup_obj, dict) and "members" in backup_obj
                            else "That doesn't look like a valid backup file.")
-                    page.show_dialog(ft.SnackBar(ft.Text(msg, color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=5), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                    page.update()
+                    show_dialog(ft.SnackBar(ft.Text(msg, color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=5), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                    redraw()
                     return
 
                 ask_restore(backup_obj)
             except Exception:
-                page.show_dialog(ft.SnackBar(ft.Text("That doesn't look like a valid backup file.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                page.update()
+                show_dialog(ft.SnackBar(ft.Text("That doesn't look like a valid backup file.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                redraw()
 
         def ask_restore(backup_obj):
             try:
@@ -3720,12 +3593,12 @@ async def build_ui(page: ft.Page):
                 try:
                     await apply_backup(backup_obj)
                 except Exception:
-                    page.show_dialog(ft.SnackBar(ft.Text("The restore stopped before the end. Please try it again.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                    page.update()
+                    show_dialog(ft.SnackBar(ft.Text("The restore stopped before the end. Please try it again.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                    redraw()
                 finally:
                     prefs.restoring = False
 
-            page.show_dialog(ft.AlertDialog(
+            show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
                 title=ft.Text("Restore this backup?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Text(
@@ -3740,7 +3613,7 @@ async def build_ui(page: ft.Page):
                 ],
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
-            page.update()
+            redraw()
 
         async def apply_backup(backup_obj):
             if "profiles" in backup_obj:
@@ -3758,7 +3631,7 @@ async def build_ui(page: ft.Page):
                     profile_names_state.clear()
                     profile_names_state.update(restored_names)
                     await save_profile_names(profile_names_state)
-                    profile_label_text.value = profile_names_state.get(str(active_profile_state["value"]), f"Profile {active_profile_state['value']}")
+                    paint_top_bar()
                 restore_msg = "Backup restored! All 3 profiles are back."
             else:
                 # Older backup format: only had one profile's data, restore into the currently active profile
@@ -3769,16 +3642,13 @@ async def build_ui(page: ft.Page):
 
             if backup_obj.get("user_name"):
                 await prefs.set("user_name", backup_obj["user_name"])
+                saved_name_state["value"] = str(backup_obj["user_name"]).strip()
 
-            page.show_dialog(ft.SnackBar(ft.Text(restore_msg, color="white"), bgcolor="#2E8B57", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-            await refresh_money_ui()
-            try:
-                await refresh_quick_add_row()
-                await refresh_ajo_ui()
-                await refresh_home_ui()
-            except Exception:
-                pass
-            page.update()
+            # Open the app afresh, so the names, categories, settings and look from the backup all show.
+            build_gen["stay_unlocked"] = True
+            await build_main_app()
+            show_dialog(ft.SnackBar(ft.Text(restore_msg, color="white"), bgcolor="#2E8B57", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+            redraw()
 
         async def merge_backup_extras(extras):
             """Adds the backup's extras to what's on the phone without throwing anything away."""
@@ -3906,7 +3776,7 @@ async def build_ui(page: ft.Page):
                 actions=[ft.TextButton("Got it", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))],
                 actions_alignment=ft.MainAxisAlignment.END,
             )
-            page.show_dialog(dlg)
+            show_dialog(dlg)
 
         today = datetime.date.today()
         current_view_date = {"year": today.year, "month": today.month}
@@ -3931,7 +3801,7 @@ async def build_ui(page: ft.Page):
                     state["value"] = val
                     income_btn.style = ft.ButtonStyle(bgcolor="#2E8B57" if val == "income" else idle_bg)
                     expense_btn.style = ft.ButtonStyle(bgcolor="#C62828" if val == "expense" else idle_bg)
-                    page.update()
+                    redraw()
                 return handler
 
             income_btn.on_click = select("income")
@@ -3939,71 +3809,62 @@ async def build_ui(page: ft.Page):
             row = ft.Row([income_btn, expense_btn], spacing=8, alignment=ft.MainAxisAlignment.CENTER)
             return row, state
 
-        def build_category_picker(initial_value):
+        def open_category_list(on_pick):
+            """The list of categories in a pop-up; calls on_pick(name)."""
+            def pick(cat):
+                def handler(e):
+                    page.pop_dialog()
+                    on_pick(cat)
+                    redraw()
+                return handler
+            rows = [
+                ft.Container(
+                    ft.Row([ft.Container(ft.Icon(category_icon(c), color=PURPLE_TEXT, size=18), width=34, height=34, border_radius=10,
+                                         bgcolor="#F3E9FF", alignment=ft.Alignment(0, 0)),
+                            ft.Text(c, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=14, expand=True)], spacing=12),
+                    on_click=pick(c), ink=True, border_radius=10, padding=ft.Padding(left=4, right=4, top=5, bottom=5))
+                for c in CATEGORY_OPTIONS
+            ]
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF",
+                title=ft.Text("Choose a category", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(ft.Column(rows, spacing=2, tight=True), width=280),
+                actions=[ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))],
+                actions_alignment=ft.MainAxisAlignment.END,
+            ))
+
+        def build_category_picker(initial_value, on_pick=None):
             state = {"value": initial_value}
-            label_text = ft.Text(initial_value, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=14)
+            label_text = ft.Text(initial_value, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=14, expand=True)
             label_icon = ft.Icon(category_icon(initial_value), color=PURPLE_TEXT, size=18)
 
-            def open_picker(e):
-                def pick(cat):
-                    def handler(e):
-                        state["value"] = cat
-                        label_text.value = cat
-                        label_icon.icon = category_icon(cat)
-                        page.pop_dialog()
-                        page.update()
-                    return handler
+            def picked(cat):
+                state["value"] = cat
+                label_text.value = cat
+                label_icon.icon = category_icon(cat)
+                if on_pick is not None:
+                    on_pick(cat)
 
-                rows = [
-                    ft.TextButton(
-                        content=ft.Container(
-                            content=ft.Row(
-                                [ft.Icon(category_icon(c), color=PURPLE_TEXT, size=18), ft.Text(c, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD)],
-                                spacing=10,
-                            ),
-                            width=220,
-                        ),
-                        on_click=pick(c),
-                    )
-                    for c in CATEGORY_OPTIONS
-                ]
-                dlg = ft.AlertDialog(scrollable=True, 
-                    modal=True,
-                    bgcolor="#FFFFFF",
-                    title=ft.Text("Select Category", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-                    content=ft.Container(content=ft.ListView(controls=rows, spacing=2), width=260, height=350),
-                    actions=[ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))],
-                    actions_alignment=ft.MainAxisAlignment.END,
-                )
-                page.show_dialog(dlg)
-
-            picker_btn = ft.ElevatedButton(
-                content=ft.Row(
-                    [ft.Row([label_icon, label_text], spacing=8), ft.Icon(ft.Icons.ARROW_DROP_DOWN, color=PURPLE_TEXT)],
-                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                ),
-                on_click=open_picker,
-                style=ft.ButtonStyle(bgcolor="#FFFFFF", side=ft.BorderSide(1, PURPLE_TEXT)),
-                width=280,
+            picker_btn = ft.Container(
+                ft.Row([label_icon, label_text, ft.Icon(ft.Icons.ARROW_DROP_DOWN, color=PURPLE_TEXT)], spacing=8),
+                on_click=lambda e: open_category_list(picked), ink=True, bgcolor="#FFFFFF", border=ft.Border.all(1, PURPLE_TEXT),
+                border_radius=10, padding=ft.Padding(left=12, right=6, top=10, bottom=10), width=300,
             )
             return picker_btn, state
 
-        profile_label_text = ft.Text(
-            profile_names_state.get(str(active_profile_state["value"]), f"Profile {active_profile_state['value']}"),
-            color="white", weight=ft.FontWeight.BOLD, size=14,
-        )
+        def profile_name(num=None):
+            num = num or active_profile_state["value"]
+            return profile_names_state.get(str(num), f"Profile {num}")
 
         async def switch_to_profile(profile_num):
             active_profile_state["value"] = profile_num
             await save_active_profile(profile_num)
-            profile_label_text.value = profile_names_state.get(str(profile_num), f"Profile {profile_num}")
             current_view_date["year"] = datetime.date.today().year
             current_view_date["month"] = datetime.date.today().month
+            mt_shown["n"] = 30
             page.pop_dialog()
-            await refresh_money_ui()
-            await refresh_quick_add_row()  # the shortcuts belong to the profile too
-            await refresh_home_ui()
-            page.update()
+            paint_top_bar()
+            await refresh_open_page()
 
         def open_rename_dialog(profile_num):
             name_field = NFTextField(
@@ -4020,11 +3881,10 @@ async def build_ui(page: ft.Page):
                 new_name = (name_field.value or "").strip() or f"Profile {profile_num}"
                 profile_names_state[str(profile_num)] = new_name
                 await save_profile_names(profile_names_state)
-                if profile_num == active_profile_state["value"]:
-                    profile_label_text.value = new_name
                 page.pop_dialog()
                 page.pop_dialog()
-                page.update()
+                paint_top_bar()
+                await refresh_open_page()
 
             rename_dlg = ft.AlertDialog(scrollable=True, 
                 modal=True,
@@ -4037,7 +3897,7 @@ async def build_ui(page: ft.Page):
                 ],
                 actions_alignment=ft.MainAxisAlignment.END,
             )
-            page.show_dialog(rename_dlg)
+            show_dialog(rename_dlg)
 
         def open_profile_picker(e):
             rows = []
@@ -4082,89 +3942,766 @@ async def build_ui(page: ft.Page):
                 actions=[ft.TextButton("Close", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))],
                 actions_alignment=ft.MainAxisAlignment.END,
             )
-            page.show_dialog(dlg)
+            show_dialog(dlg)
 
-        profile_switcher_btn = ft.ElevatedButton(
-            content=ft.Row(
-                [ft.Icon(ft.Icons.SWITCH_ACCOUNT_ROUNDED, size=16, color="white"), profile_label_text, ft.Icon(ft.Icons.ARROW_DROP_DOWN, color="white")],
-                spacing=6, tight=True,
-            ),
-            on_click=open_profile_picker,
-            style=ft.ButtonStyle(bgcolor="#1E88E5"),
-        )
+        # ==================================================================
+        # MONEY PAGE
+        # ==================================================================
+        mt_month_label = ft.Text("", size=15, weight=ft.FontWeight.BOLD, color="white", text_align=ft.TextAlign.CENTER, expand=True)
+        mt_in_text = ft.Text("", size=16, weight=ft.FontWeight.W_800, color=MONEY_GREEN, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+        mt_out_text = ft.Text("", size=16, weight=ft.FontWeight.W_800, color=MONEY_RED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+        mt_left_text = ft.Text("", size=16, weight=ft.FontWeight.W_800, color="white", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+        mt_fee_text = ft.Text("", size=11, color=SOFT_TEXT, visible=False)
+        mt_body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+        money_view = {"tab": "list"}  # list, charts or budgets
+        last_auto_ingest = {"t": 0.0}
 
-        mt_type_row, mt_type_state = build_type_toggle("income")
-        mt_category_picker, mt_category_state = build_category_picker("Other")
-        mt_amount_input = NFTextField(keyboard_type=ft.KeyboardType.NUMBER, max_length=15, bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD))
-        mt_amount_input.on_change = with_length_warning(mt_amount_input, 15)
-        mt_charge_input = NFTextField(keyboard_type=ft.KeyboardType.NUMBER, max_length=15, hint_text="e.g. bank/POS fee", bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD))
-        mt_charge_input.on_change = with_length_warning(mt_charge_input, 15)
-        mt_note_input = NFTextField(bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD), capitalization=ft.TextCapitalization.WORDS, max_length=100)
-        mt_note_input.on_change = with_length_warning(mt_note_input, 100)
-        mt_status_text = ft.Text("", color="white", size=12, text_align=ft.TextAlign.CENTER)
+        def when_key(pair):
+            """Newest first, by the date and time the money moved (for bank alerts: when the alert
+            arrived), not by the order the entries were saved in. Same date and time: the one saved
+            last comes first. Entries without a time sit after the timed ones of that day."""
+            idx, t = pair
+            hm = (t.get("time") or "")[:5]
+            return (t.get("date", ""), 1 if hm else 0, hm, -idx)
 
-        mt_selected_date = {"value": None}
-        mt_date_button_text = ft.Text("Transaction Date (Optional)", color="#4B0082", size=12, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER)
+        def day_name(iso):
+            try:
+                d = datetime.date.fromisoformat(iso)
+            except (TypeError, ValueError):
+                return iso or "No date"
+            days = (datetime.date.today() - d).days
+            if days == 0:
+                return "Today"
+            if days == 1:
+                return "Yesterday"
+            return f"{d.strftime('%a')} {d.day} {d.strftime('%B')}" + ("" if d.year == datetime.date.today().year else f" {d.year}")
 
-        def mt_on_date_picked(e):
-            picked = e.control.value
-            if picked:
-                picked_date = picked_to_date(picked)
-                if picked_date > datetime.date.today():
-                    mt_status_text.value = "You can't select a future date. Please pick today or an earlier date."
-                    page.update()
-                    return
-                mt_selected_date["value"] = picked_date
-                mt_date_button_text.value = picked_date.strftime("%d %b %Y")
-                mt_status_text.value = ""
-                page.update()
+        def icon_tile(icon, colour, size=40):
+            return ft.Container(ft.Icon(icon, color=colour, size=size // 2), width=size, height=size, border_radius=12,
+                                bgcolor=ft.Colors.with_opacity(0.16, colour), alignment=ft.Alignment(0, 0))
 
-        mt_date_picker = ft.DatePicker(
-            first_date=datetime.datetime(2020, 1, 1),
-            last_date=datetime.datetime.now(),
-            current_date=datetime.datetime.now(),
-            on_change=mt_on_date_picked,
-        )
+        def entry_row(actual_idx, t, with_date=False):
+            """One line of a list of entries. Tapping it opens the entry."""
+            is_in = t.get("type") == "income"
+            cat = t.get("category") or "Other"
+            raw_note = (t.get("note") or "").strip()
+            title = re.sub(r"^\s*Auto:\s*", "", raw_note)
+            try:
+                hh, mm = (int(x) for x in (t.get("time") or "").split(":")[:2])
+                clock = f"{hh % 12 or 12}:{mm:02d} {'AM' if hh < 12 else 'PM'}"
+            except ValueError:
+                clock = ""
+            sub = ", ".join(x for x in ((cat if title else ""), (fmt_txn_when(t) if with_date else clock)) if x)
+            marks = []
+            if raw_note.startswith("Auto:"):
+                marks.append(ft.Icon(ft.Icons.BOLT_ROUNDED, size=13, color=GOLD))
+            if t.get("repeat"):
+                marks.append(ft.Icon(ft.Icons.REPEAT_ROUNDED, size=13, color=SKY))
+            amount = float(t.get("amount") or 0)
+            charge = float(t.get("charge") or 0)
+            right = [ft.Text(f"+{naira(amount)}" if is_in else naira(-amount), size=14, weight=ft.FontWeight.W_800,
+                             color=MONEY_GREEN if is_in else "white")]
+            if charge:
+                right.append(ft.Text(f"{naira(charge)} charge", size=11, color=SOFT_TEXT))
+            return ft.Container(
+                content=ft.Row(
+                    [
+                        icon_tile(category_icon(cat), category_colour(cat)),
+                        ft.Column(
+                            [ft.Text(title or cat, size=14, weight=ft.FontWeight.BOLD, color="white", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                             ft.Row(marks + [ft.Text(sub, size=12, color=SOFT_TEXT, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, expand=True)],
+                                    spacing=3)],
+                            spacing=1, tight=True, expand=True,
+                        ),
+                        ft.Column(right, spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.END),
+                    ],
+                    spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                padding=ft.Padding(left=4, right=4, top=5, bottom=5), border_radius=12, ink=True,
+                on_click=lambda e: open_edit_dialog(actual_idx, t),
+            )
 
-        mt_date_button = ft.ElevatedButton(
-            content=ft.Container(content=mt_date_button_text, width=190),
-            on_click=lambda e: (setattr(mt_date_picker, "last_date", datetime.datetime.now()), page.show_dialog(mt_date_picker)),
-            style=ft.ButtonStyle(bgcolor="#FFD700"),
-        )
+        def panel(controls, spacing=12, **kwargs):
+            return ft.Container(
+                content=ft.Column(controls, spacing=spacing, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+                padding=14, border_radius=20, bgcolor=CARD_BG, **kwargs)
 
-        mt_month_label = ft.Text("", size=16, weight=ft.FontWeight.BOLD, color="white")
+        def panel_title(text, trailing=None):
+            return ft.Row([ft.Text(text, color="white", size=15, weight=ft.FontWeight.BOLD, expand=True)] + ([trailing] if trailing else []),
+                          vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
-        mt_summary_income = ft.Text(spans=[ft.TextSpan("Income: ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_GREEN, weight=ft.FontWeight.BOLD))], size=14)
-        mt_summary_expense = ft.Text(spans=[ft.TextSpan("Expense: ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_RED, weight=ft.FontWeight.BOLD))], size=14)
-        mt_summary_charges = ft.Text(spans=[ft.TextSpan("Bank Charges: ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_RED, weight=ft.FontWeight.BOLD))], size=14)
-        mt_summary_net = ft.Text(spans=[ft.TextSpan("Net: ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_GREEN, weight=ft.FontWeight.BOLD))], size=18)
+        def build_entry_list(entries):
+            """The month's entries, grouped by day with a total for each day."""
+            if not entries:
+                if txn_read["failed"]:
+                    return [panel([ft.Text("Your saved entries couldn't be read just now. Nothing is lost: close the app fully "
+                                           "and open it again.", color=MONEY_RED, size=14)])]
+                return [panel([
+                    ft.Row([ft.Icon(ft.Icons.RECEIPT_LONG_ROUNDED, color=GOLD, size=34)], alignment=ft.MainAxisAlignment.CENTER),
+                    ft.Text(f"Nothing recorded in {mt_month_label.value} yet.", color="white", size=15, weight=ft.FontWeight.BOLD,
+                            text_align=ft.TextAlign.CENTER),
+                    ft.Text("Tap the + button to add what came in or went out.", color=SOFT_TEXT, size=13, text_align=ft.TextAlign.CENTER),
+                ], spacing=6)]
+            day_net = {}
+            for _i, t in entries:
+                a, c = float(t.get("amount") or 0), float(t.get("charge") or 0)
+                day_net[t.get("date", "")] = day_net.get(t.get("date", ""), 0.0) + (a if t.get("type") == "income" else -a) - c
+            shown = max(30, mt_shown["n"])
+            rows, last_day = [], None
+            for idx, t in entries[:shown]:
+                day = t.get("date", "")
+                if day != last_day:
+                    if last_day is not None:
+                        rows.append(ft.Divider(height=9, color=LINE))
+                    net = day_net[day]
+                    rows.append(ft.Row(
+                        [ft.Text(day_name(day), size=13, color=SOFT_TEXT, weight=ft.FontWeight.BOLD, expand=True),
+                         ft.Text(f"+{naira(net)}" if net > 0 else naira(net), size=13, color=SOFT_TEXT, weight=ft.FontWeight.BOLD)]))
+                    last_day = day
+                rows.append(entry_row(idx, t))
+            left_over = len(entries) - shown
+            if left_over > 0:
+                async def show_more(e):
+                    mt_shown["n"] = shown + 30
+                    await refresh_money_ui()
+                rows.append(ft.TextButton(
+                    content=ft.Text(f"Show older entries ({left_over} more)", color=GOLD, weight=ft.FontWeight.BOLD, size=13),
+                    on_click=show_more))
+            return [panel(rows, spacing=6)]
 
-        mt_annual_label = ft.Text("", size=15, weight=ft.FontWeight.BOLD, color="white", text_align=ft.TextAlign.CENTER)
-        mt_annual_income = ft.Text(spans=[ft.TextSpan("Total Income: ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_GREEN, weight=ft.FontWeight.BOLD))], size=14)
-        mt_annual_expense = ft.Text(spans=[ft.TextSpan("Total Expense: ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_RED, weight=ft.FontWeight.BOLD))], size=14)
-        mt_annual_charges = ft.Text(spans=[ft.TextSpan("Total Bank Charges: ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_RED, weight=ft.FontWeight.BOLD))], size=14)
-        mt_annual_net = ft.Text(spans=[ft.TextSpan("Annual Net: ", ft.TextStyle(color="white", weight=ft.FontWeight.BOLD)), ft.TextSpan("₦0.00", ft.TextStyle(color=MONEY_GREEN, weight=ft.FontWeight.BOLD))], size=18)
-        mt_annual_category_list_view = ft.Column([], spacing=6)
+        def build_charts(transactions, year, month, stats):
+            """Where the money went, compared with last month and with the last six months."""
+            cards = []
+            today_d = datetime.date.today()
+            viewing_now = (year, month) == (today_d.year, today_d.month)
+            exp_items = sorted(((c, a) for c, a in stats["by_cat"].items() if a > 0), key=lambda x: x[1], reverse=True)
+            exp_total = sum(a for _, a in exp_items)
 
-        mt_chart_container = ft.Container(padding=10, alignment=ft.Alignment(0, 0))
-        mt_category_list_view = ft.Column([], spacing=6)
-        mt_breakdown_container = ft.Container()
-        mt_transactions_list_view = ft.ListView(controls=[], spacing=8, height=260)
-        mt_search_query = {"value": ""}
+            # ---- ring by category
+            ring_rows = [panel_title("Where your money went")]
+            if exp_total > 0:
+                top = [(c, a, category_colour(c)) for c, a in exp_items[:5]]
+                others = sum(a for _, a in exp_items[5:])
+                if others > 0:
+                    top.append(("Others", others, "#78909C"))
+                arcs, legend = [], []
+                angle, gap = -math.pi / 2, 0.06 if len(top) > 1 else 0.0
+                for cat, amt, colour in top:
+                    frac = amt / exp_total
+                    sweep = (2 * math.pi - 0.001) if len(top) == 1 else max(frac * 2 * math.pi - gap, 0.02)
+                    arcs.append(cv.Arc(x=14, y=14, width=112, height=112, start_angle=angle, sweep_angle=sweep,
+                                       paint=ft.Paint(style=ft.PaintingStyle.STROKE, stroke_width=24, color=colour)))
+                    angle += frac * 2 * math.pi
+                    legend.append(ft.Row(
+                        [ft.Container(width=10, height=10, border_radius=5, bgcolor=colour),
+                         ft.Text(cat, color="white", size=13, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                         ft.Text(f"{frac * 100:.0f}%", color="white", size=13, weight=ft.FontWeight.BOLD)], spacing=6))
+                ring_rows.append(ft.Row(
+                    [ft.Stack([cv.Canvas(arcs, width=140, height=140),
+                               ft.Container(ft.Column([ft.Text("Spent", size=11, color=SOFT_TEXT),
+                                                       ft.Text(fmt_compact(exp_total), size=15, weight=ft.FontWeight.BOLD, color="white")],
+                                                      spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
+                                            width=140, height=140, alignment=ft.Alignment(0, 0))], width=140, height=140),
+                     ft.Column(legend, spacing=6, expand=True, tight=True)],
+                    spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER))
+            else:
+                ring_rows.append(ft.Text("No spending recorded this month yet.", color=SOFT_TEXT, size=13))
+            cards.append(panel(ring_rows))
 
-        async def on_search_change(e):
-            mt_search_query["value"] = (mt_search_input.value or "").strip().lower()
+            # ---- this month against the last one
+            p_year, p_month = prev_month(year, month)
+            this_spent = stats["spent"]
+            last_spent = month_stats(transactions, p_year, p_month, up_to_day=today_d.day if viewing_now else 31)["spent"]
+            if this_spent > 0 or last_spent > 0:
+                this_name, last_name = (datetime.date(y, m, 1).strftime("%B") for y, m in ((year, month), (p_year, p_month)))
+                biggest = max(this_spent, last_spent, 1.0)
+
+                def compare_row(label, amount, colour):
+                    return ft.Column(
+                        [ft.Row([ft.Text(label, color="white", size=13, expand=True), ft.Text(naira(amount), color="white", size=13, weight=ft.FontWeight.BOLD)]),
+                         ui_progress_bar(amount / biggest * 100.0, colour, height=9)], spacing=4, tight=True)
+                rows = [panel_title("Compared with last month" if viewing_now else f"{this_name} and {last_name}"),
+                        compare_row(f"{this_name} so far" if viewing_now else this_name, this_spent, "#FF8A80"),
+                        compare_row(f"{last_name}, up to day {today_d.day}" if viewing_now else last_name, last_spent, "#64B5F6")]
+                if last_spent > 0 and this_spent > 0:
+                    diff = (this_spent - last_spent) / last_spent * 100.0
+                    versus = f"at this point in {last_name}" if viewing_now else f"in {last_name}"
+                    if abs(diff) < 1:
+                        rows.append(ft.Text(f"About the same as {versus}.", color=SOFT_TEXT, size=13))
+                    else:
+                        rows.append(ft.Text(f"{abs(diff):.0f}% {'less' if diff < 0 else 'more'} than {versus}.", size=13,
+                                            color=MONEY_GREEN if diff < 0 else MONEY_RED, weight=ft.FontWeight.BOLD))
+                cards.append(panel(rows, spacing=10))
+
+            # ---- the last six months, money in beside money out
+            months, y, m = [], year, month
+            for _ in range(6):
+                s = month_stats(transactions, y, m)
+                months.append((y, m, s["income"], s["spent"]))
+                y, m = prev_month(y, m)
+            months.reverse()
+            peak = max([1.0] + [max(a, b) for _y, _m, a, b in months])
+            if peak > 1.0:
+                def bar(amount, colour):
+                    return ft.Container(width=14, height=max(3, amount / peak * 96), bgcolor=colour, border_radius=4)
+
+                def pick_month(y, m):
+                    async def go(e):
+                        current_view_date["year"], current_view_date["month"] = y, m
+                        mt_shown["n"] = 30
+                        await refresh_money_ui()
+                    return go
+                cards.append(panel([
+                    panel_title("Last 6 months"),
+                    ft.Row([
+                        ft.Container(
+                            ft.Column([ft.Container(ft.Row([bar(a, "#43A047"), bar(b, "#EF5350")], spacing=3, alignment=ft.MainAxisAlignment.CENTER,
+                                                           vertical_alignment=ft.CrossAxisAlignment.END), height=100, alignment=ft.Alignment(0, 1)),
+                                       ft.Text(datetime.date(y, m, 1).strftime("%b"), size=12, color="white" if (y, m) == (year, month) else SOFT_TEXT,
+                                               weight=ft.FontWeight.BOLD if (y, m) == (year, month) else None)],
+                                      spacing=6, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
+                            expand=True, border_radius=10, ink=True, on_click=pick_month(y, m), padding=ft.Padding(left=0, right=0, top=4, bottom=4),
+                            bgcolor=ft.Colors.with_opacity(0.08, ft.Colors.WHITE) if (y, m) == (year, month) else None)
+                        for y, m, a, b in months], spacing=2),
+                    ft.Row([ft.Container(width=10, height=10, border_radius=3, bgcolor="#43A047"), ft.Text("Money in", size=12, color=SOFT_TEXT),
+                            ft.Container(width=8), ft.Container(width=10, height=10, border_radius=3, bgcolor="#EF5350"),
+                            ft.Text("Money out", size=12, color=SOFT_TEXT)], spacing=6, alignment=ft.MainAxisAlignment.CENTER),
+                ]))
+
+            # ---- every category of the month (tap one to see its entries)
+            flows = {}
+            for t in transactions:
+                if str(t.get("date", ""))[:7] != f"{year:04d}-{month:02d}":
+                    continue
+                key = (t.get("category") or "Other", "income" if t.get("type") == "income" else "expense")
+                flows[key] = flows.get(key, 0.0) + float(t.get("amount") or 0)
+            if flows:
+                def cat_line(cat, kind, amt):
+                    async def open_it(e):
+                        await open_search(category=cat, kind=kind)
+                    return ft.Container(
+                        ft.Row([icon_tile(category_icon(cat), category_colour(cat), 34),
+                                ft.Text(cat, size=14, color="white", weight=ft.FontWeight.BOLD, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                                ft.Text(f"+{naira(amt)}" if kind == "income" else naira(-amt), size=14, weight=ft.FontWeight.W_800,
+                                        color=MONEY_GREEN if kind == "income" else "white"),
+                                ft.Icon(ft.Icons.CHEVRON_RIGHT_ROUNDED, size=18, color=SOFT_TEXT)], spacing=10),
+                        on_click=open_it, ink=True, border_radius=10, padding=ft.Padding(left=2, right=0, top=3, bottom=3))
+                cards.append(panel([panel_title("By category")] + [
+                    cat_line(c, k, a) for (c, k), a in sorted(flows.items(), key=lambda x: x[1], reverse=True)], spacing=6))
+
+            # ---- the whole year
+            r = logic.year_review(transactions, year)
+
+            async def open_year(e):
+                year_view["year"] = year
+                await open_page("My Year")
+
+            def line(label, value, colour="white"):
+                return ft.Row([ft.Text(label, size=13, color=SOFT_TEXT, expand=True), ft.Text(value, size=14, color=colour, weight=ft.FontWeight.BOLD)])
+            cards.append(panel([
+                panel_title(f"All of {year}", ft.TextButton(content=ft.Text(f"See My {year}", color=GOLD, size=13, weight=ft.FontWeight.BOLD), on_click=open_year)),
+                line("Money in", naira(r["income"]), MONEY_GREEN),
+                line("Money out", naira(r["spent"]), MONEY_RED),
+                line("Bank charges (inside money out)", naira(r["charges"])),
+                line("Left", naira(r["net"]), MONEY_GREEN if r["net"] >= 0 else MONEY_RED),
+            ], spacing=6))
+            return cards
+
+        async def build_budgets(stats):
+            """The month's budgets, each with how much of it is gone."""
+            try:
+                budgets = {c: float(v) for c, v in (await load_budgets()).items() if float(v) > 0}
+            except (TypeError, ValueError, AttributeError):
+                budgets = {}
+            add_btn = ft.ElevatedButton(
+                content=ft.Row([ft.Icon(ft.Icons.ADD_ROUNDED, color=INK, size=18), ft.Text("Set a budget", color=INK, weight=ft.FontWeight.BOLD)],
+                               spacing=6, tight=True, alignment=ft.MainAxisAlignment.CENTER),
+                on_click=lambda e: open_budget_dialog(), style=ft.ButtonStyle(bgcolor=GOLD))
+            if not budgets:
+                return [panel([
+                    ft.Text("No budgets yet", color="white", size=15, weight=ft.FontWeight.BOLD),
+                    ft.Text("Choose a category, for example Food, and the most you want to spend on it in a month. "
+                            "The app shows how much is left and warns you at 80%.", color=SOFT_TEXT, size=13),
+                    add_btn])]
+            limit_all = sum(budgets.values())
+            used_all = sum(stats["by_cat"].get(c, 0.0) for c in budgets)
+
+            def tone(pct):
+                return ("#EF5350", MONEY_RED) if pct >= 100 else (("#FFA726", "#FFB74D") if pct >= 80 else ("#43A047", MONEY_GREEN))
+            left = limit_all - used_all
+            pct_all = used_all / limit_all * 100.0
+            cards = [panel([
+                ft.Text(f"{naira(left)} left" if left >= 0 else f"Over by {naira(-left)}", size=24, weight=ft.FontWeight.W_800, color=tone(pct_all)[1]),
+                ui_progress_bar(pct_all, tone(pct_all)[0]),
+                ft.Text(f"{naira(used_all)} used of {naira(limit_all)}", size=13, color=SOFT_TEXT)], spacing=8)]
+            rows = []
+            for cat, limit in sorted(budgets.items(), key=lambda kv: stats["by_cat"].get(kv[0], 0.0) / kv[1], reverse=True):
+                used = stats["by_cat"].get(cat, 0.0)
+                pct = used / limit * 100.0
+                bar_c, text_c = tone(pct)
+                rows.append(ft.Container(
+                    ft.Row([icon_tile(category_icon(cat), category_colour(cat)),
+                            ft.Column([
+                                ft.Row([ft.Text(cat, size=14, color="white", weight=ft.FontWeight.BOLD, expand=True), ft.Text(f"{pct:.0f}%", size=13, color=text_c, weight=ft.FontWeight.BOLD)]),
+                                ui_progress_bar(pct, bar_c, height=8),
+                                ft.Text(f"{naira(limit - used)} left of {naira(limit)}" if used <= limit else f"Over by {naira(used - limit)} (budget {naira(limit)})",
+                                        size=12, color=text_c if pct >= 80 else SOFT_TEXT)], spacing=4, tight=True, expand=True)],
+                           spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    on_click=lambda e, c=cat: open_budget_dialog(c), ink=True, border_radius=12, padding=4))
+            cards.append(panel([panel_title("By category")] + rows + [add_btn], spacing=12))
+            return cards
+
+        def money_tab_button(key, text):
+            async def pick(e):
+                if money_view["tab"] != key:
+                    money_view["tab"] = key
+                    await refresh_money_ui()
+            return ft.Container(ft.Text(text, size=13, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER), height=40, expand=True,
+                                border_radius=20, alignment=ft.Alignment(0, 0), on_click=pick, ink=True, data=key)
+
+        money_tabs = [money_tab_button("list", "Transactions"), money_tab_button("charts", "Charts"), money_tab_button("budgets", "Budgets")]
+
+        def paint_money_tabs():
+            for b in money_tabs:
+                on = b.data == money_view["tab"]
+                b.bgcolor = GOLD if on else None
+                b.content.color = INK if on else "white"
+
+        async def refresh_money_ui():
+            """Draws the Money page for the month on screen."""
+            # New bank alerts are read at most once every 20 s, in the background, so the page never
+            # waits for them; "Check now" still reads them at once.
+            if alerts_on and time.monotonic() - last_auto_ingest["t"] > 20:
+                last_auto_ingest["t"] = time.monotonic()
+                asyncio.create_task(ingest_then_refresh())
+            year, month = current_view_date["year"], current_view_date["month"]
+            transactions = [t for t in await load_transactions()]
+            stats = month_stats(transactions, year, month)
+            mt_month_label.value = datetime.date(year, month, 1).strftime("%B %Y")
+            mt_in_text.value = naira(stats["income"])
+            mt_out_text.value = naira(stats["spent"])
+            mt_left_text.value = naira(stats["net"])
+            mt_left_text.color = "white" if stats["net"] >= 0 else MONEY_RED
+            mt_fee_text.visible = stats["charges"] > 0
+            mt_fee_text.value = f"Out includes {naira(stats['charges'])} of bank charges."
+            if money_view["tab"] == "charts":
+                mt_body.controls = build_charts(transactions, year, month, stats)
+            elif money_view["tab"] == "budgets":
+                mt_body.controls = await build_budgets(stats)
+            else:
+                key = f"{year:04d}-{month:02d}"
+                entries = [(i, t) for i, t in enumerate(transactions) if isinstance(t, dict) and str(t.get("date", ""))[:7] == key]
+                entries.sort(key=when_key, reverse=True)
+                mt_body.controls = build_entry_list(entries)
+            paint_money_tabs()
+            redraw()
+
+        async def money_changed():
+            """An entry was added, changed or removed: redraw the page that is open. The other pages
+            are drawn fresh when they are opened."""
+            await refresh_open_page()
+
+        async def step_month(step):
+            total = current_view_date["year"] * 12 + current_view_date["month"] - 1 + step
+            current_view_date["year"], current_view_date["month"] = total // 12, total % 12 + 1
+            mt_shown["n"] = 30
             await refresh_money_ui()
 
-        mt_search_input = NFTextField(
-            hint_text="Search transactions",
-            bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT,
-            text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-            prefix_icon=ft.Icons.SEARCH_ROUNDED,
-            max_length=50,
-        )
-        mt_search_input.on_change = with_length_warning(mt_search_input, 50, on_search_change)
+        async def go_prev_month(e):
+            await step_month(-1)
 
+        async def go_next_month(e):
+            await step_month(1)
+
+        def money_figure(label, value_text):
+            return ft.Column([ft.Text(label, size=12, color=SOFT_TEXT), value_text], spacing=0, tight=True, expand=True)
+
+        money_tab_content = ft.Column(
+            [
+                ft.Container(
+                    ft.Column([
+                        ft.Row([ft.IconButton(ft.Icons.CHEVRON_LEFT_ROUNDED, icon_color="white", icon_size=26, on_click=go_prev_month, tooltip="Month before"),
+                                mt_month_label,
+                                ft.IconButton(ft.Icons.CHEVRON_RIGHT_ROUNDED, icon_color="white", icon_size=26, on_click=go_next_month, tooltip="Month after")],
+                               vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                        ft.Row([money_figure("In", mt_in_text), money_figure("Out", mt_out_text), money_figure("Left", mt_left_text)], spacing=8),
+                        mt_fee_text,
+                    ], spacing=4, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+                    padding=ft.Padding(left=14, right=14, top=4, bottom=12), border_radius=20, bgcolor=CARD_BG),
+                ft.Container(ft.Row(money_tabs, spacing=4), padding=4, border_radius=24, bgcolor=CARD_BG),
+                mt_body,
+            ],
+            spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+        )
+
+        # -------------------- THE + BUTTON: add an entry in seconds --------------------
+        def ranked_categories(transactions, kind):
+            """The categories you use most for this kind of entry come first."""
+            since = (datetime.date.today() - datetime.timedelta(days=120)).isoformat()
+            use = {}
+            for t in transactions[:3000]:
+                if isinstance(t, dict) and (t.get("type") == "income") == (kind == "income") and str(t.get("date", "")) >= since:
+                    use[t.get("category")] = use.get(t.get("category"), 0) + 1
+            first = ["Salary", "Business", "Borrowed", "Other"] if kind == "income" else ["Food", "Transport", "Airtime/Data", "Utilities", "Housing"]
+            order = {c: i for i, c in enumerate(first + CATEGORY_OPTIONS)}
+            return sorted(CATEGORY_OPTIONS, key=lambda c: (-use.get(c, 0), order.get(c, 99)))
+
+        async def save_new_entry(entry):
+            """Puts one new entry in the open profile. Returns False if it could not be saved."""
+            full = await transactions_for_change()
+            if full is None:
+                return False
+            full.insert(0, entry)
+            return await save_transactions(full[:10000])
+
+        async def open_add_sheet(e=None, kind="expense"):
+            dark = ui_theme["dark"]
+            sheet_bg, ink, quiet = ("#1B0C2C", "white", "#B9ACCB") if dark else ("#FFFFFF", INK, "#6B5A7E")
+            soft = ft.Colors.with_opacity(0.09 if dark else 0.07, "white" if dark else INK)
+            transactions = await load_transactions()
+            shortcuts = await load_quick_add()
+            small = (page.height or 800) < 700
+            st = {"type": kind, "typed": "", "category": None, "picked": False, "date": None, "busy": False}
+
+            amount_text = ft.Text("₦0", size=36 if small else 42, weight=ft.FontWeight.W_800, color=quiet, text_align=ft.TextAlign.CENTER,
+                                  max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+            message = ft.Text("", size=12, color="#FF8A80" if dark else "#C62828", text_align=ft.TextAlign.CENTER, visible=False)
+            save_text = ft.Text("", size=16, weight=ft.FontWeight.BOLD, color="white")
+            chips_row = ft.Row([], spacing=8, scroll=ft.ScrollMode.HIDDEN)
+            box = dict(bgcolor=soft, border_color=ft.Colors.TRANSPARENT, focused_border_color="#7E5CB5", border_radius=14, color=ink,
+                       cursor_color="#7E5CB5", text_style=ft.TextStyle(color=ink, weight=ft.FontWeight.BOLD, size=14),
+                       hint_style=ft.TextStyle(color=quiet, size=14), content_padding=ft.Padding(left=12, right=12, top=10, bottom=10))
+            note_field = NFTextField(hint_text="What for? (optional)", max_length=100, capitalization=ft.TextCapitalization.SENTENCES,
+                                     prefix_icon=ft.Icon(ft.Icons.EDIT_ROUNDED, size=18, color=quiet), **box)
+            charge_field = NFTextField(hint_text="Bank charge", keyboard_type=ft.KeyboardType.NUMBER, max_length=10, expand=True, **box)
+            date_text = ft.Text("Today", size=14, color=ink, weight=ft.FontWeight.BOLD)
+
+            def amount_value():
+                try:
+                    return float(st["typed"] or 0)
+                except ValueError:
+                    return 0.0
+
+            def paint_amount():
+                whole, dot, part = st["typed"].partition(".")
+                amount_text.value = f"₦{int(whole or 0):,}{dot}{part}"
+                amount_text.color = ink if st["typed"] else quiet
+                message.visible = False
+
+            def press(key):
+                def go(ev):
+                    typed = st["typed"]
+                    if key == "back":
+                        typed = typed[:-1]
+                    elif key == ".":
+                        if "." not in typed:
+                            typed = (typed or "0") + "."
+                    elif "." in typed:
+                        if len(typed.split(".")[1]) < 2:
+                            typed += key
+                    elif len(typed) < 11:
+                        typed = (typed + key).lstrip("0") or "0"
+                    st["typed"] = typed
+                    paint_amount()
+                    redraw()
+                return go
+
+            def paint_chips():
+                ranked = ranked_categories(transactions, st["type"])
+                chosen = st["category"]
+                first = ranked[:7]
+                if chosen and chosen not in first:
+                    first = [chosen] + first[:6]
+
+                def chip(cat):
+                    on = cat == chosen
+
+                    def pick(ev):
+                        st["category"], st["picked"] = cat, True
+                        paint_chips()
+                        redraw()
+                    return ft.Container(
+                        ft.Row([ft.Icon(category_icon(cat), size=18, color=INK if on else ink), ft.Text(cat, size=13, color=INK if on else ink, weight=ft.FontWeight.BOLD)],
+                               spacing=6, tight=True),
+                        padding=ft.Padding(left=12, right=14, top=9, bottom=9), border_radius=20, bgcolor=GOLD if on else soft, on_click=pick, ink=True)
+
+                def pick_any(cat):
+                    st["category"], st["picked"] = cat, True
+                    paint_chips()
+                    redraw()
+                more = ft.Container(ft.Row([ft.Icon(ft.Icons.MORE_HORIZ_ROUNDED, size=18, color=ink), ft.Text("All", size=13, color=ink, weight=ft.FontWeight.BOLD)], spacing=6, tight=True),
+                                    padding=ft.Padding(left=12, right=14, top=9, bottom=9), border_radius=20, bgcolor=soft, ink=True,
+                                    on_click=lambda ev: open_category_list(pick_any))
+                chips_row.controls = [chip(c) for c in first] + [more]
+
+            type_buttons = {}
+
+            def paint_type():
+                for name, colour in (("expense", "#C62828"), ("income", "#2E8B57")):
+                    on = st["type"] == name
+                    type_buttons[name].bgcolor = colour if on else None
+                    type_buttons[name].content.color = "white" if on else ink
+                save_text.value = "Save expense" if st["type"] == "expense" else "Save income"
+
+            def choose_type(name):
+                def go(ev):
+                    if st["type"] != name:
+                        st["type"] = name
+                        if not st["picked"]:
+                            st["category"] = None
+                        paint_type()
+                        paint_chips()
+                        redraw()
+                return go
+
+            for name, label in (("expense", "Expense"), ("income", "Income")):
+                type_buttons[name] = ft.Container(ft.Text(label, size=14, weight=ft.FontWeight.BOLD), expand=True, height=40, border_radius=20,
+                                                  alignment=ft.Alignment(0, 0), on_click=choose_type(name), ink=True)
+
+            async def note_changed(ev):
+                # "DSTV" is Utilities, "bus fare" is Transport: suggest it until you choose one yourself.
+                if not st["picked"] and st["type"] == "expense":
+                    guess = guess_todo_category(note_field.value)
+                    guess = guess if guess != "Other" else None
+                    if guess != st["category"]:
+                        st["category"] = guess
+                        paint_chips()
+                        redraw()
+            note_field.on_change = with_length_warning(note_field, 100, note_changed)
+
+            def on_date(ev):
+                picked = ev.control.value
+                if picked:
+                    d = min(picked_to_date(picked), datetime.date.today())
+                    st["date"] = None if d == datetime.date.today() else d
+                    date_text.value = day_name(d.isoformat())
+                    redraw()
+            date_picker = ft.DatePicker(first_date=datetime.datetime(2020, 1, 1), last_date=datetime.datetime.now(),
+                                        current_date=datetime.datetime.now(), on_change=on_date)
+
+            keypad = ft.Column([
+                ft.Row([ft.Container(
+                    ft.Icon(ft.Icons.BACKSPACE_OUTLINED, size=20, color=ink) if k == "back" else ft.Text(k, size=21, color=ink, weight=ft.FontWeight.BOLD),
+                    expand=True, height=42 if small else 47, border_radius=12, bgcolor=soft, alignment=ft.Alignment(0, 0), on_click=press(k), ink=True)
+                    for k in line], spacing=7)
+                for line in (("1", "2", "3"), ("4", "5", "6"), ("7", "8", "9"), (".", "0", "back"))], spacing=7, tight=True)
+
+            # Writing a note needs the phone's keyboard, so the number keys step aside meanwhile.
+            def keyboard_on(ev):
+                keypad.visible = False
+                redraw()
+
+            def keyboard_off(ev):
+                keypad.visible = True
+                redraw()
+            for f in (note_field, charge_field):
+                f.on_focus = keyboard_on
+                f.on_blur = keyboard_off
+
+            async def save(ev):
+                if st["busy"]:
+                    return
+                amount = amount_value()
+                try:
+                    charge = to_number(charge_field.value)
+                except ValueError:
+                    message.value, message.visible = "The bank charge must be a number.", True
+                    redraw()
+                    return
+                if amount <= 0:
+                    message.value, message.visible = "Type the amount first.", True
+                    redraw()
+                    return
+                st["busy"] = True
+                day = st["date"] or datetime.date.today()
+                entry = {"type": st["type"], "category": st["category"] or "Other", "amount": amount, "charge": charge,
+                         "note": " ".join((note_field.value or "").split()), "date": day.isoformat()}
+                if st["date"] is None:
+                    entry["time"] = datetime.datetime.now().strftime("%H:%M")
+                if not await save_new_entry(entry):
+                    st["busy"] = False
+                    return
+                page.pop_dialog()
+                current_view_date["year"], current_view_date["month"] = day.year, day.month
+                await money_changed()
+                snack(f"Saved: {naira(amount)}, {entry['note'] or entry['category']}", color="#2E8B57", seconds=3)
+
+            def use_shortcut(s):
+                async def go(ev):
+                    if st["busy"]:
+                        return
+                    st["busy"] = True
+                    ok = await save_new_entry({
+                        "type": s.get("type", "expense"), "category": s.get("category", "Other"), "amount": s.get("amount", 0), "charge": 0.0,
+                        "note": s.get("note") or s.get("label") or "", "date": datetime.date.today().isoformat(),
+                        "time": datetime.datetime.now().strftime("%H:%M")})
+                    st["busy"] = False
+                    if not ok:
+                        return
+                    page.pop_dialog()
+                    today_d = datetime.date.today()
+                    current_view_date["year"], current_view_date["month"] = today_d.year, today_d.month
+                    await money_changed()
+                    snack(f"Saved: {naira(s.get('amount', 0))}, {s.get('label', 'Quick add')}", color="#2E8B57", seconds=3)
+                return go
+
+            quick = []
+            if shortcuts:
+                quick = [ft.Row([ft.Container(
+                    ft.Row([ft.Icon(ft.Icons.FLASH_ON_ROUNDED, size=16, color=INK), ft.Text(f"{s.get('label', '')}  {naira(s.get('amount', 0))}", size=12, color=INK, weight=ft.FontWeight.BOLD)],
+                           spacing=4, tight=True),
+                    padding=ft.Padding(left=10, right=12, top=7, bottom=7), border_radius=16, bgcolor="#FFECB3", on_click=use_shortcut(s), ink=True)
+                    for s in shortcuts[:12]], spacing=8, scroll=ft.ScrollMode.HIDDEN)]
+
+            paint_type()
+            paint_chips()
+            body = ft.Column(
+                [
+                    ft.Row([ft.Container(width=44, height=5, border_radius=3, bgcolor=ft.Colors.with_opacity(0.25, ink))], alignment=ft.MainAxisAlignment.CENTER),
+                    ft.Container(ft.Row([type_buttons["expense"], type_buttons["income"]], spacing=4), padding=4, border_radius=24, bgcolor=soft),
+                    *quick,
+                    amount_text, message, chips_row, note_field,
+                    ft.Row([ft.Container(ft.Row([ft.Icon(ft.Icons.TODAY_ROUNDED, size=18, color=quiet), date_text], spacing=8), expand=True, height=46,
+                                         border_radius=14, bgcolor=soft, padding=ft.Padding(left=12, right=12, top=0, bottom=0),
+                                         alignment=ft.Alignment(-1, 0), on_click=lambda ev: show_dialog(date_picker), ink=True),
+                            charge_field], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    keypad,
+                    ft.Container(save_text, height=50, border_radius=25, bgcolor="#2E8B57", alignment=ft.Alignment(0, 0), on_click=save, ink=True),
+                ],
+                spacing=8 if small else 10, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH, scroll=ft.ScrollMode.HIDDEN,
+            )
+            show_dialog(ft.BottomSheet(
+                content=ft.Container(body, padding=ft.Padding(left=16, right=16, top=10, bottom=14)),
+                bgcolor=sheet_bg, scrollable=True, use_safe_area=True, maintain_bottom_view_insets_padding=True, draggable=True,
+                shape=ft.RoundedRectangleBorder(radius=ft.BorderRadius.only(top_left=26, top_right=26)),
+            ))
+
+        # -------------------- SEARCH: every month at once --------------------
+        search_state = {"words": "", "kind": "", "category": "", "shown": 40, "run": 0}
+        search_summary = ft.Text("", size=13, color=SOFT_TEXT)
+        search_results = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+        search_chips = ft.Row([], spacing=8, scroll=ft.ScrollMode.HIDDEN)
+
+        def filter_chip(text, on, handler, icon=None, close=None):
+            items = ([ft.Icon(icon, size=16, color=INK if on else "white")] if icon else []) + [ft.Text(text, size=13, weight=ft.FontWeight.BOLD, color=INK if on else "white")]
+            if close:
+                items.append(ft.Container(ft.Icon(ft.Icons.CLOSE_ROUNDED, size=16, color=INK), on_click=close, padding=2))
+            return ft.Container(ft.Row(items, spacing=5, tight=True), padding=ft.Padding(left=13, right=13, top=8, bottom=8), border_radius=18,
+                                bgcolor=GOLD if on else CARD_BG, on_click=handler, ink=True)
+
+        async def run_search():
+            """Looks through every month of the open profile."""
+            transactions = await load_transactions()
+            hits = logic.search_transactions(transactions, search_state["words"], search_state["kind"], search_state["category"])
+
+            def set_kind(kind):
+                async def go(e):
+                    search_state.update(kind=kind, shown=40)
+                    await run_search()
+                return go
+
+            def pick_category(e):
+                def picked(cat):
+                    search_state.update(category=cat, shown=40)
+                    asyncio.create_task(run_search())
+                open_category_list(picked)
+
+            async def clear_category(e):
+                search_state.update(category="", shown=40)
+                await run_search()
+            search_chips.controls = [
+                filter_chip("All", not search_state["kind"], set_kind("")),
+                filter_chip("Money out", search_state["kind"] == "expense", set_kind("expense")),
+                filter_chip("Money in", search_state["kind"] == "income", set_kind("income")),
+                filter_chip(search_state["category"] or "Category", bool(search_state["category"]), pick_category, ft.Icons.CATEGORY_ROUNDED,
+                            close=clear_category if search_state["category"] else None),
+            ]
+            money_in = sum(float(t.get("amount") or 0) for _, t in hits if t.get("type") == "income")
+            money_out = sum(float(t.get("amount") or 0) for _, t in hits if t.get("type") != "income")
+            searching = bool(search_state["words"].strip() or search_state["kind"] or search_state["category"])
+            if not searching:
+                search_summary.value = f"{len(hits)} entries in all your months. Type a word or an amount."
+            else:
+                parts = [f"{len(hits)} entr{'y' if len(hits) == 1 else 'ies'}"]
+                if money_out:
+                    parts.append(f"{naira(money_out)} out")
+                if money_in:
+                    parts.append(f"{naira(money_in)} in")
+                search_summary.value = ", ".join(parts)
+            groups, last = [], None
+            for idx, t in hits[:search_state["shown"]]:
+                key = str(t.get("date", ""))[:7]
+                if key != last:
+                    try:
+                        name = datetime.date(int(key[:4]), int(key[5:7]), 1).strftime("%B %Y")
+                    except ValueError:
+                        name = "No date"
+                    groups.append([ft.Text(name, size=13, color=SOFT_TEXT, weight=ft.FontWeight.BOLD)])
+                    last = key
+                groups[-1].append(entry_row(idx, t, with_date=True))
+            search_results.controls = [panel(g, spacing=6) for g in groups]
+            if len(hits) > search_state["shown"]:
+                async def more(e):
+                    search_state["shown"] += 40
+                    await run_search()
+                search_results.controls.append(ft.TextButton(
+                    content=ft.Text(f"Show more ({len(hits) - search_state['shown']} left)", color=GOLD, weight=ft.FontWeight.BOLD), on_click=more))
+            if searching and not hits:
+                search_results.controls = [panel([ft.Text("Nothing found. Try fewer words, or another category.", color="white", size=14)])]
+            redraw()
+
+        async def on_search_typed(e):
+            search_state["words"], search_state["shown"] = search_field.value or "", 40
+            search_state["run"] += 1
+            mine = search_state["run"]
+            await asyncio.sleep(0.25)  # wait for a pause in the typing
+            if mine == search_state["run"]:
+                await run_search()
+
+        async def clear_search(e):
+            search_field.value = ""
+            search_state["words"] = ""
+            await run_search()
+
+        search_field = page_field(hint_text="Search every month", prefix_icon=ft.Icon(ft.Icons.SEARCH_ROUNDED, color=SOFT_TEXT, size=20),
+                                  suffix_icon=ft.IconButton(icon=ft.Icons.CANCEL_ROUNDED, icon_color=SOFT_TEXT, icon_size=20, on_click=clear_search, tooltip="Clear"),
+                                  max_length=40, on_change=on_search_typed)
+        search_tab_content = ft.Column([search_field, search_chips, search_summary, search_results], spacing=12,
+                                       horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+
+        async def open_search(e=None, category="", kind=""):
+            search_field.value = ""
+            search_state.update(words="", category=category, kind=kind, shown=40)
+            await open_page("Search")
+
+        # -------------------- EXCEL FILE --------------------
+        async def export_excel(e=None):
+            year, month = current_view_date["year"], current_view_date["month"]
+            month_name = datetime.date(year, month, 1).strftime("%B %Y")
+            who = profile_names_state.get(str(active_profile_state["value"]), f"Profile {active_profile_state['value']}")
+
+            def make(title, test):
+                async def go(ev):
+                    entries = [t for t in await load_transactions() if isinstance(t, dict) and test(str(t.get("date", "")))]
+                    if not entries:
+                        snack("There are no entries to put in the file yet.")
+                        return
+                    try:
+                        data = await asyncio.to_thread(logic.transactions_workbook, entries, f"{who}: {title}", saved_name_state["value"])
+                    except Exception as ex:
+                        snack(f"Couldn't make the Excel file ({type(ex).__name__}). Please try again.", color="#C62828")
+                        return
+                    path = await picker_save_file(
+                        dialog_title="Save Excel File", file_name=f"NairaFinanceHub_{safe_filename(who)}_{safe_filename(title)}.xlsx",
+                        file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=["xlsx"], src_bytes=data)
+                    path = path or (page.web and path is None)
+                    snack("Excel file saved." if path else "Save cancelled.", color="#2E8B57" if path else PURPLE_TEXT)
+                return go
+            rows = [make_option_row(ft.Icons.TABLE_CHART_ROUNDED, text, "#2E8B57", make(title, test)) for text, title, test in (
+                (month_name, month_name, lambda d: d[:7] == f"{year:04d}-{month:02d}"),
+                (f"All of {year}", str(year), lambda d: d[:4] == str(year)),
+                ("Everything", "All months", lambda d: True))]
+            show_menu_dialog("Export to Excel", [ft.Text("The file has every entry, plus totals by month and by category.", color="#666666", size=12)] + rows)
 
         def open_edit_dialog(actual_idx, entry):
             edit_type_row, edit_type_state = build_type_toggle(entry.get("type", "expense"), on_white=True)
@@ -4205,7 +4742,7 @@ async def build_ui(page: ft.Page):
 
             def clear_edit_note():
                 edit_note_input.value = ""
-                page.update()
+                redraw()
             edit_error_text = ft.Text("", color="red", size=12)
             entry_note = entry.get("note", "") or ""
             # The bank's own wording: kept in "alert" even after you rename the note.
@@ -4215,7 +4752,7 @@ async def build_ui(page: ft.Page):
 
             def _toggle_remember(e):
                 edit_remember_cb.value = not edit_remember_cb.value
-                page.update()
+                redraw()
             remember_row = ft.Row(
                 [edit_remember_cb,
                  ft.Container(content=ft.Text("Remember this: use the same category and note for similar bank "
@@ -4262,18 +4799,18 @@ async def build_ui(page: ft.Page):
                     chosen = picked.replace(second=0, microsecond=0)
                     if edit_selected_date["value"] == datetime.date.today() and chosen > datetime.datetime.now().time():
                         edit_error_text.value = "That time hasn't come yet today. Pick an earlier time."
-                        page.update()
+                        redraw()
                         return
                     edit_selected_time["value"] = chosen
                     edit_error_text.value = ""
                     show_edit_time()
-                    page.update()
+                    redraw()
 
             edit_time_picker = ft.TimePicker(value=existing_time or datetime.datetime.now().time().replace(second=0, microsecond=0),
                                              on_change=edit_on_time_picked, help_text="Time of the transaction")
             edit_time_button = ft.ElevatedButton(
                 content=ft.Container(content=edit_time_button_text, width=200),
-                on_click=lambda e: page.show_dialog(edit_time_picker),
+                on_click=lambda e: show_dialog(edit_time_picker),
                 style=ft.ButtonStyle(bgcolor="#FFD700"),
             )
 
@@ -4283,12 +4820,12 @@ async def build_ui(page: ft.Page):
                     picked_date = picked_to_date(picked)
                     if picked_date > datetime.date.today():
                         edit_error_text.value = "You can't select a future date. Please pick today or an earlier date."
-                        page.update()
+                        redraw()
                         return
                     edit_selected_date["value"] = picked_date
                     edit_date_button_text.value = picked_date.strftime("%d %b %Y")
                     edit_error_text.value = ""
-                    page.update()
+                    redraw()
 
             edit_date_picker = ft.DatePicker(
                 first_date=datetime.datetime(2020, 1, 1),
@@ -4298,7 +4835,7 @@ async def build_ui(page: ft.Page):
             )
             edit_date_button = ft.ElevatedButton(
                 content=ft.Container(content=edit_date_button_text, width=200),
-                on_click=lambda e: (setattr(edit_date_picker, "last_date", datetime.datetime.now()), page.show_dialog(edit_date_picker)),
+                on_click=lambda e: (setattr(edit_date_picker, "last_date", datetime.datetime.now()), show_dialog(edit_date_picker)),
                 style=ft.ButtonStyle(bgcolor="#FFD700"),
             )
 
@@ -4307,7 +4844,7 @@ async def build_ui(page: ft.Page):
                     new_amount = to_number(edit_amount_input.value, required=True)
                 except (ValueError, TypeError):
                     edit_error_text.value = "Enter a valid amount."
-                    page.update()
+                    redraw()
                     return
 
                 charge_raw = (edit_charge_input.value or "").strip()
@@ -4315,7 +4852,7 @@ async def build_ui(page: ft.Page):
                     new_charge = to_number(charge_raw)
                 except ValueError:
                     edit_error_text.value = "Transaction charge must be a number."
-                    page.update()
+                    redraw()
                     return
 
                 full = await transactions_for_change()
@@ -4345,14 +4882,14 @@ async def build_ui(page: ft.Page):
                     rule_note = plain_note if plain_note and plain_note != original else ""
                     moved = await add_alert_rule(edit_remember_tf.value, edit_category_state["value"], rule_note)
                 page.pop_dialog()
-                await refresh_money_ui()
+                await money_changed()
                 if edit_remember_cb.value and (edit_remember_tf.value or "").strip():
-                    page.show_dialog(ft.SnackBar(ft.Text(
+                    show_dialog(ft.SnackBar(ft.Text(
                         f"Remembered: alerts with “{' '.join(_rule_words(edit_remember_tf.value))}” go to "
                         f"{edit_category_state['value']}" + (f" as “{rule_note}”" if rule_note else "") + "."
                         + (f" {moved} other item(s) updated too." if moved else ""),
                         color="white"), bgcolor="#2E8B57", duration=ft.Duration(seconds=4),
-                        behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
+                        behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
 
             async def delete_from_edit(e):
                 full = await transactions_for_change()
@@ -4364,14 +4901,37 @@ async def build_ui(page: ft.Page):
                     deleted_entry = full.pop(pos)
                     await save_transactions(full)
                 page.pop_dialog()
-                await refresh_money_ui()
+                await money_changed()
                 if deleted_entry:
                     show_undo_snackbar(deleted_entry, pos)
+
+            async def repeat_today(e):
+                """The same entry again, dated now (e.g. the bus fare you pay every day)."""
+                if txn_busy["value"]:
+                    return
+                txn_busy["value"] = True
+                try:
+                    ok = await save_new_entry({
+                        "type": entry.get("type", "expense"), "category": entry.get("category", "Other"),
+                        "amount": entry.get("amount", 0), "charge": entry.get("charge", 0.0) or 0.0,
+                        # you repeated it yourself, so it is not a bank alert any more
+                        "note": re.sub(r"^\s*Auto:\s*", "", entry.get("note", "") or ""),
+                        "date": datetime.date.today().isoformat(), "time": datetime.datetime.now().strftime("%H:%M"),
+                    })
+                finally:
+                    txn_busy["value"] = False
+                if not ok:
+                    return
+                page.pop_dialog()
+                today_d = datetime.date.today()
+                current_view_date["year"], current_view_date["month"] = today_d.year, today_d.month
+                await money_changed()
+                snack("Added again for today. Tap it if something should change.", color="#2E8B57", seconds=3)
 
             edit_dialog = ft.AlertDialog(scrollable=True, 
                 modal=True,
                 bgcolor="#FFFFFF",
-                title=ft.Text("Edit Transaction", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                title=ft.Text("Edit entry", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
                     content=ft.Column(
                         [
@@ -4383,6 +4943,10 @@ async def build_ui(page: ft.Page):
                             field_with_caption("Date", edit_date_button, on_white=True),
                             field_with_caption("Time", edit_time_button, on_white=True),
                             *([remember_box] if alerts_on else []),
+                            ft.OutlinedButton(
+                                content=ft.Row([ft.Icon(ft.Icons.REPLAY_ROUNDED, size=18, color="#1E88E5"),
+                                                ft.Text("Add it again for today", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD)], spacing=6, tight=True),
+                                on_click=repeat_today, style=ft.ButtonStyle(side=ft.BorderSide(1, "#DDDDDD"))),
                             edit_error_text,
                         ],
                         tight=True, spacing=15,
@@ -4396,570 +4960,7 @@ async def build_ui(page: ft.Page):
                 ],
                 actions_alignment=ft.MainAxisAlignment.END,
             )
-            page.show_dialog(edit_dialog)
-
-        last_auto_ingest = {"t": 0.0}
-
-        async def refresh_money_ui():
-            # Reading captured alerts used to run on EVERY screen refresh (each add, edit, delete,
-            # month change). Now it runs at most once every 20 s; "Check now" still runs it at once.
-            # It runs in the background, so the page never waits for it.
-            if alerts_on and time.monotonic() - last_auto_ingest["t"] > 20:
-                last_auto_ingest["t"] = time.monotonic()
-                asyncio.create_task(ingest_then_refresh())
-            mt_month_label.value = datetime.date(current_view_date["year"], current_view_date["month"], 1).strftime("%B %Y")
-
-            def bouncy_icon(cat, size=16, color="white"):
-                # Plain icon: the old bounce-in animation forced a second full-page redraw on
-                # every refresh, which made the app feel frozen once there were many entries.
-                return ft.Icon(category_icon(cat), size=size, color=color)
-
-            transactions = await load_transactions()
-            view_year = current_view_date["year"]
-            view_month = current_view_date["month"]
-
-            month_income = 0.0
-            month_expense = 0.0
-            month_charges = 0.0
-            category_totals = {}
-            filtered = []
-
-            for idx, t in enumerate(transactions):
-                try:
-                    d = datetime.date.fromisoformat(t["date"])
-                except Exception:
-                    continue
-                if d.year == view_year and d.month == view_month:
-                    filtered.append((idx, t))
-                    cat = t.get("category", "Other")
-                    entry = category_totals.setdefault(cat, {"income": 0.0, "expense": 0.0})
-                    if t["type"] == "income":
-                        month_income += t["amount"]
-                        entry["income"] += t["amount"]
-                    else:
-                        month_expense += t["amount"]
-                        entry["expense"] += t["amount"]
-                    month_charges += t.get("charge", 0.0) or 0.0
-
-            net = month_income - month_expense - month_charges
-            mt_summary_income.spans[1].text = f"₦{month_income:,.2f}"
-            mt_summary_expense.spans[1].text = f"₦{month_expense:,.2f}"
-            mt_summary_charges.spans[1].text = f"₦{month_charges:,.2f}"
-            mt_summary_net.spans[1].text = fmt_money(net)
-            mt_summary_net.spans[1].style = ft.TextStyle(color=MONEY_GREEN if net >= 0 else MONEY_RED, weight=ft.FontWeight.BOLD)
-
-            # Annual accumulation across every month of the currently-viewed year
-            annual_income = 0.0
-            annual_expense = 0.0
-            annual_charges = 0.0
-            annual_category_totals = {}
-            for t in transactions:
-                try:
-                    d = datetime.date.fromisoformat(t["date"])
-                except Exception:
-                    continue
-                if d.year == view_year:
-                    cat = t.get("category", "Other")
-                    cat_entry = annual_category_totals.setdefault(cat, {"income": 0.0, "expense": 0.0})
-                    if t["type"] == "income":
-                        annual_income += t["amount"]
-                        cat_entry["income"] += t["amount"]
-                    else:
-                        annual_expense += t["amount"]
-                        cat_entry["expense"] += t["amount"]
-                    annual_charges += t.get("charge", 0.0) or 0.0
-            annual_net = annual_income - annual_expense - annual_charges
-
-            mt_annual_label.value = f"Annual Summary ({view_year})"
-            mt_annual_income.spans[1].text = f"₦{annual_income:,.2f}"
-            mt_annual_expense.spans[1].text = f"₦{annual_expense:,.2f}"
-            mt_annual_charges.spans[1].text = f"₦{annual_charges:,.2f}"
-            mt_annual_net.spans[1].text = fmt_money(annual_net)
-            mt_annual_net.spans[1].style = ft.TextStyle(color=MONEY_GREEN if annual_net >= 0 else MONEY_RED, weight=ft.FontWeight.BOLD)
-
-            if annual_category_totals:
-                annual_entries = []
-                for cat, v in annual_category_totals.items():
-                    if v["income"] > 0:
-                        annual_entries.append((cat, "income", v["income"]))
-                    if v["expense"] > 0:
-                        annual_entries.append((cat, "expense", v["expense"]))
-                sorted_annual_cats = sorted(annual_entries, key=lambda x: x[2], reverse=True)
-                mt_annual_category_list_view.controls = [
-                    ft.Row(
-                        [
-                            ft.Row([bouncy_icon(cat), ft.Text(f"{cat} ({'Income' if kind == 'income' else 'Expense'})", color="white", size=13)], spacing=6),
-                            ft.Text(f"{'+' if kind == 'income' else '-'}₦{amt:,.2f}", color="#5DE88C" if kind == "income" else "#FF6B6B", size=13, weight=ft.FontWeight.BOLD),
-                        ],
-                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                    )
-                    for cat, kind, amt in sorted_annual_cats
-                ]
-            else:
-                mt_annual_category_list_view.controls = [ft.Text("No transactions this year yet.", color="white", size=12)]
-
-            # Build a per-category bar so the user can see where money actually goes.
-            # Income and expense on the SAME category are shown as separate bars,
-            # not netted together, so both flows stay visible.
-            category_entries = []
-            for cat, v in category_totals.items():
-                if v["income"] > 0:
-                    category_entries.append((cat, "income", v["income"]))
-                if v["expense"] > 0:
-                    category_entries.append((cat, "expense", v["expense"]))
-            sorted_categories = sorted(category_entries, key=lambda x: x[2], reverse=True)[:10]
-
-            if sorted_categories:
-                max_bar_height = 150
-                max_abs = max((amt for _, _, amt in sorted_categories), default=1.0) or 1.0
-
-                category_units = []
-                for cat, kind, amt in sorted_categories:
-                    bar_height = max(10, (amt / max_abs) * max_bar_height)
-                    bar_color = "#2E8B57" if kind == "income" else "#C62828"
-                    tag = "In" if kind == "income" else "Out"
-                    category_units.append(
-                        ft.Column(
-                            [
-                                ft.Container(
-                                    content=ft.Container(height=bar_height, width=44, bgcolor=bar_color, border_radius=6),
-                                    height=max_bar_height,
-                                    alignment=ft.Alignment(0, 1),
-                                ),
-                                ft.Text(f"₦{amt:,.0f}", size=10, color="white"),
-                                ft.Text(f"{cat} ({tag})", size=10, color="white", weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER),
-                            ],
-                            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                            spacing=4,
-                            width=72,
-                        )
-                    )
-
-                mt_chart_container.content = ft.Row(
-                    category_units,
-                    spacing=10,
-                    scroll=ft.ScrollMode.AUTO,
-                )
-            else:
-                mt_chart_container.content = ft.Text("No transactions this month yet.", color="white", size=13, text_align=ft.TextAlign.CENTER)
-
-            # ---- "Where your money went": a ring by category, and this month against last month
-            try:
-                exp_items = sorted(((c, v["expense"]) for c, v in category_totals.items() if v["expense"] > 0),
-                                   key=lambda x: x[1], reverse=True)
-                exp_total = sum(a for _, a in exp_items)
-                real_today = datetime.date.today()
-                viewing_now = (view_year, view_month) == (real_today.year, real_today.month)
-                p_year, p_month = prev_month(view_year, view_month)
-                this_spent = month_expense + month_charges
-                last_stats = month_stats(transactions, p_year, p_month, up_to_day=real_today.day if viewing_now else 31)
-                last_spent = last_stats["spent"]
-                this_name = datetime.date(view_year, view_month, 1).strftime("%b")
-                last_name = datetime.date(p_year, p_month, 1).strftime("%b")
-                breakdown = [ft.Text("Where your money went", color="white", weight=ft.FontWeight.BOLD, size=14)]
-                if exp_total > 0:
-                    top = exp_items[:5]
-                    others = sum(a for _, a in exp_items[5:])
-                    if others > 0:
-                        top.append(("Others", others))
-                    arcs, legend = [], []
-                    angle = -math.pi / 2
-                    gap = 0.06 if len(top) > 1 else 0.0
-                    for i, (cat, amt) in enumerate(top):
-                        frac = amt / exp_total
-                        sweep = (2 * math.pi - 0.001) if len(top) == 1 else max(frac * 2 * math.pi - gap, 0.02)
-                        ring_color = RING_COLORS[i % len(RING_COLORS)]
-                        arcs.append(cv.Arc(x=14, y=14, width=112, height=112, start_angle=angle, sweep_angle=sweep,
-                                           paint=ft.Paint(style=ft.PaintingStyle.STROKE, stroke_width=24, color=ring_color)))
-                        angle += frac * 2 * math.pi
-                        legend.append(ft.Row(
-                            [
-                                ft.Container(width=10, height=10, border_radius=5, bgcolor=ring_color),
-                                ft.Text(cat, color="white", size=12, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                                ft.Text(f"{frac * 100:.0f}%", color="white", size=12, weight=ft.FontWeight.BOLD),
-                            ],
-                            spacing=6,
-                        ))
-                    ring = ft.Stack(
-                        [
-                            cv.Canvas(arcs, width=140, height=140),
-                            ft.Container(
-                                content=ft.Column(
-                                    [ft.Text("Spent", size=10, color="#DDDDDD"),
-                                     ft.Text(fmt_compact(exp_total), size=14, weight=ft.FontWeight.BOLD, color="white")],
-                                    spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                                ),
-                                width=140, height=140, alignment=ft.Alignment(0, 0),
-                            ),
-                        ],
-                        width=140, height=140,
-                    )
-                    breakdown.append(ft.Row([ring, ft.Column(legend, spacing=6, expand=True, tight=True)], spacing=12,
-                                            vertical_alignment=ft.CrossAxisAlignment.CENTER))
-                else:
-                    breakdown.append(ft.Text("No spending recorded this month yet.", color="white", size=12))
-
-                if this_spent > 0 or last_spent > 0:
-                    biggest = max(this_spent, last_spent, 1.0)
-                    this_label = f"{this_name} so far" if viewing_now else this_name
-                    last_label = f"{last_name} by day {real_today.day}" if viewing_now else last_name
-
-                    def compare_row(label, amount, bar_color):
-                        return ft.Column(
-                            [
-                                ft.Row([ft.Text(label, color="white", size=12), ft.Text(fmt_money(amount, 0), color="white", size=12, weight=ft.FontWeight.BOLD)],
-                                       alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-                                ui_progress_bar(amount / biggest * 100.0, bar_color, height=8),
-                            ],
-                            spacing=3, tight=True,
-                        )
-
-                    breakdown.append(ft.Divider(height=1, color="#4B0082"))
-                    breakdown.append(ft.Text("This month vs last month" if viewing_now else f"{this_name} vs {last_name}",
-                                             color="white", weight=ft.FontWeight.BOLD, size=13))
-                    breakdown.append(compare_row(this_label, this_spent, "#FF6B6B"))
-                    breakdown.append(compare_row(last_label, last_spent, "#64B5F6"))
-                    if last_spent > 0 and this_spent > 0:
-                        diff = (this_spent - last_spent) / last_spent * 100.0
-                        versus = "at this point last month" if viewing_now else "the month before"
-                        if abs(diff) < 1:
-                            verdict, verdict_color = f"About the same as {versus}.", "white"
-                        elif diff < 0:
-                            verdict, verdict_color = f"{abs(diff):.0f}% less than {versus}. Well done!", MONEY_GREEN
-                        else:
-                            verdict, verdict_color = f"{diff:.0f}% more than {versus}.", MONEY_RED
-                        breakdown.append(ft.Text(verdict, color=verdict_color, size=12, weight=ft.FontWeight.BOLD))
-                mt_breakdown_container.content = ft.Column(breakdown, spacing=8, tight=True)
-            except Exception:
-                mt_breakdown_container.content = None  # never let the chart stop the page loading
-
-            if category_totals:
-                list_entries = []
-                for cat, v in category_totals.items():
-                    if v["income"] > 0:
-                        list_entries.append((cat, "income", v["income"]))
-                    if v["expense"] > 0:
-                        list_entries.append((cat, "expense", v["expense"]))
-                sorted_cats_full = sorted(list_entries, key=lambda x: x[2], reverse=True)
-                category_rows = [
-                    ft.Row(
-                        [
-                            ft.Row([bouncy_icon(cat), ft.Text(f"{cat} ({'Income' if kind == 'income' else 'Expense'})", color="white", size=13)], spacing=6),
-                            ft.Text(f"{'+' if kind == 'income' else '-'}₦{amt:,.2f}", color="#5DE88C" if kind == "income" else "#FF6B6B", size=13, weight=ft.FontWeight.BOLD),
-                        ],
-                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                    )
-                    for cat, kind, amt in sorted_cats_full
-                ]
-            else:
-                category_rows = [ft.Text("No transactions this month yet.", color="white", size=12)]
-
-            budgets = await load_budgets()
-            if budgets:
-                budget_rows = []
-                for cat, limit in budgets.items():
-                    spent = category_totals.get(cat, {}).get("expense", 0.0)
-                    pct = (spent / limit * 100.0) if limit > 0 else 0.0
-                    if pct >= 100:
-                        status_color, text_color = "#EF5350", MONEY_RED
-                        status_text = f"Over budget: ₦{spent:,.0f} of ₦{limit:,.0f}"
-                    elif pct >= 80:
-                        status_color, text_color = "#FFA726", "#FFB74D"
-                        status_text = f"{pct:.0f}% used: ₦{spent:,.0f} of ₦{limit:,.0f}"
-                    else:
-                        status_color, text_color = "#43A047", MONEY_GREEN
-                        status_text = f"{pct:.0f}% used: ₦{spent:,.0f} of ₦{limit:,.0f}"
-                    budget_rows.append(
-                        ft.Column(
-                            [
-                                ft.Row([bouncy_icon(cat), ft.Text(f"{cat} Budget", color="white", size=12, weight=ft.FontWeight.BOLD)], spacing=6),
-                                ft.Container(
-                                    content=ft.Container(
-                                        width=min(pct, 100) * 2.2,
-                                        height=8,
-                                        bgcolor=status_color,
-                                        border_radius=4,
-                                    ),
-                                    width=220, height=8, bgcolor=ft.Colors.with_opacity(0.2, ft.Colors.WHITE), border_radius=4,
-                                    alignment=ft.Alignment(-1, 0),
-                                ),
-                                ft.Text(status_text, color=text_color, size=11, weight=ft.FontWeight.BOLD),
-                            ],
-                            spacing=4,
-                        )
-                    )
-                category_rows.append(ft.Divider(height=1, color="#4B0082"))
-                category_rows.append(ft.Text("Budgets", color="white", weight=ft.FontWeight.BOLD, size=13))
-                category_rows.extend(budget_rows)
-
-            mt_category_list_view.controls = category_rows
-
-            def make_delete(actual_idx, entry):
-                async def _delete(e):
-                    if txn_busy["value"]:
-                        return  # ignore a second tap while the first delete is still saving
-                    txn_busy["value"] = True
-                    try:
-                        full = await transactions_for_change()
-                        if full is None:
-                            return
-                        deleted_entry = None
-                        pos = find_txn_index(full, actual_idx, entry)
-                        if pos >= 0:
-                            deleted_entry = full.pop(pos)
-                            await save_transactions(full)
-                        await refresh_money_ui()
-                    finally:
-                        txn_busy["value"] = False
-                    page.update()
-                    if deleted_entry:
-                        show_undo_snackbar(deleted_entry, pos)
-                return _delete
-
-            def make_repeat(source_entry):
-                async def _repeat(e):
-                    new_entry = {
-                        "type": source_entry.get("type", "expense"),
-                        "category": source_entry.get("category", "Other"),
-                        "amount": source_entry.get("amount", 0),
-                        "charge": source_entry.get("charge", 0.0),
-                        # you repeated it yourself, so it is not a bank alert any more
-                        "note": re.sub(r"^\s*Auto:\s*", "", source_entry.get("note", "") or ""),
-                        "date": datetime.date.today().isoformat(),
-                        "time": datetime.datetime.now().strftime("%H:%M"),
-                    }
-                    full = await transactions_for_change()
-                    if full is None:
-                        return
-                    full.insert(0, new_entry)
-                    full = full[:10000]
-                    await save_transactions(full)
-                    current_view_date["year"] = datetime.date.today().year
-                    current_view_date["month"] = datetime.date.today().month
-                    await refresh_money_ui()
-                    page.show_dialog(ft.SnackBar(ft.Text("Repeated — tap it to edit if anything changed.", color="white"), bgcolor="#2E8B57", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                    page.update()
-                return _repeat
-
-            def make_row_click(actual_idx, entry):
-                def _click(e):
-                    open_edit_dialog(actual_idx, entry)
-                return _click
-
-            search_q = mt_search_query["value"]
-            if search_q:
-                display_filtered = [
-                    (idx, t) for idx, t in filtered
-                    if search_q in (t.get("note", "") or "").lower() or search_q in (t.get("category", "") or "").lower()
-                    or search_q in (t.get("alert", "") or "").lower()
-                ]
-            else:
-                display_filtered = list(filtered)
-
-            # Newest first, by the date and time the money moved (for bank alerts: when the alert
-            # arrived), not by the order the entries were saved in. Same date and time: the one
-            # saved last comes first. Entries without a time sit after the timed ones of that day.
-            def _when_key(pair):
-                idx, t = pair
-                hm = (t.get("time") or "")[:5]
-                return (t.get("date", ""), 1 if hm else 0, hm, -idx)
-            display_filtered.sort(key=_when_key, reverse=True)
-
-            rows = []
-            shown = max(30, mt_shown["n"])
-            for actual_idx, t in display_filtered[:shown]:
-                color = "#5DE88C" if t["type"] == "income" else "#FF6B6B"  # brighter so it reads on the dark card
-                sign = "+" if t["type"] == "income" else "-"
-                note = (t.get("note", "") or "").strip()
-                is_auto = note.startswith("Auto:")
-                if is_auto:
-                    note = note[5:].strip()
-                title = note or t["type"].capitalize()
-                sub = ("⚡ " if is_auto else "") + ("🔁 " if t.get("repeat") else "") + t.get("category", "Other")
-                when_line = fmt_txn_when(t)
-                rows.append(
-                    ft.Container(
-                        content=ft.Row(
-                            [
-                                bouncy_icon(t.get("category", "Other"), size=20),
-                                ft.Column(
-                                    [
-                                        ft.Text(title, weight=ft.FontWeight.BOLD, color="white", size=13, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                                        ft.Text(sub, size=11, color="#FFD54F", weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                                        ft.Row([ft.Icon(ft.Icons.SCHEDULE_ROUNDED, size=12, color="#B0BEC5"),
-                                                ft.Text(when_line, size=11, color="#E0E0E0", weight=ft.FontWeight.W_600)],
-                                               spacing=3, tight=True),
-                                    ],
-                                    spacing=1, expand=True,
-                                ),
-                                ft.Column(
-                                    [
-                                        ft.Text(f"{sign}₦{t['amount']:,.2f}", color=color, weight=ft.FontWeight.BOLD, size=13),
-                                        ft.Row(
-                                            [
-                                                ft.Container(content=ft.Icon(ft.Icons.REPLAY_ROUNDED, color="#64B5F6", size=18), padding=4, border_radius=12, ink=True, on_click=make_repeat(t)),
-                                                ft.Container(content=ft.Icon(ft.Icons.CLOSE, color="#EF5350", size=18), padding=4, border_radius=12, ink=True, on_click=make_delete(actual_idx, t)),
-                                            ],
-                                            spacing=6, tight=True,
-                                        ),
-                                    ],
-                                    spacing=0, horizontal_alignment=ft.CrossAxisAlignment.END, tight=True,
-                                ),
-                            ],
-                            spacing=10,
-                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        ),
-                        on_click=make_row_click(actual_idx, t),
-                        padding=ft.Padding(top=6, bottom=6, left=6, right=6),
-                        border_radius=6,
-                        ink=True,
-                    )
-                )
-            left_over = len(display_filtered) - shown
-            if left_over > 0:
-                async def show_more(e):
-                    mt_shown["n"] = shown + 30
-                    await refresh_money_ui()
-                rows.append(ft.TextButton(
-                    content=ft.Text(f"Show older entries ({left_over} more)", color="#FFD54F", weight=ft.FontWeight.BOLD, size=13),
-                    on_click=show_more))
-            if rows:
-                mt_transactions_list_view.controls = rows
-            elif txn_read["failed"]:
-                mt_transactions_list_view.controls = [ft.Text(
-                    "Your saved entries couldn't be read just now. Nothing is lost: close the app fully and open it again.",
-                    color=MONEY_RED, size=13)]
-            elif search_q:
-                mt_transactions_list_view.controls = [ft.Text(f"No results for '{mt_search_input.value}'.", color="#DDDDDD", size=13)]
-            else:
-                mt_transactions_list_view.controls = [ft.Text("Nothing recorded this month yet.", color="#DDDDDD", size=13)]
-            page.update()
-
-        async def go_prev_month(e):
-            mt_shown["n"] = 30
-            m = current_view_date["month"] - 1
-            y = current_view_date["year"]
-            if m < 1:
-                m, y = 12, y - 1
-            current_view_date["month"], current_view_date["year"] = m, y
-            await refresh_money_ui()
-
-        async def go_next_month(e):
-            mt_shown["n"] = 30
-            m = current_view_date["month"] + 1
-            y = current_view_date["year"]
-            if m > 12:
-                m, y = 1, y + 1
-            real_today = datetime.date.today()
-            if (y, m) > (real_today.year, real_today.month):
-                return
-            current_view_date["month"], current_view_date["year"] = m, y
-            await refresh_money_ui()
-
-        mt_month_nav = ft.Container(
-            content=ft.Row(
-                [
-                    ft.IconButton(icon=ft.Icons.CHEVRON_LEFT, icon_color="white", on_click=go_prev_month),
-                    mt_month_label,
-                    ft.IconButton(icon=ft.Icons.CHEVRON_RIGHT, icon_color="white", on_click=go_next_month),
-                ],
-                alignment=ft.MainAxisAlignment.CENTER,
-            ),
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-            border_radius=10,
-            padding=ft.Padding(left=10, right=10, top=4, bottom=4),
-        )
-
-        async def mt_on_add_click(e):
-            try:
-                amount = to_number(mt_amount_input.value, required=True)
-            except (ValueError, TypeError):
-                mt_status_text.value = "Please enter a valid amount."
-                page.update()
-                return
-
-            charge_raw = (mt_charge_input.value or "").strip()
-            try:
-                charge = to_number(charge_raw)
-            except ValueError:
-                mt_status_text.value = "Transaction charge must be a number."
-                page.update()
-                return
-
-            chosen_date = mt_selected_date["value"] or datetime.date.today()
-            entry = {
-                "type": mt_type_state["value"] or "income",
-                "category": mt_category_state["value"] or "Other",
-                "amount": amount,
-                "charge": charge,
-                "note": (mt_note_input.value or "").strip(),
-                "date": chosen_date.isoformat(),
-            }
-            if not mt_selected_date["value"]:
-                entry["time"] = datetime.datetime.now().strftime("%H:%M")  # logged now -> keep the time
-            transactions = await transactions_for_change()
-            if transactions is None:
-                return
-            transactions.insert(0, entry)
-            transactions = transactions[:10000]
-            await save_transactions(transactions)
-            mt_amount_input.value = ""
-            mt_charge_input.value = ""
-            mt_note_input.value = ""
-            mt_selected_date["value"] = None
-            mt_date_button_text.value = "Transaction Date (Optional)"
-            mt_status_text.value = "Transaction added."
-            current_view_date["year"] = datetime.date.today().year
-            current_view_date["month"] = datetime.date.today().month
-            await refresh_money_ui()
-            page.update()
-
-        mt_add_btn = ft.ElevatedButton("Add Transaction", on_click=mt_on_add_click, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white", text_style=ft.TextStyle(weight=ft.FontWeight.BOLD)))
-
-        # -------------------- QUICK ADD SHORTCUTS --------------------
-        mt_quick_add_row = ft.Row([], spacing=8, scroll=ft.ScrollMode.AUTO, alignment=ft.MainAxisAlignment.CENTER)
-
-        async def refresh_quick_add_row():
-            shortcuts = await load_quick_add()
-
-            def make_use_shortcut(shortcut):
-                async def _use(e):
-                    entry = {
-                        "type": shortcut.get("type", "expense"),
-                        "category": shortcut.get("category", "Other"),
-                        "amount": shortcut.get("amount", 0),
-                        "charge": 0.0,
-                        "note": shortcut.get("note", ""),
-                        "date": datetime.date.today().isoformat(),
-                        "time": datetime.datetime.now().strftime("%H:%M"),
-                    }
-                    full = await transactions_for_change()
-                    if full is None:
-                        return
-                    full.insert(0, entry)
-                    full = full[:10000]
-                    await save_transactions(full)
-                    current_view_date["year"] = datetime.date.today().year
-                    current_view_date["month"] = datetime.date.today().month
-                    await refresh_money_ui()
-                    page.show_dialog(ft.SnackBar(ft.Text(f"Added: {shortcut.get('label', 'Quick add')}", color="white"), bgcolor="#2E8B57", duration=ft.Duration(seconds=2), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                    page.update()
-                return _use
-
-            chips = []
-            for s in shortcuts:
-                chip_color = "#2E8B57" if s.get("type") == "income" else "#C62828"
-                chips.append(
-                    ft.ElevatedButton(
-                        content=ft.Row(
-                            [ft.Icon(category_icon(s.get("category", "Other")), size=14, color="white"), ft.Text(s.get("label", "Shortcut"), size=12, weight=ft.FontWeight.BOLD, color="white")],
-                            spacing=4, tight=True,
-                        ),
-                        on_click=make_use_shortcut(s),
-                        style=ft.ButtonStyle(bgcolor=chip_color),
-                    )
-                )
-            mt_quick_add_row.controls = chips if chips else [ft.Text("No shortcuts yet. Add some with the Options button.", color="white", size=11, italic=True)]
+            show_dialog(edit_dialog)
 
         async def manage_categories_dialog(e):
             changes = await load_category_changes()
@@ -4986,7 +4987,7 @@ async def build_ui(page: ft.Page):
                             changes.get("added", {}).pop(name, None)
                             await save_category_changes(changes)
                             build_list()
-                            page.update()
+                            redraw()
                         return _remove
 
                     rows.append(
@@ -5007,7 +5008,7 @@ async def build_ui(page: ft.Page):
             def build_icon_grid():
                 for key, btn in icon_buttons.items():
                     btn.bgcolor = "#FFD700" if selected_icon_key["value"] == key else None
-                page.update()
+                redraw()
 
             def make_pick_icon(key):
                 def _pick(e):
@@ -5027,15 +5028,15 @@ async def build_ui(page: ft.Page):
                 name = (new_cat_field.value or "").strip()
                 if not name:
                     add_error_text.value = "Enter a category name."
-                    page.update()
+                    redraw()
                     return
                 if name in CATEGORY_OPTIONS:
                     add_error_text.value = "That category already exists."
-                    page.update()
+                    redraw()
                     return
                 if not selected_icon_key["value"]:
                     add_error_text.value = "Pick an icon for it."
-                    page.update()
+                    redraw()
                     return
                 CATEGORY_OPTIONS.append(name)
                 CATEGORY_ICONS[name] = ICON_PALETTE[selected_icon_key["value"]]
@@ -5048,7 +5049,7 @@ async def build_ui(page: ft.Page):
                 add_error_text.value = ""
                 build_list()
                 build_icon_grid()
-                page.update()
+                redraw()
 
             dlg = ft.AlertDialog(scrollable=True, 
                 modal=True, bgcolor="#FFFFFF",
@@ -5077,7 +5078,7 @@ async def build_ui(page: ft.Page):
                 ],
                 actions_alignment=ft.MainAxisAlignment.END,
             )
-            page.show_dialog(dlg)
+            show_dialog(dlg)
 
         async def manage_quick_add_dialog(e):
             shortcuts = await load_quick_add()
@@ -5100,8 +5101,7 @@ async def build_ui(page: ft.Page):
                             del shortcuts[idx]
                             await save_quick_add(shortcuts)
                             build_list()
-                            await refresh_quick_add_row()
-                            page.update()
+                            redraw()
                         return _remove
                     rows.append(
                         ft.Row(
@@ -5122,11 +5122,11 @@ async def build_ui(page: ft.Page):
                     amount = to_number(new_amount.value, required=True)
                 except (ValueError, TypeError):
                     error_text.value = "Enter a valid amount."
-                    page.update()
+                    redraw()
                     return
                 if not label:
                     error_text.value = "Enter a label."
-                    page.update()
+                    redraw()
                     return
                 shortcuts.append({
                     "label": label,
@@ -5140,13 +5140,11 @@ async def build_ui(page: ft.Page):
                 new_amount.value = ""
                 error_text.value = ""
                 build_list()
-                await refresh_quick_add_row()
-                page.update()
+                redraw()
 
             async def close_manager(e):
                 page.pop_dialog()
-                await refresh_quick_add_row()
-                page.update()
+                redraw()
 
             dlg = ft.AlertDialog(scrollable=True, 
                 modal=True,
@@ -5175,67 +5173,9 @@ async def build_ui(page: ft.Page):
                 ],
                 actions_alignment=ft.MainAxisAlignment.END,
             )
-            page.show_dialog(dlg)
-
-        mt_quick_add_card = ft.Container(
-            content=ft.Column(
-                [ft.Text("Quick Add", color="white", weight=ft.FontWeight.BOLD, size=13, text_align=ft.TextAlign.CENTER), mt_quick_add_row],
-                spacing=8,
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-            ),
-            padding=12, border_radius=15,
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-        )
-
-        mt_form = ft.Container(
-            content=ft.Column(
-                controls=[
-                    field_with_caption("Type", mt_type_row),
-                    field_with_caption("Category", mt_category_picker),
-                    field_with_caption("Amount (₦)", mt_amount_input),
-                    field_with_caption("Bank Charges (₦, optional)", mt_charge_input),
-                    field_with_caption("Note (optional)", mt_note_input),
-                    field_with_caption("Date", mt_date_button),
-                    mt_add_btn,
-                    mt_status_text,
-                ],
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=20, tight=True
-            ),
-            padding=20, border_radius=15,
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-            shadow=ft.BoxShadow(blur_radius=8, color=ft.Colors.with_opacity(0.20, ft.Colors.BLACK))
-        )
-
-        mt_summary_container = ft.Container(
-            content=ft.Column([mt_summary_income, mt_summary_expense, mt_summary_charges, ft.Divider(height=1, color="#4B0082"), mt_summary_net], spacing=8, tight=True),
-            padding=15, border_radius=15,
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-            border=ft.Border(ft.BorderSide(2, "#FFD700"), ft.BorderSide(2, "#FFD700"), ft.BorderSide(2, "#FFD700"), ft.BorderSide(2, "#FFD700")),
-            shadow=ft.BoxShadow(blur_radius=4, color=ft.Colors.with_opacity(0.15, ft.Colors.BLACK)),
-            scale=1,
-            animate_scale=ft.Animation(200, ft.AnimationCurve.EASE_OUT),
-        )
-
-        mt_annual_container = ft.Container(
-            content=ft.Column(
-                [
-                    mt_annual_label, ft.Divider(height=1, color="#4B0082"),
-                    mt_annual_income, mt_annual_expense, mt_annual_charges, mt_annual_net,
-                    ft.Divider(height=1, color="#4B0082"),
-                    ft.Text("By Category (Full Year)", color="white", weight=ft.FontWeight.BOLD, size=13),
-                    mt_annual_category_list_view,
-                ],
-                spacing=8, tight=True,
-            ),
-            padding=15, border_radius=15,
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-            border=ft.Border(ft.BorderSide(2, "#1E88E5"), ft.BorderSide(2, "#1E88E5"), ft.BorderSide(2, "#1E88E5"), ft.BorderSide(2, "#1E88E5")),
-            shadow=ft.BoxShadow(blur_radius=4, color=ft.Colors.with_opacity(0.15, ft.Colors.BLACK)),
-        )
+            show_dialog(dlg)
 
         # -------------------- MENUS --------------------
-        # Main menu: just the four pages (+ Settings). Money Tracker tools live in their own
-        # sub-menu, opened from the arrow beside "Money Tracker" or the Options button on that page.
         def _menu_row_content(icon, label, color, trailing=None):
             items = [ft.Icon(icon, color=color, size=20),
                      ft.Text(label, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=14, expand=True)]
@@ -5246,183 +5186,35 @@ async def build_ui(page: ft.Page):
         def make_option_row(icon, label, color, action, trailing=None):
             async def run_after_close(e):
                 page.pop_dialog()
-                await action(e)
+                result = action(e)
+                if asyncio.iscoroutine(result):
+                    await result
             return ft.TextButton(content=_menu_row_content(icon, label, color, trailing), on_click=run_after_close)
 
-        def make_sync_option_row(icon, label, color, action):
-            def handler(e):
-                page.pop_dialog()
-                action(e)
-            return ft.TextButton(content=_menu_row_content(icon, label, color), on_click=handler)
-
-        def make_switch_row(icon, label, color, value, on_toggle):
-            async def changed(e):
-                await on_toggle(e.control.value)
-            return ft.Container(
-                content=ft.Row(
-                    [
-                        ft.Icon(icon, color=color, size=20),
-                        ft.Text(label, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=14, expand=True),
-                        ft.Switch(value=value, on_change=changed, active_color="#4B0082"),
-                    ],
-                    spacing=12,
-                ),
-                width=240,
-                padding=ft.Padding(left=12, right=0, top=0, bottom=0),
-            )
-
-        def show_menu_dialog(title, rows, height, back_to=None):
-            actions = []
-            if back_to is not None:
-                def go_back(e):
-                    page.pop_dialog()
-                    back_to(e)
-                actions.append(ft.TextButton("Back", on_click=go_back, style=ft.ButtonStyle(color=PURPLE_TEXT)))
-            actions.append(ft.TextButton("Close", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)))
-            dlg = ft.AlertDialog(scrollable=True,
-                modal=True,
-                bgcolor="#FFFFFF",
+        def show_menu_dialog(title, rows):
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF",
                 title=ft.Text(title, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-                content=ft.Container(
-                    content=ft.ListView(controls=rows, spacing=4),
-                    width=270, height=height,
-                ),
-                actions=actions,
+                content=ft.Container(ft.Column(rows, spacing=4, tight=True), width=270),
+                actions=[ft.TextButton("Close", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))],
                 actions_alignment=ft.MainAxisAlignment.END,
-            )
-            page.show_dialog(dlg)
+            ))
 
-        def open_money_options_menu(e, from_main_menu=False):
+        def open_money_options_menu(e):
+            month_name = datetime.date(current_view_date["year"], current_view_date["month"], 1).strftime("%B")
             rows = [
-                make_option_row(ft.Icons.PICTURE_AS_PDF_ROUNDED, "Export Month (PDF)", "#C62828", export_month_pdf),
-                make_option_row(ft.Icons.PICTURE_AS_PDF_ROUNDED, "Export Year (PDF)", "#C62828", export_year_pdf),
+                make_option_row(ft.Icons.SWITCH_ACCOUNT_ROUNDED, "Change profile", "#1E88E5", open_profile_picker),
+                make_option_row(ft.Icons.TABLE_CHART_ROUNDED, "Export to Excel", "#2E8B57", export_excel),
+                make_option_row(ft.Icons.PICTURE_AS_PDF_ROUNDED, f"PDF of {month_name}", "#C62828", export_month_pdf),
+                make_option_row(ft.Icons.PICTURE_AS_PDF_ROUNDED, f"PDF of {current_view_date['year']}", "#C62828", export_year_pdf),
+                make_option_row(ft.Icons.REPEAT_ROUNDED, "Repeating entries", "#2E8B57", manage_recurring_dialog),
+                make_option_row(ft.Icons.FLASH_ON_ROUNDED, "Quick Add shortcuts", "#EF6C00", manage_quick_add_dialog),
+                make_option_row(ft.Icons.CATEGORY_ROUNDED, "Categories", "#8E24AA", manage_categories_dialog),
                 make_option_row(ft.Icons.BACKUP_ROUNDED, "Backup & restore", "#1E88E5", open_backup_dialog),
-                make_option_row(ft.Icons.REPEAT_ROUNDED, "Repeating Entries", "#2E8B57", manage_recurring_dialog),
-                make_option_row(ft.Icons.FLASH_ON_ROUNDED, "Quick Add Shortcuts", "#2E8B57", manage_quick_add_dialog),
-                make_option_row(ft.Icons.CATEGORY_ROUNDED, "Manage Categories", "#2E8B57", manage_categories_dialog),
             ]
             if is_personal_build():
-                rows.append(make_option_row(ft.Icons.SYNC_ROUNDED, "Notification Sync", "#2E8B57", open_notification_sync_dialog))
-            show_menu_dialog("Money Tracker Options", rows, min(520, 54 * len(rows) + 8),
-                             back_to=open_more_options_menu if from_main_menu else None)
-
-        def open_settings_menu(e):
-            async def toggle_haptic(on):
-                haptic["on"] = bool(on)
-                try:
-                    await prefs.set("vibrate_on_tap", "on" if on else "off")
-                except Exception:
-                    pass
-                if on:
-                    await _buzz()
-
-            async def toggle_motion(on):
-                fn = settings_actions.get("motion")
-                if fn:
-                    await fn(on)
-
-            rows = [
-                make_switch_row(ft.Icons.VIBRATION_ROUNDED, "Vibrate on tap", "#8E24AA", haptic["on"], toggle_haptic),
-                make_switch_row(ft.Icons.AUTO_AWESOME_ROUNDED, "Motion effects", "#FF8C00", motion["on"], toggle_motion),
-                ft.Text("Turn Motion effects off if the app feels slow on your phone.", color="#888888", size=11),
-                ft.Divider(height=1, color="#DDDDDD"),
-                make_sync_option_row(ft.Icons.LOCK_ROUNDED, f"App lock (PIN): {'On' if pin_state['hash'] else 'Off'}", "#C62828", open_pin_settings),
-                make_sync_option_row(ft.Icons.SCHOOL_ROUNDED, "Replay Tutorial", "#FFD700", lambda e: show_tutorial_screen()),
-            ]
-            show_menu_dialog("Settings", rows, 270, back_to=open_more_options_menu)
-
-        def open_more_options_menu(e):
-            def money_options_from_menu(e):
-                page.pop_dialog()
-                open_money_options_menu(e, from_main_menu=True)
-
-            rows = []
-            for i in range(len(tab_labels)):
-                if tab_labels[i] == "Money Tracker":
-                    trailing = ft.IconButton(
-                        icon=ft.Icons.CHEVRON_RIGHT_ROUNDED, icon_color=PURPLE_TEXT,
-                        tooltip="Money Tracker options", on_click=money_options_from_menu,
-                    )
-                else:
-                    trailing = None
-                rows.append(make_option_row(tab_icons[i], tab_labels[i], tab_icon_colors[i], select_tab(i), trailing))
-
-            def settings_from_menu(e):
-                page.pop_dialog()
-                open_settings_menu(e)
-
-            rows += [
-                ft.Divider(height=1, color="#DDDDDD"),
-                ft.TextButton(content=_menu_row_content(ft.Icons.SETTINGS_ROUNDED, "Settings", "#607D8B"),
-                              on_click=settings_from_menu),
-                ft.Text("Tip: tap the arrow beside Money Tracker for Backup, Restore, PDF export and more.",
-                        color="#888888", size=11),
-            ]
-            show_menu_dialog("Menu", rows, 360)
-
-        money_options_btn = ft.ElevatedButton(
-            content=ft.Row(
-                [ft.Icon(ft.Icons.TUNE_ROUNDED, size=16, color="white"),
-                 ft.Text("Options", color="white", weight=ft.FontWeight.BOLD)],
-                spacing=6, tight=True,
-            ),
-            on_click=lambda e: open_money_options_menu(e),
-            style=ft.ButtonStyle(bgcolor="#2E8B57"),
-        )
-
-        hamburger_menu_btn = ft.Container(
-            content=ft.IconButton(
-                icon=ft.Icons.MENU_ROUNDED,
-                icon_color="white",
-                icon_size=26,
-                on_click=open_more_options_menu,
-                tooltip="Menu",
-            ),
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-            border_radius=30,
-        )
-
-        mt_chart_card = ft.Container(
-            content=mt_chart_container,
-            padding=10, border_radius=15,
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-        )
-
-        mt_breakdown_card = ft.Container(
-            content=mt_breakdown_container,
-            padding=15, border_radius=15,
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-        )
-
-        mt_category_card = ft.Container(
-            content=ft.Column(
-                [
-                    ft.Row(
-                        [
-                            ft.Text("By Category (Net)", color="white", weight=ft.FontWeight.BOLD, size=14),
-                            ft.TextButton(
-                                content=ft.Text("Set Budget", color="#FFD700", weight=ft.FontWeight.BOLD, size=12),
-                                on_click=lambda e: open_budget_dialog(),
-                            ),
-                        ],
-                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                    ),
-                    mt_category_list_view,
-                ],
-                spacing=8,
-            ),
-            padding=15, border_radius=15,
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-        )
-
-        mt_list_card = ft.Container(
-            content=ft.Column(
-                [ft.Text("Transactions (tap to edit)", color="white", weight=ft.FontWeight.BOLD, size=14), mt_search_input, mt_transactions_list_view],
-                spacing=8,
-            ),
-            padding=15, border_radius=15,
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-        )
+                rows.append(make_option_row(ft.Icons.SYNC_ROUNDED, "Bank alerts", "#2E8B57", open_notification_sync_dialog))
+            show_menu_dialog("Money options", rows)
 
         # Don't read captured bank alerts while the app is opening; that runs a few
         # seconds after the first screen is up (see "after_first_screen" below).
@@ -5431,25 +5223,6 @@ async def build_ui(page: ft.Page):
             await apply_recurring_all()  # add rent/salary etc. that fell due while the app was closed
         except Exception:
             pass
-        await refresh_money_ui()
-        await refresh_quick_add_row()
-
-        money_tab_content = ft.Column(
-            controls=[
-                ft.Row([profile_switcher_btn, money_options_btn], alignment=ft.MainAxisAlignment.CENTER, spacing=10, wrap=True), ft.Container(height=10),
-                mt_quick_add_card, ft.Container(height=10),
-                mt_form, ft.Container(height=10),
-                mt_month_nav, ft.Container(height=5),
-                mt_summary_container, ft.Container(height=10),
-                mt_annual_container, ft.Container(height=10),
-                mt_chart_card, ft.Container(height=10),
-                mt_breakdown_card, ft.Container(height=10),
-                mt_category_card, ft.Container(height=10),
-                mt_list_card,
-            ],
-            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-            spacing=10,
-        )
 
         # ==================================================================
         # AJO (ROTATING SAVINGS GROUP) TAB
@@ -5508,12 +5281,12 @@ async def build_ui(page: ft.Page):
                 group["last_shared_at"] = group["updated_at"]
                 await save_ajo_groups(groups_now)
                 await refresh_ajo_ui()
-            page.show_dialog(ft.SnackBar(
+            show_dialog(ft.SnackBar(
                 ft.Text("Group file saved! On WhatsApp send it as a Document (📎 → Document), not as a photo. "
-                        "Members open it with Import Group from File and their copy updates." if file_path else "Cancelled.", color="white"),
+                        "Members open it with Ajo → options → Open a group file, and their copy updates." if file_path else "Cancelled.", color="white"),
                 bgcolor="#8E24AA", duration=ft.Duration(seconds=6), behavior=ft.SnackBarBehavior.FLOATING,
-                margin=ft.Margin.only(bottom=300, left=10, right=10)))
-            page.update()
+                margin=SNACK_MARGIN))
+            redraw()
 
         def group_sync_row(group, is_admin):
             """Admin: reminds you to send members the latest file. Member: shows how fresh your copy is."""
@@ -5557,20 +5330,21 @@ async def build_ui(page: ft.Page):
         def new_ajo_id():
             return str(int(datetime.datetime.now().timestamp() * 1000))
 
-        ajo_group_name_text = ft.Text("No Group Selected", color="white", weight=ft.FontWeight.BOLD, size=14)
-        ajo_switcher_btn = ft.ElevatedButton(
-            content=ft.Row(
-                [ft.Icon(ft.Icons.GROUPS_ROUNDED, size=16, color="white"), ajo_group_name_text, ft.Icon(ft.Icons.ARROW_DROP_DOWN, color="white")],
-                spacing=6, tight=True,
-            ),
-            style=ft.ButtonStyle(bgcolor="#1E88E5"),
-        )
-        ajo_content_area = ft.Container(content=ft.Text("Loading...", color="white"))
+        ajo_now = {"name": "", "admin": True, "exists": False}  # the group on screen (for the top bar)
+        ajo_cards = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
-        def sanitize_for_pdf(text):
-            if not text:
-                return ""
-            return str(text).encode("latin-1", errors="replace").decode("latin-1")
+        def wide_button(text, icon, colour, handler, outlined=False, disabled=False, expand=None):
+            content = ft.Row([ft.Icon(icon, color=colour if outlined else "white", size=18), ft.Text(text, color="white", weight=ft.FontWeight.BOLD, size=14)],
+                             spacing=6, tight=True, alignment=ft.MainAxisAlignment.CENTER)
+            if outlined:
+                return ft.OutlinedButton(content=content, on_click=handler, disabled=disabled, expand=expand,
+                                         style=ft.ButtonStyle(side=ft.BorderSide(1, colour), padding=ft.Padding(left=8, right=8, top=12, bottom=12)))
+            return ft.ElevatedButton(content=content, on_click=handler, disabled=disabled, expand=expand,
+                                     style=ft.ButtonStyle(bgcolor=colour, padding=ft.Padding(left=8, right=8, top=12, bottom=12)))
+
+        def view_only_note():
+            return ft.Row([ft.Icon(ft.Icons.VISIBILITY_ROUNDED, color=GOLD, size=16),
+                           ft.Text("View only. The admin of this group makes the changes.", color=GOLD, size=12, weight=ft.FontWeight.BOLD, expand=True)], spacing=6)
 
         def blend_countdown_color(days_left):
             green = (46, 139, 87)
@@ -5620,9 +5394,7 @@ async def build_ui(page: ft.Page):
             pdf.ln(4)
 
             order = group.get("order", [])
-            round_months = group.get("round_months", [])
             due_day = group.get("due_day", "")
-            month_names_pdf = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 
             if order:
                 pdf.set_font(PF, "B", 12)
@@ -5630,11 +5402,8 @@ async def build_ui(page: ft.Page):
                 pdf.set_font(PF, "", 10)
                 for i, name in enumerate(order):
                     safe_name = _san(name)
-                    month_str = ""
-                    if i < len(round_months):
-                        y_str, m_str = round_months[i].split("-")
-                        month_str = f"{month_names_pdf[int(m_str) - 1]} {y_str}"
-                    due_str = f" (due by the {due_day})" if due_day else ""
+                    month_str = logic.ajo_round_label(group, i)
+                    due_str = f" (due by the {due_day})" if due_day and group.get("every", "month") == "month" else ""
                     pdf.cell(0, 6, f"{i + 1}. {safe_name} - {month_str}{due_str}", ln=True)
                 pdf.ln(4)
 
@@ -5651,15 +5420,10 @@ async def build_ui(page: ft.Page):
                     pdf.set_font(PF, "", 10)
                     pdf.cell(0, 6, f"Collector: {collector}", ln=True)
                     pdf.cell(0, 6, f"Amount So Far: NGN {total_pot:,.2f}", ln=True)
-                    due_day_pdf = group.get("due_day", "")
-                    if due_day_pdf and current_round - 1 < len(round_months):
+                    due_date_pdf = logic.ajo_due_date(group, current_round - 1)
+                    if due_date_pdf:
                         try:
-                            due_y_str, due_m_str = round_months[current_round - 1].split("-")
-                            due_year_pdf, due_month_pdf = int(due_y_str), int(due_m_str)
-                            last_day_pdf = calendar.monthrange(due_year_pdf, due_month_pdf)[1]
-                            safe_due_day_pdf = min(due_day_pdf, last_day_pdf)
-                            actual_due_date_pdf = datetime.date(due_year_pdf, due_month_pdf, safe_due_day_pdf)
-                            days_left_pdf = (actual_due_date_pdf - datetime.date.today()).days
+                            days_left_pdf = (due_date_pdf - datetime.date.today()).days
                             if days_left_pdf > 0:
                                 pdf.cell(0, 6, f"Days Left: {days_left_pdf}", ln=True)
                             elif days_left_pdf == 0:
@@ -5743,38 +5507,44 @@ async def build_ui(page: ft.Page):
                 await save_active_ajo_id(active_group["id"])
 
             if not active_group:
-                ajo_group_name_text.value = "No Group"
-                ajo_content_area.content = ft.Container(
-                    content=ft.Column(
-                        [
-                            ft.Text("You're not in any Ajo group yet.", color="white", size=14, text_align=ft.TextAlign.CENTER),
-                            ft.ElevatedButton("Create Your First Group", on_click=create_ajo_group_dialog, style=ft.ButtonStyle(bgcolor="#8E24AA", color="white")),
-                            ft.Text("or", color="#DDDDDD", size=13),
-                            ft.ElevatedButton(
-                                content=ft.Row([ft.Icon(ft.Icons.DOWNLOAD_ROUNDED, color="white", size=18), ft.Text("Import a Shared Group", color="white", weight=ft.FontWeight.BOLD)], spacing=8, tight=True),
-                                on_click=import_ajo_group,
-                                style=ft.ButtonStyle(bgcolor="#1E88E5"),
-                            ),
-                        ],
-                        horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=15,
-                    ),
-                    padding=20, alignment=ft.Alignment(0, 0),
-                )
-                page.update()
+                ajo_now.update(name="", admin=True, exists=False)
+                paint_top_bar()
+                ajo_cards.controls = [panel([
+                    ft.Row([ft.Icon(ft.Icons.GROUPS_ROUNDED, color="#CE93D8", size=40)], alignment=ft.MainAxisAlignment.CENTER),
+                    ft.Text("You're not in any Ajo group yet", color="white", size=17, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER),
+                    ft.Text("Start a group for your Ajo, Esusu or Adashe. The app draws the order, keeps count of who has paid, "
+                            "and reminds you when a round is due.", color=SOFT_TEXT, size=13, text_align=ft.TextAlign.CENTER),
+                    wide_button("Create a group", ft.Icons.ADD_ROUNDED, "#8E24AA", create_ajo_group_dialog),
+                    wide_button("Open a group file from my admin", ft.Icons.DOWNLOAD_ROUNDED, "#64B5F6", import_ajo_group, outlined=True),
+                ], spacing=12)]
+                redraw()
                 return
 
-            ajo_group_name_text.value = active_group["name"]
             is_admin = active_group.get("is_admin", True)
+            ajo_now.update(name=active_group["name"], admin=is_admin, exists=True)
+            paint_top_bar()
 
             if not active_group.get("order"):
                 members_col = ft.Column([], spacing=6)
-                member_count_text = ft.Text("", color="#FFD700", weight=ft.FontWeight.BOLD, size=13)
+                member_count_text = ft.Text("", color=GOLD, weight=ft.FontWeight.BOLD, size=13)
+                plan_text = ft.Text("", color=SOFT_TEXT, size=12)
 
                 def update_member_count():
                     n = len(active_group.get("members", []))
                     amt = active_group.get("contribution_amount") or 0
-                    pot = f"  ·  Pot per round: ₦{amt * n:,.0f}" if amt and n else ""
-                    member_count_text.value = f"{n} member{'s' if n != 1 else ''}{pot}"
+                    member_count_text.value = f"{n} member{'s' if n != 1 else ''}"
+                    lines = []
+                    if amt and n > 1:
+                        lines.append(f"Each round pays out {naira(amt * n)}.")
+                    try:
+                        first = datetime.date.fromisoformat(active_group.get("pending_due_date") or "")
+                    except ValueError:
+                        first = None
+                    if first and n > 1:
+                        last = logic.ajo_round_dates(first, n, active_group.get("every") or "month")[-1]
+                        lines.append(f"{n} rounds, from {first.day} {first.strftime('%b %Y')} to {last.day} {last.strftime('%b %Y')}.")
+                    plan_text.value = " ".join(lines)
+                    plan_text.visible = bool(lines)
 
                 update_member_count()
 
@@ -5788,18 +5558,17 @@ async def build_ui(page: ft.Page):
                         await refresh_ajo_ui()
                     return _rm
 
-                for i, m in enumerate(active_group.get("members", [])):
-                    members_col.controls.append(
-                        ft.Row(
-                            [
-                                ft.Text(f"{i + 1}. {m}", color="#FFD700", size=15, weight=ft.FontWeight.BOLD),
-                                ft.IconButton(icon=ft.Icons.CLOSE, icon_color="#C62828", icon_size=16, on_click=make_remove_member(i)) if is_admin else ft.Container(width=16),
-                            ],
-                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                        )
-                    )
+                def setup_member_row(i, m):
+                    return ft.Row(
+                        [ft.Container(ft.Text(str(i + 1), color=INK, size=12, weight=ft.FontWeight.BOLD), width=26, height=26, border_radius=13, bgcolor=GOLD, alignment=ft.Alignment(0, 0)),
+                         ft.Text(m, color="white", size=15, weight=ft.FontWeight.BOLD, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)]
+                        + ([ft.IconButton(icon=ft.Icons.CLOSE_ROUNDED, icon_color=MONEY_RED, icon_size=18, on_click=make_remove_member(i), tooltip="Remove")] if is_admin else []),
+                        spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
-                new_member_field = NFTextField(hint_text="Member name", bgcolor="#FFFFFF", color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD), capitalization=ft.TextCapitalization.WORDS, dense=True, expand=True, disabled=not is_admin, max_length=30)
+                for i, m in enumerate(active_group.get("members", [])):
+                    members_col.controls.append(setup_member_row(i, m))
+
+                new_member_field = page_field(hint_text="Type a name, then tap +", capitalization=ft.TextCapitalization.WORDS, expand=True, disabled=not is_admin, max_length=30)
                 new_member_field.on_change = with_length_warning(new_member_field, 30)
 
                 async def add_member(e):
@@ -5815,22 +5584,16 @@ async def build_ui(page: ft.Page):
                         while f"{name} ({n})".lower() in lower_existing:
                             n += 1  # always a brand-new label, even after someone was removed
                         name = f"{name} ({n})"
-                        page.show_dialog(ft.SnackBar(ft.Text(f"Added as \"{name}\" — a second hand for the same person.", color="white"), bgcolor=PURPLE_TEXT, duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
+                        show_dialog(ft.SnackBar(ft.Text(f"Added as \"{name}\" — a second hand for the same person.", color="white"), bgcolor=PURPLE_TEXT, duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
                     existing.append(name)
                     await save_ajo_groups(groups)
                     new_member_field.value = ""
                     new_idx = len(active_group["members"]) - 1
                     members_col.controls.append(
-                        ft.Row(
-                            [
-                                ft.Text(f"{new_idx + 1}. {name}", color="#FFD700", size=15, weight=ft.FontWeight.BOLD),
-                                ft.IconButton(icon=ft.Icons.CLOSE, icon_color="#C62828", icon_size=16, on_click=make_remove_member(new_idx)),
-                            ],
-                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                        )
+                        setup_member_row(new_idx, name)
                     )
                     update_member_count()
-                    page.update()
+                    redraw()
                     try:
                         await new_member_field.focus()  # ready for the next name
                     except Exception:
@@ -5838,12 +5601,9 @@ async def build_ui(page: ft.Page):
 
                 new_member_field.on_submit = add_member  # keyboard ✓ adds the name too
 
-                contribution_field = NFTextField(
-                    label="Contribution per person (₦)", value=str(active_group.get("contribution_amount", "")) if active_group.get("contribution_amount") else "",
-                    keyboard_type=ft.KeyboardType.NUMBER, bgcolor="#FFFFFF", color="black",
-                    text_style=ft.TextStyle(color="black", weight=ft.FontWeight.BOLD),
-                    disabled=not is_admin, max_length=15,
-                )
+                contribution_field = page_field(
+                    value=plain_number(active_group.get("contribution_amount")), hint_text="e.g. 50000",
+                    keyboard_type=ft.KeyboardType.NUMBER, disabled=not is_admin, max_length=15)
                 contribution_field.on_change = with_length_warning(contribution_field, 15)
 
                 async def save_contribution(e):
@@ -5851,7 +5611,7 @@ async def build_ui(page: ft.Page):
                         active_group["contribution_amount"] = to_number(contribution_field.value)
                         await save_ajo_groups(groups)
                         update_member_count()
-                        page.update()
+                        redraw()
                     except (ValueError, TypeError):
                         pass
 
@@ -5866,19 +5626,19 @@ async def build_ui(page: ft.Page):
 
                 due_date_state = {"value": existing_pending_date}
                 due_date_label = ft.Text(
-                    f"First Due: {existing_pending_date.strftime('%d %b %Y')}" if existing_pending_date else "Pick First Payment Due Date",
-                    color=PURPLE_TEXT, size=13, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER,
-                )
+                    existing_pending_date.strftime("%a %d %b %Y") if existing_pending_date else "Pick a date",
+                    color="white", size=15, weight=ft.FontWeight.BOLD, expand=True)
 
                 async def on_due_date_picked(e):
                     picked = e.control.value
                     if picked:
                         d = picked_to_date(picked)
                         due_date_state["value"] = d
-                        due_date_label.value = f"First Due: {d.strftime('%d %b %Y')}"
+                        due_date_label.value = d.strftime("%a %d %b %Y")
                         active_group["pending_due_date"] = d.isoformat()
                         await save_ajo_groups(groups)
-                        page.update()
+                        update_member_count()
+                        redraw()
 
                 due_date_picker = ft.DatePicker(
                     first_date=datetime.datetime.now(),
@@ -5886,14 +5646,41 @@ async def build_ui(page: ft.Page):
                     current_date=datetime.datetime.now(),
                     on_change=on_due_date_picked,
                 )
-                due_date_btn = ft.ElevatedButton(
-                    content=ft.Container(content=due_date_label, width=220),
-                    on_click=lambda e: page.show_dialog(due_date_picker),
-                    style=ft.ButtonStyle(bgcolor="#FFD700"),
-                    disabled=not is_admin,
-                )
+                due_date_btn = ft.Container(
+                    ft.Row([ft.Icon(ft.Icons.EVENT_ROUNDED, color=GOLD, size=20), due_date_label], spacing=10),
+                    on_click=(lambda e: show_dialog(due_date_picker)) if is_admin else None, ink=is_admin, border_radius=12,
+                    bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.WHITE), border=ft.Border.all(1, ft.Colors.with_opacity(0.28, ft.Colors.WHITE)),
+                    padding=ft.Padding(left=14, right=14, top=13, bottom=13))
 
-                MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+                every_row = ft.Row([], spacing=6)
+
+                def paint_every():
+                    now_every = active_group.get("every") or "month"
+
+                    def choose(key):
+                        async def go(e):
+                            active_group["every"] = key
+                            await save_ajo_groups(groups)
+                            paint_every()
+                            update_member_count()
+                            redraw()
+                        return go
+                    every_row.controls = [ft.Container(
+                        ft.Text(label, size=13, weight=ft.FontWeight.BOLD, color=INK if key == now_every else "white", text_align=ft.TextAlign.CENTER),
+                        height=42, expand=True, border_radius=12, alignment=ft.Alignment(0, 0), on_click=choose(key) if is_admin else None, ink=is_admin,
+                        bgcolor=GOLD if key == now_every else ft.Colors.with_opacity(0.10, ft.Colors.WHITE))
+                        for key, label in (("week", "Every week"), ("2weeks", "Every 2 weeks"), ("month", "Every month"))]
+
+                paint_every()
+
+                def plan_rounds(first_due, count):
+                    """What to save about the dates of the rounds, and the words to show for each one.
+                    (round_months and due_day are kept for phones with an older version of the app.)"""
+                    every = active_group.get("every") or "month"
+                    dates = logic.ajo_round_dates(first_due, count, every)
+                    plan = {"every": every, "round_dates": [d.isoformat() for d in dates],
+                            "round_months": [f"{d.year}-{d.month:02d}" for d in dates], "due_day": first_due.day}
+                    return plan, [logic.ajo_round_label(plan, i) for i in range(count)]
 
                 twinkle_active = {"value": False}
 
@@ -5962,14 +5749,15 @@ async def build_ui(page: ft.Page):
                     twinkle_active["value"] = False
                     ajo_draw_overlay_container.visible = False
                     ajo_draw_overlay_container.content = None
-                    page.update()
+                    place_bottom()
+                    redraw()
                     await refresh_ajo_ui()
 
                 async def manual_order_dialog(e):
                     members = list(active_group.get("members", []))
                     if len(members) < 2:
-                        page.show_dialog(ft.SnackBar(ft.Text("Add at least 2 members first.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                        page.update()
+                        show_dialog(ft.SnackBar(ft.Text("Add at least 2 members first.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                        redraw()
                         return
                     try:
                         typed_contribution = to_number(contribution_field.value)
@@ -5979,13 +5767,13 @@ async def build_ui(page: ft.Page):
                         active_group["contribution_amount"] = typed_contribution
                         await save_ajo_groups(groups)
                     if not active_group.get("contribution_amount", 0):
-                        page.show_dialog(ft.SnackBar(ft.Text("Enter the contribution amount per person first.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                        page.update()
+                        show_dialog(ft.SnackBar(ft.Text("Enter the contribution amount per person first.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                        redraw()
                         return
                     due_date = due_date_state.get("value")
                     if not due_date:
-                        page.show_dialog(ft.SnackBar(ft.Text("Pick the first payment due date first.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                        page.update()
+                        show_dialog(ft.SnackBar(ft.Text("Pick the first payment due date first.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                        redraw()
                         return
 
                     selected_order = []
@@ -6007,7 +5795,7 @@ async def build_ui(page: ft.Page):
                                 selected_order.append(name)
                                 remaining.remove(name)
                                 refresh_manual_lists()
-                                page.update()
+                                redraw()
                             return _pick
 
                         def make_undo(name):
@@ -6019,7 +5807,7 @@ async def build_ui(page: ft.Page):
                                 # back in its usual place, not at the bottom
                                 remaining.sort(key=lambda m: members.index(m) if m in members else len(members))
                                 refresh_manual_lists()
-                                page.update()
+                                redraw()
                             return _undo
 
                         def make_delete_remaining(name):
@@ -6037,9 +5825,9 @@ async def build_ui(page: ft.Page):
                                         active_group["members"].remove(name)
                                         await save_ajo_groups(groups)
                                     refresh_manual_lists()
-                                    page.update()
+                                    redraw()
 
-                                page.show_dialog(ft.AlertDialog(
+                                show_dialog(ft.AlertDialog(
                                     modal=True, bgcolor="#FFFFFF",
                                     title=ft.Text(f"Remove {name}?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                                     content=ft.Text(f"{name} will be taken out of this group, not just the order.", color=DARK_TEXT, size=13),
@@ -6069,7 +5857,7 @@ async def build_ui(page: ft.Page):
                     async def confirm_manual_order(e):
                         if remaining or len(selected_order) < 2:
                             manual_error_text.value = "Tap every member above before confirming (at least 2 needed)."
-                            page.update()
+                            redraw()
                             return
                         page.pop_dialog()
                         await reveal_manual_order(list(selected_order), due_date)
@@ -6098,13 +5886,13 @@ async def build_ui(page: ft.Page):
                         ],
                         actions_alignment=ft.MainAxisAlignment.END,
                     )
-                    page.show_dialog(manual_dlg)
+                    show_dialog(manual_dlg)
 
                 async def draw_order(e):
                     members = list(active_group.get("members", []))
                     if len(members) < 2:
-                        page.show_dialog(ft.SnackBar(ft.Text("Add at least 2 members first.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                        page.update()
+                        show_dialog(ft.SnackBar(ft.Text("Add at least 2 members first.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                        redraw()
                         return
                     try:
                         typed_contribution = to_number(contribution_field.value)
@@ -6114,13 +5902,13 @@ async def build_ui(page: ft.Page):
                         active_group["contribution_amount"] = typed_contribution
                         await save_ajo_groups(groups)
                     if not active_group.get("contribution_amount", 0):
-                        page.show_dialog(ft.SnackBar(ft.Text("Enter the contribution amount per person first.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                        page.update()
+                        show_dialog(ft.SnackBar(ft.Text("Enter the contribution amount per person first.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                        redraw()
                         return
                     due_date = due_date_state.get("value")
                     if not due_date:
-                        page.show_dialog(ft.SnackBar(ft.Text("Pick the first payment due date first.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                        page.update()
+                        show_dialog(ft.SnackBar(ft.Text("Pick the first payment due date first.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                        redraw()
                         return
 
                     async def show_recording_reminder():
@@ -6141,7 +5929,7 @@ async def build_ui(page: ft.Page):
                             ],
                             actions_alignment=ft.MainAxisAlignment.END,
                         )
-                        page.show_dialog(reminder_dlg)
+                        show_dialog(reminder_dlg)
 
                     review_rows_col = ft.Column([], spacing=8, scroll=ft.ScrollMode.AUTO, expand=True)  # fills the box and scrolls inside it
 
@@ -6154,7 +5942,7 @@ async def build_ui(page: ft.Page):
                                 members[:] = list(active_group.get("members", []))
                                 build_review_rows()
                                 review_dlg.title = ft.Text(f"Review Members ({len(members)})", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD)
-                                page.update()
+                                redraw()
                             return _delete
 
                         review_rows_col.controls = [
@@ -6173,8 +5961,8 @@ async def build_ui(page: ft.Page):
                     async def proceed_to_reminder(e):
                         if len(members) < 2:
                             page.pop_dialog()
-                            page.show_dialog(ft.SnackBar(ft.Text("Add at least 2 members first.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                            page.update()
+                            show_dialog(ft.SnackBar(ft.Text("Add at least 2 members first.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                            redraw()
                             return
                         page.pop_dialog()
                         await show_recording_reminder()
@@ -6195,20 +5983,14 @@ async def build_ui(page: ft.Page):
                         ],
                         actions_alignment=ft.MainAxisAlignment.END,
                     )
-                    page.show_dialog(review_dlg)
+                    show_dialog(review_dlg)
 
                 async def run_the_draw(due_date):
                     rng = random.SystemRandom()  # OS-level randomness: fair and unpredictable
                     pool = list(active_group.get("members", []))
                     total_n = len(pool)
 
-                    round_months = []
-                    for i in range(total_n):
-                        total = (due_date.month - 1) + i
-                        y = due_date.year + total // 12
-                        m = total % 12 + 1
-                        round_months.append(f"{y}-{m:02d}")
-                    month_labels = [f"{MONTH_NAMES[int(rm.split('-')[1]) - 1]} {rm.split('-')[0]}" for rm in round_months]
+                    plan, month_labels = plan_rounds(due_date, total_n)
                     draw_started = datetime.datetime.now()
 
                     slide_container = ft.Container(
@@ -6221,8 +6003,9 @@ async def build_ui(page: ft.Page):
                     animated_assets, starry_stack = build_starry_background()
                     ajo_draw_overlay_container.content = ft.Stack([starry_stack, slide_container, confetti_layer], expand=True)
                     ajo_draw_overlay_container.visible = True
+                    place_bottom()
                     twinkle_active["value"] = True
-                    page.update()
+                    redraw()
                     asyncio.create_task(twinkle_stars(animated_assets))
 
                     def play(sound):
@@ -6313,14 +6096,14 @@ async def build_ui(page: ft.Page):
                         spacing=6, expand=True, scroll=ft.ScrollMode.AUTO,
                     )
                     render_bowl()
-                    page.update()
+                    redraw()
                     await start_draw_music()
                     await asyncio.sleep(0.8)  # let the groove kick in before the first spin
 
                     members = []
                     for i in range(total_n):
                         header_pos.value = f"Drawing position #{i + 1} of {total_n}"
-                        header_month.value = f"Collects in {month_labels[i]}"
+                        header_month.value = f"Collects {'in' if plan['every'] == 'month' else 'on'} {month_labels[i]}"
 
                         if len(pool) == 1:
                             winner = pool[0]
@@ -6353,7 +6136,7 @@ async def build_ui(page: ft.Page):
                         reel_box.scale = 1.15
                         drawn_col.controls.append(ft.Text(f"{i + 1}. {winner}  —  {month_labels[i]}", color="white", size=13, weight=ft.FontWeight.BOLD))
                         render_bowl()
-                        page.update()
+                        redraw()
                         if not skip["value"]:
                             play(reveal_ding_sound)
                             play(cheer_sound)
@@ -6366,8 +6149,7 @@ async def build_ui(page: ft.Page):
                     confetti_layer.controls = []
 
                     active_group["order"] = members
-                    active_group["round_months"] = round_months
-                    active_group["due_day"] = due_date.day
+                    active_group.update(plan)
                     active_group["current_round"] = 1
                     active_group["payments"] = {"1": {m: False for m in members if m != members[0]}}
                     active_group["history"] = []
@@ -6376,7 +6158,7 @@ async def build_ui(page: ft.Page):
 
                     slide_container.opacity = 0
                     slide_container.scale = 0.9
-                    page.update()
+                    redraw()
                     await asyncio.sleep(0.3)
 
                     summary_chips = [
@@ -6414,7 +6196,7 @@ async def build_ui(page: ft.Page):
                     )
                     slide_container.opacity = 1
                     slide_container.scale = 1
-                    page.update()
+                    redraw()
                     await stop_draw_music()
                     if draw_sound["on"]:
                         try:
@@ -6424,12 +6206,7 @@ async def build_ui(page: ft.Page):
                             pass
 
                 async def reveal_manual_order(chosen_order, due_date):
-                    round_months = []
-                    for i in range(len(chosen_order)):
-                        total = (due_date.month - 1) + i
-                        y = due_date.year + total // 12
-                        mth = total % 12 + 1
-                        round_months.append(f"{y}-{mth:02d}")
+                    plan, month_labels = plan_rounds(due_date, len(chosen_order))
 
                     slide_container = ft.Container(
                         content=None,
@@ -6444,8 +6221,9 @@ async def build_ui(page: ft.Page):
                     animated_assets, starry_stack = build_starry_background()
                     ajo_draw_overlay_container.content = ft.Stack([starry_stack, slide_container], expand=True)
                     ajo_draw_overlay_container.visible = True
+                    place_bottom()
                     twinkle_active["value"] = True
-                    page.update()
+                    redraw()
                     asyncio.create_task(twinkle_stars(animated_assets))
 
                     await start_draw_music()
@@ -6453,18 +6231,13 @@ async def build_ui(page: ft.Page):
                         [ft.Text("📝 Confirming Your Arrangement", color="#FFD700", weight=ft.FontWeight.BOLD, size=22, text_align=ft.TextAlign.CENTER)],
                         horizontal_alignment=ft.CrossAxisAlignment.CENTER, alignment=ft.MainAxisAlignment.CENTER, expand=True,
                     )
-                    page.update()
+                    redraw()
                     await asyncio.sleep(1.2)
-
-                    month_labels = []
-                    for i in range(len(chosen_order)):
-                        y_str, m_str = round_months[i].split("-")
-                        month_labels.append(f"{MONTH_NAMES[int(m_str) - 1]} {y_str}")
 
                     for i, name in enumerate(chosen_order):
                         slide_container.opacity = 0
                         slide_container.scale = 0.9
-                        page.update()
+                        redraw()
                         await asyncio.sleep(0.3)
                         slide_container.content = ft.Column(
                             [
@@ -6476,7 +6249,7 @@ async def build_ui(page: ft.Page):
                         )
                         slide_container.opacity = 1
                         slide_container.scale = 1
-                        page.update()
+                        redraw()
                         try:
                             asyncio.create_task(dice_tick_sound.play())
                         except Exception:
@@ -6484,8 +6257,7 @@ async def build_ui(page: ft.Page):
                         await asyncio.sleep(1.1)
 
                     active_group["order"] = chosen_order
-                    active_group["round_months"] = round_months
-                    active_group["due_day"] = due_date.day
+                    active_group.update(plan)
                     active_group["current_round"] = 1
                     active_group["payments"] = {"1": {m: False for m in chosen_order if m != chosen_order[0]}}
                     active_group["history"] = []
@@ -6494,7 +6266,7 @@ async def build_ui(page: ft.Page):
 
                     slide_container.opacity = 0
                     slide_container.scale = 0.9
-                    page.update()
+                    redraw()
                     await asyncio.sleep(0.3)
 
                     summary_chips = [
@@ -6518,7 +6290,7 @@ async def build_ui(page: ft.Page):
                     )
                     slide_container.opacity = 1
                     slide_container.scale = 1
-                    page.update()
+                    redraw()
                     await stop_draw_music()
                     if draw_sound["on"]:
                         try:
@@ -6536,7 +6308,7 @@ async def build_ui(page: ft.Page):
                         await save_ajo_groups(groups)
                         await refresh_ajo_ui()
 
-                    page.show_dialog(ft.AlertDialog(
+                    show_dialog(ft.AlertDialog(
                         modal=True, bgcolor="#FFFFFF",
                         title=ft.Text("Discard the setup?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                         content=ft.Text("All members, the contribution amount and the due date you entered will be cleared.",
@@ -6550,61 +6322,38 @@ async def build_ui(page: ft.Page):
 
                 has_something_to_discard = bool(active_group.get("members")) or bool(active_group.get("contribution_amount"))
 
-                ajo_content_area.content = ft.Container(
-                    content=ft.Column(
-                        [
-                            ft.Row(
-                                [
-                                    ft.Text("Set Up Your Group", color="white", weight=ft.FontWeight.BOLD, size=15),
-                                    ft.TextButton(
-                                        content=ft.Row([ft.Icon(ft.Icons.UNDO_ROUNDED, color=MONEY_RED, size=14), ft.Text("Discard", color=MONEY_RED, size=12)], spacing=4),
-                                        on_click=discard_setup,
-                                    ) if (is_admin and has_something_to_discard) else ft.Container(width=0),
-                                ],
-                                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                            ),
-                            ft.Container(
-                                content=ft.Text("👁 View Only — Only the Admin can edit this group", color="#FFD700", size=11, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER),
-                            ) if not is_admin else ft.Container(height=0),
-                            group_sync_row(active_group, is_admin) if not is_admin else ft.Container(height=0),
-                            contribution_field,
-                            due_date_btn,
-                            ft.Divider(height=1, color="#4B0082"),
-                            ft.Row([ft.Text("Members", color="white", weight=ft.FontWeight.BOLD, size=13), member_count_text],
-                                   alignment=ft.MainAxisAlignment.SPACE_BETWEEN, wrap=True),
-                            members_col,
-                            ft.Row([new_member_field, ft.IconButton(icon=ft.Icons.ADD_CIRCLE_ROUNDED, icon_color="#2E8B57", icon_size=28, on_click=add_member, disabled=not is_admin)]),
-                            ft.Divider(height=1, color="#4B0082"),
-                            ft.ElevatedButton(
-                                content=ft.Row([ft.Icon(ft.Icons.CASINO_ROUNDED, color="white", size=18), ft.Text("Draw Order", color="white", weight=ft.FontWeight.BOLD)], spacing=6, tight=True),
-                                on_click=draw_order,
-                                style=ft.ButtonStyle(bgcolor="#8E24AA"),
-                                disabled=not is_admin,
-                            ),
-                            ft.ElevatedButton(
-                                content=ft.Row([ft.Icon(ft.Icons.EDIT_NOTE_ROUNDED, color="white", size=18), ft.Text("Set Order Manually", color="white", weight=ft.FontWeight.BOLD)], spacing=6, tight=True),
-                                on_click=manual_order_dialog,
-                                style=ft.ButtonStyle(bgcolor="#1E88E5"),
-                                disabled=not is_admin,
-                            ),
-                        ],
-                        spacing=12,
-                    ),
-                    padding=15, border_radius=15,
-                    bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-                )
-                page.update()
-                try:
-                    await new_member_field.focus()
-                except Exception:
-                    pass
+                discard = [ft.TextButton(content=ft.Text("Clear", color=MONEY_RED, size=13, weight=ft.FontWeight.BOLD), on_click=discard_setup)] \
+                    if is_admin and has_something_to_discard else []
+                ajo_cards.controls = [
+                    *([panel([view_only_note(), group_sync_row(active_group, is_admin)])] if not is_admin else []),
+                    panel([
+                        ft.Row([ft.Text("Set up your group", color="white", weight=ft.FontWeight.BOLD, size=16, expand=True)] + discard),
+                        field_with_caption("How much does each member pay? (₦)", contribution_field),
+                        field_with_caption("How often?", every_row),
+                        field_with_caption("First payment day", due_date_btn),
+                        plan_text,
+                    ], spacing=14),
+                    panel([
+                        ft.Row([ft.Text("Members", color="white", weight=ft.FontWeight.BOLD, size=16, expand=True), member_count_text]),
+                        members_col,
+                        *([ft.Row([new_member_field, ft.IconButton(icon=ft.Icons.ADD_CIRCLE_ROUNDED, icon_color=MONEY_GREEN, icon_size=34, on_click=add_member, tooltip="Add this member")],
+                                  spacing=4)] if is_admin else []),
+                    ], spacing=10),
+                    *([panel([
+                        ft.Text("Who collects first?", color="white", weight=ft.FontWeight.BOLD, size=16),
+                        ft.Text("Let the app draw the names live, or type the order your group agreed.", color=SOFT_TEXT, size=13),
+                        wide_button("Draw the order live", ft.Icons.CASINO_ROUNDED, "#8E24AA", draw_order),
+                        wide_button("Set the order myself", ft.Icons.EDIT_NOTE_ROUNDED, "#64B5F6", manual_order_dialog, outlined=True),
+                    ], spacing=10)] if is_admin else []),
+                ]
+                redraw()
                 return
 
             def owing_card():
                 """Members who hadn't paid when the admin moved on. The admin ticks them when they pay."""
                 owing = logic.ajo_still_owing(active_group)
                 if not owing:
-                    return ft.Container(height=0)
+                    return None
 
                 def make_paid_late(item):
                     async def _paid(e):
@@ -6618,7 +6367,6 @@ async def build_ui(page: ft.Page):
                                 break
                         await save_ajo_groups(groups)
                         await refresh_ajo_ui()
-                        await refresh_home_ui()
                         snack(f"{item['member']}'s payment for round {item['round']} is recorded.", color="#2E8B57")
                     return _paid
 
@@ -6631,8 +6379,17 @@ async def build_ui(page: ft.Page):
                         + ([ft.OutlinedButton(content=ft.Text("Has paid", color=MONEY_GREEN, weight=ft.FontWeight.BOLD, size=12),
                                               on_click=make_paid_late(item), style=ft.ButtonStyle(side=ft.BorderSide(1, MONEY_GREEN)))] if is_admin else []),
                         spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER))
-                return ft.Container(ft.Column(rows, spacing=8, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
-                                    padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.18, ft.Colors.RED))
+                return panel(rows, spacing=10)
+
+            def collected_card():
+                """Who has had their turn, and how much they got."""
+                rows = [ft.Row([ft.Icon(ft.Icons.EMOJI_EVENTS_ROUNDED, color=GOLD, size=18),
+                                ft.Text(h.get("collector", ""), color="white", size=14, weight=ft.FontWeight.BOLD, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                                ft.Text(f"Round {h.get('round')}", color=SOFT_TEXT, size=12),
+                                ft.Text(naira(h.get("amount")), color=GOLD, size=14, weight=ft.FontWeight.BOLD)], spacing=8)
+                        for h in active_group.get("history", [])]
+                return panel([ft.Text(f"Already collected ({len(rows)})", color="white", weight=ft.FontWeight.BOLD, size=15)]
+                             + (rows or [ft.Text("No one has collected yet.", color=SOFT_TEXT, size=13)]), spacing=10)
 
             # Group has an order set — show round tracker
             order = active_group["order"]
@@ -6640,11 +6397,6 @@ async def build_ui(page: ft.Page):
             contribution = active_group.get("contribution_amount", 0)
 
             if current_round > len(order):
-                history_rows = [
-                    ft.Text(f"Round {h['round']}: {h['collector']} collected ₦{h['amount']:,.2f}", color="white", size=13)
-                    for h in active_group.get("history", [])
-                ]
-
                 async def save_history(e):
                     active_group.setdefault("past_cycles", []).append({
                         "history": list(active_group.get("history", [])),
@@ -6663,45 +6415,31 @@ async def build_ui(page: ft.Page):
                     await save_ajo_groups(groups)
                     await refresh_ajo_ui()
 
-                ajo_content_area.content = ft.Container(
-                    content=ft.Column(
-                        [
-                            ft.Text("🎉 This Ajo Cycle is Complete!", color="#FFD700", weight=ft.FontWeight.BOLD, size=17, text_align=ft.TextAlign.CENTER),
-                            ft.Text("Everyone has collected their round.", color="white", size=13, text_align=ft.TextAlign.CENTER),
-                            owing_card(),
-                            ft.Divider(height=1, color=ft.Colors.with_opacity(0.2, ft.Colors.WHITE)),
-                            ft.Text("History", color="white", weight=ft.FontWeight.BOLD, size=13),
-                            ft.Column(history_rows, spacing=6),
-                            ft.Divider(height=1, color="#4B0082"),
-                            ft.Text(
-                                "Tap 'Save History' to archive this cycle and get a fresh setup screen for your next cycle. To reuse this arrangement, go to the group switcher → 'Past Cycles' and tap 'Launch This Arrangement'.",
-                                color="#FFD700", size=11, text_align=ft.TextAlign.CENTER,
-                            ) if is_admin else ft.Container(height=0),
-                            ft.ElevatedButton(
-                                content=ft.Row([ft.Icon(ft.Icons.SAVE_ROUNDED, color="white", size=18), ft.Text("Save History", color="white", weight=ft.FontWeight.BOLD)], spacing=6, tight=True),
-                                on_click=save_history,
-                                style=ft.ButtonStyle(bgcolor="#8E24AA"),
-                                disabled=not is_admin,
-                            ) if is_admin else ft.Container(height=0),
-                        ],
-                        spacing=12, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                    ),
-                    padding=15, border_radius=15,
-                    bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-                )
-                page.update()
+                owing_now = owing_card()
+                ajo_cards.controls = [
+                    panel([
+                        ft.Row([ft.Icon(ft.Icons.CELEBRATION_ROUNDED, color=GOLD, size=44)], alignment=ft.MainAxisAlignment.CENTER),
+                        ft.Text("This Ajo cycle is complete!", color=GOLD, weight=ft.FontWeight.W_800, size=19, text_align=ft.TextAlign.CENTER),
+                        ft.Text("Everyone has collected their round.", color="white", size=14, text_align=ft.TextAlign.CENTER),
+                    ] + ([
+                        wide_button("Save it and start a new cycle", ft.Icons.REPLAY_ROUNDED, "#8E24AA", save_history),
+                        ft.Text("The finished cycle moves to Past cycles, where you can use the same arrangement again.", color=SOFT_TEXT, size=12,
+                                text_align=ft.TextAlign.CENTER)] if is_admin else [group_sync_row(active_group, is_admin)]), spacing=10),
+                    *([owing_now] if owing_now else []),
+                    collected_card(),
+                ]
+                redraw()
                 return
 
             collector = order[current_round - 1]
             payments = active_group.setdefault("payments", {}).setdefault(str(current_round), {m: False for m in order if m != collector})
 
-            MONTH_NAMES_DISPLAY = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
             round_months = active_group.get("round_months", [])
 
             async def edit_order_dialog(e):
                 if paid_count > 0:
-                    page.show_dialog(ft.SnackBar(ft.Text("⚠️ Payment has already been done currently.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                    page.update()
+                    show_dialog(ft.SnackBar(ft.Text("⚠️ Payment has already been done currently.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                    redraw()
                     return
                 already_collected = list(order[:current_round - 1])
                 pending = list(order[current_round - 1:])
@@ -6716,7 +6454,7 @@ async def build_ui(page: ft.Page):
                                 if idx > 0:
                                     pending[idx - 1], pending[idx] = pending[idx], pending[idx - 1]
                                     build_edit_list()
-                                    page.update()
+                                    redraw()
                             return _up
 
                         def make_move_down(idx):
@@ -6724,19 +6462,19 @@ async def build_ui(page: ft.Page):
                                 if idx < len(pending) - 1:
                                     pending[idx + 1], pending[idx] = pending[idx], pending[idx + 1]
                                     build_edit_list()
-                                    page.update()
+                                    redraw()
                             return _down
 
                         def make_delete(idx):
                             def _del(e):
                                 if len(pending) <= 1:
                                     edit_error_text.value = "At least one pending member must remain."
-                                    page.update()
+                                    redraw()
                                     return
                                 pending.pop(idx)
                                 edit_error_text.value = ""
                                 build_edit_list()
-                                page.update()
+                                redraw()
                             return _del
 
                         rows.append(
@@ -6762,23 +6500,21 @@ async def build_ui(page: ft.Page):
                 async def save_edit_order(e):
                     if not pending:
                         edit_error_text.value = "At least one pending member must remain."
-                        page.update()
+                        redraw()
                         return
                     deleted_members = set(order[current_round - 1:]) - set(pending)
 
                     new_full_order = already_collected + pending
-                    new_round_months = list(round_months[:current_round - 1])
-                    if round_months and current_round - 1 < len(round_months):
-                        start_y, start_m = round_months[current_round - 1].split("-")
-                        start_y, start_m = int(start_y), int(start_m)
-                    else:
-                        today_now = datetime.date.today()
-                        start_y, start_m = today_now.year, today_now.month
-                    for i in range(len(pending)):
-                        total = (start_m - 1) + i
-                        y = start_y + total // 12
-                        mth = total % 12 + 1
-                        new_round_months.append(f"{y}-{mth:02d}")
+                    # The dates belong to the rounds, not to the people, so they stay; the list only gets
+                    # shorter when somebody is removed.
+                    count = len(new_full_order)
+                    new_round_months = list(round_months[:count])
+                    while len(new_round_months) < count:  # a group without saved dates: carry on from this month
+                        last = new_round_months[-1] if new_round_months else None
+                        y, m = (int(x) for x in last.split("-")) if last else prev_month(datetime.date.today().year, datetime.date.today().month)
+                        new_round_months.append(f"{y + m // 12}-{m % 12 + 1:02d}")
+                    if active_group.get("round_dates"):
+                        active_group["round_dates"] = active_group["round_dates"][:count]
 
                     for deleted_name in deleted_members:
                         for round_key in list(active_group.get("payments", {}).keys()):
@@ -6815,46 +6551,10 @@ async def build_ui(page: ft.Page):
                     ],
                     actions_alignment=ft.MainAxisAlignment.END,
                 )
-                page.show_dialog(edit_dlg)
+                show_dialog(edit_dlg)
 
-            due_day = active_group.get("due_day", "")
-            countdown_text = ""
-            countdown_color = MONEY_GREEN
-            countdown_fill_ratio = 1.0
-            if current_round - 1 < len(round_months):
-                y_str, m_str = round_months[current_round - 1].split("-")
-                round_month_display = f"{MONTH_NAMES_DISPLAY[int(m_str) - 1]} {y_str}"
-                if due_day:
-                    if due_day in (1, 21, 31):
-                        suffix = "st"
-                    elif due_day in (2, 22):
-                        suffix = "nd"
-                    elif due_day in (3, 23):
-                        suffix = "rd"
-                    else:
-                        suffix = "th"
-                    round_month_display += f" — Due by the {due_day}{suffix}"
-
-                    try:
-                        due_year, due_month = int(y_str), int(m_str)
-                        last_day_of_month = calendar.monthrange(due_year, due_month)[1]
-                        safe_due_day = min(due_day, last_day_of_month)
-                        actual_due_date = datetime.date(due_year, due_month, safe_due_day)
-                        days_left = (actual_due_date - datetime.date.today()).days
-                        countdown_color = MONEY_RED if days_left <= 0 else ("#FFB74D" if days_left <= 7 else MONEY_GREEN)
-                        countdown_fill_ratio = max(0.05, min(1.0, days_left / 30))
-                        if days_left > 1:
-                            countdown_text = f"⏰ {days_left} days left"
-                        elif days_left == 1:
-                            countdown_text = "⏰ 1 day left"
-                        elif days_left == 0:
-                            countdown_text = "⏰ Due today!"
-                        else:
-                            countdown_text = f"⚠️ Overdue by {abs(days_left)} day{'s' if abs(days_left) != 1 else ''}"
-                    except Exception:
-                        pass
-            else:
-                round_month_display = ""
+            due = logic.ajo_due_date(active_group, current_round - 1)
+            days_left = (due - datetime.date.today()).days if due else None
 
             def make_toggle_paid(member):
                 async def _toggle(e):
@@ -6865,41 +6565,19 @@ async def build_ui(page: ft.Page):
                     await refresh_ajo_ui()
                 return _toggle
 
-            def build_member_row(m, paid):
-                member_idx = order.index(m)
-                member_month_display = ""
-                if member_idx < len(round_months):
-                    my_y, my_m = round_months[member_idx].split("-")
-                    member_month_display = f"{MONTH_NAMES_DISPLAY[int(my_m) - 1]} {my_y}"
+            def member_row(m, paid):
+                idx = order.index(m)
+                when = logic.ajo_round_label(active_group, idx, short=True)
                 return ft.Container(
-                    content=ft.Row(
-                        [
-                            ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED if paid else ft.Icons.RADIO_BUTTON_UNCHECKED, color=MONEY_GREEN if paid else "#DDDDDD", size=22),
-                            ft.Container(
-                                content=ft.Text(m, color=MONEY_GREEN if paid else "white", size=14, weight=ft.FontWeight.BOLD),
-                                width=110,
-                            ),
-                            ft.Icon(ft.Icons.ARROW_FORWARD_ROUNDED, color="#FFD700", size=14),
-                            ft.Text(member_month_display, color="#FFD700", size=12, weight=ft.FontWeight.BOLD),
-                        ],
-                        alignment=ft.MainAxisAlignment.START,
-                        spacing=10,
-                    ),
-                    on_click=make_toggle_paid(m) if is_admin else None,
-                    padding=ft.Padding(top=8, bottom=8, left=4, right=4),
-                    ink=is_admin,
-                )
+                    ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED if paid else ft.Icons.RADIO_BUTTON_UNCHECKED, color=MONEY_GREEN if paid else "#DDDDDD", size=26),
+                            ft.Text(m, color="white", size=15, weight=ft.FontWeight.BOLD, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                            ft.Text((("Collected " if idx < current_round - 1 else "Collects ") + when) if when else "", color=SOFT_TEXT, size=12)],
+                           spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    on_click=make_toggle_paid(m) if is_admin else None, ink=is_admin, border_radius=10,
+                    padding=ft.Padding(left=2, right=2, top=7, bottom=7))
 
-            unpaid_rows = []
-            paid_rows = []
-            for m in order:
-                if m == collector:
-                    continue
-                paid = payments.get(m, False)
-                target = paid_rows if paid else unpaid_rows
-                if target:
-                    target.append(ft.Divider(height=1, color=ft.Colors.with_opacity(0.15, ft.Colors.WHITE)))
-                target.append(build_member_row(m, paid))
+            unpaid_rows = [member_row(m, False) for m in order if m != collector and not payments.get(m)]
+            paid_rows = [member_row(m, True) for m in order if m != collector and payments.get(m)]
 
             paid_count = sum(1 for v in payments.values() if v)
             total_pot = contribution * (1 + paid_count)
@@ -6915,7 +6593,7 @@ async def build_ui(page: ft.Page):
                     page.pop_dialog()
                     await do_advance(missing)
 
-                page.show_dialog(ft.AlertDialog(
+                show_dialog(ft.AlertDialog(
                     scrollable=True, modal=True, bgcolor="#FFFFFF",
                     title=ft.Text(f"{len(missing)} member{'s have' if len(missing) != 1 else ' has'} not paid", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                     content=ft.Text(
@@ -6949,95 +6627,71 @@ async def build_ui(page: ft.Page):
                 await refresh_ajo_ui()
                 if next_round <= len(order):
                     next_collector = order[next_round - 1]
-                    page.show_dialog(ft.SnackBar(ft.Text(f"➡️ Next up: {next_collector} — contribute for their round!", color="white"), bgcolor="#8E24AA", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
+                    show_dialog(ft.SnackBar(ft.Text(f"➡️ Next up: {next_collector} — contribute for their round!", color="white"), bgcolor="#8E24AA", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
                 else:
-                    page.show_dialog(ft.SnackBar(ft.Text("🎉 That was the last round — the cycle is complete!", color="white"), bgcolor="#FFD700", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                page.update()
+                    show_dialog(ft.SnackBar(ft.Text("🎉 That was the last round — the cycle is complete!", color="white"), bgcolor="#FFD700", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                redraw()
 
-            ajo_content_area.content = ft.Container(
-                content=ft.Column(
-                    [
-                        ft.Text("👁 View Only — Only the Admin can edit this group", color="#FFD700", size=11, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER) if not is_admin else ft.Container(height=0),
-                        group_sync_row(active_group, is_admin),
-                        ft.Text(f"Round {current_round} of {len(order)}", color="white", weight=ft.FontWeight.BOLD, size=14, text_align=ft.TextAlign.CENTER),
-                        ft.Text(round_month_display, color="#FFD700", size=12, text_align=ft.TextAlign.CENTER) if round_month_display else ft.Container(height=0),
-                        ft.Text(countdown_text, color=countdown_color, size=14, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER) if countdown_text else ft.Container(height=0),
-                        ft.Stack(
-                            [
-                                ft.Container(
-                                    width=220, height=10,
-                                    border_radius=5,
-                                    gradient=ft.LinearGradient(
-                                        begin=ft.Alignment(-1, 0), end=ft.Alignment(1, 0),
-                                        colors=["#2E8B57", "#FFD700", "#C62828"],
-                                    ),
-                                ),
-                                ft.Container(
-                                    left=max(0, min(212, 220 * (1 - countdown_fill_ratio) - 4)),
-                                    top=-3,
-                                    width=8, height=16,
-                                    bgcolor="white",
-                                    border_radius=4,
-                                    animate_position=ft.Animation(400, ft.AnimationCurve.EASE_OUT),
-                                ),
-                            ],
-                            width=220, height=10,
-                        ) if countdown_text else ft.Container(height=0),
-                        ft.Container(
-                            content=ft.Column(
-                                [
-                                    ft.Text(f"👑 {collector} collects", color="#FFD54F", weight=ft.FontWeight.BOLD, size=16, text_align=ft.TextAlign.CENTER),
-                                    ft.Text(fmt_money(contribution * len(order), 0), color="white", weight=ft.FontWeight.W_800, size=28, text_align=ft.TextAlign.CENTER),
-                                    ft.Text(f"{fmt_money(total_pot, 0)} in so far, {fmt_money(contribution, 0)} each", color="#DDDDDD", size=13, text_align=ft.TextAlign.CENTER),
-                                ],
-                                horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=2,
-                            ),
-                            padding=15, border_radius=12,
-                            bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.WHITE),
-                            alignment=ft.Alignment(0, 0),
-                        ),
-                        owing_card(),
-                        ft.Text(f"⏳ Unpaid ({len(order) - 1 - paid_count})", color=MONEY_RED, weight=ft.FontWeight.BOLD, size=14),
-                        ft.Container(
-                            content=ft.Column(unpaid_rows, spacing=2) if unpaid_rows else ft.Text("Everyone has paid! 🎉", color=MONEY_GREEN, size=13),
-                            padding=10, border_radius=10,
-                            bgcolor=ft.Colors.with_opacity(0.25, ft.Colors.RED),
-                        ),
-                        ft.Text(f"✅ Paid ({paid_count})", color=MONEY_GREEN, weight=ft.FontWeight.BOLD, size=14),
-                        ft.Container(
-                            content=ft.Column(paid_rows, spacing=2) if paid_rows else ft.Text("No one has paid yet.", color="#DDDDDD", size=13),
-                            padding=10, border_radius=10,
-                            bgcolor=ft.Colors.with_opacity(0.2, ft.Colors.GREEN),
-                        ),
-                        ft.Text(f"👑 Already Collected ({len(active_group.get('history', []))})", color="#FFD700", weight=ft.FontWeight.BOLD, size=13),
-                        ft.Container(
-                            content=ft.Column(
-                                [ft.Text(f"{h['collector']} — Round {h['round']} (₦{h['amount']:,.2f})", color="#FFD700", size=13, weight=ft.FontWeight.BOLD) for h in active_group.get("history", [])],
-                                spacing=6,
-                            ) if active_group.get("history") else ft.Text("No one has collected yet.", color="#DDDDDD", size=13),
-                            padding=10, border_radius=10,
-                            bgcolor=ft.Colors.with_opacity(0.2, ft.Colors.AMBER),
-                        ),
-                        ft.ElevatedButton(
-                            content=ft.Row([ft.Icon(ft.Icons.IOS_SHARE_ROUNDED, color="white", size=16), ft.Text("Share as Picture", color="white", weight=ft.FontWeight.BOLD)], spacing=6, tight=True),
-                            on_click=lambda e: share_ajo_round(active_group),
-                            style=ft.ButtonStyle(bgcolor="#8E24AA"),
-                        ),
-                        ft.ElevatedButton(
-                            content=ft.Row([ft.Icon(ft.Icons.EDIT_NOTE_ROUNDED, color="white", size=16), ft.Text("Edit Order", color="white", weight=ft.FontWeight.BOLD)], spacing=6, tight=True),
-                            on_click=edit_order_dialog,
-                            style=ft.ButtonStyle(bgcolor="#1E88E5"),
-                            disabled=not is_admin,
-                        ) if is_admin else ft.Container(height=0),
-                        ft.ElevatedButton("Advance to Next Round", on_click=advance_round, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"), disabled=not is_admin),
-                    ],
-                    spacing=10,
-                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                ),
-                padding=15, border_radius=15,
-                bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-            )
-            page.update()
+            async def remind_on_whatsapp(e):
+                """One message for the group chat: who still has to pay, how much, and by when."""
+                missing = [m for m in order if m != collector and not payments.get(m)]
+                lines = [f"*{active_group['name']}*, round {current_round} of {len(order)}", f"{collector} collects {fmt_money(contribution * len(order), 0)}."]
+                if due:
+                    day = f"{due.strftime('%A')} {due.day} {due.strftime('%B')}"
+                    lines.append(f"Payment was due on {day}." if days_left < 0 else ("Payment is due today." if days_left == 0 else f"Payment is due on {day} ({days_left} day{'s' if days_left != 1 else ''} left)."))
+                lines += ["", f"Yet to pay {fmt_money(contribution, 0)}:"] + [f"• {m}" for m in missing]
+                late = logic.ajo_still_owing(active_group)
+                if late:
+                    lines += ["", "Still owing from earlier rounds:"] + [f"• {o['member']}: {fmt_money(o['amount'], 0)} to {o['collector']} (round {o['round']})" for o in late]
+                lines += ["", "Please pay on time so everybody collects in full. Thank you."]
+                await send_on_whatsapp("\n".join(lines))
+
+            n_pay = len(order) - 1
+            hero = [
+                ft.Row([ft.Text(f"Round {current_round} of {len(order)}", color=SOFT_TEXT, size=13, expand=True),
+                        ft.Text(logic.ajo_round_label(active_group, current_round - 1), color=GOLD, size=13, weight=ft.FontWeight.BOLD)]),
+                ft.Row([ft.Icon(ft.Icons.EMOJI_EVENTS_ROUNDED, color=GOLD, size=22), ft.Text(f"{collector} collects", color=GOLD, weight=ft.FontWeight.BOLD, size=17, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)], spacing=6),
+                ft.Text(naira(contribution * len(order)), color="white", weight=ft.FontWeight.W_800, size=36),
+                ui_progress_bar(paid_count / n_pay * 100.0 if n_pay else 0, "#AB47BC"),
+                ft.Row([ft.Text(f"{paid_count} of {n_pay} have paid", color="white", size=13, weight=ft.FontWeight.BOLD, expand=True),
+                        ft.Text(f"{naira(total_pot)} in so far", color=SOFT_TEXT, size=13)]),
+            ]
+            if due:
+                tone = MONEY_RED if days_left <= 0 else ("#FFB74D" if days_left <= 7 else MONEY_GREEN)
+                span = {"week": 7, "2weeks": 14}.get(active_group.get("every"), 30)
+                gone = 1 - max(0.0, min(1.0, days_left / span))
+                hero += [
+                    ft.Container(height=2),
+                    ft.Row([ft.Icon(ft.Icons.ALARM_ROUNDED if days_left >= 0 else ft.Icons.WARNING_ROUNDED, color=tone, size=18),
+                            ft.Text(due_phrase(days_left), color=tone, size=15, weight=ft.FontWeight.W_800, expand=True),
+                            ft.Text(f"{due.strftime('%a')} {due.day} {due.strftime('%b %Y')}", color="white", size=13, weight=ft.FontWeight.BOLD)], spacing=6),
+                    # green is far away, red is close; the white mark is today
+                    ft.Stack([
+                        ft.Container(height=10, border_radius=5, left=0, right=0, top=4,
+                                     gradient=ft.LinearGradient(begin=ft.Alignment(-1, 0), end=ft.Alignment(1, 0), colors=["#2E8B57", "#FFD700", "#C62828"])),
+                        ft.Container(ft.Row([ft.Container(expand=int(gone * 1000) + 1, height=18), ft.Container(width=8, height=18, border_radius=4, bgcolor="white"),
+                                             ft.Container(expand=int((1 - gone) * 1000) + 1, height=18)], spacing=0), left=0, right=0, top=0)], height=18),
+                ]
+            owing_now = owing_card()
+            everyone_paid = not unpaid_rows
+            ajo_cards.controls = [
+                panel(([view_only_note()] if not is_admin else []) + hero, spacing=8),
+                panel([
+                    ft.Text("Everyone has paid!" if everyone_paid else f"Yet to pay ({len(unpaid_rows)})", color=MONEY_GREEN if everyone_paid else MONEY_RED, weight=ft.FontWeight.BOLD, size=15),
+                    *([ft.Text("Tap a name when the money comes in.", color=SOFT_TEXT, size=12)] if is_admin and not everyone_paid else []),
+                    *unpaid_rows,
+                    *([wide_button("Remind them on WhatsApp", ft.Icons.SEND_ROUNDED, "#2E8B57", remind_on_whatsapp)] if not everyone_paid else []),
+                ], spacing=4 if unpaid_rows else 8),
+                *([panel([ft.Text(f"Paid ({len(paid_rows)})", color=MONEY_GREEN, weight=ft.FontWeight.BOLD, size=15)] + paid_rows, spacing=4)] if paid_rows else []),
+                *([owing_now] if owing_now else []),
+                *([wide_button("Advance to the next round" if current_round < len(order) else "Finish the last round", ft.Icons.SKIP_NEXT_ROUNDED,
+                               "#2E8B57" if everyone_paid else "#81C784", advance_round, outlined=not everyone_paid)] if is_admin else []),
+                ft.Row([wide_button("Share picture", ft.Icons.IOS_SHARE_ROUNDED, "#8E24AA", lambda e: share_ajo_round(active_group), expand=True)]
+                       + ([wide_button("Edit order", ft.Icons.SWAP_VERT_ROUNDED, "#1E88E5", edit_order_dialog, expand=True)] if is_admin else []), spacing=10),
+                panel([group_sync_row(active_group, is_admin)]),
+                collected_card(),
+            ]
+            redraw()
 
         async def import_ajo_group(e):
             result = await picker_pick_files(
@@ -7049,29 +6703,29 @@ async def build_ui(page: ft.Page):
             )
             files = getattr(result, "files", result)
             if not files:
-                page.show_dialog(ft.SnackBar(ft.Text("Import cancelled.", color="white"), bgcolor=PURPLE_TEXT, duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                page.update()
+                show_dialog(ft.SnackBar(ft.Text("Import cancelled.", color="white"), bgcolor=PURPLE_TEXT, duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                redraw()
                 return
             picked = files[0]
             if not getattr(picked, "bytes", None):
-                page.show_dialog(ft.SnackBar(ft.Text("Could not read that file.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                page.update()
+                show_dialog(ft.SnackBar(ft.Text("Could not read that file.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                redraw()
                 return
             try:
                 try:
                     imported_group = json.loads(read_branded_file(bytes(picked.bytes)).decode("utf-8"))
                 except ValueError as ve:
                     if str(ve) == "photo":
-                        page.show_dialog(ft.SnackBar(ft.Text(PHOTO_STRIPPED_MSG, color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=7), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                        page.update()
+                        show_dialog(ft.SnackBar(ft.Text(PHOTO_STRIPPED_MSG, color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=7), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                        redraw()
                         return
                     raise
                 if not is_valid_ajo_group(imported_group):
-                    msg = ("That's a Money Tracker backup, not an Ajo group. Use Money Tracker → Options → Restore Data for backups."
+                    msg = ("That's a Money Tracker backup, not an Ajo group. Open it from Tools → Backup & restore."
                            if isinstance(imported_group, dict) and "profiles" in imported_group
                            else "That doesn't look like a valid group file.")
-                    page.show_dialog(ft.SnackBar(ft.Text(msg, color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=5), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                    page.update()
+                    show_dialog(ft.SnackBar(ft.Text(msg, color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=5), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                    redraw()
                     return
                 for _k, _v in (("members", []), ("contribution_amount", 0), ("order", []), ("current_round", 1),
                                ("payments", {}), ("history", []), ("rules", "")):
@@ -7080,18 +6734,18 @@ async def build_ui(page: ft.Page):
                 fresh_groups = await load_ajo_groups()
                 existing_idx = next((i for i, g in enumerate(fresh_groups) if g["id"] == imported_group.get("id")), None)
                 if existing_idx is not None and fresh_groups[existing_idx].get("is_admin", True):
-                    page.show_dialog(ft.SnackBar(ft.Text("You are the Admin of this group — import blocked to protect your copy.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                    page.update()
+                    show_dialog(ft.SnackBar(ft.Text("You are the Admin of this group — import blocked to protect your copy.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                    redraw()
                     return
                 new_t = str(imported_group.get("updated_at") or "")
                 if existing_idx is not None:
                     have_t = str(fresh_groups[existing_idx].get("updated_at") or "")
                     if have_t and new_t and new_t < have_t:
-                        page.show_dialog(ft.SnackBar(ft.Text(
+                        show_dialog(ft.SnackBar(ft.Text(
                             f"This file is older than the copy you already have (yours: {fmt_stamp(have_t)}, file: {fmt_stamp(new_t)}). "
                             "Nothing was changed. Ask the admin for the newest file.", color="white"),
-                            bgcolor="#C62828", duration=ft.Duration(seconds=7), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                        page.update()
+                            bgcolor="#C62828", duration=ft.Duration(seconds=7), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                        redraw()
                         return
                     fresh_groups[existing_idx] = imported_group
                     if have_t and new_t == have_t:
@@ -7103,12 +6757,12 @@ async def build_ui(page: ft.Page):
                     msg = f"Imported: {imported_group.get('name', 'Ajo Group')}"
                 await save_ajo_groups(fresh_groups)
                 await save_active_ajo_id(imported_group["id"])
-                page.show_dialog(ft.SnackBar(ft.Text(msg, color="white"), bgcolor="#2E8B57", duration=ft.Duration(seconds=5), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
+                show_dialog(ft.SnackBar(ft.Text(msg, color="white"), bgcolor="#2E8B57", duration=ft.Duration(seconds=5), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
                 await refresh_ajo_ui()
-                page.update()
+                redraw()
             except Exception:
-                page.show_dialog(ft.SnackBar(ft.Text("That doesn't look like a valid group file.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                page.update()
+                show_dialog(ft.SnackBar(ft.Text("That doesn't look like a valid group file.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                redraw()
 
         async def create_ajo_group_dialog(e=None):
             name_field = NFTextField(label="Group Name", bgcolor="#FFFFFF", color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD), capitalization=ft.TextCapitalization.WORDS, max_length=30)
@@ -7125,7 +6779,7 @@ async def build_ui(page: ft.Page):
                 gname = (name_field.value or "").strip()
                 if not gname:
                     error_text.value = "Enter a group name."
-                    page.update()
+                    redraw()
                     return
                 groups = await load_ajo_groups()
                 new_group = {
@@ -7143,16 +6797,20 @@ async def build_ui(page: ft.Page):
             dlg = ft.AlertDialog(scrollable=True, 
                 modal=True, bgcolor="#FFFFFF",
                 title=ft.Text("New Ajo Group", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-                content=ft.Container(content=ft.Column([name_field, rules_field, error_text], tight=True, spacing=10, scroll=ft.ScrollMode.AUTO), width=280, height=280),
+                content=ft.Container(content=ft.Column([name_field, rules_field, error_text], tight=True, spacing=10), width=300),
                 actions=[
                     ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
                     ft.TextButton("Create", on_click=create_it, style=ft.ButtonStyle(color="#2E8B57")),
                 ],
                 actions_alignment=ft.MainAxisAlignment.END,
             )
-            page.show_dialog(dlg)
+            show_dialog(dlg)
 
-        async def open_ajo_switcher(e):
+        async def open_ajo_options(e=None):
+            await open_ajo_switcher(e, options=True)
+
+        async def open_ajo_switcher(e=None, options=False):
+            """Your groups (choose, rename, delete, add), or the options of the group on screen."""
             groups = await load_ajo_groups()
             active_id = await load_active_ajo_id()
             current_group_is_admin = next((g.get("is_admin", True) for g in groups if g["id"] == active_id), True)
@@ -7163,9 +6821,7 @@ async def build_ui(page: ft.Page):
                     await save_active_ajo_id(gid)
                     active_id = gid
                     current_group_is_admin = next((g.get("is_admin", True) for g in groups if g["id"] == active_id), True)
-                    build_rows()
-                    switcher_body.controls = build_switcher_controls()
-                    page.update()
+                    page.pop_dialog()
                     await refresh_ajo_ui()
                 return _select
 
@@ -7182,11 +6838,11 @@ async def build_ui(page: ft.Page):
                 async def _delete(e):
                     gname = next((g.get("name", "this group") for g in groups if g["id"] == gid), "this group")
                     page.pop_dialog()
-                    page.show_dialog(ft.AlertDialog(
+                    show_dialog(ft.AlertDialog(
                         modal=True, bgcolor="#FFFFFF",
                         title=ft.Text("Delete group?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                         content=ft.Text(f"“{gname}” and all its members, payments and history will be removed from this phone. "
-                                        "This can't be undone. (Tip: use Send Group File to Members first to keep a copy.)", color=DARK_TEXT, size=13),
+                                        "This can't be undone. (Tip: use Send group file to members first, to keep a copy.)", color=DARK_TEXT, size=13),
                         actions=[
                             ft.TextButton("Cancel", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
                             ft.ElevatedButton("Delete", on_click=_really_delete, style=ft.ButtonStyle(bgcolor="#C62828", color="white")),
@@ -7209,7 +6865,7 @@ async def build_ui(page: ft.Page):
                         page.pop_dialog()
                         build_rows()
                         switcher_body.controls = build_switcher_controls()
-                        page.update()
+                        redraw()
                         await refresh_ajo_ui()
 
                     rename_dlg = ft.AlertDialog(scrollable=True, 
@@ -7222,7 +6878,7 @@ async def build_ui(page: ft.Page):
                         ],
                         actions_alignment=ft.MainAxisAlignment.END,
                     )
-                    page.show_dialog(rename_dlg)
+                    show_dialog(rename_dlg)
                 return _open_rename
 
             rows = []
@@ -7231,34 +6887,22 @@ async def build_ui(page: ft.Page):
                 rows.clear()
                 for g in groups:
                     is_active = g["id"] == active_id
-                    cycle_count = len(g.get("past_cycles", []))
-                    rows.append(
-                        ft.Container(
-                            content=ft.Row(
-                                [
-                                    ft.TextButton(
-                                        content=ft.Container(
-                                            content=ft.Text(g["name"], color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                                            width=75,
-                                        ),
-                                        on_click=make_select_group(g["id"]),
-                                    ),
-                                    ft.Row(
-                                        [
-                                            ft.Text(f"{cycle_count} cyc" if cycle_count != 1 else "1 cyc", color="#888888", size=11),
-                                            ft.IconButton(icon=ft.Icons.EDIT_ROUNDED, icon_color="#1E88E5", icon_size=18, on_click=make_rename_group(g)),
-                                            ft.IconButton(icon=ft.Icons.DELETE_OUTLINE_ROUNDED, icon_color="#C62828", icon_size=18, on_click=make_delete_group(g["id"])),
-                                        ],
-                                        spacing=2,
-                                    ),
-                                ],
-                                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                            ),
-                            width=260,
-                            bgcolor="#FFD700" if is_active else None,
-                            border_radius=8,
-                        )
-                    )
+                    done = len(g.get("past_cycles", []))
+                    st = ajo_round_status(g)
+                    about = ", ".join(x for x in (
+                        "admin" if g.get("is_admin", True) else "view only",
+                        f"round {st['round']} of {st['rounds']}" if st else ("" if g.get("order") else "not started"),
+                        f"{done} past cycle{'s' if done != 1 else ''}" if done else "") if x)
+                    rows.append(ft.Container(
+                        ft.Row([
+                            ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED if is_active else ft.Icons.RADIO_BUTTON_UNCHECKED, color="#2E8B57" if is_active else "#888888", size=22),
+                            ft.Column([ft.Text(g["name"], color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=15, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                                       ft.Text(about[:1].upper() + about[1:], color="#666666", size=11)], spacing=0, tight=True, expand=True),
+                            ft.IconButton(icon=ft.Icons.EDIT_ROUNDED, icon_color="#1E88E5", icon_size=18, on_click=make_rename_group(g), tooltip="Rename"),
+                            ft.IconButton(icon=ft.Icons.DELETE_OUTLINE_ROUNDED, icon_color="#C62828", icon_size=18, on_click=make_delete_group(g["id"]), tooltip="Delete"),
+                        ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                        on_click=make_select_group(g["id"]), ink=True, border_radius=12, bgcolor="#F3E9FF" if is_active else None,
+                        padding=ft.Padding(left=10, right=0, top=4, bottom=4)))
 
             build_rows()
 
@@ -7271,8 +6915,8 @@ async def build_ui(page: ft.Page):
                 fresh_groups_for_view = await load_ajo_groups()
                 current_active_group = next((g for g in fresh_groups_for_view if g["id"] == active_id), None)
                 if not current_active_group:
-                    page.show_dialog(ft.SnackBar(ft.Text("This group no longer exists.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                    page.update()
+                    show_dialog(ft.SnackBar(ft.Text("This group no longer exists.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                    redraw()
                     return
                 past_cycles = current_active_group.get("past_cycles", [])
 
@@ -7282,8 +6926,8 @@ async def build_ui(page: ft.Page):
                         fresh_groups_for_launch = await load_ajo_groups()
                         target = next((g for g in fresh_groups_for_launch if g["id"] == current_active_group["id"]), None)
                         if not target:
-                            page.show_dialog(ft.SnackBar(ft.Text("This group no longer exists.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                            page.update()
+                            show_dialog(ft.SnackBar(ft.Text("This group no longer exists.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                            redraw()
                             return
                         target["members"] = list(cycle_data.get("order", []))
                         target["contribution_amount"] = cycle_data.get("contribution_amount", 0)
@@ -7297,8 +6941,8 @@ async def build_ui(page: ft.Page):
                         target = next((g for g in fresh_groups_for_delete if g["id"] == current_active_group["id"]), None)
                         if not target:
                             page.pop_dialog()
-                            page.show_dialog(ft.SnackBar(ft.Text("This group no longer exists.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                            page.update()
+                            show_dialog(ft.SnackBar(ft.Text("This group no longer exists.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                            redraw()
                             return
                         target_cycles = target.get("past_cycles", [])
                         if idx < len(target_cycles):
@@ -7347,7 +6991,7 @@ async def build_ui(page: ft.Page):
                     actions=[ft.TextButton("Close", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))],
                     actions_alignment=ft.MainAxisAlignment.END,
                 )
-                page.show_dialog(dlg)
+                show_dialog(dlg)
 
             async def view_rules_dialog(e):
                 page.pop_dialog()
@@ -7391,7 +7035,7 @@ async def build_ui(page: ft.Page):
                         actions=[ft.TextButton("Close", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))],
                         actions_alignment=ft.MainAxisAlignment.END,
                     )
-                page.show_dialog(rules_dlg)
+                show_dialog(rules_dlg)
 
             async def export_ajo_group(e):
                 page.pop_dialog()
@@ -7407,8 +7051,8 @@ async def build_ui(page: ft.Page):
                 if not current_active_group:
                     return
                 if not current_active_group.get("is_admin", True):
-                    page.show_dialog(ft.SnackBar(ft.Text("Only the Admin can export a progress report.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                    page.update()
+                    show_dialog(ft.SnackBar(ft.Text("Only the Admin can export a progress report.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                    redraw()
                     return
 
                 note_field = NFTextField(
@@ -7429,11 +7073,11 @@ async def build_ui(page: ft.Page):
                             allowed_extensions=["pdf"],
                             src_bytes=pdf_bytes,
                         )
-                        page.show_dialog(ft.SnackBar(ft.Text("Progress report saved! Share it via WhatsApp." if file_path else "Export cancelled.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                        page.update()
+                        show_dialog(ft.SnackBar(ft.Text("Progress report saved! Share it via WhatsApp." if file_path else "Export cancelled.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                        redraw()
                     except Exception as ex:
-                        page.show_dialog(ft.SnackBar(ft.Text(f"Export failed: {ex}", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=5), behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-                        page.update()
+                        show_dialog(ft.SnackBar(ft.Text(f"Export failed: {ex}", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=5), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                        redraw()
 
                 note_dlg = ft.AlertDialog(scrollable=True, 
                     modal=True, bgcolor="#FFFFFF",
@@ -7451,94 +7095,55 @@ async def build_ui(page: ft.Page):
                     ],
                     actions_alignment=ft.MainAxisAlignment.END,
                 )
-                page.show_dialog(note_dlg)
+                show_dialog(note_dlg)
+
+            def line(icon, colour, text, handler, sub=""):
+                return ft.Container(
+                    ft.Row([ft.Icon(icon, color=colour, size=20),
+                            ft.Column([ft.Text(text, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=14)]
+                                      + ([ft.Text(sub, color="#666666", size=11)] if sub else []), spacing=0, tight=True, expand=True)],
+                           spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    on_click=handler, ink=True, border_radius=10, padding=ft.Padding(left=8, right=8, top=9, bottom=9))
 
             def build_switcher_controls():
-                return rows + [
-                    ft.Divider(height=1, color="#DDDDDD"),
-                    ft.TextButton("+ New Group", on_click=new_group_from_switcher, style=ft.ButtonStyle(color="#2E8B57")),
-                ] + ([
-                    ft.Divider(height=1, color="#DDDDDD"),
-                    ft.TextButton(
-                        content=ft.Row([ft.Icon(ft.Icons.GAVEL_ROUNDED, color=PURPLE_TEXT, size=16), ft.Text("Rules & Regulations", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD)], spacing=8),
-                        on_click=view_rules_dialog,
-                    ),
-                    ft.TextButton(
-                        content=ft.Row([ft.Icon(ft.Icons.HISTORY_ROUNDED, color=PURPLE_TEXT, size=16), ft.Text("Past Cycles", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD)], spacing=8),
-                        on_click=view_past_cycles_dialog,
-                    ),
-                    ft.TextButton(
-                        content=ft.Row([ft.Icon(ft.Icons.SHARE_ROUNDED, color="#8E24AA", size=16), ft.Text("Send Group File to Members", color="#8E24AA", weight=ft.FontWeight.BOLD)], spacing=8),
-                        on_click=export_ajo_group,
-                    ),
-                ] if groups else []) + ([
-                    ft.TextButton(
-                        content=ft.Row([ft.Icon(ft.Icons.PICTURE_AS_PDF_ROUNDED, color="#C62828", size=16), ft.Text("Export Progress (PDF)", color="#C62828", weight=ft.FontWeight.BOLD)], spacing=8),
-                        on_click=export_ajo_pdf,
-                    ),
-                ] if (groups and current_group_is_admin) else []) + [
-                    ft.TextButton(
-                        content=ft.Row([ft.Icon(ft.Icons.DOWNLOAD_ROUNDED, color="#1E88E5", size=16), ft.Text("Import Group from File", color="#1E88E5", weight=ft.FontWeight.BOLD)], spacing=8),
-                        on_click=import_from_switcher,
-                    ),
-                    ft.Container(
-                        content=ft.Text(
-                            "📂 Downloaded a file from WhatsApp? Find it at:\nPhone Storage → Android → Media → com.whatsapp → WhatsApp → Media → Document",
-                            color="#C62828", size=10, text_align=ft.TextAlign.CENTER,
-                        ),
-                        padding=ft.Padding(left=8, right=8, top=0, bottom=4),
-                    ),
+                more = [
+                    line(ft.Icons.ADD_ROUNDED, "#2E8B57", "New group", new_group_from_switcher),
+                    line(ft.Icons.DOWNLOAD_ROUNDED, "#1E88E5", "Open a group file", import_from_switcher,
+                         "Your admin sends it on WhatsApp. The phone keeps it in Android / media / com.whatsapp / WhatsApp / Media / WhatsApp Documents"),
+                ]
+                if not options:
+                    return rows + [ft.Divider(height=9, color="#DDDDDD")] + more
+                if not groups:
+                    return more
+                return [
+                    line(ft.Icons.GAVEL_ROUNDED, "#8E24AA", "Rules", view_rules_dialog),
+                    line(ft.Icons.HISTORY_ROUNDED, "#8E24AA", "Past cycles", view_past_cycles_dialog),
+                    line(ft.Icons.SHARE_ROUNDED, "#2E8B57", "Send group file to members", export_ajo_group, "They follow the group in their own app"),
+                    *([line(ft.Icons.PICTURE_AS_PDF_ROUNDED, "#C62828", "Progress report (PDF)", export_ajo_pdf)] if current_group_is_admin else []),
+                    ft.Divider(height=9, color="#DDDDDD"),
+                    *more,
                 ]
 
-            switcher_body = ft.Column(
-                build_switcher_controls(),
-                spacing=4, scroll=ft.ScrollMode.AUTO, tight=True,
-            )
-
-            dlg = ft.AlertDialog(scrollable=True, 
-                modal=True, bgcolor="#FFFFFF",
-                title=ft.Text("Your Ajo Groups", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-                content=ft.Container(
-                    content=switcher_body,
-                    width=270, height=580,
-                ),
+            switcher_body = ft.Column(build_switcher_controls(), spacing=2, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+            title = next((g["name"] for g in groups if g["id"] == active_id), "Ajo") if options else "Your Ajo groups"
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF",
+                title=ft.Text(title, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(switcher_body, width=300),
                 actions=[ft.TextButton("Close", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))],
                 actions_alignment=ft.MainAxisAlignment.END,
-            )
-            page.show_dialog(dlg)
+            ))
 
-        ajo_switcher_btn.on_click = open_ajo_switcher
-
-        await refresh_ajo_ui()
-
-        ajo_tab_content = ft.Column(
-            controls=[
-                ft.Row([ajo_switcher_btn], alignment=ft.MainAxisAlignment.CENTER),
-                ft.Container(height=10),
-                ajo_content_area,
-            ],
-            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-            spacing=10,
-        )
+        ajo_tab_content = ajo_cards
 
         # ==================================================================
         # HOME DASHBOARD, SAVINGS GOALS, REMINDERS, REPEATING ENTRIES,
         # SHARE AS PICTURE AND APP LOCK
         # ==================================================================
-        tab_labels = ["Home", "Housing Upfront", "Salary Management", "Money Tracker", "Ajo Groups"]
-        tab_icons = [ft.Icons.DASHBOARD_ROUNDED, ft.Icons.HOME_ROUNDED, ft.Icons.WORK_ROUNDED, ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED, ft.Icons.GROUPS_ROUNDED]
-        tab_icon_colors = ["#FFD54F", "#FF8C00", "#E53935", "#1E88E5", "#8E24AA"]
-        CARD_BG = ft.Colors.with_opacity(0.55, ft.Colors.BLACK)
-        SOFT_TEXT = "#DDDDDD"
-
         def snack(text, color=PURPLE_TEXT, seconds=3):
-            page.show_dialog(ft.SnackBar(ft.Text(text, color="white"), bgcolor=color, duration=ft.Duration(seconds=seconds),
-                                         behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=300, left=10, right=10)))
-            page.update()
-
-        async def go_to_page(label):
-            if label in tab_labels:
-                await select_tab(tab_labels.index(label))(None)
+            show_dialog(ft.SnackBar(ft.Text(text, color="white"), bgcolor=color, duration=ft.Duration(seconds=seconds),
+                                         behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+            redraw()
 
         def dlg_field(**kwargs):
             """A text box styled for the white pop-ups."""
@@ -7610,7 +7215,7 @@ async def build_ui(page: ft.Page):
                 if picked:
                     deadline_state["value"] = picked_to_date(picked)
                     deadline_text.value = deadline_state["value"].strftime("%d %b %Y")
-                    page.update()
+                    redraw()
 
             deadline_picker = ft.DatePicker(
                 first_date=datetime.datetime.now(),
@@ -7621,7 +7226,7 @@ async def build_ui(page: ft.Page):
             def clear_deadline(e):
                 deadline_state["value"] = None
                 deadline_text.value = no_date_label
-                page.update()
+                redraw()
 
             async def save_goal(e):
                 name = (name_field.value or "").strip()
@@ -7639,7 +7244,7 @@ async def build_ui(page: ft.Page):
                 if not error_text.value and not editing and len(goals) >= MAX_GOALS:
                     error_text.value = f"You can keep up to {MAX_GOALS} goals. Delete one first."
                 if error_text.value:
-                    page.update()
+                    redraw()
                     return
                 deadline = deadline_state["value"].isoformat() if deadline_state["value"] else ""
                 if editing:
@@ -7652,9 +7257,9 @@ async def build_ui(page: ft.Page):
                 await save_goals(goals)
                 page.pop_dialog()
                 await refresh_home_ui()
-                page.update()
+                redraw()
 
-            page.show_dialog(ft.AlertDialog(
+            show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
                 title=ft.Text("Edit Goal" if editing else "New Savings Goal", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
@@ -7666,7 +7271,7 @@ async def build_ui(page: ft.Page):
                             ft.Row(
                                 [
                                     ft.ElevatedButton(content=ft.Container(content=deadline_text, width=170),
-                                                      on_click=lambda e: page.show_dialog(deadline_picker),
+                                                      on_click=lambda e: show_dialog(deadline_picker),
                                                       style=ft.ButtonStyle(bgcolor="#FFD700")),
                                     ft.TextButton("Clear", on_click=clear_deadline, style=ft.ButtonStyle(color=PURPLE_TEXT)),
                                 ],
@@ -7698,7 +7303,7 @@ async def build_ui(page: ft.Page):
                     amount = 0.0
                 if amount <= 0:
                     error_text.value = "Enter an amount."
-                    page.update()
+                    redraw()
                     return
                 goals = await load_goals()
                 reached = False
@@ -7707,14 +7312,14 @@ async def build_ui(page: ft.Page):
                         now_saved, now_target, _ = goal_numbers(g)
                         if sign < 0 and amount > now_saved:
                             error_text.value = f"There is only {fmt_money(now_saved, 0)} in this goal."
-                            page.update()
+                            redraw()
                             return
                         g["saved"] = round(now_saved + sign * amount, 2)
                         reached = sign > 0 and now_target > 0 and now_saved < now_target <= g["saved"]
                 await save_goals(goals)
                 page.pop_dialog()
                 await refresh_home_ui()
-                page.update()
+                redraw()
                 if reached:
                     snack(f"You reached your goal: {goal.get('name', '')}!", color="#2E8B57", seconds=4)
 
@@ -7735,9 +7340,9 @@ async def build_ui(page: ft.Page):
                     await save_goals([g for g in await load_goals() if g.get("id") != goal.get("id")])
                     page.pop_dialog()
                     await refresh_home_ui()
-                    page.update()
+                    redraw()
 
-                page.show_dialog(ft.AlertDialog(
+                show_dialog(ft.AlertDialog(
                     scrollable=True, modal=True, bgcolor="#FFFFFF",
                     title=ft.Text("Delete this goal?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                     content=ft.Text(f"“{goal.get('name', '')}” and its progress will be removed. This can't be undone.",
@@ -7749,7 +7354,7 @@ async def build_ui(page: ft.Page):
                     actions_alignment=ft.MainAxisAlignment.END,
                 ))
 
-            page.show_dialog(ft.AlertDialog(
+            show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
                 title=ft.Text(goal.get("name", "Goal"), color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
@@ -7782,22 +7387,57 @@ async def build_ui(page: ft.Page):
             ))
 
         # -------------------- REMINDERS --------------------
-        # Shown on the Home page, and once a day as a pop-up for the urgent ones. They appear when
-        # the app is opened; the app does not send notifications while it is closed.
+        # Shown on the Home page, and once a day as a pop-up for the urgent ones.
         async def compute_reminders(transactions=None):
+            """[{urgent, icon, color, title, sub, page}], the most pressing kinds first."""
             items = []
             today_d = datetime.date.today()
+
+            def add(urgent, icon, color, title, sub, page_name):
+                items.append({"urgent": urgent, "icon": icon, "color": color, "title": title, "sub": sub, "page": page_name})
+
+            def names_of(people):
+                if len(people) <= 2:
+                    return " and ".join(people) + (" has" if len(people) == 1 else " have")
+                return f"{len(people)} members have"
             try:
                 for g in await load_ajo_groups():
                     st = ajo_round_status(g, today_d)
                     if not st or st["days_left"] is None or st["days_left"] > 7 or not st["unpaid"]:
                         continue
-                    n, d = len(st["unpaid"]), st["days_left"]
-                    items.append({
-                        "urgent": d <= 3, "icon": ft.Icons.GROUPS_ROUNDED, "color": MONEY_RED if d <= 0 else "#FFB74D",
-                        "text": f"Ajo “{st['name']}”: {due_phrase(d).lower()}. {n} member{'s' if n != 1 else ''} yet to pay.",
-                        "page": "Ajo Groups",
-                    })
+                    d = st["days_left"]
+                    when = "is due today" if d == 0 else (f"is due in {d} day{'s' if d != 1 else ''}" if d > 0 else f"is late by {-d} day{'s' if d != -1 else ''}")
+                    add(d <= 3, ft.Icons.GROUPS_ROUNDED, MONEY_RED if d <= 0 else "#CE93D8", f"{st['name']} {when}",
+                        f"{names_of(st['unpaid'])} not paid", "Ajo Groups")
+            except Exception:
+                pass
+            try:
+                now_dt = datetime.datetime.now()
+                for t in reminder_todos(await load_todos()):
+                    due = todo_due(t)
+                    if due is None:
+                        continue
+                    days = (due.date() - today_d).days
+                    if days > 1:
+                        continue
+                    when = due.strftime("%I:%M %p").lstrip("0")
+                    if days < 0:
+                        sub = f"Was due {fmt_due(due)}"
+                    elif days == 0:
+                        sub = f"Today, {when}" if due > now_dt else f"Was due today, {when}"
+                    else:
+                        sub = f"Tomorrow, {when}"
+                    add(days <= 0, ft.Icons.ALARM_ROUNDED, MONEY_RED if due <= now_dt else "#FFB74D", t.get("text", ""), sub, "Home")
+            except Exception:
+                pass
+            try:
+                for d in logic.debts_in_order(await load_debts()):
+                    due, left = logic.debt_due(d), logic.debt_left(d)
+                    if due is None or left <= 0 or (due - today_d).days > 3:
+                        continue
+                    late = (due - today_d).days < 0
+                    title = f"{d.get('person', '')} owes you {naira(left)}" if d.get("kind") == "owed_to_me" else f"You owe {d.get('person', '')} {naira(left)}"
+                    add((due - today_d).days <= 1, ft.Icons.HANDSHAKE_ROUNDED, MONEY_RED if late else "#FFB74D", title, debt_when(d, today_d)[0], "Debts")
             except Exception:
                 pass
             try:
@@ -7816,12 +7456,9 @@ async def build_ui(page: ft.Page):
                         used = by_cat.get(cat, 0.0)
                         pct = used / limit * 100.0
                         if pct >= 100:
-                            items.append({"urgent": True, "icon": ft.Icons.WARNING_ROUNDED, "color": MONEY_RED,
-                                          "text": f"{cat} budget is used up ({fmt_money(used, 0)} of {fmt_money(limit, 0)}).",
-                                          "page": "Money Tracker"})
+                            add(True, ft.Icons.WARNING_ROUNDED, MONEY_RED, f"{cat} budget is used up", f"{naira(used)} spent of {naira(limit)}", "Budgets")
                         elif pct >= 80:
-                            items.append({"urgent": False, "icon": ft.Icons.WARNING_ROUNDED, "color": "#FFB74D",
-                                          "text": f"{cat} budget is {pct:.0f}% used.", "page": "Money Tracker"})
+                            add(False, ft.Icons.WARNING_ROUNDED, "#FFB74D", f"{cat} budget is {pct:.0f}% used", f"{naira(limit - used)} left", "Budgets")
             except Exception:
                 pass
             try:
@@ -7831,30 +7468,7 @@ async def build_ui(page: ft.Page):
                         continue
                     days = (datetime.date.fromisoformat(g["deadline"]) - today_d).days
                     if 0 <= days <= 14:
-                        items.append({"urgent": days <= 3, "icon": ft.Icons.FLAG_ROUNDED, "color": "#FFB74D",
-                                      "text": f"Goal “{g.get('name', '')}”: {due_phrase(days).lower()}, {fmt_money(target - saved, 0)} to go.",
-                                      "page": "Home"})
-            except Exception:
-                pass
-            try:
-                now_dt = datetime.datetime.now()
-                for t in reminder_todos(await load_todos()):
-                    due = todo_due(t)
-                    if due is None:
-                        continue
-                    days = (due.date() - today_d).days
-                    if days > 1:
-                        continue
-                    when = due.strftime("%I:%M %p").lstrip("0")
-                    if days < 0:
-                        phrase = f"was due {fmt_due(due)}"
-                    elif days == 0:
-                        phrase = f"is due today at {when}" if due > now_dt else f"was due today at {when}"
-                    else:
-                        phrase = f"is due tomorrow at {when}"
-                    items.append({"urgent": days <= 0, "icon": ft.Icons.ALARM_ROUNDED,
-                                  "color": MONEY_RED if due <= now_dt else "#4FC3F7",
-                                  "text": f"To-do “{t.get('text', '')}” {phrase}.", "page": "Home"})
+                        add(days <= 3, ft.Icons.FLAG_ROUNDED, "#81C784", f"Goal: {g.get('name', '')}", f"{due_phrase(days)}, {naira(target - saved)} to go", "Home")
             except Exception:
                 pass
             try:
@@ -7864,13 +7478,48 @@ async def build_ui(page: ft.Page):
                     open_items = [t for t in await load_todos() if t.get("month") == this_key and not t.get("done")]
                     if open_items:
                         n = len(open_items)
-                        items.append({"urgent": False, "icon": ft.Icons.CHECKLIST_ROUNDED, "color": "#4FC3F7",
-                                      "text": f"{n} to-do item{'s' if n != 1 else ''} still open, and the month ends "
-                                              f"{'today' if days_to_end == 0 else f'in {days_to_end} day' + ('s' if days_to_end != 1 else '')}.",
-                                      "page": "Home"})
+                        ends = "today" if days_to_end == 0 else f"in {days_to_end} day" + ("s" if days_to_end != 1 else "")
+                        add(False, ft.Icons.CHECKLIST_ROUNDED, "#4FC3F7", f"{n} to-do{'s' if n != 1 else ''} still open", f"The month ends {ends}", "Home")
             except Exception:
                 pass
             return items
+
+        async def opening_popups():
+            """After an update: what moved and what is new, once. Then today's urgent reminders."""
+            if lock_state["locked"] or build_gen["n"] != my_gen:
+                return
+            try:
+                seen = await prefs.get("whats_new_seen")
+            except Exception:
+                seen = APP_VERSION
+            if seen == APP_VERSION:
+                await maybe_show_reminders_popup()
+                return
+            await prefs.set("whats_new_seen", APP_VERSION)
+
+            async def close(e):
+                page.pop_dialog()
+                await asyncio.sleep(0.4)
+                await maybe_show_reminders_popup()
+
+            def line(icon, colour, text, sub):
+                return ft.Row([ft.Icon(icon, color=colour, size=24),
+                               ft.Column([ft.Text(text, color=PURPLE_TEXT, size=14, weight=ft.FontWeight.BOLD), ft.Text(sub, color=DARK_TEXT, size=12)],
+                                         spacing=0, tight=True, expand=True)], spacing=12, vertical_alignment=ft.CrossAxisAlignment.START)
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF",
+                title=ft.Text("The app has a new look", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(ft.Column([
+                    line(ft.Icons.SPACE_DASHBOARD_ROUNDED, "#8E24AA", "The menu is now at the bottom", "Home, Money, Ajo and Tools"),
+                    line(ft.Icons.ADD_CIRCLE_ROUNDED, "#EF6C00", "Tap + to add income or an expense", "From any page"),
+                    line(ft.Icons.GRID_VIEW_ROUNDED, "#1E88E5", "Look in Tools", "Salary, Housing upfront, Backup and Settings are there"),
+                    line(ft.Icons.AUTO_AWESOME_ROUNDED, "#2E8B57", "New for you", "Safe to spend, debts, search, Excel files, your year in one picture, weekly Ajo and WhatsApp reminders"),
+                    ft.Text("All your records are still here.", color=DARK_TEXT, size=13, weight=ft.FontWeight.BOLD),
+                ], spacing=14, tight=True), width=300),
+                actions=[ft.ElevatedButton("Got it", on_click=close, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
+                actions_alignment=ft.MainAxisAlignment.END,
+            ))
+            redraw()
 
         async def maybe_show_reminders_popup():
             """Once a day, when the app is opened, list anything urgent."""
@@ -7883,15 +7532,19 @@ async def build_ui(page: ft.Page):
                 urgent = [r for r in await compute_reminders() if r["urgent"]]
                 if not urgent:
                     return
+                if await prefs.get("hide_amounts") == "1":
+                    for r in urgent:
+                        r["title"], r["sub"] = (re.sub(r"-?\s?₦\s?[\d,]+(?:\.\d+)?", "₦•••", r[k]) for k in ("title", "sub"))
                 await prefs.set("reminders_shown_on", today_s)
-                page.show_dialog(ft.AlertDialog(
+                show_dialog(ft.AlertDialog(
                     scrollable=True, modal=True, bgcolor="#FFFFFF",
                     title=ft.Text("Reminders", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                     content=ft.Container(
                         content=ft.Column(
-                            [ft.Row([ft.Icon(r["icon"], color="#C62828", size=18),
-                                     ft.Text(r["text"], color=DARK_TEXT, size=13, expand=True)],
-                                    spacing=8, vertical_alignment=ft.CrossAxisAlignment.START) for r in urgent[:6]],
+                            [ft.Row([ft.Icon(r["icon"], color="#C62828", size=20),
+                                     ft.Column([ft.Text(r["title"], color=PURPLE_TEXT, size=14, weight=ft.FontWeight.BOLD),
+                                                ft.Text(r["sub"], color=DARK_TEXT, size=12)], spacing=0, tight=True, expand=True)],
+                                    spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER) for r in urgent[:6]],
                             tight=True, spacing=12,
                         ),
                         width=300,
@@ -7899,7 +7552,7 @@ async def build_ui(page: ft.Page):
                     actions=[ft.TextButton("OK", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))],
                     actions_alignment=ft.MainAxisAlignment.END,
                 ))
-                page.update()
+                redraw()
             except Exception:
                 pass
 
@@ -8030,7 +7683,7 @@ async def build_ui(page: ft.Page):
             date_text = ft.Text("", color="#4B0082", size=12, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER)
             time_text = ft.Text("", color="#4B0082", size=12, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER)
             time_button = ft.ElevatedButton(content=ft.Container(content=time_text, width=80),
-                                            on_click=lambda e: page.show_dialog(time_picker),
+                                            on_click=lambda e: show_dialog(time_picker),
                                             style=ft.ButtonStyle(bgcolor="#FFD700"))
             clear_button = ft.TextButton("Clear", on_click=lambda e: clear_due(), style=ft.ButtonStyle(color=PURPLE_TEXT))
 
@@ -8044,7 +7697,7 @@ async def build_ui(page: ft.Page):
             def clear_due():
                 due_state["date"] = None
                 show_due()
-                page.update()
+                redraw()
 
             def on_date_picked(e):
                 picked = e.control.value
@@ -8052,14 +7705,14 @@ async def build_ui(page: ft.Page):
                     due_state["date"] = picked_to_date(picked)
                     show_due()
                     request_notify_permission()
-                    page.update()
+                    redraw()
 
             def on_time_picked(e):
                 picked = e.control.value
                 if isinstance(picked, datetime.time):
                     due_state["time"] = picked.replace(second=0, microsecond=0)
                     show_due()
-                    page.update()
+                    redraw()
 
             date_picker = ft.DatePicker(
                 value=datetime.datetime.combine(due_state["date"], datetime.time(12, 0))
@@ -8094,7 +7747,7 @@ async def build_ui(page: ft.Page):
                         len([t for t in items if t.get("month") == this_month]) >= MAX_TODOS:
                     error_text.value = f"You can keep up to {MAX_TODOS} items a month. Delete one first."
                 if error_text.value:
-                    page.update()
+                    redraw()
                     return
                 busy["v"] = True
                 due = ""
@@ -8113,7 +7766,7 @@ async def build_ui(page: ft.Page):
                 await save_todos(items)
                 page.pop_dialog()
                 await refresh_home_ui()
-                page.update()
+                redraw()
                 if due:
                     asyncio.create_task(check_todo_reminders())
 
@@ -8128,7 +7781,7 @@ async def build_ui(page: ft.Page):
                 actions.append(ft.TextButton("Delete", on_click=delete_item, style=ft.ButtonStyle(color="#C62828")))
             actions.append(ft.ElevatedButton("Save" if editing else "Add", on_click=save_item,
                                              style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")))
-            page.show_dialog(ft.AlertDialog(
+            show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
                 title=ft.Text("Edit To-Do" if editing else "New To-Do", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
@@ -8141,7 +7794,7 @@ async def build_ui(page: ft.Page):
                             ft.Row(
                                 [
                                     ft.ElevatedButton(content=ft.Container(content=date_text, width=150),
-                                                      on_click=lambda e: page.show_dialog(date_picker),
+                                                      on_click=lambda e: show_dialog(date_picker),
                                                       style=ft.ButtonStyle(bgcolor="#FFD700")),
                                     time_button,
                                     clear_button,
@@ -8160,21 +7813,28 @@ async def build_ui(page: ft.Page):
             ))
 
         TODO_CATEGORY_HINTS = [
+            ("Fee", ("school fee", "tuition", "levy", "dues")),
             ("Housing", ("rent", "house", "landlord", "apartment", "agent", "caution fee")),
-            ("Food", ("food", "market", "rice", "beans", "garri", "yam", "provision", "groceries", "meat", "fish")),
-            ("Transport", ("transport", "fuel", "petrol", "diesel", "uber", "bolt", "bus", "fare", "car", "okada", "keke")),
+            ("Food", ("food", "market", "rice", "beans", "garri", "yam", "provision", "grocer", "meat", "fish", "bread", "lunch",
+                      "breakfast", "dinner", "restaurant", "suya", "drinks")),
+            ("Transport", ("transport", "fuel", "petrol", "diesel", "uber", "bolt", "indrive", "bus", "fare", "car", "taxi", "okada", "keke", "danfo",
+                           "brt", "flight", "parking")),
             ("Airtime/Data", ("airtime", "data", "recharge", "top up", "topup", "mtn", "glo", "airtel", "9mobile")),
             ("Utilities", ("light", "nepa", "electric", "prepaid", "water", "dstv", "gotv", "startimes",
                            "internet", "wifi", "gas", "waste")),
             ("Health", ("hospital", "drug", "medic", "pharmacy", "clinic", "health", "hmo")),
-            ("Entertainment", ("netflix", "showmax", "cinema", "party", "outing", "spotify")),
-            ("Fee", ("school fee", "fees", "tuition", "levy", "dues")),
+            ("Entertainment", ("netflix", "showmax", "cinema", "party", "outing", "spotify", "movie")),
+            ("Fee", ("fees",)),
         ]
 
         def guess_todo_category(text):
             low = (text or "").lower()
+
+            def says(word):
+                # Short words must stand alone: "business" is not a bus, "card" is not a car.
+                return re.search(rf"\b{re.escape(word)}" + (r"s?\b" if len(word) <= 4 else ""), low) is not None
             for cat, words in TODO_CATEGORY_HINTS:
-                if any(w in low for w in words) and cat in CATEGORY_OPTIONS:
+                if cat in CATEGORY_OPTIONS and any(says(w) for w in words):
                     return cat
             return "Other"
 
@@ -8207,7 +7867,7 @@ async def build_ui(page: ft.Page):
                 await save_todos([t for t in items if t.get("id") != item.get("id")])
                 page.pop_dialog()
                 await refresh_home_ui()
-                page.update()
+                redraw()
                 if add_expense:
                     snack(f"Added {fmt_money(amount, 0)} to your expenses ({category}) and removed the to-do.",
                           color="#2E8B57", seconds=3)
@@ -8226,7 +7886,7 @@ async def build_ui(page: ft.Page):
             category_state = {"value": "Other"}
             if amount <= 0:
                 # Nothing to record: just make sure the delete was meant.
-                page.show_dialog(ft.AlertDialog(
+                show_dialog(ft.AlertDialog(
                     modal=True, bgcolor="#FFFFFF",
                     title=ft.Text("Delete this to-do?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                     content=ft.Text(f"“{text}” will be removed from your list.", color=DARK_TEXT),
@@ -8240,7 +7900,7 @@ async def build_ui(page: ft.Page):
                 return
 
             category_picker, category_state = build_category_picker(guess_todo_category(text))
-            page.show_dialog(ft.AlertDialog(
+            show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
                 title=ft.Text("Add it to your expenses?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
@@ -8275,6 +7935,9 @@ async def build_ui(page: ft.Page):
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
 
+        async def sync_phone_reminders():
+            """Reminders that ring while the app is closed, on builds that have them."""
+
         todo_notify_state = {"running": False}
 
         async def check_todo_reminders():
@@ -8294,14 +7957,12 @@ async def build_ui(page: ft.Page):
                     body = t.get("text", "") + (f" ({fmt_money(amt, 0)})" if amt else "")
                     if (now - due).total_seconds() > 3600:
                         body += f". It was due {fmt_due(due)}."
-                    native_notify("To-do reminder", body, notif_id=abs(hash(t.get("id"))))
+                    native_notify("To-do reminder", body, notif_id=zlib.crc32(str(t.get("id")).encode("utf-8")))
                     t["notified"] = True
                     changed = True
                 if changed:
                     await save_todos(items)
-                    if build_gen["n"] == my_gen and tab_labels[current_tab_index["value"]] == "Home":
-                        await refresh_home_ui()
-                        page.update()
+                    await refresh_if_open("Home")
             except Exception:
                 pass
             finally:
@@ -8322,7 +7983,7 @@ async def build_ui(page: ft.Page):
                         t.pop("auto_done", None)
             await save_todos(items)
             await refresh_home_ui()
-            page.update()
+            redraw()
 
         async def carry_over_todos(e):
             today_d = datetime.date.today()
@@ -8347,159 +8008,194 @@ async def build_ui(page: ft.Page):
             await save_todos(items)
             await prefs.set("todo_carried_" + this_key, "1")
             await refresh_home_ui()
-            page.update()
+            redraw()
             snack(f"Brought over {moved} item{'s' if moved != 1 else ''}." if moved else "Nothing new to bring over.",
                   color="#2E8B57", seconds=3)
 
         async def dismiss_carry_over(e):
             await prefs.set("todo_carried_" + month_key(), "1")
             await refresh_home_ui()
-            page.update()
+            redraw()
 
         async def toggle_hide_amounts(e):
             hidden_now = (await prefs.get("hide_amounts")) == "1"
             await prefs.set("hide_amounts", "0" if hidden_now else "1")
             await refresh_home_ui()
-            page.update()
+            redraw()
 
         # -------------------- HOME PAGE --------------------
         home_body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
-        def home_card(controls, border_color=None, on_click=None):
-            side = ft.BorderSide(2, border_color) if border_color else None
-            return ft.Container(
-                content=ft.Column(controls, spacing=8, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
-                padding=15, border_radius=15, bgcolor=CARD_BG,
-                border=ft.Border(side, side, side, side) if side else None,
-                on_click=on_click, ink=on_click is not None,
-            )
-
-        def card_title(icon, text, color="#FFD54F", trailing=None):
+        def card_title(icon, text, color=GOLD, trailing=None):
             items = [ft.Icon(icon, color=color, size=18),
-                     ft.Text(text, color="white", weight=ft.FontWeight.BOLD, size=14, expand=True)]
+                     ft.Text(text, color="white", weight=ft.FontWeight.BOLD, size=15, expand=True)]
             if trailing is not None:
                 items.append(trailing)
             return ft.Row(items, spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
-        def stat_tile(label, value, color):
-            return ft.Container(
-                content=ft.Column(
-                    [ft.Text(label, size=11, color=SOFT_TEXT),
-                     ft.Text(value, size=15, weight=ft.FontWeight.BOLD, color=color, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)],
-                    spacing=2, tight=True,
-                ),
-                padding=10, border_radius=10, expand=True,
-                bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.WHITE),
-            )
-
-        def tool_tile(i):
-            return ft.Container(
-                content=ft.Column(
-                    [ft.Icon(tab_icons[i], size=28, color=tab_icon_colors[i]),
-                     ft.Text(tab_labels[i], size=12, weight=ft.FontWeight.BOLD, color="white", text_align=ft.TextAlign.CENTER)],
-                    horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=6, tight=True,
-                ),
-                padding=14, border_radius=14, bgcolor=CARD_BG, expand=True,
-                alignment=ft.Alignment(0, 0), on_click=select_tab(i), ink=True,
-            )
-
         def link_button(text, handler):
-            return ft.TextButton(content=ft.Text(text, color="#FFD54F", weight=ft.FontWeight.BOLD, size=12), on_click=handler)
+            return ft.TextButton(content=ft.Text(text, color=GOLD, weight=ft.FontWeight.BOLD, size=13), on_click=handler)
+
+        def explain_safe(safe, net):
+            """How "safe to spend" was worked out, line by line."""
+            def line(label, value, bold=False):
+                return ft.Row([ft.Text(label, color=DARK_TEXT, size=13, expand=True, weight=ft.FontWeight.BOLD if bold else None),
+                               ft.Text(value, color=PURPLE_TEXT, size=14, weight=ft.FontWeight.BOLD)])
+            rows = [line("Left this month", naira(net))]
+            if safe["planned"]:
+                rows.append(line("Take away: to-dos not done yet", naira(-safe["planned"])))
+            if safe["coming"]:
+                rows.append(line("Take away: repeating bills still to come", naira(-safe["coming"])))
+            rows += [ft.Divider(height=1, color="#DDDDDD"), line("Free to use", naira(safe["free"]), True),
+                     line("Days left, today included", str(safe["days"]))]
+            if safe["free"] > 0:
+                rows.append(line("Safe to spend each day", naira(safe["per_day"]), True))
+            else:
+                rows.append(ft.Text("Your plans need more than you have left. Remove a to-do, move it to next month, or add income "
+                                    "you haven't recorded.", color=DARK_TEXT, size=13))
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF",
+                title=ft.Text("Safe to spend", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(ft.Column(rows, spacing=10, tight=True), width=300),
+                actions=[ft.TextButton("OK", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))],
+                actions_alignment=ft.MainAxisAlignment.END,
+            ))
 
         async def refresh_home_ui():
             today_d = datetime.date.today()
             cards = []
-            try:
-                transactions = await load_transactions()
-            except Exception:
-                transactions = []
+            transactions = await load_transactions()
             this = month_stats(transactions, today_d.year, today_d.month)
-            profile_name = profile_names_state.get(str(active_profile_state["value"]), f"Profile {active_profile_state['value']}")
 
             # The eye button hides every naira amount on Home (handy when someone is looking at your phone).
             hidden = (await prefs.get("hide_amounts")) == "1"
             MASK = "₦ •••••"
 
-            def money(value, decimals=2):
-                return MASK if hidden else fmt_money(value, decimals)
+            def money(value):
+                return MASK if hidden else naira(value)
 
             def mask_text(text):
-                return re.sub(r"-?₦\s?[\d,]+(?:\.\d+)?", "₦•••", text) if hidden else text
+                return re.sub(r"-?\s?₦\s?[\d,]+(?:\.\d+)?", "₦•••", text) if hidden else text
 
-            eye_button = ft.IconButton(
-                icon=ft.Icons.VISIBILITY_OFF_ROUNDED if hidden else ft.Icons.VISIBILITY_ROUNDED,
-                icon_color="#FFD54F", icon_size=20, on_click=toggle_hide_amounts,
-                tooltip="Show amounts" if hidden else "Hide amounts",
-                style=ft.ButtonStyle(padding=ft.Padding(left=4, right=4, top=0, bottom=0)),
-            )
+            # ---- the month: what is left, how fast it is going, and what is safe to spend a day
+            all_todos = await load_todos()
+            this_key = month_key(today_d)
+            todos = [t for t in all_todos if t.get("month") == this_key]
+            open_todos = [t for t in todos if not t.get("done")]
+            days_in_month = calendar.monthrange(today_d.year, today_d.month)[1]
+            hero = [ft.Row(
+                [ft.Text("Left this month", size=13, color=SOFT_TEXT, expand=True),
+                 ft.Container(ft.Row([ft.Text(profile_name(), color=GOLD, size=12, weight=ft.FontWeight.BOLD),
+                                      ft.Icon(ft.Icons.ARROW_DROP_DOWN, color=GOLD, size=18)], spacing=0, tight=True),
+                              on_click=open_profile_picker, ink=True, border_radius=10, padding=ft.Padding(left=8, right=2, top=4, bottom=4)),
+                 ft.IconButton(icon=ft.Icons.VISIBILITY_OFF_ROUNDED if hidden else ft.Icons.VISIBILITY_ROUNDED, icon_color=GOLD, icon_size=20,
+                               on_click=toggle_hide_amounts, tooltip="Show amounts" if hidden else "Hide amounts",
+                               style=ft.ButtonStyle(padding=ft.Padding(left=4, right=4, top=0, bottom=0)))],
+                spacing=2, vertical_alignment=ft.CrossAxisAlignment.CENTER)]
+            if txn_read["failed"]:
+                hero.append(ft.Text("Your saved entries couldn't be read just now. Nothing is lost: close the app fully and open it again.",
+                                    color=MONEY_RED, size=14))
+            elif this["count"] == 0:
+                hero += [ft.Text(money(0), size=38, weight=ft.FontWeight.W_800, color="white"),
+                         ft.Text(f"Nothing recorded in {today_d.strftime('%B')} yet. Tap the + button to add your salary or your first expense.",
+                                 color=SOFT_TEXT, size=13)]
+            else:
+                hero.append(ft.Text(money(this["net"]), size=38, weight=ft.FontWeight.W_800, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS,
+                                    color="white" if hidden or this["net"] >= 0 else MONEY_RED))
+                if this["income"] > 0:
+                    used = this["spent"] / this["income"]
+                    gone = today_d.day / days_in_month
+                    bar_colour = "#EF5350" if used >= 1 else ("#FFA726" if used > gone + 0.1 else GOLD)
+                    # the bar is the money, the white mark is today: a bar past the mark means it is going too fast
+                    def part(share, colour, left=False, right=False):
+                        return ft.Container(height=12, expand=max(1, int(share * 1000)), bgcolor=colour,
+                                            border_radius=ft.BorderRadius.only(top_left=6 if left else 0, bottom_left=6 if left else 0,
+                                                                               top_right=6 if right else 0, bottom_right=6 if right else 0))
+                    fill = min(max(used, 0.0), 1.0)
+                    bar = [part(fill, bar_colour, True, fill >= 1)] if fill > 0.002 else []
+                    if fill < 1:
+                        bar.append(part(1 - fill, ft.Colors.with_opacity(0.18, ft.Colors.WHITE), not bar, True))
+                    mark = [ft.Container(expand=max(1, int(gone * 1000)), height=26),
+                            ft.Container(width=3, height=26, border_radius=2, bgcolor="white")]
+                    if gone < 1:
+                        mark.append(ft.Container(expand=max(1, int((1 - gone) * 1000)), height=26))
+                    hero.append(ft.Stack([ft.Container(ft.Row(bar, spacing=0), left=0, right=0, top=7), ft.Container(ft.Row(mark, spacing=0), left=0, right=0, top=0)], height=26))
+                    hero.append(ft.Row([ft.Text(f"{used * 100:.0f}% of the money used", size=12, color=bar_colour if used < 1 else MONEY_RED, weight=ft.FontWeight.BOLD, expand=True),
+                                        ft.Text(f"Day {today_d.day} of {days_in_month}", size=12, color="white", weight=ft.FontWeight.BOLD)]))
+                planned = sum(todo_amount(t) for t in open_todos)
+                coming = logic.coming_repeats(await load_recurring(), [t.get("text", "") for t in open_todos], today_d)
+                safe = logic.safe_to_spend(this["net"], planned, coming, today_d)
+                until = f"until {today_d.replace(day=days_in_month).strftime('%d %B').lstrip('0')}"
+                after = "after your to-dos and bills" if planned and coming else ("after your to-dos" if planned else ("after your bills" if coming else ""))
+                if this["net"] <= 0:
+                    note = (ft.Icons.TRENDING_DOWN_ROUNDED, MONEY_RED, mask_text(f"You spent {naira(-this['net'])} more than came in") if this["net"] < 0 else "Everything that came in is spent",
+                            "Add income you haven't recorded yet, or go easy" if this["net"] < 0 else until)
+                elif safe["free"] <= 0:
+                    note = (ft.Icons.WARNING_ROUNDED, "#FFB74D", mask_text(f"Your plans need {naira(-safe['free'])} more"), "than you have left. Tap to see why")
+                else:
+                    note = (ft.Icons.TODAY_ROUNDED, MONEY_GREEN, mask_text(f"{naira(safe['per_day'])} a day is safe to spend"),
+                            ", ".join(x for x in (until, after) if x))
+                hero.append(ft.Container(
+                    ft.Row([ft.Icon(note[0], color=note[1], size=22),
+                            ft.Column([ft.Text(note[2], size=15, color=note[1], weight=ft.FontWeight.W_800), ft.Text(note[3], size=12, color=SOFT_TEXT)],
+                                      spacing=0, tight=True, expand=True)], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    padding=12, border_radius=14, bgcolor=ft.Colors.with_opacity(0.12, note[1]), ink=not hidden,
+                    on_click=None if hidden else (lambda e: explain_safe(safe, this["net"]))))
 
             async def open_money(e):
-                await go_to_page("Money Tracker")
-
-            async def open_ajo_page(e):
-                await go_to_page("Ajo Groups")
+                await open_page("Money Tracker")
+            if this["count"]:
+                hero.append(ft.Container(
+                    ft.Row([ft.Row([ft.Icon(ft.Icons.SOUTH_WEST_ROUNDED, color=MONEY_GREEN, size=16), ft.Text(money(this["income"]), size=14, color=MONEY_GREEN, weight=ft.FontWeight.BOLD),
+                                    ft.Text("in", size=12, color=SOFT_TEXT)], spacing=4, tight=True),
+                            ft.Row([ft.Icon(ft.Icons.NORTH_EAST_ROUNDED, color=MONEY_RED, size=16), ft.Text(money(this["spent"]), size=14, color=MONEY_RED, weight=ft.FontWeight.BOLD),
+                                    ft.Text("out", size=12, color=SOFT_TEXT)], spacing=4, tight=True)],
+                           alignment=ft.MainAxisAlignment.SPACE_BETWEEN, wrap=True),
+                    on_click=open_money, ink=True, border_radius=8, padding=ft.Padding(left=0, right=0, top=4, bottom=4)))
+            cards.append(panel(hero, spacing=8))
 
             # ---- reminders (only when there is something to say)
             reminders = await compute_reminders(transactions)
             if reminders:
                 def reminder_row(r):
                     async def open_it(e):
-                        if r["page"] != "Home":
-                            await go_to_page(r["page"])
+                        if r["page"] == "Budgets":
+                            await open_budgets(e)
+                        elif r["page"] != "Home":
+                            await open_page(r["page"])
                     return ft.Container(
-                        content=ft.Row([ft.Icon(r["icon"], color=r["color"], size=18),
-                                        ft.Text(mask_text(r["text"]), color="white", size=12, expand=True)],
-                                       spacing=8, vertical_alignment=ft.CrossAxisAlignment.START),
-                        on_click=open_it, ink=True, border_radius=8, padding=ft.Padding(left=2, right=2, top=4, bottom=4),
-                    )
-                cards.append(home_card(
-                    [card_title(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "Reminders", color="#FFB74D")] + [reminder_row(r) for r in reminders[:5]],
-                    border_color="#FF8C00",
-                ))
+                        ft.Row([icon_tile(r["icon"], r["color"], 34),
+                                ft.Column([ft.Text(mask_text(r["title"]), color="white", size=14, weight=ft.FontWeight.BOLD),
+                                           ft.Text(mask_text(r["sub"]), color=SOFT_TEXT, size=12)], spacing=0, tight=True, expand=True)],
+                               spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                        on_click=open_it, ink=r["page"] != "Home", border_radius=10, padding=ft.Padding(left=0, right=0, top=3, bottom=3))
+                cards.append(panel([reminder_row(r) for r in reminders[:5]], spacing=6))
 
-            # ---- this month
-            month_rows = [
-                card_title(ft.Icons.CALENDAR_MONTH_ROUNDED, today_d.strftime("%B %Y"),
-                           trailing=ft.Row([ft.Text(profile_name, color="#FFD54F", size=11, weight=ft.FontWeight.BOLD),
-                                            eye_button], spacing=0, tight=True,
-                                           vertical_alignment=ft.CrossAxisAlignment.CENTER)),
-                ft.Text("Balance this month", color=SOFT_TEXT, size=11),
-                ft.Text(money(this["net"]), size=28, weight=ft.FontWeight.BOLD,
-                        color="white" if hidden else (MONEY_GREEN if this["net"] >= 0 else MONEY_RED),
-                        max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                ft.Row([stat_tile("Money in", money(this["income"], 0), MONEY_GREEN),
-                        stat_tile("Money out", money(this["spent"], 0), MONEY_RED)], spacing=8),
-            ]
-            if this["count"] == 0:
-                month_rows.append(ft.Text("Nothing recorded this month yet. Add your first income or expense.", color=SOFT_TEXT, size=12))
-            else:
-                p_year, p_month = prev_month(today_d.year, today_d.month)
-                last_by_now = month_stats(transactions, p_year, p_month, up_to_day=today_d.day)["spent"]
-                if last_by_now > 0 and this["spent"] > 0:
-                    diff = (this["spent"] - last_by_now) / last_by_now * 100.0
-                    last_name = datetime.date(p_year, p_month, 1).strftime("%B")
-                    if abs(diff) < 1:
-                        month_rows.append(ft.Text(f"Spending is about the same as this point in {last_name}.", color=SOFT_TEXT, size=12))
-                    else:
-                        month_rows.append(ft.Text(
-                            f"You have spent {abs(diff):.0f}% {'less' if diff < 0 else 'more'} than at this point in {last_name}.",
-                            color=MONEY_GREEN if diff < 0 else MONEY_RED, size=12, weight=ft.FontWeight.BOLD))
-            month_rows.append(ft.ElevatedButton(
-                content=ft.Row([ft.Icon(ft.Icons.ADD_ROUNDED, color="white", size=18),
-                                ft.Text("Add income or expense", color="white", weight=ft.FontWeight.BOLD)],
-                               spacing=6, tight=True, alignment=ft.MainAxisAlignment.CENTER),
-                on_click=open_money, style=ft.ButtonStyle(bgcolor="#2E8B57"),
-            ))
-            cards.append(home_card(month_rows, border_color="#FFD700"))
+            # ---- the year in one picture (from 20 December until the end of January)
+            review_year = today_d.year if (today_d.month, today_d.day) >= (12, 20) else (today_d.year - 1 if today_d.month == 1 else None)
+            if review_year and await prefs.get(f"year_card_hidden_{review_year}") != "1" and \
+                    sum(1 for t in transactions if str(t.get("date", ""))[:4] == str(review_year)) >= 15:
+                async def open_review(e, y=review_year):
+                    year_view["year"] = y
+                    await open_page("My Year")
+
+                async def hide_review(e, y=review_year):
+                    await prefs.set(f"year_card_hidden_{y}", "1")
+                    await refresh_open_page()
+                cards.append(ft.Container(
+                    ft.Row([ft.Icon(ft.Icons.AUTO_AWESOME_ROUNDED, color=INK, size=24),
+                            ft.Column([ft.Text(f"Your {review_year} in one picture", color=INK, size=15, weight=ft.FontWeight.W_800),
+                                       ft.Text("See your year and share it on WhatsApp", color=INK, size=12)], spacing=0, tight=True, expand=True),
+                            ft.IconButton(ft.Icons.CLOSE_ROUNDED, icon_color=INK, icon_size=18, on_click=hide_review, tooltip="Hide")],
+                           spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    padding=ft.Padding(left=14, right=4, top=8, bottom=8), border_radius=20, on_click=open_review, ink=True,
+                    gradient=ft.LinearGradient(begin=ft.Alignment(-1, 0), end=ft.Alignment(1, 0), colors=["#FFD54F", "#FFB74D"])))
 
             # ---- month-end to-do list
-            all_todos = await load_todos()
-            this_key = month_key(today_d)
-            todos = [t for t in all_todos if t.get("month") == this_key]
             p_year, p_month = prev_month(today_d.year, today_d.month)
             last_key = f"{p_year:04d}-{p_month:02d}"
             unfinished_last = [t for t in all_todos if t.get("month") == last_key and not t.get("done")]
-            todo_rows = [card_title(ft.Icons.CHECKLIST_ROUNDED, f"To-Do for {today_d.strftime('%B')}", color="#4FC3F7",
+            todo_rows = [card_title(ft.Icons.CHECKLIST_ROUNDED, f"To-do for {today_d.strftime('%B')}", color="#4FC3F7",
                                     trailing=link_button("+ Add", lambda e: open_todo_dialog()))]
             if unfinished_last and await prefs.get("todo_carried_" + this_key) != "1":
                 n_left = len(unfinished_last)
@@ -8509,7 +8205,7 @@ async def build_ui(page: ft.Page):
                          ft.Text(f"{n_left} item{'s' if n_left != 1 else ''} from "
                                  f"{datetime.date(p_year, p_month, 1).strftime('%B')} not done.",
                                  color="white", size=12, expand=True),
-                         ft.TextButton(content=ft.Text("Bring over", color="#FFD54F", weight=ft.FontWeight.BOLD, size=12),
+                         ft.TextButton(content=ft.Text("Bring over", color=GOLD, weight=ft.FontWeight.BOLD, size=12),
                                        on_click=carry_over_todos),
                          ft.IconButton(icon=ft.Icons.CLOSE_ROUNDED, icon_color=SOFT_TEXT, icon_size=16,
                                        on_click=dismiss_carry_over, tooltip="Hide")],
@@ -8521,18 +8217,16 @@ async def build_ui(page: ft.Page):
             if not todos:
                 todo_rows.append(ft.Text("Plan what this month's salary should do: pay rent, send money home, "
                                          "buy foodstuff, save for a goal. Then tick each one off.",
-                                         color=SOFT_TEXT, size=12))
+                                         color=SOFT_TEXT, size=13))
             else:
-                done_n = len([t for t in todos if t.get("done")])
-                planned = sum(todo_amount(t) for t in todos)
-                still = sum(todo_amount(t) for t in todos if not t.get("done"))
-                todo_rows.append(ft.Row(
-                    [ft.Text(f"{done_n} of {len(todos)} done", color="white", size=12, weight=ft.FontWeight.BOLD, expand=True),
-                     ft.Text("All done!" if done_n == len(todos) else "", color=MONEY_GREEN, size=12, weight=ft.FontWeight.BOLD)],
-                    spacing=6))
-                todo_rows.append(ui_progress_bar(done_n / len(todos) * 100.0, "#4FC3F7" if done_n < len(todos) else "#2E8B57"))
+                done_n = len(todos) - len(open_todos)
+                planned_all = sum(todo_amount(t) for t in todos)
+                still = sum(todo_amount(t) for t in open_todos)
+                todo_rows.append(ft.Text("All done!" if not open_todos else f"{done_n} of {len(todos)} done",
+                                         color=MONEY_GREEN if not open_todos else SOFT_TEXT, size=12, weight=ft.FontWeight.BOLD))
+                todo_rows.append(ui_progress_bar(done_n / len(todos) * 100.0, "#4FC3F7" if open_todos else "#43A047", height=7))
                 # Not-done items first, in the order they were added; done ones sink to the bottom.
-                for t in sorted(todos, key=lambda t: bool(t.get("done"))):
+                for t in open_todos + [t for t in todos if t.get("done")]:
                     is_done = bool(t.get("done"))
                     amt = todo_amount(t)
                     due_dt = todo_due(t)
@@ -8559,13 +8253,12 @@ async def build_ui(page: ft.Page):
                     todo_rows.append(ft.Container(
                         content=ft.Row(
                             [
-                                ft.Checkbox(value=is_done, on_change=on_tick, active_color="#2E8B57",
-                                            check_color="white",
+                                ft.Checkbox(value=is_done, on_change=on_tick, active_color="#43A047", check_color="white",
                                             border_side=ft.BorderSide(2, "#4FC3F7")),
                                 ft.Column(
                                     [ft.Text(t.get("text", ""), size=15, max_lines=2,
                                              overflow=ft.TextOverflow.ELLIPSIS,
-                                             color=SOFT_TEXT if is_done else "#80D8FF",
+                                             color=SOFT_TEXT if is_done else SKY,
                                              weight=ft.FontWeight.W_500 if is_done else ft.FontWeight.W_800,
                                              style=ft.TextStyle(decoration=ft.TextDecoration.LINE_THROUGH) if is_done else None)]
                                     + ([ft.Row([ft.Icon(ft.Icons.TASK_ALT_ROUNDED if (is_done and t.get("auto_done"))
@@ -8574,77 +8267,65 @@ async def build_ui(page: ft.Page):
                                        if due_label else []),
                                     spacing=1, tight=True, expand=True,
                                 ),
-                                ft.Text(money(amt, 0) if amt else "", size=14, weight=ft.FontWeight.W_800,
-                                        color=SOFT_TEXT if is_done else "#FFD54F"),
+                                ft.Text(money(amt) if amt else "", size=14, weight=ft.FontWeight.W_800,
+                                        color=SOFT_TEXT if is_done else GOLD),
                             ],
                             spacing=4, vertical_alignment=ft.CrossAxisAlignment.CENTER,
                         ),
                         border_radius=10, padding=ft.Padding(left=0, right=8, top=0, bottom=0),
-                        bgcolor=ft.Colors.with_opacity(0.06, ft.Colors.WHITE),
                         on_click=lambda e, it=t: open_todo_dialog(it), ink=True,
                     ))
-                if planned > 0:
+                if planned_all > 0:
                     # The totals, in bold green so they stand out.
                     todo_rows.append(ft.Container(
                         content=ft.Column(
                             [
                                 ft.Row([ft.Text("Total planned", color="white", size=14, weight=ft.FontWeight.BOLD, expand=True),
-                                        ft.Text(money(planned, 0), color=MONEY_GREEN, size=17, weight=ft.FontWeight.W_900)]),
+                                        ft.Text(money(planned_all), color=MONEY_GREEN, size=17, weight=ft.FontWeight.W_900)]),
                                 ft.Row([ft.Text("Still to go" if still > 0 else "All paid", color=SOFT_TEXT, size=13,
                                                 weight=ft.FontWeight.BOLD, expand=True),
-                                        ft.Text(money(still, 0), color=MONEY_GREEN, size=15, weight=ft.FontWeight.W_800)
+                                        ft.Text(money(still), color=MONEY_GREEN, size=15, weight=ft.FontWeight.W_800)
                                         if still > 0 else ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED, color=MONEY_GREEN, size=20)]),
                             ],
                             spacing=4, tight=True,
                         ),
                         padding=ft.Padding(left=12, right=12, top=10, bottom=10), border_radius=12,
                         bgcolor=ft.Colors.with_opacity(0.12, MONEY_GREEN),
-                        border=ft.Border.all(1, ft.Colors.with_opacity(0.45, MONEY_GREEN)),
                     ))
-                todo_rows.append(ft.Text("Tick a box when it's done. Tap an item to edit it or set a reminder.",
-                                         color=SOFT_TEXT, size=11, italic=True))
-            cards.append(home_card(todo_rows, border_color="#4FC3F7"))
-
-            # ---- the four tools
-            cards.append(ft.Row([tool_tile(1), tool_tile(2)], spacing=10))
-            cards.append(ft.Row([tool_tile(3), tool_tile(4)], spacing=10))
+            cards.append(panel(todo_rows, spacing=8))
 
             # ---- budget left
             try:
                 budgets = {c: float(v) for c, v in (await load_budgets()).items() if float(v) > 0}
             except Exception:
                 budgets = {}
+
+            async def open_budgets(e):
+                money_view["tab"] = "budgets"
+                current_view_date["year"], current_view_date["month"] = today_d.year, today_d.month
+                await open_page("Money Tracker")
             if budgets:
                 total_limit = sum(budgets.values())
                 total_used = sum(this["by_cat"].get(c, 0.0) for c in budgets)
                 left = total_limit - total_used
                 pct = total_used / total_limit * 100.0
-                bar_color = "#C62828" if pct >= 100 else ("#FF8C00" if pct >= 80 else "#2E8B57")
-                cards.append(home_card(
+                cards.append(panel(
                     [
-                        card_title(ft.Icons.SAVINGS_ROUNDED, "Budget this month"),
-                        ft.Text(f"{money(left, 0)} left" if left >= 0 else f"Over by {money(-left, 0)}",
+                        card_title(ft.Icons.SAVINGS_ROUNDED, "Budgets", trailing=ft.Icon(ft.Icons.CHEVRON_RIGHT_ROUNDED, color=SOFT_TEXT, size=20)),
+                        ft.Text(f"{money(left)} left" if left >= 0 else f"Over by {money(-left)}",
                                 size=20, weight=ft.FontWeight.BOLD, color=MONEY_GREEN if left >= 0 else MONEY_RED),
-                        ui_progress_bar(pct, bar_color),
-                        ft.Text(f"{money(total_used, 0)} used of {money(total_limit, 0)} across "
-                                f"{len(budgets)} budget{'s' if len(budgets) != 1 else ''}", color=SOFT_TEXT, size=12),
-                    ],
-                    on_click=open_money,
-                ))
+                        ui_progress_bar(pct, "#EF5350" if pct >= 100 else ("#FFA726" if pct >= 80 else "#43A047")),
+                        ft.Text(f"{money(total_used)} used of {money(total_limit)}", color=SOFT_TEXT, size=12),
+                    ], spacing=8, on_click=open_budgets, ink=True))
             else:
-                cards.append(home_card([
-                    card_title(ft.Icons.SAVINGS_ROUNDED, "Budget this month",
-                               trailing=link_button("Set a budget", lambda e: open_budget_dialog())),
-                    ft.Text("Set a monthly limit for a category (e.g. Food) and see how much is left here.", color=SOFT_TEXT, size=12),
-                ]))
+                cards.append(panel([
+                    card_title(ft.Icons.SAVINGS_ROUNDED, "Budgets", trailing=link_button("Set a budget", lambda e: open_budget_dialog())),
+                    ft.Text("Set a monthly limit for a category (e.g. Food) and see how much is left here.", color=SOFT_TEXT, size=13),
+                ], spacing=4))
 
             # ---- Ajo: the round that is due soonest
-            try:
-                groups = await load_ajo_groups()
-            except Exception:
-                groups = []
             running = []
-            for g in groups:
+            for g in await load_ajo_groups():
                 st = ajo_round_status(g, today_d)
                 if st:
                     running.append((g, st))
@@ -8654,70 +8335,53 @@ async def build_ui(page: ft.Page):
 
                 async def open_this_group(e, gid=g["id"]):
                     await save_active_ajo_id(gid)
-                    await refresh_ajo_ui()
-                    await go_to_page("Ajo Groups")
+                    await open_page("Ajo Groups")
 
                 d = st["days_left"]
                 ajo_rows = [
                     card_title(ft.Icons.GROUPS_ROUNDED, st["name"], color="#CE93D8",
-                               trailing=ft.Text(f"Round {st['round']} of {st['rounds']}", color="#FFD54F", size=11, weight=ft.FontWeight.BOLD)),
-                    ft.Text(f"{st['collector']} collects {money(st['full_pot'], 0)}", color="white", size=15, weight=ft.FontWeight.BOLD),
+                               trailing=ft.Text(f"Round {st['round']} of {st['rounds']}", color=GOLD, size=12, weight=ft.FontWeight.BOLD)),
+                    ft.Text(f"{st['collector']} collects {money(st['full_pot'])}", color="white", size=15, weight=ft.FontWeight.BOLD),
                 ]
                 if st["due"]:
                     ajo_rows.append(ft.Text(
-                        f"Due {st['due'].strftime('%d %b').lstrip('0')} · {due_phrase(d)}", size=13, weight=ft.FontWeight.BOLD,
+                        f"Due {st['due'].strftime('%d %B').lstrip('0')}, {due_phrase(d).lower()}", size=13, weight=ft.FontWeight.BOLD,
                         color=MONEY_RED if d <= 0 else ("#FFB74D" if d <= 7 else MONEY_GREEN)))
                 total_members = len(st["paid"]) + len(st["unpaid"])
-                ajo_rows.append(ui_progress_bar(len(st["paid"]) / total_members * 100.0 if total_members else 0, "#8E24AA"))
-                ajo_rows.append(ft.Text(f"{len(st['paid'])} of {total_members} members have paid", color=SOFT_TEXT, size=12))
-                if len(running) > 1:
-                    ajo_rows.append(ft.Text(f"+ {len(running) - 1} more group{'s' if len(running) != 2 else ''} running", color=SOFT_TEXT, size=11))
-                cards.append(home_card(ajo_rows, on_click=open_this_group))
-            else:
-                cards.append(home_card([
-                    card_title(ft.Icons.GROUPS_ROUNDED, "Ajo Groups", color="#CE93D8",
-                               trailing=link_button("Open", open_ajo_page)),
-                    ft.Text("No round is running. Start a group or set its order to see the next due date here."
-                            if groups else "You're not in any Ajo group yet. Create one or import a shared group.",
-                            color=SOFT_TEXT, size=12),
-                ]))
+                ajo_rows.append(ui_progress_bar(len(st["paid"]) / total_members * 100.0 if total_members else 0, "#AB47BC"))
+                ajo_rows.append(ft.Text(f"{len(st['paid'])} of {total_members} members have paid"
+                                        + (f" (+ {len(running) - 1} more group{'s' if len(running) != 2 else ''} running)" if len(running) > 1 else ""),
+                                        color=SOFT_TEXT, size=12))
+                cards.append(panel(ajo_rows, spacing=8, on_click=open_this_group, ink=True))
 
             # ---- savings goals
             goals = await load_goals()
             goal_rows = [card_title(ft.Icons.FLAG_ROUNDED, "Savings goals", color=MONEY_GREEN,
-                                    trailing=link_button("+ Add goal", lambda e: open_goal_dialog()))]
+                                    trailing=link_button("+ Add", lambda e: open_goal_dialog()))]
             if not goals:
-                goal_rows.append(ft.Text("Set a goal like “₦500,000 for rent by March” and track how close you are.",
-                                         color=SOFT_TEXT, size=12))
+                goal_rows.append(ft.Text("Set a goal like “₦500,000 for rent by March” and watch it fill up.", color=SOFT_TEXT, size=13))
             for goal in goals:
                 saved, target, pct = goal_numbers(goal)
                 hint, hint_color = goal_hint(goal, today_d)
                 goal_rows.append(ft.Container(
                     content=ft.Column(
                         [
-                            ft.Row([ft.Text(goal.get("name", "Goal"), color="white", size=13, weight=ft.FontWeight.BOLD, expand=True,
+                            ft.Row([ft.Text(goal.get("name", "Goal"), color="white", size=14, weight=ft.FontWeight.BOLD, expand=True,
                                             max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                                    ft.Text(f"{min(pct, 999):.0f}%", color="#FFD54F", size=13, weight=ft.FontWeight.BOLD)], spacing=8),
-                            ui_progress_bar(pct, "#2E8B57" if pct < 100 else "#FFD54F"),
-                            ft.Text(f"{money(saved, 0)} of {money(target, 0)}", color="white", size=12),
-                            ft.Text(mask_text(hint), color=hint_color, size=11),
+                                    ft.Text(f"{min(pct, 999):.0f}%", color=GOLD, size=13, weight=ft.FontWeight.BOLD)], spacing=8),
+                            ui_progress_bar(pct, "#43A047" if pct < 100 else GOLD),
+                            ft.Text(f"{money(saved)} of {money(target)}", color="white", size=12),
+                            ft.Text(mask_text(hint), color=hint_color, size=12),
                         ],
                         spacing=4, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
                     ),
-                    padding=10, border_radius=10, bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.WHITE),
+                    padding=10, border_radius=12, bgcolor=ft.Colors.with_opacity(0.07, ft.Colors.WHITE),
                     on_click=lambda e, g=goal: open_goal_money_dialog(g), ink=True,
                 ))
-            if goals:
-                goal_rows.append(ft.Text("Tap a goal to add money, edit or delete it.", color=SOFT_TEXT, size=11, italic=True))
-            cards.append(home_card(goal_rows))
+            cards.append(panel(goal_rows, spacing=8))
 
             home_body.controls = cards
 
-        home_tab_content = ft.Column(
-            controls=[home_body],
-            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-            spacing=10,
-        )
 
         # -------------------- REPEATING ENTRIES: manage --------------------
         async def manage_recurring_dialog(e):
@@ -8747,7 +8411,7 @@ async def build_ui(page: ft.Page):
                     rules[:] = [r for r in rules if r.get("id") != rule_id]
                     await save_recurring(rules)
                     rebuild()
-                    page.update()
+                    redraw()
                 return _delete
 
             def rebuild():
@@ -8795,7 +8459,7 @@ async def build_ui(page: ft.Page):
                     error_text.value = ""
                 if error_text.value:
                     info_text.value = ""
-                    page.update()
+                    redraw()
                     return
                 first = first_date_for(day)
                 # "last_added" is the month before the first one, so the first entry lands on `first`.
@@ -8818,13 +8482,13 @@ async def build_ui(page: ft.Page):
                     pass
                 if added_now:
                     current_view_date["year"], current_view_date["month"] = datetime.date.today().year, datetime.date.today().month
-                    await refresh_money_ui()
+                    await money_changed()
                 info_text.value = ("Saved, and added to Money Tracker today. It will repeat every month." if added_now
                                    else f"Saved. The first one will be added on {first.strftime('%d %b %Y').lstrip('0')}.")
-                page.update()
+                redraw()
 
             rebuild()
-            page.show_dialog(ft.AlertDialog(
+            show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
                 title=ft.Text("Repeating Entries", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
@@ -8859,7 +8523,41 @@ async def build_ui(page: ft.Page):
 
         # -------------------- SHARE AS A PICTURE --------------------
         share_service = ft.Share()
+        link_service = ft.UrlLauncher()
         page.services.append(share_service)
+        page.services.append(link_service)
+
+        async def open_link(url):
+            """Opens a page in the phone's browser (or the Play Store, WhatsApp...). False if it can't."""
+            try:
+                await link_service.launch_url(url, mode=ft.LaunchMode.EXTERNAL_APPLICATION)
+                return True
+            except Exception:
+                return False
+
+        async def send_text(text):
+            """The phone's own share list: WhatsApp, SMS, email..."""
+            external_busy["n"] += 1
+            try:
+                result = await share_service.share_text(text)
+                sent = getattr(result, "status", None) != ft.ShareResultStatus.UNAVAILABLE
+            except Exception:
+                sent = False
+            finally:
+                external_busy["n"] -= 1
+                external_busy["until"] = time.time() + 5
+            if not sent:
+                try:
+                    await page.clipboard.set(text)
+                    snack("The message is copied. Paste it in WhatsApp or SMS.", color="#2E8B57", seconds=4)
+                except Exception:
+                    snack("This phone could not share the message.", color="#C62828")
+
+        async def send_on_whatsapp(text):
+            """Opens WhatsApp with the message written; you choose who gets it, and you press send."""
+            from urllib.parse import quote
+            if not await open_link("https://wa.me/?text=" + quote(text)):
+                await send_text(text)
 
         def brand_header(subtitle):
             return ft.Row(
@@ -8909,7 +8607,7 @@ async def build_ui(page: ft.Page):
                         except Exception as ex:
                             problem = f"{type(ex).__name__}: {ex}"[:120]
                     status.value = f"Couldn't make the picture. ({problem or 'no picture returned'})"
-                    page.update()
+                    redraw()
                     return None
                 finally:
                     busy["value"] = False
@@ -8923,7 +8621,7 @@ async def build_ui(page: ft.Page):
                     status.value = "Picture saved. You can now send it on WhatsApp." if path else "Save cancelled."
                 except Exception:
                     status.value = "Couldn't save the picture. Please try again."
-                page.update()
+                redraw()
 
             async def on_share(e):
                 data = await capture()
@@ -8955,7 +8653,7 @@ async def build_ui(page: ft.Page):
                     status.value = "Text copied. Paste it in WhatsApp, email, etc."
                 except Exception:
                     status.value = "Could not copy automatically."
-                page.update()
+                redraw()
 
             actions = [ft.TextButton("Close", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))]
             if copy_text:
@@ -8965,7 +8663,7 @@ async def build_ui(page: ft.Page):
                 content=ft.Row([ft.Icon(ft.Icons.IOS_SHARE_ROUNDED, color="white", size=16),
                                 ft.Text("Share", color="white", weight=ft.FontWeight.BOLD)], spacing=6, tight=True),
                 on_click=on_share, style=ft.ButtonStyle(bgcolor="#2E8B57")))
-            page.show_dialog(ft.AlertDialog(
+            show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
                 inset_padding=ft.Padding(left=16, right=16, top=24, bottom=24),
                 content_padding=ft.Padding(left=12, right=12, top=12, bottom=0),
@@ -9086,6 +8784,498 @@ async def build_ui(page: ft.Page):
             open_share_card("Share Payslip", share_card_shell(children), "Payslip_Estimate",
                             share_text="My payslip estimate from Naira Finance Hub", copy_text=copy_text, plain_lines=plain)
 
+        # -------------------- DEBTS: who owes you, and who you owe --------------------
+        async def load_debts():
+            try:
+                raw = await prefs.get("debts")
+                items = json.loads(raw) if raw else []
+                return [d for d in items if isinstance(d, dict) and d.get("id")] if isinstance(items, list) else []
+            except Exception:
+                return []
+
+        async def save_debts(items):
+            return (await prefs.set("debts", json.dumps(items))) is not False
+
+        async def debts_changed():
+            await refresh_open_page()
+            await sync_phone_reminders()
+
+        def debt_when(debt, today_d):
+            """('Due in 5 days', colour) for an open debt."""
+            due = logic.debt_due(debt)
+            if due is None:
+                return "No date set", SOFT_TEXT
+            days = (due - today_d).days
+            day = f"{due.day} {due.strftime('%b')}" + ("" if due.year == today_d.year else f" {due.year}")
+            if days < 0:
+                return f"Late by {-days} day{'s' if days != -1 else ''} ({day})", MONEY_RED
+            if days == 0:
+                return "Due today", "#FFB74D"
+            return f"Due in {days} day{'s' if days != 1 else ''} ({day})", "#FFB74D" if days <= 7 else SOFT_TEXT
+
+        debts_body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+
+        async def refresh_debts_ui():
+            today_d = datetime.date.today()
+            debts = logic.debts_in_order(await load_debts())
+            to_me, i_owe = logic.debt_totals(debts)
+
+            def total(label, value, colour):
+                return ft.Container(ft.Column([ft.Text(label, size=12, color=SOFT_TEXT), ft.Text(naira(value), size=20, color=colour, weight=ft.FontWeight.W_800,
+                                                                                                 max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)], spacing=0, tight=True), expand=True)
+
+            def debt_row(d):
+                left = logic.debt_left(d)
+                settled = left <= 0
+                mine = d.get("kind") == "owed_to_me"
+                colour = "#90A4AE" if settled else (MONEY_GREEN if mine else MONEY_RED)
+                when, when_colour = ("Settled", MONEY_GREEN) if settled else debt_when(d, today_d)
+                try:
+                    whole = float(d.get("amount") or 0)
+                except (TypeError, ValueError):
+                    whole = 0.0
+                right = [ft.Text(naira(whole if settled else left), size=15, color=SOFT_TEXT if settled else "white", weight=ft.FontWeight.W_800)]
+                if not settled and left < whole:
+                    right.append(ft.Text(f"of {naira(whole)}", size=11, color=SOFT_TEXT))
+                return ft.Container(
+                    ft.Row([ft.Container(ft.Text((d.get("person") or "?").strip()[:1].upper(), size=16, color=colour, weight=ft.FontWeight.W_800), width=40, height=40,
+                                         border_radius=20, bgcolor=ft.Colors.with_opacity(0.16, colour), alignment=ft.Alignment(0, 0)),
+                            ft.Column([ft.Text(d.get("person", ""), size=15, color="white", weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                                       ft.Text(when + (f", {d['note']}" if d.get("note") else ""), size=12, color=when_colour, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)],
+                                      spacing=0, tight=True, expand=True),
+                            ft.Column(right, spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.END)],
+                           spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    on_click=lambda e: open_debt_dialog(d), ink=True, border_radius=12, padding=ft.Padding(left=2, right=2, top=5, bottom=5))
+
+            def section(title, kind, empty):
+                items = [d for d in debts if d.get("kind") == kind]
+                return panel([card_title(ft.Icons.SOUTH_WEST_ROUNDED if kind == "owed_to_me" else ft.Icons.NORTH_EAST_ROUNDED, title,
+                                         color=MONEY_GREEN if kind == "owed_to_me" else MONEY_RED,
+                                         trailing=link_button("+ Add", lambda e: open_debt_form(kind)))]
+                             + ([debt_row(d) for d in items] or [ft.Text(empty, color=SOFT_TEXT, size=13)]), spacing=6)
+            debts_body.controls = [
+                panel([ft.Row([total("Owed to you", to_me, MONEY_GREEN), total("You owe", i_owe, MONEY_RED)], spacing=10)]),
+                section("People who owe you", "owed_to_me", "Lent someone money? Add it here with the date they promised, and the app reminds you."),
+                section("People you owe", "i_owe", "Borrowed money, or bought something on credit? Add it so the date never passes you by."),
+            ]
+
+        async def record_debt_in_tracker(kind, paying_back, amount, person, note=""):
+            """Money that really moved: lending is money out, borrowing is money in, and the other way
+            round when it is paid back."""
+            money_in = (kind == "owed_to_me") == paying_back
+            what = (f"{person} paid back" if paying_back else f"Lent to {person}") if kind == "owed_to_me" else \
+                   (f"Paid back {person}" if paying_back else f"Borrowed from {person}")
+            return await save_new_entry({
+                "type": "income" if money_in else "expense", "category": "Borrowed" if "Borrowed" in CATEGORY_OPTIONS else "Other",
+                "amount": amount, "charge": 0.0, "note": what[:100], "date": datetime.date.today().isoformat(),
+                "time": datetime.datetime.now().strftime("%H:%M")})
+
+        def open_debt_form(kind, debt=None):
+            """Add a debt, or change one."""
+            editing = debt is not None
+            now = debt or {}
+            mine = kind == "owed_to_me"
+            person_field = dlg_field(value=now.get("person", ""), hint_text="e.g. Tunde", max_length=40, capitalization=ft.TextCapitalization.WORDS)
+            amount_field = dlg_field(value=plain_number(now.get("amount")), hint_text="e.g. 20000",
+                                     keyboard_type=ft.KeyboardType.NUMBER, max_length=15)
+            note_field = dlg_field(value=now.get("note", ""), hint_text="e.g. for school fees", max_length=60, capitalization=ft.TextCapitalization.SENTENCES)
+            due_state = {"d": logic.debt_due(now)}
+            date_text = ft.Text("", color=INK, size=13, weight=ft.FontWeight.BOLD)
+            error_text = ft.Text("", color="red", size=12, visible=False)
+            also_box = ft.Checkbox(value=False, active_color="#2E8B57",
+                                   label=f"Also add it to Money Tracker as money {'out' if mine else 'in'}",
+                                   label_style=ft.TextStyle(color=DARK_TEXT, size=13))
+            busy = {"v": False}
+
+            def show_date():
+                d = due_state["d"]
+                date_text.value = f"{d.strftime('%a')} {d.day} {d.strftime('%b %Y')}" if d else "Pick a date (optional)"
+
+            def on_date(e):
+                if e.control.value:
+                    due_state["d"] = picked_to_date(e.control.value)
+                    show_date()
+                    redraw()
+            show_date()
+            picker = ft.DatePicker(first_date=datetime.datetime.now() - datetime.timedelta(days=365), last_date=datetime.datetime.now() + datetime.timedelta(days=3650),
+                                   on_change=on_date)
+
+            async def save(e):
+                if busy["v"]:
+                    return
+                person = " ".join((person_field.value or "").split())
+                try:
+                    amount = to_number(amount_field.value, required=True)
+                except (ValueError, TypeError):
+                    amount = 0.0
+                paid = sum(float(p.get("amount") or 0) for p in now.get("payments") or [])
+                problem = ("Write the person's name." if not person else "Enter the amount." if amount <= 0
+                           else f"{naira(paid)} is already paid, so the amount can't be less than that." if amount < paid else "")
+                if problem:
+                    error_text.value, error_text.visible = problem, True
+                    redraw()
+                    return
+                busy["v"] = True
+                items = await load_debts()
+                fields = {"person": person, "amount": amount, "note": (note_field.value or "").strip(),
+                          "due": due_state["d"].isoformat() if due_state["d"] else ""}
+                if editing:
+                    for d in items:
+                        if d["id"] == now["id"]:
+                            d.update(fields)
+                else:
+                    items.append({"id": new_ajo_id(), "kind": kind, "payments": [], "created": datetime.date.today().isoformat(), **fields})
+                if not await save_debts(items):
+                    busy["v"] = False
+                    return
+                if not editing and also_box.value:
+                    await record_debt_in_tracker(kind, False, amount, person)
+                if due_state["d"]:
+                    request_notify_permission()
+                page.pop_dialog()
+                await debts_changed()
+                snack("Saved." if editing else (f"{person} owes you {naira(amount)}." if mine else f"You owe {person} {naira(amount)}."), color="#2E8B57")
+
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF",
+                title=ft.Text("Change debt" if editing else ("Someone owes you" if mine else "You owe someone"), color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(ft.Column([
+                    field_with_caption("Who?", person_field, on_white=True),
+                    field_with_caption("How much? (₦)", amount_field, on_white=True),
+                    field_with_caption("When will it be paid back?", ft.ElevatedButton(content=date_text, on_click=lambda e: show_dialog(picker), style=ft.ButtonStyle(bgcolor="#FFD700")), on_white=True),
+                    field_with_caption("Note (optional)", note_field, on_white=True),
+                    *([] if editing else [also_box]), error_text], tight=True, spacing=12), width=300),
+                actions=[ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                         ft.ElevatedButton("Save", on_click=save, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
+                actions_alignment=ft.MainAxisAlignment.END,
+            ))
+
+        def open_debt_dialog(debt):
+            """One debt: what is left, the payments so far, and what you can do with it."""
+            mine = debt.get("kind") == "owed_to_me"
+            left = logic.debt_left(debt)
+            person = debt.get("person", "")
+            when, _c = debt_when(debt, datetime.date.today())
+            pay_field = dlg_field(value=plain_number(left), keyboard_type=ft.KeyboardType.NUMBER, max_length=15)
+            also_box = ft.Checkbox(value=False, active_color="#2E8B57", label=f"Also add it to Money Tracker as money {'in' if mine else 'out'}",
+                                   label_style=ft.TextStyle(color=DARK_TEXT, size=13))
+            error_text = ft.Text("", color="red", size=12, visible=False)
+            busy = {"v": False}
+
+            async def record(e):
+                if busy["v"]:
+                    return
+                try:
+                    amount = to_number(pay_field.value, required=True)
+                except (ValueError, TypeError):
+                    amount = 0.0
+                if amount <= 0 or amount > left + 0.005:
+                    error_text.value = "Enter the amount paid." if amount <= 0 else f"Only {naira(left)} is left."
+                    error_text.visible = True
+                    redraw()
+                    return
+                busy["v"] = True
+                items = await load_debts()
+                done = False
+                for d in items:
+                    if d["id"] == debt["id"]:
+                        d.setdefault("payments", []).append({"date": datetime.date.today().isoformat(), "amount": amount})
+                        done = logic.debt_left(d) <= 0
+                if not await save_debts(items):
+                    busy["v"] = False
+                    return
+                if also_box.value:
+                    await record_debt_in_tracker(debt.get("kind"), True, amount, person)
+                page.pop_dialog()
+                await debts_changed()
+                snack(f"Settled! {person} {'owes you' if mine else 'is owed'} nothing now." if done else f"Recorded. {naira(left - amount)} is left.", color="#2E8B57", seconds=4)
+
+            async def remind(e):
+                due = logic.debt_due(debt)
+                text = (f"Hello {person}, a gentle reminder about the {naira(left).replace(chr(8201), '')}"
+                        + (f" for {debt['note']}" if debt.get("note") else "")
+                        + (f", due on {due.day} {due.strftime('%B')}" if due else "") + ". Please let me know when you can send it. Thank you.")
+                await send_on_whatsapp(text)
+
+            def change(e):
+                page.pop_dialog()
+                open_debt_form(debt.get("kind"), debt)
+
+            def ask_delete(e):
+                async def do_delete(ev):
+                    await save_debts([d for d in await load_debts() if d["id"] != debt["id"]])
+                    page.pop_dialog()
+                    await debts_changed()
+                page.pop_dialog()
+                show_dialog(ft.AlertDialog(
+                    modal=True, bgcolor="#FFFFFF", title=ft.Text("Delete this debt?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                    content=ft.Text(f"{person}, {naira(debt.get('amount'))}. Its payments are removed with it.", color=DARK_TEXT, size=13),
+                    actions=[ft.TextButton("Cancel", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                             ft.ElevatedButton("Delete", on_click=do_delete, style=ft.ButtonStyle(bgcolor="#C62828", color="white"))],
+                    actions_alignment=ft.MainAxisAlignment.END))
+
+            payments = [ft.Row([ft.Text(fmt_txn_when({"date": p.get("date", "")}), color=DARK_TEXT, size=13, expand=True),
+                                ft.Text(naira(p.get("amount")), color="#2E7D32", size=13, weight=ft.FontWeight.BOLD)]) for p in debt.get("payments") or []]
+            body = [ft.Text(f"{naira(left)} left of {naira(debt.get('amount'))}" if left > 0 else f"{naira(debt.get('amount'))}, settled",
+                            color=PURPLE_TEXT, size=17, weight=ft.FontWeight.BOLD),
+                    ft.Text((when if left > 0 else "Nothing is left to pay") + (f"\n{debt['note']}" if debt.get("note") else ""), color="#666666", size=13)]
+            if payments:
+                body += [ft.Text("Paid so far", color=PURPLE_TEXT, size=13, weight=ft.FontWeight.BOLD)] + payments
+            if left > 0:
+                body += [ft.Divider(height=1, color="#DDDDDD"),
+                         field_with_caption("Record a payment (₦)", pay_field, on_white=True), also_box, error_text,
+                         ft.ElevatedButton("They paid me" if mine else "I paid", on_click=record, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))]
+                if mine:
+                    body.append(ft.OutlinedButton(
+                        content=ft.Row([ft.Icon(ft.Icons.SEND_ROUNDED, size=16, color="#2E8B57"), ft.Text("Remind on WhatsApp", color="#2E8B57", weight=ft.FontWeight.BOLD)],
+                                       spacing=6, tight=True, alignment=ft.MainAxisAlignment.CENTER),
+                        on_click=remind, style=ft.ButtonStyle(side=ft.BorderSide(1, "#2E8B57"))))
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF",
+                title=ft.Text(f"{person} owes you" if mine else f"You owe {person}", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(ft.Column(body, tight=True, spacing=10, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), width=300),
+                actions=[ft.TextButton("Delete", on_click=ask_delete, style=ft.ButtonStyle(color="#C62828")),
+                         ft.TextButton("Change", on_click=change, style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                         ft.TextButton("Close", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))],
+                actions_alignment=ft.MainAxisAlignment.END,
+            ))
+
+        # -------------------- MY YEAR: the year in one picture --------------------
+        year_view = {"year": datetime.date.today().year, "amounts": False}
+        year_body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+
+        async def year_extras(year):
+            """Ajo rounds closed and goals reached in that year."""
+            rounds = 0
+            for g in await load_ajo_groups():
+                past = [h for c in g.get("past_cycles", []) for h in (c.get("history", []) if isinstance(c, dict) else c or [])]
+                rounds += sum(1 for h in (g.get("history") or []) + past if str(h.get("date", ""))[:4] == str(year))
+            goals = sum(1 for g in await load_goals() if goal_numbers(g)[2] >= 100)
+            return rounds, goals
+
+        def year_lines(r, rounds, goals, amounts):
+            """What the picture says: [(icon, text, value)]."""
+            out = []
+            if r["best_month"]:
+                out.append((ft.Icons.EMOJI_EVENTS_ROUNDED, "Best month", r["best_month"]))
+            if r["top_spend_month"]:
+                out.append((ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED, "Spent most in", r["top_spend_month"]))
+            if r["biggest"]:
+                out.append((ft.Icons.SHOPPING_BAG_ROUNDED, "Biggest expense", r["biggest"]["note"][:22] + (f", {naira(r['biggest']['amount'])}" if amounts else "")))
+            if rounds:
+                out.append((ft.Icons.GROUPS_ROUNDED, "Ajo rounds done", str(rounds)))
+            if goals:
+                out.append((ft.Icons.FLAG_ROUNDED, "Savings goals reached", str(goals)))
+            out.append((ft.Icons.EDIT_NOTE_ROUNDED, "Entries recorded", f"{r['count']:,}"))
+            return out
+
+        def year_headline(r):
+            if r["saved_pct"] is not None and r["saved_pct"] >= 1:
+                return f"I kept {r['saved_pct']:.0f}%", "of the money that came in"
+            return f"{r['count']:,} entries", f"recorded in {r['months']} month{'s' if r['months'] != 1 else ''}"
+
+        def year_card(r, rounds, goals, amounts):
+            big, small = year_headline(r)
+            kids = [brand_header(f"My {r['year']}"),
+                    ft.Column([ft.Text(big, size=34, color=GOLD, weight=ft.FontWeight.W_900), ft.Text(small, size=14, color="white")], spacing=0, tight=True)]
+            if amounts:
+                kids.append(ft.Column([share_line("Money in", naira(r["income"]), MONEY_GREEN, 14), share_line("Money out", naira(r["spent"]), MONEY_RED, 14),
+                                       share_line("Left", naira(r["net"]), "white", 14)], spacing=4, tight=True))
+            if r["categories"]:
+                kids.append(ft.Text("Where it went", size=13, color=SOFT_TEXT, weight=ft.FontWeight.BOLD))
+                for cat, amt, pct in r["categories"][:4]:
+                    colour = category_colour(cat)
+                    kids.append(ft.Row([ft.Icon(category_icon(cat), size=18, color=colour),
+                                        ft.Column([ft.Row([ft.Text(cat, size=13, color="white", expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                                                           ft.Text(f"{pct:.0f}%" + (f", {naira(amt)}" if amounts else ""), size=13, color="white", weight=ft.FontWeight.BOLD)]),
+                                                   ui_progress_bar(pct, colour, height=6)], spacing=3, tight=True, expand=True)], spacing=8))
+            kids.append(ft.Container(ft.Column([
+                ft.Row([ft.Icon(icon, size=16, color=GOLD), ft.Text(label, size=12, color=SOFT_TEXT, expand=True),
+                        ft.Text(value, size=13, color="white", weight=ft.FontWeight.BOLD)], spacing=6) for icon, label, value in year_lines(r, rounds, goals, amounts)],
+                spacing=6, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.12, ft.Colors.WHITE)))
+            kids.append(ft.Text("Made with the Naira Finance Hub app", size=10, color=SOFT_TEXT, text_align=ft.TextAlign.CENTER))
+            return share_card_shell(kids)
+
+        async def refresh_year_ui():
+            year = year_view["year"]
+            transactions = await load_transactions()
+            r = logic.year_review(transactions, year)
+            rounds, goals = await year_extras(year)
+            amounts = year_view["amounts"]
+
+            def go(step):
+                async def handler(e):
+                    year_view["year"] = min(max(year + step, 2020), datetime.date.today().year)
+                    paint_top_bar()
+                    await refresh_open_page()
+                return handler
+
+            async def switch_amounts(e):
+                year_view["amounts"] = bool(e.control.value)
+                await refresh_open_page()
+
+            async def share(e):
+                big, small = year_headline(r)
+                plain = [("Naira Finance Hub", "brand"), (f"My {year}", "sub"), ("", "gap"), (big, "big"), (small, "text"), ("", "gap")]
+                if amounts:
+                    plain += [("Money in", fmt_money(r["income"], 0), "good"), ("Money out", fmt_money(r["spent"], 0), "bad"), ("Left", fmt_money(r["net"], 0), "text"), ("", "gap")]
+                plain += [(cat, f"{pct:.0f}%", "text") for cat, _a, pct in r["categories"][:4]] + [("", "gap")]
+                plain += [(label, value, "soft") for _i, label, value in year_lines(r, rounds, goals, amounts)] + [("", "gap"), ("Made with the Naira Finance Hub app", "soft")]
+                open_share_card(f"Share My {year}", year_card(r, rounds, goals, amounts), f"My_{year}", share_text=f"My {year} in one picture. Made with Naira Finance Hub.",
+                                plain_lines=plain)
+
+            head = panel([ft.Row([
+                ft.IconButton(ft.Icons.CHEVRON_LEFT_ROUNDED, icon_color="white", on_click=go(-1), tooltip="Year before"),
+                ft.Text(str(year), size=18, color="white", weight=ft.FontWeight.W_800, expand=True, text_align=ft.TextAlign.CENTER),
+                ft.IconButton(ft.Icons.CHEVRON_RIGHT_ROUNDED, icon_color="white" if year < datetime.date.today().year else ft.Colors.with_opacity(0.25, ft.Colors.WHITE),
+                              on_click=go(1), tooltip="Year after")])], spacing=0)
+            if not r["count"]:
+                year_body.controls = [head, panel([ft.Text(f"There are no entries for {year}.", color="white", size=14)])]
+                return
+            peak = max([1.0] + [max(a, b) for a, b in r["by_month"]])
+
+            def month_line(i, a, b):
+                async def open_month(e):
+                    current_view_date["year"], current_view_date["month"] = year, i + 1
+                    money_view["tab"] = "list"
+                    mt_shown["n"] = 30
+                    await open_page("Money Tracker")
+
+                def bar(v, colour):
+                    return ui_progress_bar(v / peak * 100.0, colour, height=6)
+                return ft.Container(ft.Row([
+                    ft.Text(logic.MONTH_NAMES[i][:3], size=13, color="white", weight=ft.FontWeight.BOLD, width=34),
+                    ft.Column([bar(a, "#43A047"), bar(b, "#EF5350")], spacing=3, tight=True, expand=True),
+                    ft.Text(naira(a - b), size=13, color=MONEY_GREEN if a >= b else MONEY_RED, weight=ft.FontWeight.BOLD, width=104, text_align=ft.TextAlign.RIGHT)],
+                    spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER), on_click=open_month, ink=True, border_radius=8, padding=ft.Padding(left=2, right=2, top=5, bottom=5))
+            year_body.controls = [
+                head,
+                ft.Row([year_card(r, rounds, goals, amounts)], alignment=ft.MainAxisAlignment.CENTER),
+                panel([ft.Row([ft.Column([ft.Text("Show amounts on the picture", size=14, color="white", weight=ft.FontWeight.BOLD),
+                                          ft.Text("Off: only percentages, safe to post", size=12, color=SOFT_TEXT)], spacing=0, tight=True, expand=True),
+                               ft.Switch(value=amounts, on_change=switch_amounts, active_color="#43A047")]),
+                       ft.ElevatedButton(content=ft.Row([ft.Icon(ft.Icons.IOS_SHARE_ROUNDED, size=18, color="white"), ft.Text("Share the picture", color="white", weight=ft.FontWeight.BOLD)],
+                                                        spacing=6, tight=True, alignment=ft.MainAxisAlignment.CENTER),
+                                         on_click=share, style=ft.ButtonStyle(bgcolor="#2E8B57"))], spacing=10),
+                panel([panel_title("Month by month"), ft.Text("Green is money in, red is money out. The figure is what was left.", size=12, color=SOFT_TEXT)]
+                      + [month_line(i, a, b) for i, (a, b) in enumerate(r["by_month"]) if a or b], spacing=4),
+            ]
+
+        # -------------------- TOOLS AND SETTINGS PAGES --------------------
+        def nav_row(icon, colour, title, text="", on_click=None, trailing=None):
+            return ft.Container(
+                ft.Row([icon_tile(icon, colour),
+                        ft.Column([ft.Text(title, size=15, color="white", weight=ft.FontWeight.BOLD)] + ([ft.Text(text, size=12, color=SOFT_TEXT)] if text else []),
+                                  spacing=0, tight=True, expand=True),
+                        trailing if trailing is not None else ft.Icon(ft.Icons.CHEVRON_RIGHT_ROUNDED, color=SOFT_TEXT, size=20)],
+                       spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                on_click=on_click, ink=on_click is not None, border_radius=12, padding=ft.Padding(left=2, right=2, top=5, bottom=5))
+
+        def page_opener(name):
+            async def go(e):
+                await open_page(name)
+            return go
+
+        tools_body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+
+        async def refresh_tools_ui():
+            to_me, i_owe = logic.debt_totals(await load_debts())
+            debt_text = ", ".join(x for x in ((f"{naira(to_me)} owed to you" if to_me else ""), (f"you owe {naira(i_owe)}" if i_owe else "")) if x)
+            hidden = (await prefs.get("hide_amounts")) == "1"
+            year = datetime.date.today().year
+
+            async def open_this_year(e):
+                year_view["year"] = year
+                await open_page("My Year")
+            tools_body.controls = [
+                panel([
+                    nav_row(ft.Icons.WORK_ROUNDED, "#FF8A80", "Salary and PAYE", "Your take-home pay after tax, pension and NHF", page_opener("Salary")),
+                    nav_row(ft.Icons.HOME_WORK_ROUNDED, "#FFB74D", "Housing upfront", "Your housing money for the year, at once", page_opener("Housing")),
+                    nav_row(ft.Icons.HANDSHAKE_ROUNDED, "#CE93D8", "Debts", (debt_text if debt_text and not hidden else "") or "Who owes you, and who you owe", page_opener("Debts")),
+                ], spacing=8),
+                panel([
+                    nav_row(ft.Icons.AUTO_AWESOME_ROUNDED, GOLD, f"My {year}", "Your year in one picture, ready to share", open_this_year),
+                    nav_row(ft.Icons.SEARCH_ROUNDED, "#64B5F6", "Search", "Find any entry, in any month", open_search),
+                    nav_row(ft.Icons.TABLE_CHART_ROUNDED, "#81C784", "Export to Excel", "Your entries as a file, with totals", export_excel),
+                ], spacing=8),
+                panel([
+                    nav_row(ft.Icons.REPEAT_ROUNDED, "#4DD0E1", "Repeating entries", "Rent, salary and bills, added by themselves", manage_recurring_dialog),
+                    nav_row(ft.Icons.BACKUP_ROUNDED, "#64B5F6", "Backup & restore", "Keep your records safe", open_backup_dialog),
+                    nav_row(ft.Icons.SETTINGS_ROUNDED, "#B0BEC5", "Settings", "Galaxy mode, app lock, your name", page_opener("Settings")),
+                ], spacing=8),
+            ]
+
+        settings_body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+
+        async def refresh_settings_ui():
+            hidden = (await prefs.get("hide_amounts")) == "1"
+
+            def switch(value, handler):
+                async def changed(e):
+                    await handler(bool(e.control.value))
+                return ft.Switch(value=value, on_change=changed, active_color="#43A047")
+
+            async def set_haptic(on):
+                haptic["on"] = on
+                await prefs.set("vibrate_on_tap", "on" if on else "off")
+                if on:
+                    await _buzz()
+
+            async def set_motion(on):
+                fn = settings_actions.get("motion")
+                if fn:
+                    await fn(on)
+
+            async def set_theme(on):
+                if on != dark_mode_state["value"]:
+                    await toggle_dark_mode(None)
+
+            async def set_hidden(on):
+                await prefs.set("hide_amounts", "1" if on else "0")
+
+            async def share_app(e):
+                await send_text("I use Naira Finance Hub to track my money, my Ajo and my salary. It's free: "
+                                f"https://play.google.com/store/apps/details?id={NOTIF_PACKAGE_NAME}")
+
+            async def rate_app(e):
+                await open_link(f"https://play.google.com/store/apps/details?id={NOTIF_PACKAGE_NAME}")
+
+            async def open_privacy(e):
+                await open_link(PRIVACY_URL)
+
+            async def copy_problems(e):
+                try:
+                    await page.clipboard.set(f"Naira Finance Hub {APP_VERSION}\n\n" + "\n\n".join(problem_log))
+                    snack("Copied. Paste it in a message to the developer.", color="#2E8B57", seconds=4)
+                except Exception:
+                    snack("Could not copy it.", color="#C62828")
+
+            settings_body.controls = [
+                panel([
+                    nav_row(ft.Icons.PERSON_ROUNDED, GOLD, "Your name", saved_name_state["value"] or "Not set yet", open_name_dialog),
+                    nav_row(ft.Icons.SWITCH_ACCOUNT_ROUNDED, "#64B5F6", "Profile", f"{profile_name()} is open (3 separate books)", open_profile_picker),
+                ], spacing=8),
+                panel([
+                    nav_row(ft.Icons.DARK_MODE_ROUNDED, "#B39DDB", "Galaxy mode", "The dark, starry look", trailing=switch(dark_mode_state["value"], set_theme)),
+                    nav_row(ft.Icons.AUTO_AWESOME_ROUNDED, "#FFB74D", "Motion effects", "Moving stars and logo. Turn it off if the phone feels slow", trailing=switch(motion["on"], set_motion)),
+                    nav_row(ft.Icons.VIBRATION_ROUNDED, "#CE93D8", "Vibrate on tap", trailing=switch(haptic["on"], set_haptic)),
+                ], spacing=8),
+                panel([
+                    nav_row(ft.Icons.LOCK_ROUNDED, "#FF8A80", "App lock", "On: the app asks for your PIN" if pin_state["hash"] else "Off. Set a PIN to protect the app", open_pin_settings),
+                    *lock_extra_rows(switch),
+                    nav_row(ft.Icons.VISIBILITY_OFF_ROUNDED, "#90A4AE", "Hide amounts", "On Home, until you tap the eye", trailing=switch(hidden, set_hidden)),
+                    nav_row(ft.Icons.BACKUP_ROUNDED, "#64B5F6", "Backup & restore", "Keep your records safe", open_backup_dialog),
+                ], spacing=8),
+                panel([
+                    nav_row(ft.Icons.SCHOOL_ROUNDED, GOLD, "How to use the app", "A short tour", lambda e: show_tutorial_screen()),
+                    nav_row(ft.Icons.IOS_SHARE_ROUNDED, "#81C784", "Share the app", "Send the Google Play link to a friend", share_app),
+                    nav_row(ft.Icons.STAR_ROUNDED, "#FFD54F", "Rate the app", "It takes a minute and helps a lot", rate_app),
+                    nav_row(ft.Icons.PRIVACY_TIP_ROUNDED, "#90A4AE", "Privacy policy", on_click=open_privacy),
+                    *([nav_row(ft.Icons.BUG_REPORT_ROUNDED, "#FF8A80", "Copy problem details", "Something failed. Send this to the developer", copy_problems)] if problem_log else []),
+                    ft.Text(f"Naira Finance Hub {APP_VERSION}" + (" (personal build)" if is_personal_build() else ""), size=11, color=SOFT_TEXT, text_align=ft.TextAlign.CENTER),
+                ], spacing=8),
+            ]
+
         # -------------------- APP LOCK (PIN) --------------------
         # Keeps other people who pick up the phone out of the app. The PIN is never stored itself,
         # only a scrambled check value; the data is not encrypted.
@@ -9094,7 +9284,10 @@ async def build_ui(page: ft.Page):
             "salt": await load_saved("app_pin_salt", ""),
             "recovery": await load_saved("app_pin_recovery", ""),
         }
-        lock_state = {"locked": bool(pin_state["hash"]), "entered": "", "fails": 0, "blocked_until": 0.0, "hidden_at": None}
+        # (After a restore or the tour the app is rebuilt while you are using it: no PIN needed again.)
+        lock_state = {"locked": bool(pin_state["hash"]) and not build_gen["stay_unlocked"], "entered": "", "fails": 0,
+                      "blocked_until": 0.0, "hidden_at": None}
+        build_gen["stay_unlocked"] = False
         LOCK_PROMPT = "Enter your PIN"
         lock_message = ft.Text(LOCK_PROMPT, color="white", size=16, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER)
         lock_dots = ft.Row(
@@ -9124,8 +9317,10 @@ async def build_ui(page: ft.Page):
             paint_lock_dots()
             lock_message.value = LOCK_PROMPT
             lock_overlay.visible = False
-            page.update()
-            await maybe_show_reminders_popup()
+            place_bottom()
+            set_back_button()
+            redraw()
+            await opening_popups()
 
         def lock_app():
             if not pin_state["hash"] or lock_state["locked"]:
@@ -9134,13 +9329,15 @@ async def build_ui(page: ft.Page):
             paint_lock_dots()
             lock_message.value = LOCK_PROMPT
             lock_overlay.visible = True
+            place_bottom()
+            set_back_button()
             for _ in range(6):  # close any pop-up so nothing sits on top of the lock screen
                 try:
                     if page.pop_dialog() is None:
                         break
                 except Exception:
                     break
-            page.update()
+            redraw()
 
         def make_lock_key(key):
             async def press(e):
@@ -9182,12 +9379,12 @@ async def build_ui(page: ft.Page):
                     await clear_pin()
                     page.pop_dialog()
                     await unlock_app()
-                    snack("PIN removed. You can set a new one in Menu → Settings.", color="#2E8B57", seconds=4)
+                    snack("PIN removed. You can set a new one in Settings.", color="#2E8B57", seconds=4)
                 else:
                     error_text.value = "That is not the recovery word you saved."
-                    page.update()
+                    redraw()
 
-            page.show_dialog(ft.AlertDialog(
+            show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
                 title=ft.Text("Forgot your PIN?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
@@ -9197,7 +9394,7 @@ async def build_ui(page: ft.Page):
                             word_field,
                             error_text,
                             ft.Text("Forgot that too? The only way in is to clear this app's storage in your phone's Settings "
-                                    "(this deletes the app's data) and then use Restore Data with your backup file.",
+                                    "(this deletes the app's data) and then restore your backup file from Tools → Backup & restore.",
                                     color="#666666", size=11),
                         ],
                         tight=True, spacing=10,
@@ -9210,6 +9407,10 @@ async def build_ui(page: ft.Page):
                 ],
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
+
+        def lock_extra_rows(switch):
+            """More app-lock settings, on builds that have them."""
+            return []
 
         def lock_key_button(key):
             if key == "forgot":
@@ -9267,13 +9468,13 @@ async def build_ui(page: ft.Page):
                 else:
                     error_text.value = ""
                 if error_text.value:
-                    page.update()
+                    redraw()
                     return
                 await save_pin(a, word)
                 page.pop_dialog()
                 snack("App lock is on. You'll be asked for the PIN when you open the app.", color="#2E8B57", seconds=4)
 
-            page.show_dialog(ft.AlertDialog(
+            show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
                 title=ft.Text("Set App Lock PIN", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
@@ -9311,7 +9512,7 @@ async def build_ui(page: ft.Page):
                 if hash_secret((current_field.value or "").strip(), pin_state["salt"]) == pin_state["hash"]:
                     return True
                 error_text.value = "That PIN is not correct."
-                page.update()
+                redraw()
                 return False
 
             async def turn_off(ev):
@@ -9325,7 +9526,7 @@ async def build_ui(page: ft.Page):
                     page.pop_dialog()
                     open_set_pin_dialog()
 
-            page.show_dialog(ft.AlertDialog(
+            show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
                 title=ft.Text("App Lock is On", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
@@ -9344,133 +9545,301 @@ async def build_ui(page: ft.Page):
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
 
-        # -------------------- TABS (manual, animated, icon-enhanced) --------------------
-        tab_contents = [home_tab_content, housing_tab_content, salary_tab_content, money_tab_content, ajo_tab_content]
-        # The app always opens on Home (the dashboard), whatever page was open last time.
-        start_tab = 0
-        current_tab_index = {"value": start_tab}
+        # -------------------- PAGES, TOP BAR AND BOTTOM BAR --------------------
+        # Four main pages in the bar at the bottom. Everything else opens from them, with a back arrow.
+        MAIN_PAGES = ("Home", "Money Tracker", "Ajo Groups", "Tools")
+        PAGES = {  # name: (title, what is on the page, how it is brought up to date)
+            "Home": ("Home", home_body, refresh_home_ui),
+            "Money Tracker": ("Money", money_tab_content, refresh_money_ui),
+            "Ajo Groups": ("Ajo", ajo_tab_content, refresh_ajo_ui),
+            "Tools": ("Tools", tools_body, refresh_tools_ui),
+            "Salary": ("Salary and PAYE", salary_tab_content, refresh_calculators),
+            "Housing": ("Housing upfront", housing_tab_content, refresh_calculators),
+            "Debts": ("Debts", debts_body, refresh_debts_ui),
+            "My Year": ("My year", year_body, refresh_year_ui),
+            "Search": ("Search", search_tab_content, run_search),
+            "Settings": ("Settings", settings_body, refresh_settings_ui),
+        }
+        trail = []  # the pages the back arrow returns to
+        NAV_HEIGHT, AD_HEIGHT = 62, 66
+        side_pad = {"v": 14}
 
-        tab_content_area = ft.Container(
-            content=ft.Container(content=tab_contents[start_tab], padding=ft.Padding(top=15, left=0, right=0, bottom=0)),
-            opacity=1,
-            scale=1,
-            animate_opacity=ft.Animation(220, ft.AnimationCurve.EASE_OUT),
-            animate_scale=ft.Animation(220, ft.AnimationCurve.EASE_OUT),
-        )
+        def round_button(icon, handler, tip, colour="white"):
+            return ft.Container(ft.Icon(icon, color=colour, size=20), width=40, height=40, border_radius=20, alignment=ft.Alignment(0, 0),
+                                bgcolor=ft.Colors.with_opacity(0.38, ft.Colors.BLACK), on_click=handler, ink=True, tooltip=tip)
 
-        current_tab_title = ft.Row(
-            [ft.Icon(tab_icons[start_tab], size=20, color=tab_icon_colors[start_tab]), ft.Text(tab_labels[start_tab], size=18, weight=ft.FontWeight.BOLD, color="white")],
-            alignment=ft.MainAxisAlignment.CENTER,
-            spacing=8,
-        )
+        top_title = ft.Text("", size=19, weight=ft.FontWeight.W_800, color="white", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+        top_sub = ft.Text("", size=12, color="#EADFF6", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+        top_sub_arrow = ft.Icon(ft.Icons.ARROW_DROP_DOWN, color=GOLD, size=18, visible=False)
+        top_text = ft.Container(
+            ft.Column([ft.Row([top_sub, top_sub_arrow], spacing=0, tight=True), ft.Row([top_title, wave_hand], spacing=6, tight=True)], spacing=0, tight=True),
+            expand=True, border_radius=10)
+        top_actions = ft.Row([], spacing=8, tight=True)
+        top_lead = ft.Container()
+        top_bar = ft.Container(ft.Row([top_lead, top_text, top_actions], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER))
 
-        def select_tab(idx):
-            async def handler(e):
-                if current_tab_index["value"] == idx:
-                    return
-                current_tab_index["value"] = idx
+        def paint_top_bar():
+            """The title, the small line above it, and the buttons on the right, for the open page."""
+            name = page_now["name"]
+            hour = datetime.datetime.now().hour
+            top_title.value = PAGES[name][0]
+            wave_hand.visible = name == "Home"
+            top_sub_arrow.visible = name == "Money Tracker"
+            top_text.on_click, top_text.ink = None, False
+            top_actions.controls = []
+            if name == "Home":
+                top_sub.value = "Good morning" if 4 <= hour < 12 else ("Good afternoon" if 12 <= hour < 17 else "Good evening")
+                top_title.value = saved_name_state["value"] or "Welcome"
+                top_actions.controls = [
+                    round_button(ft.Icons.DARK_MODE_ROUNDED if dark_mode_state["value"] else ft.Icons.LIGHT_MODE_ROUNDED, toggle_dark_mode, "Galaxy mode on or off", GOLD),
+                    round_button(ft.Icons.SETTINGS_ROUNDED, page_opener("Settings"), "Settings")]
+            elif name == "Money Tracker":
+                top_sub.value, top_sub.color = profile_name(), GOLD
+                top_text.on_click, top_text.ink = open_profile_picker, True
+                top_actions.controls = [round_button(ft.Icons.SEARCH_ROUNDED, open_search, "Search"),
+                                        round_button(ft.Icons.TUNE_ROUNDED, open_money_options_menu, "More options", GOLD)]
+            elif name == "Ajo Groups":
+                top_sub.value, top_sub.color = ajo_now["name"] or "Rotating savings", GOLD
+                top_sub_arrow.visible = ajo_now["exists"]
+                if ajo_now["exists"]:
+                    top_text.on_click, top_text.ink = open_ajo_switcher, True
+                    top_actions.controls = [round_button(ft.Icons.TUNE_ROUNDED, open_ajo_options, "Group options", GOLD)]
+            elif name in ("Tools", "Settings"):
+                top_sub.value = "Naira Finance Hub"
+            elif name in ("Search", "My Year"):
+                top_sub.value = profile_name()
+            else:
+                top_sub.value = "Tools"
+            if name not in ("Money Tracker", "Ajo Groups"):
+                top_sub.color = "#EADFF6"
+            top_lead.content = logo_wrapper if name in MAIN_PAGES else round_button(ft.Icons.ARROW_BACK_ROUNDED, go_back, "Back")
 
-                current_tab_title.controls[0].icon = tab_icons[idx]
-                current_tab_title.controls[0].color = tab_icon_colors[idx]
-                current_tab_title.controls[1].value = tab_labels[idx]
+        # ---- the bar at the bottom: four pages and the + button, with the advert under it
+        def nav_item(name, icon, text):
+            return ft.Container(
+                ft.Column([ft.Icon(icon, size=24), ft.Text(text, size=11, max_lines=1)], spacing=1, tight=True,
+                          horizontal_alignment=ft.CrossAxisAlignment.CENTER, alignment=ft.MainAxisAlignment.CENTER),
+                expand=True, height=54, border_radius=16, alignment=ft.Alignment(0, 0), ink=True, on_click=main_page_opener(name), data=name)
 
-                if tab_labels[idx] == "Home":
-                    try:
-                        await refresh_home_ui()  # fresh numbers every time you come back to Home
-                    except Exception:
-                        pass
+        def main_page_opener(name):
+            async def go(e):
+                await open_page(name)
+            return go
 
-                # Only redraw the tab area (not the whole app) so switching pages feels instant.
-                if motion["on"]:
-                    tab_content_area.opacity = 0
-                    tab_content_area.scale = 0.96
-                    _refresh(current_tab_title, tab_content_area)
-                    await asyncio.sleep(0.15)
-                tab_content_area.content = ft.Container(content=tab_contents[idx], padding=ft.Padding(top=15, left=0, right=0, bottom=0))
-                tab_content_area.opacity = 1
-                tab_content_area.scale = 1
-                _refresh(current_tab_title, tab_content_area)
-                try:
-                    await prefs.set("last_page", tab_labels[idx])
-                except Exception:
-                    pass
-            return handler
+        nav_items = [nav_item("Home", ft.Icons.HOME_ROUNDED, "Home"), nav_item("Money Tracker", ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED, "Money"),
+                     nav_item("Ajo Groups", ft.Icons.GROUPS_ROUNDED, "Ajo"), nav_item("Tools", ft.Icons.GRID_VIEW_ROUNDED, "Tools")]
+        add_button = ft.Container(ft.Icon(ft.Icons.ADD_ROUNDED, color=INK, size=32), width=54, height=54, border_radius=27, bgcolor=GOLD,
+                                  alignment=ft.Alignment(0, 0), on_click=open_add_sheet, ink=True, tooltip="Add income or expense")
+        nav_bar = ft.Container(
+            ft.Row([nav_items[0], nav_items[1], add_button, nav_items[2], nav_items[3]], spacing=2, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            height=NAV_HEIGHT, padding=ft.Padding(left=6, right=6, top=0, bottom=0))
+
+        def paint_nav():
+            main = next((p for p in [page_now["name"]] + trail[::-1] if p in MAIN_PAGES), "Home")
+            for item in nav_items:
+                on = item.data == main
+                icon, text = item.content.controls
+                icon.color = text.color = GOLD if on else "#EDE4F7"
+                text.weight = ft.FontWeight.BOLD if on else None
+
+        # -------------------- BANNER AD --------------------
+        # Always in the same place under the buttons, with a clear gap, so it never covers anything
+        # and nobody taps it by mistake. The space is given back when there is no advert to show.
+        on_phone = page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS)
+        fake_ad = os.getenv("NFH_FAKE_AD") == "1"  # only used in tests
+        ad_state = {"room": on_phone or fake_ad, "tries": 0, "last": 0.0, "failed": False}
+        banner_ad_slot = ft.Container(width=320, height=50, alignment=ft.Alignment(0, 0),
+                                      content=ft.Text("Advert", size=12, color="#7A6A8C") if fake_ad else None, bgcolor="#EDE7F3" if fake_ad else None)
+        ad_strip = ft.Container(banner_ad_slot, alignment=ft.Alignment(0, 0), bgcolor="#0B0414", height=AD_HEIGHT, visible=ad_state["room"],
+                                padding=ft.Padding(left=0, right=0, top=10, bottom=6))
+
+        def load_banner_ad():
+            if not on_phone or build_gen["n"] != my_gen:
+                return
+            ad_state["last"] = time.monotonic()
+            ad_state["tries"] += 1
+
+            def on_ad_error(e):
+                # No advert available (offline, none to show...): give the space back to the page
+                # and quietly try again later.
+                ad_state["failed"], ad_state["room"] = True, False
+                banner_ad_slot.content = None
+                place_bottom()
+                redraw()
+
+            def on_ad_load(e):
+                ad_state["failed"] = False
+                if not ad_state["room"]:
+                    ad_state["room"] = True
+                    place_bottom()
+                redraw()
+
+            if ad_state["failed"]:
+                ad_state["room"] = True  # the advert only loads while it has a place on the screen
+                place_bottom()
+            banner_ad_slot.content = fta.BannerAd(
+                # The personal build shows Google's test ads, so your own phone never counts
+                # as views on your real AdMob account.
+                unit_id=("ca-app-pub-3940256099942544/6300978111" if is_personal_build()
+                         else BANNER_AD_UNIT_ID.get(page.platform, BANNER_AD_UNIT_ID[ft.PagePlatform.ANDROID])),
+                width=320, height=50, on_load=on_ad_load, on_error=on_ad_error)
+            redraw()
+
+        def retry_ad_if_needed():
+            if ad_state["failed"] and time.monotonic() - ad_state["last"] > 90 * min(ad_state["tries"], 5):
+                load_banner_ad()
+
+        # ---- everything is stacked: bar on top, the page in the middle, buttons at the bottom
+        page_area = ft.Container(expand=True)
+        bottom_inner = ft.Container(ft.Column([nav_bar, ad_strip], spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+                                    left=0, right=0, top=0)
+        bottom_holder = ft.Container(ft.Stack([bottom_inner], clip_behavior=ft.ClipBehavior.HARD_EDGE), clip_behavior=ft.ClipBehavior.HARD_EDGE)
+        main_layer = ft.Container(
+            ft.Column([top_bar, page_area, bottom_holder], spacing=0, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+            left=0, top=0, right=0, bottom=0)
+        screen_state = {"typing": False, "sig": None}
+
+        def screen_space():
+            """(status bar height, height of the phone's own buttons at the bottom, is the keyboard open?)"""
+            try:
+                media = page.media
+                return float(media.view_padding.top or 0), float(media.view_padding.bottom or 0), float(media.view_insets.bottom or 0) > 60
+            except Exception:
+                return (28.0, 0.0, False) if on_phone else (0.0, 0.0, False)
+
+        def place_bottom():
+            """The buttons and the advert step aside while you type, while the app is locked and
+            during the Ajo draw. (The advert stays loaded; it is only out of sight.)"""
+            _top, phone_buttons, _typing = screen_space()
+            ad_strip.visible = ad_state["room"]
+            hide = screen_state["typing"] or lock_state["locked"] or ajo_draw_overlay_container.visible
+            bottom_holder.height = 0 if hide else NAV_HEIGHT + (AD_HEIGHT if ad_state["room"] else 0) + phone_buttons
+            bottom_holder.bgcolor = "#0B0414" if ad_state["room"] else ("#0D0618" if dark_mode_state["value"] else "#160726")
+            nav_bar.bgcolor = "#0D0618" if dark_mode_state["value"] else "#160726"
+
+        def fit_screen():
+            """Leaves room for the phone's status bar and buttons, and keeps lines short on tablets."""
+            top, _bottom, _typing = screen_space()
+            side_pad["v"] = max(14, ((page.width or 400) - 520) / 2)
+            top_bar.padding = ft.Padding(left=side_pad["v"], right=side_pad["v"], top=max(top, 6) + 6, bottom=8)
+            nav_bar.padding = ft.Padding(left=max(6, side_pad["v"] - 8), right=max(6, side_pad["v"] - 8), top=0, bottom=0)
+            if page_area.content is not None:
+                page_area.content.controls[0].padding = page_padding()
+            place_bottom()
+
+        def page_padding():
+            return ft.Padding(left=side_pad["v"], right=side_pad["v"], top=4, bottom=28)
+
+        def on_screen_change(e=None):
+            """The keyboard opened or closed, or the phone was turned. It reports every small step of
+            the movement; only a real change is acted on."""
+            try:
+                ft.context.mark_update_called()
+            except Exception:
+                pass
+            top, bottom, typing = screen_space()
+            sig = (round(top), round(bottom), typing, round(page.width or 0))
+            if sig == screen_state["sig"] or build_gen["n"] != my_gen:
+                return
+            screen_state["sig"], screen_state["typing"] = sig, typing
+            fit_screen()
+            _refresh(top_bar, bottom_holder)
+
+        page.on_media_change = on_screen_change
+        page.on_resize = on_screen_change
+
+        def mount_page():
+            """Puts the open page on the screen, from its top."""
+            page_area.content = ft.Column([ft.Container(PAGES[page_now["name"]][1], padding=page_padding())], scroll=ft.ScrollMode.AUTO, expand=True,
+                                          horizontal_alignment=ft.CrossAxisAlignment.STRETCH, spacing=0)
+
+        async def to_page_top():
+            try:
+                await page_area.content.scroll_to(offset=0, duration=300)
+            except Exception:
+                pass
+
+        async def bring_up_to_date(name):
+            refresh = PAGES[name][2]
+            if refresh is None:
+                return
+            try:
+                await refresh()
+            except Exception as ex:
+                problem_log.insert(0, f"{datetime.datetime.now():%d %b %Y %H:%M}\n{name}: {type(ex).__name__}: {ex}\n{traceback.format_exc()}"[:3000])
+                del problem_log[5:]
+                snack("This page could not be brought up to date. Your records are safe.", color="#C62828", seconds=4)
+
+        async def refresh_open_page():
+            await bring_up_to_date(page_now["name"])
+            redraw()
+
+        async def refresh_if_open(*names):
+            """For changes that arrive by themselves (bank alerts, repeating bills): a page you are
+            typing in is left alone."""
+            if page_now["name"] in names and build_gen["n"] == my_gen:
+                await refresh_open_page()
+
+        async def open_page(name, going_back=False):
+            before = page_now["name"]
+            if name not in PAGES:
+                return
+            if name == before:
+                await refresh_open_page()
+                return
+            if name == "Home":
+                trail.clear()
+            elif not going_back:
+                if name in MAIN_PAGES:
+                    trail[:] = ["Home"]
+                else:
+                    trail.append(before)
+            page_now["name"] = name
+            if before == "Money Tracker":
+                mt_shown["n"] = 30
+            # The buttons answer the tap at once; the page follows as soon as its figures are ready.
+            paint_nav()
+            paint_top_bar()
+            _refresh(nav_bar, top_bar)
+            await bring_up_to_date(name)
+            if page_now["name"] != name:
+                return  # another page was tapped meanwhile
+            mount_page()
+            set_back_button()
+            redraw()
+            retry_ad_if_needed()
+
+        async def go_back(e=None):
+            await open_page(trail.pop() if trail else "Home", going_back=True)
+
+        # ---- the phone's own back button: page by page back to Home, then out of the app
+        def set_back_button():
+            try:
+                view = page.views[0]
+                view.can_pop = page_now["name"] == "Home" or lock_state["locked"]
+                view.on_confirm_pop = on_back_button
+            except Exception:
+                pass
+
+        async def on_back_button(e):
+            try:
+                await page.views[0].confirm_pop(False)
+            except Exception:
+                pass
+            if not ajo_draw_overlay_container.visible and not lock_state["locked"]:
+                await go_back()
+
+        def name_changed():
+            paint_top_bar()
+            asyncio.create_task(refresh_open_page())
+
+        saved_name_state["changed"] = name_changed
 
         try:
             await refresh_home_ui()
-        except Exception:
-            home_body.controls = [ft.Text("Home could not load. Use the menu to open a page.", color="white", size=13)]
-
-        tab_title_bar = ft.Container(
-            content=current_tab_title,
-            bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK),
-            border_radius=10,
-            padding=ft.Padding(left=12, right=12, top=8, bottom=8),
-        )
-
-        tabs = ft.Column(
-            controls=[tab_title_bar, tab_content_area],
-            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-        )
-
-        # -------------------- BANNER AD --------------------
-        banner_ad_slot = ft.Container(
-            height=50,
-            alignment=ft.Alignment(0, 0),
-            content=ft.Text("Loading ad...", color="white", size=12) if page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS) else None
-        )
-
-        ad_retry = {"count": 0}
-
-        def load_banner_ad():
-            if page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS):
-                def on_ad_error(e):
-                    # No ad available (no fill, offline, etc.): hide the slot instead of
-                    # showing a technical error message, and quietly try again later.
-                    banner_ad_slot.content = None
-                    banner_ad_slot.height = 0
-                    _refresh(banner_ad_slot)
-                    if ad_retry["count"] < 3:
-                        ad_retry["count"] += 1
-
-                        async def _retry():
-                            await asyncio.sleep(60 * ad_retry["count"])  # 1, 2, then 3 min
-                            if app_active["value"]:
-                                banner_ad_slot.height = 50
-                                load_banner_ad()
-                        asyncio.create_task(_retry())
-
-                def on_ad_load(e):
-                    page.update()
-
-                banner_ad_slot.content = fta.BannerAd(
-                    # The personal build shows Google's test ads, so your own phone never counts
-                    # as views on your real AdMob account.
-                    unit_id=("ca-app-pub-3940256099942544/6300978111" if is_personal_build()
-                             else BANNER_AD_UNIT_ID.get(page.platform, BANNER_AD_UNIT_ID[ft.PagePlatform.ANDROID])),
-                    width=320,
-                    height=50,
-                    on_load=on_ad_load,
-                    on_error=on_ad_error,
-                )
-                page.update()
-
-        content_wrapper = ft.Container(
-            content=ft.Column(
-                controls=[header_container, greeting_row, tabs, ft.Container(height=10), banner_ad_slot],
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                spacing=5,
-            ),
-            width=420,
-            alignment=ft.Alignment(0, -1),
-        )
-
-        main_content = ft.Column(
-            controls=[content_wrapper, ft.Container(height=40)],
-            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-            expand=True,
-            scroll=ft.ScrollMode.AUTO,
-        )
+        except Exception as ex:
+            problem_log.insert(0, f"Home: {type(ex).__name__}: {ex}\n{traceback.format_exc()}"[:3000])
+            home_body.controls = [ft.Text("Home could not load. Use the buttons below to open a page.", color="white", size=13)]
 
         TILT_OVERSCAN = 45
 
@@ -9488,12 +9857,6 @@ async def build_ui(page: ft.Page):
         if is_dark_mode:
             galaxy_stars_active["value"] = True
             asyncio.create_task(twinkle_galaxy(initial_galaxy_stars))
-
-        foreground_layer = ft.Container(
-            content=main_content, alignment=ft.Alignment(0, -1), padding=10,
-            left=0, top=0, right=0, bottom=0,
-            animate_position=ft.Animation(80, ft.AnimationCurve.EASE_OUT),
-        )
 
         last_tilt_update = {"time": 0.0}
 
@@ -9580,15 +9943,9 @@ async def build_ui(page: ft.Page):
                 logo_container.scale = 1.0
                 wave_hand.rotate = 0
             restart_galaxy()
-            page.update()
+            redraw()
 
         settings_actions["motion"] = set_motion_effects
-
-        hamburger_positioned = ft.Container(
-            content=hamburger_menu_btn,
-            left=10,
-            top=40,
-        )
 
         ajo_draw_overlay_container = ft.Container(
             visible=False,
@@ -9599,8 +9956,7 @@ async def build_ui(page: ft.Page):
         view_container = ft.Stack(
             controls=[
                 background_layer,
-                foreground_layer,
-                hamburger_positioned,
+                main_layer,
                 ajo_draw_overlay_container,
                 lock_overlay,
             ],
@@ -9609,12 +9965,17 @@ async def build_ui(page: ft.Page):
             animate_opacity=ft.Animation(400, ft.AnimationCurve.EASE_OUT),
         )
 
+        paint_top_bar()
+        paint_nav()
+        mount_page()
+        fit_screen()
         page.controls.clear()
+        set_back_button()
         if not motion["on"]:
             view_container.opacity = 1
             view_container.animate_opacity = None
         page.add(view_container)
-        page.update()
+        redraw()
         if motion["on"]:
             await asyncio.sleep(0.03)
             view_container.opacity = 1
@@ -9626,16 +9987,15 @@ async def build_ui(page: ft.Page):
             if build_gen["n"] != my_gen:
                 return
             if os.path.exists(NOTIF_INBOX_FILE) or os.path.exists(NOTIF_INBOX_FILE + ".processing"):
-                last_auto_ingest["t"] = 0.0
+                last_auto_ingest["t"] = time.monotonic()
                 try:
-                    await asyncio.wait_for(refresh_money_ui(), timeout=15)
-                    page.update()
+                    await ingest_then_refresh()
                 except Exception:
                     pass
             asyncio.create_task(todo_reminder_loop())
             if alerts_on:
                 asyncio.create_task(capture_loop())
-            await maybe_show_reminders_popup()
+            await opening_popups()
             await asyncio.sleep(1.5)
             if build_gen["n"] == my_gen:
                 load_banner_ad()
@@ -9656,17 +10016,18 @@ async def build_ui(page: ft.Page):
                 await asyncio.wait_for(apply_recurring_all(), timeout=5)
             except Exception:
                 pass
+            if alerts_on:
+                last_auto_ingest["t"] = time.monotonic()
+                asyncio.create_task(ingest_then_refresh())
             try:
-                await asyncio.wait_for(refresh_money_ui(), timeout=10)
+                on_screen_change()
+                paint_top_bar()  # the greeting follows the clock
+                await asyncio.wait_for(refresh_if_open("Home", "Money Tracker", "Tools", "Debts"), timeout=10)
             except Exception:
                 pass
+            retry_ad_if_needed()
             try:
-                if tab_labels[current_tab_index["value"]] == "Home":
-                    await asyncio.wait_for(refresh_home_ui(), timeout=5)
-            except Exception:
-                pass
-            try:
-                page.update()
+                redraw()
             except Exception:
                 pass
             if draw_sound.pop("resume_after", False) and ajo_draw_overlay_container.visible:
@@ -9721,7 +10082,7 @@ async def build_ui(page: ft.Page):
         ),
         expand=True, alignment=ft.Alignment(0, 0),
     ))
-    page.update()
+    redraw()
     await prefs.preload()
 
     try:
@@ -9737,7 +10098,6 @@ async def build_ui(page: ft.Page):
 
 def startup_error_page(page, ex):
     """Shown only if the app cannot open at all: plain words first, the technical part for a report."""
-    import traceback
     details = traceback.format_exc()
 
     async def copy_details(e):
