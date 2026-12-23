@@ -1,0 +1,108 @@
+# Temporary: tries the app on an emulated Android phone and saves pictures of every step.
+# Lives only on the branch "phone-test"; uses a throw-away key and invented records.
+name: Phone test (temporary)
+on:
+  push:
+    branches: [phone-test]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: phone-test
+  cancel-in-progress: true
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      builds: ${{ steps.p.outputs.builds }}
+      phones: ${{ steps.p.outputs.phones }}
+      apk_run: ${{ steps.p.outputs.apk_run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          python3 -c "
+          import json; d = json.load(open('phone_test/plan.json'))
+          print('builds=' + json.dumps(d['builds'])); print('phones=' + json.dumps(d['phones'])); print('apk_run=' + str(d.get('apk_run') or ''))" >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    if: needs.plan.outputs.builds != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJson(needs.plan.outputs.builds) }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: tests }
+      - uses: actions/checkout@v4
+        with:
+          path: code
+          ref: ${{ matrix.app == 'old' && '4719b1b75307d2ca688b4eec335ae5560521ab44' || github.sha }}
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-java@v4
+        with: { distribution: "temurin", java-version: "17" }
+      - name: Build
+        run: bash tests/phone_test/build.sh ${{ matrix.app }}
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "apk-${{ matrix.app }}", path: "code/build/apk/*.apk", if-no-files-found: warn }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "out-build-${{ matrix.app }}", path: out }
+  phone:
+    needs: [plan, build]
+    if: always() && needs.plan.outputs.phones != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        phone: ${{ fromJson(needs.plan.outputs.phones) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "apk-*", path: phone_test/apks }
+        continue-on-error: true
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.apk_run != ''
+        with: { pattern: "apk-*", path: phone_test/apks, run-id: "${{ needs.plan.outputs.apk_run }}", github-token: "${{ github.token }}" }
+        continue-on-error: true
+      - run: |
+          ls -R phone_test/apks || true
+          pip install pillow
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        continue-on-error: true
+        with:
+          api-level: ${{ matrix.phone.api }}
+          target: ${{ matrix.phone.target }}
+          arch: x86_64
+          profile: ${{ matrix.phone.profile }}
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          working-directory: phone_test
+          script: python3 run.py ${{ matrix.phone.run }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "out-phone-${{ matrix.phone.run }}-${{ matrix.phone.api }}", path: phone_test/out, if-no-files-found: warn }
+  report:
+    needs: [build, phone]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: "out-*", path: all }
+        continue-on-error: true
+      - name: Keep the pictures on a branch of their own
+        run: |
+          mkdir -p all && cd all && echo "run ${{ github.run_id }}" > run.txt
+          git init -q && git checkout -q -b phone-test-results && git add -A
+          git -c user.name=phone-test -c user.email=phone-test@users.noreply.github.com commit -qm "Pictures of run ${{ github.run_id }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" phone-test-results
