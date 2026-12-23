@@ -23,6 +23,16 @@ import zlib
 from fpdf import FPDF
 import finance_logic as logic
 from finance_logic import split_transfer_fee
+# Two add-ons that only the newer builds carry: reminders that ring while the app is closed, and
+# unlocking with a fingerprint. Without them the app simply doesn't offer these.
+try:
+    import flet_notifications as ftn
+except Exception:
+    ftn = None
+try:
+    import flet_local_auth as fla
+except Exception:
+    fla = None
 try:
     from bank_notification_parser import parse as parse_bank_notification
     PARSER_LOAD_ERROR = None
@@ -342,6 +352,11 @@ def read_sms_inbox_since(since_ms, limit=400):
     return rows, newest
 
 
+def on_android(page):
+    """True in the phone app (not in a browser), where the reminder and fingerprint add-ons work."""
+    return page.platform == ft.PagePlatform.ANDROID and not page.web
+
+
 def request_notify_permission():
     """Ask once for permission to show notifications (Android 13 and newer)."""
     try:
@@ -421,6 +436,7 @@ class _PrefsCache:
         self.loaded = False
         self.unreadable = set()   # keys whose last read failed
         self.on_blocked = None    # called with the key when a save is refused
+        self.on_saved = None      # called with the key after a save
         self.restoring = False    # True while a backup is being put back: then nothing is refused
 
     @staticmethod
@@ -480,7 +496,13 @@ class _PrefsCache:
             return False
         self.unreadable.discard(key)
         self.cache[key] = value
-        return await self.real.set(key, value)
+        result = await self.real.set(key, value)
+        if self.on_saved is not None:
+            try:
+                self.on_saved(key)
+            except Exception:
+                pass
+        return result
 
     async def remove(self, key):
         self.cache[key] = None
@@ -7829,7 +7851,9 @@ async def build_ui(page: ft.Page):
                                 ],
                                 spacing=6, wrap=True, run_spacing=6,
                             ),
-                            ft.Text("You'll get a phone notification at that time.", color="#666666", size=11),
+                            ft.Text("Your phone rings at that time, even when the app is closed." if alarms["phone"] is not None
+                                    else "Your phone rings at that time if the app is still open in the background. "
+                                         "If not, you see it when you next open the app.", color="#666666", size=11),
                             error_text,
                         ],
                         tight=True, spacing=12,
@@ -7963,29 +7987,216 @@ async def build_ui(page: ft.Page):
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
 
-        async def sync_phone_reminders():
-            """Reminders that ring while the app is closed, on builds that have them."""
+        # -------------------- REMINDERS THAT RING WHILE THE APP IS CLOSED --------------------
+        # On builds with the notifications add-on the phone itself keeps the alarms: they ring with
+        # the app closed, and also after a restart or an update. On other builds the app looks at the
+        # clock every minute while it is open or in the background.
+        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "hide_amounts")  # a change here changes the alarms
+        alarms = {"phone": None, "known": {}, "task": None, "at": 0.0, "open": ""}
+
+        def alarm_id(key):
+            return zlib.crc32(key.encode("utf-8")) & 0x7FFFFFFF
+
+        TEST_ALARM = alarm_id("test")
+
+        def alarm_parts(reminder):
+            """How a reminder looks in the notification shade, and what it carries back when it is tapped."""
+            return dict(
+                title=reminder["title"], body=reminder["body"],
+                payload=json.dumps({"page": reminder["page"], "todo": reminder.get("todo", "")}),
+                actions=[ftn.NotificationAction(id="done", title="Done", foreground=False)] if reminder.get("todo") else None,
+                options=ftn.NotificationOptions(android=ftn.AndroidOptions(
+                    channel=ftn.NotificationChannel(id="reminders", name="Reminders", description="To-dos, debts and Ajo rounds",
+                                                    importance=ftn.AndroidImportance.HIGH),
+                    style=ftn.AndroidBigTextStyle(text=reminder["body"] or " "), category=ftn.AndroidCategory.REMINDER,
+                    visibility=ftn.AndroidVisibility.PRIVATE, color="#6A1BB0")))
+
+        async def alarm_mode():
+            """Rings on the minute when the phone allows it; otherwise it may come up to an hour late."""
+            exact = await alarms["phone"].can_schedule_exact_alarms()
+            return ftn.AndroidScheduleMode.EXACT_ALLOW_WHILE_IDLE if exact else ftn.AndroidScheduleMode.INEXACT_ALLOW_WHILE_IDLE
+
+        async def handed_over():
+            """{reminder: time} of what the phone was asked to ring for."""
+            try:
+                return dict(json.loads(await prefs.get("phone_alarms") or "{}"))
+            except Exception:
+                return {}
+
+        async def set_phone_alarms():
+            """Gives the phone every reminder that is still to come, and takes back the ones that no
+            longer count (ticked, paid, deleted or moved)."""
+            phone = alarms["phone"]
+            now = datetime.datetime.now()
+            lists = (reminder_todos(await load_todos()), await load_debts(), await load_ajo_groups())
+            # (An alarm of the last hour may still be about to ring, so it is left alone.)
+            recent = logic.phone_reminders(*lists, now - datetime.timedelta(minutes=70), (await prefs.get("hide_amounts")) != "1")
+            waiting = {p.id for p in await phone.get_pending()}
+            for n in waiting - {alarm_id(r["key"]) for r in recent} - {TEST_ALARM}:
+                await phone.cancel(n)
+                alarms["known"].pop(n, None)
+            mode = await alarm_mode()
+            coming = [r for r in recent if r["when"] > now + datetime.timedelta(seconds=15)]
+            for r in coming:
+                # Everything is handed over again each time the app starts: a phone that force-stops
+                # apps throws their alarms away without telling.
+                n, sign = alarm_id(r["key"]), (r["when"], r["title"], r["body"], mode)
+                if n not in waiting or alarms["known"].get(n) != sign:
+                    await phone.schedule(n, when=r["when"], schedule_mode=mode, **alarm_parts(r))
+                    alarms["known"][n] = sign
+            oldest, now_s = (now - datetime.timedelta(days=60)).isoformat(), now.isoformat()
+            handed = {k: v for k, v in (await handed_over()).items() if oldest < v <= now_s}
+            handed.update({r["key"]: r["when"].isoformat(timespec="minutes") for r in coming})
+            await prefs.set("phone_alarms", json.dumps(handed))
+            if coming and not lock_state["locked"] and not await prefs.get("notify_asked"):
+                await prefs.set("notify_asked", "1")
+                request_notify_permission()
+
+        async def sync_when_quiet():
+            while build_gen["n"] == my_gen:
+                wait, stamp = alarms["at"] - time.monotonic(), alarms["at"]
+                if wait > 0:
+                    await asyncio.sleep(wait)
+                    continue
+                try:
+                    await asyncio.wait_for(set_phone_alarms(), timeout=40)
+                except Exception as ex:
+                    if "icon" in str(ex).lower() and alarms["phone"].android_default_icon != "flet_notifications_icon":
+                        alarms["phone"].android_default_icon = "flet_notifications_icon"
+                        redraw()
+                        continue
+                    problem_log.insert(0, f"{datetime.datetime.now():%d %b %Y %H:%M}\nReminders: {type(ex).__name__}: {ex}\n{traceback.format_exc()}"[:3000])
+                    del problem_log[5:]
+                if alarms["at"] == stamp:
+                    return
+
+        def alarms_changed(key=None):
+            """Something that has a date was saved: hand the new list to the phone."""
+            if alarms["phone"] is None or build_gen["n"] != my_gen or (key is not None and key not in ALARM_KEYS):
+                return
+            alarms["at"] = time.monotonic() + 0.3
+            if alarms["task"] is None or alarms["task"].done():
+                alarms["task"] = asyncio.create_task(sync_when_quiet())
+
+        async def ring_now(n, reminder):
+            phone = alarms["phone"]
+            if phone is not None:
+                try:
+                    await asyncio.wait_for(phone.cancel(n), timeout=5)
+                    await asyncio.wait_for(phone.show(n, **alarm_parts(reminder)), timeout=5)
+                    return
+                except Exception:
+                    pass
+            native_notify(reminder["title"], reminder["body"], notif_id=n)
+
+        def alarm_info(e):
+            try:
+                info = json.loads(e.payload or "{}")
+            except (TypeError, ValueError):
+                info = {}
+            return info if isinstance(info, dict) else {}
+
+        async def on_reminder_tap(e):
+            """A reminder was tapped: open the page it is about (after the PIN, if there is one)."""
+            name = alarm_info(e).get("page")
+            if name not in PAGES or build_gen["n"] != my_gen:
+                return
+            if lock_state["locked"]:
+                alarms["open"] = name
+            elif not ajo_draw_overlay_container.visible:
+                await open_page(name)
+
+        async def on_reminder_button(e):
+            """"Done" on a to-do reminder. With the app closed, the phone keeps the tap until the app opens."""
+            todo = alarm_info(e).get("todo")
+            if e.action_id == "done" and todo and build_gen["n"] == my_gen:
+                await toggle_todo(todo, True)
+
+        def start_phone_alarms():
+            if ftn is None or not on_android(page):
+                return
+            try:
+                alarms["phone"] = ftn.Notifications(android_default_icon="ic_stat_nfh", on_tap=on_reminder_tap, on_action=on_reminder_button)
+                page.services.append(alarms["phone"])
+            except Exception as ex:
+                alarms["phone"] = None
+                problem_log.insert(0, f"Reminders: {type(ex).__name__}: {ex}"[:3000])
+                return
+            prefs.on_saved = alarms_changed
+            alarms_changed()
+
+        async def reminder_rows():
+            """Settings: is the phone letting the reminders through?"""
+            phone = alarms["phone"]
+            if phone is None:
+                return []
+            try:
+                allowed = await asyncio.wait_for(phone.are_notifications_enabled(), timeout=4)
+                exact = await asyncio.wait_for(phone.can_schedule_exact_alarms(), timeout=4)
+            except Exception:
+                return []
+
+            async def open_phone_settings(e):
+                try:
+                    await phone.open_settings()
+                except Exception:
+                    snack("Open your phone's Settings, then Apps, then this app, then Notifications.", seconds=5)
+
+            async def allow_exact(e):
+                try:
+                    await phone.request_exact_alarm_permission()
+                except Exception:
+                    pass
+                alarms_changed()
+                await refresh_if_open("Settings")
+
+            async def try_it(e):
+                try:
+                    await phone.schedule(TEST_ALARM, when=datetime.datetime.now() + datetime.timedelta(seconds=20), schedule_mode=await alarm_mode(),
+                                         **alarm_parts({"title": "It works", "body": "Your reminders ring even when the app is closed.", "page": "Home"}))
+                except Exception as ex:
+                    friendly_error(f"Try a reminder: {type(ex).__name__}: {ex}")
+                    return
+                tell_problem("Now close the app", "Close it fully and wait. A reminder rings in about 20 seconds. If nothing comes within two minutes, "
+                                                  "open your phone's Settings, then Apps, then this app, then Battery, and choose \"No restrictions\".")
+            rows = [nav_row(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#81C784", "Reminders", "On. They ring even when the app is closed", open_phone_settings) if allowed
+                    else nav_row(ft.Icons.NOTIFICATIONS_OFF_ROUNDED, MONEY_RED, "Reminders are blocked", "Tap here and allow notifications for this app", open_phone_settings)]
+            if not exact:
+                rows.append(nav_row(ft.Icons.TIMER_ROUNDED, "#FFB74D", "Ring exactly on time", "Tap and allow it. Until then they can come up to an hour late", allow_exact))
+            if allowed:
+                rows.append(nav_row(ft.Icons.PLAY_CIRCLE_ROUNDED, "#64B5F6", "Try a reminder", "Rings in 20 seconds, with the app closed", try_it))
+            return [panel(rows, spacing=8)]
 
         todo_notify_state = {"running": False}
 
         async def check_todo_reminders():
-            """Send a phone notification for each to-do whose reminder time has come."""
+            """A phone notification for each to-do whose time has come, unless the phone has rung by itself."""
             if todo_notify_state["running"]:
                 return
             todo_notify_state["running"] = True
             try:
                 items = await load_todos()
                 now = datetime.datetime.now()
+                due_now = [(t, todo_due(t)) for t in reminder_todos(items) if not t.get("notified") and todo_due(t) is not None and todo_due(t) <= now]
+                if not due_now:
+                    return
+                handed, waiting = {}, set()
+                if alarms["phone"] is not None:
+                    handed = await handed_over()
+                    waiting = {p.id for p in await asyncio.wait_for(alarms["phone"].get_pending(), timeout=5)}
+                hidden = (await prefs.get("hide_amounts")) == "1"
                 changed = False
-                for t in reminder_todos(items):
-                    due = todo_due(t)
-                    if t.get("notified") or due is None or due > now:
-                        continue
-                    amt = todo_amount(t)
-                    body = t.get("text", "") + (f" ({fmt_money(amt, 0)})" if amt else "")
-                    if (now - due).total_seconds() > 3600:
-                        body += f". It was due {fmt_due(due)}."
-                    native_notify("To-do reminder", body, notif_id=zlib.crc32(str(t.get("id")).encode("utf-8")))
+                for t, due in due_now:
+                    key = f"todo:{t.get('id')}"
+                    given = handed.get(key) == due.isoformat(timespec="minutes")
+                    if given and alarm_id(key) in waiting and (now - due).total_seconds() < 120:
+                        continue  # the phone is just about to ring
+                    if not given or alarm_id(key) in waiting:
+                        amt = todo_amount(t)
+                        body = t.get("text", "") + (f" ({fmt_money(amt, 0)})" if amt and not hidden else "")
+                        if (now - due).total_seconds() > 3600:
+                            body += f". It was due {fmt_due(due)}."
+                        await ring_now(alarm_id(key), {"title": "To-do reminder", "body": body, "page": "Home", "todo": str(t.get("id"))})
                     t["notified"] = True
                     changed = True
                 if changed:
@@ -8829,7 +9040,6 @@ async def build_ui(page: ft.Page):
 
         async def debts_changed():
             await refresh_open_page()
-            await sync_phone_reminders()
 
         def debt_when(debt, today_d):
             """('Due in 5 days', colour) for an open debt."""
@@ -9242,6 +9452,7 @@ async def build_ui(page: ft.Page):
 
         async def refresh_settings_ui():
             hidden = (await prefs.get("hide_amounts")) == "1"
+            alarm_rows = await reminder_rows()
 
             def switch(value, handler):
                 async def changed(e):
@@ -9295,10 +9506,11 @@ async def build_ui(page: ft.Page):
                 ], spacing=8),
                 panel([
                     nav_row(ft.Icons.LOCK_ROUNDED, "#FF8A80", "App lock", "On: the app asks for your PIN" if pin_state["hash"] else "Off. Set a PIN to protect the app", open_pin_settings),
-                    *lock_extra_rows(switch),
+                    *finger_rows(switch),
                     nav_row(ft.Icons.VISIBILITY_OFF_ROUNDED, "#90A4AE", "Hide amounts", "On Home, until you tap the eye", trailing=switch(hidden, set_hidden)),
                     nav_row(ft.Icons.BACKUP_ROUNDED, "#64B5F6", "Backup & restore", "Keep your records safe", open_backup_dialog),
                 ], spacing=8),
+                *alarm_rows,
                 panel([
                     nav_row(ft.Icons.SCHOOL_ROUNDED, GOLD, "How to use the app", "A short tour", lambda e: show_tutorial_screen()),
                     nav_row(ft.Icons.IOS_SHARE_ROUNDED, "#81C784", "Share the app", "Send the Google Play link to a friend", share_app),
@@ -9344,6 +9556,59 @@ async def build_ui(page: ft.Page):
             for key in ("hash", "salt", "recovery"):
                 pin_state[key] = ""
                 await prefs.set(f"app_pin_{key}", "")
+            await save_finger(False)
+
+        # Unlocking with a finger (or face), on builds with the add-on. The phone does the check; the app
+        # only hears yes or no. The PIN always works too.
+        finger = {"phone": None, "on": await _load_flag("fingerprint_unlock", default=False), "asking": False}
+        finger_button = ft.Container(
+            ft.Row([ft.Icon(ft.Icons.FINGERPRINT_ROUNDED, color="#FFD54F", size=26), ft.Text("Use fingerprint", color="#FFD54F", size=15, weight=ft.FontWeight.BOLD)],
+                   spacing=8, tight=True), visible=False, ink=True, border_radius=24, padding=ft.Padding(left=16, right=18, top=8, bottom=8))
+
+        async def save_finger(on):
+            finger["on"] = on
+            finger_button.visible = on and finger["phone"] is not None
+            await prefs.set("fingerprint_unlock", "on" if on else "off")
+
+        async def finger_check(reason):
+            """The phone's own fingerprint window. Returns "yes", "no" or "blocked"."""
+            if finger["phone"] is None or finger["asking"]:
+                return "no"
+            finger["asking"] = True
+            try:
+                yes = await finger["phone"].authenticate(
+                    reason, biometric_only=True, sensitive_transaction=False,
+                    android_messages=fla.AndroidAuthMessages(sign_in_title="Naira Finance Hub", sign_in_hint="Touch the fingerprint sensor", cancel_button="Use PIN"))
+                return "yes" if yes else "no"
+            except Exception as ex:
+                return "blocked" if "ockout" in str(getattr(getattr(ex, "code", None), "value", "")) else "no"
+            finally:
+                finger["asking"] = False
+
+        async def finger_unlock(e=None):
+            if not finger["on"] or not lock_state["locked"]:
+                return
+            answer = await finger_check("Open the app")
+            if answer == "yes" and lock_state["locked"]:
+                await unlock_app()
+            elif answer == "blocked":
+                lock_message.value = "Too many tries with the finger. Enter your PIN"
+                _refresh(lock_message)
+
+        finger_button.on_click = finger_unlock
+
+        def start_finger():
+            if fla is None or not on_android(page):
+                return
+            try:
+                finger["phone"] = fla.LocalAuthentication()
+                page.services.append(finger["phone"])
+            except Exception:
+                finger["phone"] = None
+                return
+            finger_button.visible = finger["on"]
+            _refresh(finger_button)
+            asyncio.create_task(finger_unlock())
 
         async def unlock_app():
             lock_state.update({"locked": False, "entered": "", "fails": 0})
@@ -9353,6 +9618,9 @@ async def build_ui(page: ft.Page):
             place_bottom()
             set_back_button()
             redraw()
+            tapped, alarms["open"] = alarms["open"], ""
+            if tapped:
+                await open_page(tapped)
             await opening_popups()
 
         def lock_app():
@@ -9371,6 +9639,7 @@ async def build_ui(page: ft.Page):
                 except Exception:
                     break
             redraw()
+            asyncio.create_task(finger_unlock())
 
         def make_lock_key(key):
             async def press(e):
@@ -9441,9 +9710,25 @@ async def build_ui(page: ft.Page):
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
 
-        def lock_extra_rows(switch):
-            """More app-lock settings, on builds that have them."""
-            return []
+        def finger_rows(switch):
+            """Settings: the fingerprint switch, under App lock (only on builds that have it)."""
+            if finger["phone"] is None or not pin_state["hash"]:
+                return []
+
+            async def turn(on):
+                if on:
+                    try:
+                        ready = await finger["phone"].can_check_biometrics() and bool(await finger["phone"].get_available_biometrics())
+                    except Exception:
+                        ready = False
+                    if not ready:
+                        snack("First add a fingerprint in your phone's own settings.", seconds=4)
+                    if not ready or await finger_check("Use your finger to open the app") != "yes":
+                        await refresh_if_open("Settings")  # puts the switch back
+                        return
+                await save_finger(on)
+                snack("Next time, just touch the sensor to open the app." if on else "The app asks for your PIN again.", color="#2E8B57", seconds=4)
+            return [nav_row(ft.Icons.FINGERPRINT_ROUNDED, "#80CBC4", "Fingerprint", "Instead of the PIN, which still works", trailing=switch(finger["on"], turn))]
 
         def lock_key_button(key):
             if key == "forgot":
@@ -9475,7 +9760,7 @@ async def build_ui(page: ft.Page):
                 ] + [
                     ft.Row([lock_key_button(k) for k in row], alignment=ft.MainAxisAlignment.CENTER, spacing=22)
                     for row in (("1", "2", "3"), ("4", "5", "6"), ("7", "8", "9"), ("forgot", "0", "back"))
-                ],
+                ] + [finger_button],
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER, alignment=ft.MainAxisAlignment.CENTER,
                 spacing=14, tight=True,
             ),
@@ -10015,6 +10300,8 @@ async def build_ui(page: ft.Page):
             await asyncio.sleep(0.03)
             view_container.opacity = 1
             _refresh(view_container)
+        start_finger()
+        start_phone_alarms()
 
         async def after_first_screen():
             # Heavy extras wait until the app is already usable.
@@ -10057,7 +10344,7 @@ async def build_ui(page: ft.Page):
             try:
                 on_screen_change()
                 paint_top_bar()  # the greeting follows the clock
-                await asyncio.wait_for(refresh_if_open("Home", "Money Tracker", "Tools", "Debts"), timeout=10)
+                await asyncio.wait_for(refresh_if_open("Home", "Money Tracker", "Tools", "Debts", "Settings"), timeout=10)
             except Exception:
                 pass
             retry_ad_if_needed()
