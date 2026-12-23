@@ -865,10 +865,11 @@ SNACK_MARGIN = ft.Margin.only(bottom=150, left=12, right=12)  # floats just abov
 
 
 def category_colour(name):
-    """Every category keeps its own colour, in lists, chips and charts."""
-    known = {"Food": "#FFB74D", "Transport": "#64B5F6", "Housing": "#FF8A65", "Utilities": "#FFD54F",
-             "Airtime/Data": "#4DD0E1", "Health": "#81C784", "Entertainment": "#F06292", "Salary": "#5DE88C",
-             "Business": "#7986CB", "Miscellaneous": "#BCAAA4", "Fee": "#90A4AE", "Borrowed": "#CE93D8",
+    """Every category keeps its own colour, in lists, chips and charts. The first seven (where most
+    money goes) were picked so that colour-blind people can tell them apart as well."""
+    known = {"Food": "#F47200", "Transport": "#5BA2FA", "Housing": "#9755EC", "Utilities": "#E0BF2E",
+             "Airtime/Data": "#59E7EE", "Health": "#6FAB70", "Entertainment": "#D03F90", "Salary": "#5DE88C",
+             "Business": "#9FA8DA", "Miscellaneous": "#BCAAA4", "Fee": "#90A4AE", "Borrowed": "#CE93D8",
              "Other": "#B0BEC5"}
     if name in known:
         return known[name]
@@ -891,7 +892,8 @@ def page_field(**kwargs):
 # In galaxy mode a bright white pop-up is hard on the eyes. The pop-ups are written once, in their
 # light colours, and this turns those exact colours into their dark partners before one is shown.
 # Text on a gold or coloured button is left alone.
-_DARK_BG = {"#ffffff": "#26153C", "white": "#26153C", "#f3e9ff": "#35214F", "#f1e7fd": "#35214F", "#f3e8ff": "#35214F"}
+_DARK_BG = {"#ffffff": "#26153C", "white": "#26153C", "#f3e9ff": "#35214F", "#f1e7fd": "#35214F", "#f3e8ff": "#35214F", "#f3eef8": "#35214F",
+            "#eeeeee": "#35214F", "#f5f5f5": "#35214F"}
 _DARK_INK = {
     "#4b0082": "#E9DDFB", "#2a0845": "#E9DDFB", "#222222": "#E3DAEE", "black": "#E3DAEE", "#555555": "#B9ACCB",
     "#666666": "#B9ACCB", "#757575": "#B9ACCB", "#888888": "#B9ACCB", "#c62828": "#FF8A80", "red": "#FF8A80",
@@ -1679,7 +1681,6 @@ async def build_ui(page: ft.Page):
                 pass
 
         async def animate_logo_spin_loop():
-            angle = 0.0
             square_angle = 0.0
             full_turn = 6.28318530718
             try:
@@ -1687,11 +1688,9 @@ async def build_ui(page: ft.Page):
                     if not app_active["value"] or not motion["on"]:
                         await asyncio.sleep(1.0)
                         continue
-                    angle += full_turn
                     square_angle -= full_turn
-                    logo_container.rotate = angle
                     logo_backing_square.rotate = square_angle
-                    _refresh(logo_container, logo_backing_square)
+                    _refresh(logo_backing_square)
                     await asyncio.sleep(18.0)
             except Exception:
                 pass
@@ -2965,7 +2964,7 @@ async def build_ui(page: ft.Page):
             show_dialog(ft.AlertDialog(scrollable=True, 
                 modal=True,
                 bgcolor="#FFFFFF",
-                title=ft.Text("Notification Sync", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=20),
+                title=ft.Text("Bank alerts", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
                     content=ft.Column([
                         ft.Text("UBA/FCMB alerts are added automatically. Anything else: tap + Add.",
@@ -4144,7 +4143,7 @@ async def build_ui(page: ft.Page):
                     panel_title("Last 6 months"),
                     ft.Row([
                         ft.Container(
-                            ft.Column([ft.Container(ft.Row([bar(a, "#43A047"), bar(b, "#EF5350")], spacing=3, alignment=ft.MainAxisAlignment.CENTER,
+                            ft.Column([ft.Container(ft.Row([bar(a, MONEY_GREEN), bar(b, "#EF5350")], spacing=3, alignment=ft.MainAxisAlignment.CENTER,
                                                            vertical_alignment=ft.CrossAxisAlignment.END), height=100, alignment=ft.Alignment(0, 1)),
                                        ft.Text(datetime.date(y, m, 1).strftime("%b"), size=12, color="white" if (y, m) == (year, month) else SOFT_TEXT,
                                                weight=ft.FontWeight.BOLD if (y, m) == (year, month) else None)],
@@ -4152,7 +4151,7 @@ async def build_ui(page: ft.Page):
                             expand=True, border_radius=10, ink=True, on_click=pick_month(y, m), padding=ft.Padding(left=0, right=0, top=4, bottom=4),
                             bgcolor=ft.Colors.with_opacity(0.08, ft.Colors.WHITE) if (y, m) == (year, month) else None)
                         for y, m, a, b in months], spacing=2),
-                    ft.Row([ft.Container(width=10, height=10, border_radius=3, bgcolor="#43A047"), ft.Text("Money in", size=12, color=SOFT_TEXT),
+                    ft.Row([ft.Container(width=10, height=10, border_radius=3, bgcolor=MONEY_GREEN), ft.Text("Money in", size=12, color=SOFT_TEXT),
                             ft.Container(width=8), ft.Container(width=10, height=10, border_radius=3, bgcolor="#EF5350"),
                             ft.Text("Money out", size=12, color=SOFT_TEXT)], spacing=6, alignment=ft.MainAxisAlignment.CENTER),
                 ]))
@@ -9154,7 +9153,7 @@ async def build_ui(page: ft.Page):
                     return ui_progress_bar(v / peak * 100.0, colour, height=6)
                 return ft.Container(ft.Row([
                     ft.Text(logic.MONTH_NAMES[i][:3], size=13, color="white", weight=ft.FontWeight.BOLD, width=34),
-                    ft.Column([bar(a, "#43A047"), bar(b, "#EF5350")], spacing=3, tight=True, expand=True),
+                    ft.Column([bar(a, MONEY_GREEN), bar(b, "#EF5350")], spacing=3, tight=True, expand=True),
                     ft.Text(naira(a - b), size=13, color=MONEY_GREEN if a >= b else MONEY_RED, weight=ft.FontWeight.BOLD, width=104, text_align=ft.TextAlign.RIGHT)],
                     spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER), on_click=open_month, ink=True, border_radius=8, padding=ft.Padding(left=2, right=2, top=5, bottom=5))
             year_body.controls = [
@@ -9210,6 +9209,7 @@ async def build_ui(page: ft.Page):
                 ], spacing=8),
                 panel([
                     nav_row(ft.Icons.REPEAT_ROUNDED, "#4DD0E1", "Repeating entries", "Rent, salary and bills, added by themselves", manage_recurring_dialog),
+                    *([nav_row(ft.Icons.SYNC_ROUNDED, "#81C784", "Bank alerts", "Read from your SMS and notifications", open_notification_sync_dialog)] if is_personal_build() else []),
                     nav_row(ft.Icons.BACKUP_ROUNDED, "#64B5F6", "Backup & restore", "Keep your records safe", open_backup_dialog),
                     nav_row(ft.Icons.SETTINGS_ROUNDED, "#B0BEC5", "Settings", "Galaxy mode, app lock, your name", page_opener("Settings")),
                 ], spacing=8),
