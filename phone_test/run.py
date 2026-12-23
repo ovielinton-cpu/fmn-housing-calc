@@ -68,19 +68,12 @@ def look_round(prefix, pkg):
     for d in "2500":
         tap(d, exact=True, after=0.4)
     shot(f"{prefix}_add_2500")
-    f = find("What for")
-    if f:
-        sh(f"input tap {f[1][0]} {f[1][1]}"); wait(2)
-    sh("input text 'bus%sto%swork'"); wait(1.5)
-    shot(f"{prefix}_keyboard")
-    back(1.5); shot(f"{prefix}_keyboard_closed")
-    tap("Save expense")
-    wait(1); shot(f"{prefix}_saved")
+    type_note(prefix)
     section("swiped away in the list of open apps, then opened again")
     pid = sh(f"pidof {pkg}")
     key(187, 3); shot(f"{prefix}_recents")
     w, hh, _k = p.size()
-    sh(f"input swipe {w // 2} {round(hh * 0.5)} {w // 2} {round(hh * 0.02)} 180"); wait(3)
+    sh(f"input swipe {w // 2} {round(hh * 0.62)} {w // 2} {round(hh * 0.01)} 90"); wait(3)
     say("process before", pid, "after the swipe", sh(f"pidof {pkg}") or "gone")
     shot(f"{prefix}_swiped")
     start(pkg, f"{prefix}_after_swipe", (0.5, 1, 1.5, 2, 3, 4, 6, 9))
@@ -109,6 +102,7 @@ def update():
     start(PERSONAL, "old_home", (4, 9, 15))
     texts("old home")
     logs("old")
+    guarded(lambda: speed(PERSONAL, "old"))
     section("the new one, installed over it")
     before = saved(PERSONAL, "money_transactions_1")
     sh(f"am force-stop {PERSONAL}")
@@ -128,7 +122,9 @@ def update():
     logs("reminders")
     guarded(bank_alert)
     logs("bank")
-    guarded(speed)
+    guarded(lambda: speed(PERSONAL, "new"))
+    guarded(lambda: other_app("play", PLAY))
+    guarded(shapes)
     guarded(finger)
     logs("finger")
     guarded(dark)
@@ -142,7 +138,9 @@ def reminders():
     start(PERSONAL, "rem_open", (6,))
     say("asked the phone for:", saved(PERSONAL, "phone_alarms"))
     alarms(PERSONAL)
+    sh(f"cmd appops set {PERSONAL} SCHEDULE_EXACT_ALARM allow")
     say("may ring on the minute:", sh(f"cmd appops get {PERSONAL} SCHEDULE_EXACT_ALARM"))
+    sh(f"am force-stop {PERSONAL}"); start(PERSONAL, "rem_open_exact", (12,))
     key(3, 2)
     say("process", sh(f"pidof {PERSONAL}")); sh(f"am kill {PERSONAL}"); wait(1)
     say("process after the phone closed it:", sh(f"pidof {PERSONAL}") or "gone")
@@ -164,6 +162,10 @@ def reminders():
     shot("rem_after_done")
     sh("cmd statusbar collapse")
     start(PERSONAL, "rem_reopened", (3, 8))
+    for _ in range(10):
+        if '"id": "d3", "text": "DSTV subscription", "amount": 12500, "done": true' in (saved(PERSONAL, "month_todos") or ""):
+            break
+        wait(2)
     say("to-do now:", [(x["text"], x["done"], x.get("notified")) for x in json.loads(saved(PERSONAL, "month_todos") or "[]")])
     section("a tap on a reminder opens the right page")
     tap("Tools"); tap("Settings"); swipe_up(500); shot("rem_settings"); texts("settings")
@@ -230,6 +232,52 @@ def finger():
     sh("locksettings clear --old 1111")
 
 
+def other_app(name, pkg):
+    """The other build on the same phone, to compare fairly."""
+    install(apk(name), pkg)
+    start(pkg, f"{name}_other", (9,))
+    seed(pkg, data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": str(now_on_phone().date())}))
+    speed(pkg, name)
+    key(3, 1)
+    w, h, _k = p.size()
+    sh(f"input swipe {w // 2} {round(h * .75)} {w // 2} {round(h * .15)} 250"); wait(2)
+    shot(f"{name}_icons")
+    key(3, 1)
+
+
+def shapes():
+    section("three phone buttons, then on its side")
+    sh("cmd overlay enable com.android.internal.systemui.navbar.threebutton"); wait(4)
+    start(PERSONAL, "three_buttons", (9,))
+    tap("Add income or expense"); shot("three_buttons_add"); back()
+    sh("cmd overlay enable com.android.internal.systemui.navbar.gestural"); wait(4)
+    sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); wait(4)
+    shot("side_home"); tap("Add income or expense"); shot("side_add"); back()
+    sh("settings put system user_rotation 0"); wait(3); shot("upright_again")
+
+
+def small_phone():
+    section("a small phone")
+    sh("wm size 720x1280; wm density 320"); wait(4)
+    start(PLAY, "small", (9,))
+    tap("Money"); shot("small_money")
+    tap("Add income or expense"); shot("small_add")
+    type_note("small")
+    sh("wm size reset; wm density reset"); wait(3)
+
+
+def type_note(prefix):
+    """The note box is the row under the category buttons."""
+    f = find("Food", True) or find("Food")
+    if f:
+        _w, _h, k = p.size()
+        sh(f"input tap {round(200 * k)} {round(f[1][1] + 50 * k)}"); wait(2.5)
+    sh("input text 'bus%sto%swork'"); wait(1.5)
+    shot(f"{prefix}_keyboard")
+    back(1.5); shot(f"{prefix}_keyboard_closed")
+    tap("Save expense"); wait(1); shot(f"{prefix}_saved")
+
+
 def dark():
     section("galaxy mode")
     seed(PERSONAL, data(now_on_phone(), {"motion_effects": "on", "theme_override": "dark", "whats_new_seen": "2.0", "reminders_shown_on": str(now_on_phone().date())}))
@@ -237,19 +285,40 @@ def dark():
     tap("Money"); shot("galaxy_money")
 
 
-def speed(pkg=PERSONAL):
-    section("how long the app takes to open")
-    for i in range(3):
-        sh(f"am force-stop {pkg}"); wait(2)
-        adb("logcat", "-c")
-        t = time.time()
-        sh(f"am start -W -n {pkg}/.MainActivity")
+def is_home(im):
+    """Home has cards and buttons down the screen; the opening pages are one flat colour there."""
+    from PIL import ImageStat
+    w, h = im.size
+    band = im.crop((round(w * .05), round(h * .55), round(w * .95), round(h * .80))).convert("L")
+    return ImageStat.Stat(band).stddev[0] > 12
+
+
+def speed(pkg=PERSONAL, name="", times=4):
+    section(f"how long the app takes to open: {name}")
+    import io
+    from PIL import Image
+    seen = []
+    for i in range(times):
+        sh(f"am force-stop {pkg}"); wait(3)
+        sh(f"rm -f /data/data/{pkg}/cache/console.log")
+        t0 = float(sh("date +%s.%N")); t = time.time()
+        sh(f"am start -n {pkg}/.MainActivity")
         ready = None
         while time.time() - t < 40:
-            if any("Tools" in x for x, _c, _b in p.nodes()):
-                ready = time.time() - t; break
-        say(f"opening {i + 1}: page readable after {ready and round(ready, 1)} s", sh("logcat -d | grep -E 'Displayed.*naira|Fully drawn'")[-200:])
-    say("memory:", sh(f"dumpsys meminfo {pkg} | grep -E 'TOTAL PSS|TOTAL:'"))
+            try:
+                im = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True, timeout=40))).convert("RGB")
+            except Exception:
+                continue
+            if is_home(im):
+                ready = time.time() - t
+                if i == 0:
+                    p.state["n"] += 1; im.resize((im.width // 3, im.height // 3)).save(f"{p.OUT}/{p.state['name']}_{p.state['n']:02d}_speed_{name}.jpg")
+                break
+        wait(1)
+        marks = [l.split() for l in sh(f"cat /data/data/{pkg}/cache/console.log").splitlines() if l.startswith("NFH-MARK")]
+        say(f"{name} opening {i + 1}: Home on the screen after {ready and round(ready, 1)} s |", ", ".join(f"{m[1]} {float(m[2]) - t0:.1f}" for m in marks))
+        seen.append(ready or 40)
+    say(f"{name}: typical {sorted(seen)[len(seen) // 2]:.1f} s |", sh(f"dumpsys meminfo {pkg} | grep -E 'TOTAL PSS|TOTAL:'"))
 
 
 def reboot():
@@ -278,7 +347,9 @@ def play():
     tap("Got it", after=2.5); shot("play_reminders"); tap("OK", exact=True); shot("play_home")
     guarded(lambda: look_round("play", PLAY))
     logs("play_pages")
-    guarded(lambda: speed(PLAY))
+    guarded(lambda: speed(PLAY, "play"))
+    guarded(lambda: other_app("new", PERSONAL))
+    guarded(small_phone)
     guarded(share)
     guarded(play_reminder)
     logs("play_end")

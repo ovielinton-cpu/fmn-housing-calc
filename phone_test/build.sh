@@ -7,6 +7,7 @@ export FLET_CLI_NO_RICH_OUTPUT=1
 cd code || exit 1
 {
   date
+  python "$ROOT/tests/phone_test/marks.py" main.py
   case $APP in
     old)  pip install -q flet==0.83.0 flet-ads flet-audio fpdf2
           flet build apk --yes --verbose --arch x86_64 --template https://github.com/ovielinton-cpu/flet-android-template --template-ref main \
