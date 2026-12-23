@@ -450,7 +450,8 @@ class _PrefsCache:
     Safety rule: if a saved list could not be read (or is damaged), saving over it is refused.
     Otherwise a screen that got "nothing" back would save that nothing, plus one new entry,
     on top of the whole history."""
-    _LAZY_PREFIXES = ("money_transactions_",)  # big lists: fetched only when needed
+    _LAZY_PREFIXES = ("money_transactions_",)  # big lists: fetched only when needed...
+    _FIRST = "money_transactions_1"            # ...except the one Home nearly always shows
 
     def __init__(self, real):
         self.real = real
@@ -480,8 +481,8 @@ class _PrefsCache:
 
     async def preload(self):
         try:
-            keys = await asyncio.wait_for(self.real.get_keys(""), timeout=8)
-            keys = [k for k in (keys or []) if not k.startswith(self._LAZY_PREFIXES)]
+            on_phone = await asyncio.wait_for(self.real.get_keys(""), timeout=8) or []
+            keys = [k for k in on_phone if k == self._FIRST or not k.startswith(self._LAZY_PREFIXES)]
             values = await asyncio.wait_for(
                 asyncio.gather(*(self.real.get(k) for k in keys), return_exceptions=True), timeout=15)
             for k, v in zip(keys, values):
@@ -492,7 +493,7 @@ class _PrefsCache:
                     self._accept(k, v)
                 except RuntimeError:
                     pass
-            self.known_keys = set(keys)
+            self.known_keys = set(on_phone)
             self.loaded = True
         except Exception:
             self.loaded = False
@@ -500,7 +501,7 @@ class _PrefsCache:
     async def get(self, key):
         if key in self.cache:
             return self.cache[key]
-        if self.known_keys and key not in self.known_keys and not key.startswith(self._LAZY_PREFIXES):
+        if self.known_keys and key not in self.known_keys:
             return None  # never saved: no need to ask the phone (30 such questions slowed every opening)
         try:
             value = await self.real.get(key)
@@ -2180,7 +2181,7 @@ async def build_ui(page: ft.Page):
                 raw = await prefs.get(profile_key("money_transactions"))
                 if raw is None or raw is not opened_book["raw"]:
                     full = json.loads(raw) if raw else []
-                    opened_book["raw"], opened_book["entries"] = raw, full if isinstance(full, list) else []
+                    opened_book["raw"], opened_book["entries"] = raw, [t for t in full if isinstance(t, dict)] if isinstance(full, list) else []
                 txn_read["failed"] = False
                 return list(opened_book["entries"])
             except Exception:
@@ -4054,7 +4055,7 @@ async def build_ui(page: ft.Page):
             """One line of a list of entries. Tapping it opens the entry."""
             is_in = t.get("type") == "income"
             cat = t.get("category") or "Other"
-            raw_note = (t.get("note") or "").strip()
+            raw_note = str(t.get("note") or "").strip()
             title = re.sub(r"^\s*Auto:\s*", "", raw_note)
             try:
                 hh, mm = (int(x) for x in (t.get("time") or "").split(":")[:2])
@@ -10396,6 +10397,11 @@ async def build_ui(page: ft.Page):
             if build_gen["n"] == my_gen:
                 load_banner_ad()
             await asyncio.sleep(3)
+            if alerts_on and build_gen["n"] == my_gen:
+                try:
+                    await ingest_then_refresh()  # alerts found again when the listener was restarted (MainActivity.kt)
+                except Exception:
+                    pass
             await daily_safety_copy()
             await asyncio.to_thread(remove_old_engine)
 
