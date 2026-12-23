@@ -1,9 +1,36 @@
 """Test builds only: writes down when each step of opening the app is reached."""
-import sys
+import re, sys
 p = sys.argv[1]
 s = open(p, encoding="utf-8").read()
 M = 'print("NFH-MARK {0}", __import__("time").time(), flush=True)'
-s = M.format("python-reads-main") + "\n" + s
+WATCH = '''
+def _nfh_watch():
+    """Writes down when the app's own Python was busy for longer than 0.2 s, and with what."""
+    import asyncio, collections, sys, threading, time, traceback
+    if globals().get("_nfh_heart"):
+        return
+    me, beat = threading.get_ident(), [time.monotonic()]
+    async def heart():
+        while True:
+            beat[0] = time.monotonic()
+            await asyncio.sleep(0.05)
+    globals()["_nfh_heart"] = asyncio.get_running_loop().create_task(heart())
+    def look():
+        seen, began = None, 0
+        while True:
+            time.sleep(0.04)
+            if time.monotonic() - beat[0] > 0.2:
+                if seen is None:
+                    seen, began = collections.Counter(), beat[0]
+                f = sys._current_frames().get(me)
+                if f is not None:
+                    seen[" < ".join(f"{x.name}:{x.lineno}" for x in reversed(traceback.extract_stack(f)[-6:]))] += 1
+            elif seen is not None:
+                print("NFH-BUSY", time.time(), round((beat[0] - began) * 1000), "ms", seen.most_common(2), flush=True)
+                seen = None
+    threading.Thread(target=look, daemon=True).start()
+'''
+s = M.format("python-reads-main") + "\n" + WATCH + s
 
 
 def after(anchor, name, indent):
@@ -15,6 +42,8 @@ def after(anchor, name, indent):
 
 
 after("async def main(page: ft.Page):\n", "main-starts", 4)
+s = s.replace("async def main(page: ft.Page):\n", "async def main(page: ft.Page):\n    _nfh_watch()\n", 1)
+s = re.sub(r"^( *)del problem_log\[5:\]\n", r"\1print('NFH-PROBLEM', problem_log[0], flush=True)\n\1del problem_log[5:]\n", s, flags=re.M)  # what went wrong, in full
 after("    await prefs.preload()\n", "saved-data-read", 4)
 after("        page.add(view_container)\n", "home-sent", 8)
 after("            def on_ad_load(e):\n" if s.count("            def on_ad_load(e):\n") == 1 else "                def on_ad_load(e):\n", "advert-loaded", 16 if s.count("                def on_ad_load(e):\n") == 0 else 20)

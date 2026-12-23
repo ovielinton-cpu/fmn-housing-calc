@@ -498,5 +498,28 @@ def play_reminder():
     sh("cmd statusbar collapse")
 
 
-guarded({"update": update, "play": play}[what])
+def trouble_run():
+    """The hang after being minimized, the Bank alerts error and the lag while scrolling: before and after."""
+    import trouble as t
+    prepare()
+    sh("wm size 540x1200; wm density 210"); wait(3)
+    guarded(t.many_sms)
+    here = [n for n in ("old", "new", "play", "fixed") if os.path.isdir(f"apks/apk-{n}")]
+    say("builds", here)
+    for name in here:
+        pkg = PLAY if name == "play" else PERSONAL
+        section(f"######## {name}")
+        sh(f"pm uninstall {PERSONAL}; pm uninstall {PLAY}")
+        install(apk(name), pkg)
+        if pkg == PERSONAL:
+            sh(f"pm grant {pkg} android.permission.READ_SMS; cmd notification allow_listener {pkg}/{pkg}.NotificationCaptureService")
+        start(pkg, f"{name}_first", (12,))
+        guarded(lambda: t.smooth(pkg, name))
+        if pkg == PERSONAL:
+            guarded(lambda: t.bank_window(pkg, name))
+        logs(f"{name}_bank")
+        guarded(lambda: t.away(pkg, name))
+
+
+guarded({"update": update, "play": play, "trouble": trouble_run}[what])
 say("finished")
