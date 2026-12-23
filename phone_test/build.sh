@@ -9,9 +9,11 @@ cd code || exit 1
   date
   python "$ROOT/tests/phone_test/marks.py" main.py
   case $APP in
-    old)  pip install -q flet==0.83.0 flet-ads flet-audio fpdf2
+    old)  pip install -q flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
           flet build apk --yes --verbose --arch x86_64 --template https://github.com/ovielinton-cpu/flet-android-template --template-ref main \
             --bundle-id com.linton.naira_finance_hub.personal --product "Naira Hub (Personal)" --build-number 56 "${SIGN[@]}" ;;
+    oldplay) pip install -q flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
+          flet build apk --yes --verbose --arch x86_64 --build-number 20 "${SIGN[@]}" ;;
     new|newarm)
           pip install -q -r build_tools/personal/requirements.txt && python build_tools/prepare.py personal "$RUNNER_TEMP/template" && cat pyproject.toml
           ARCH="x86_64"; [ $APP = newarm ] && ARCH="arm64-v8a armeabi-v7a"

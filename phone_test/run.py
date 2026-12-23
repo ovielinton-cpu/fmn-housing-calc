@@ -103,6 +103,8 @@ def update():
     texts("old home")
     logs("old")
     guarded(lambda: speed(PERSONAL, "old"))
+    guarded(lambda: rebuilt(PERSONAL, "old"))
+    say("space used:", sh(f"du -sk /data/data/{PERSONAL}/files /data/data/{PERSONAL}/files/flet/* /data/data/{PERSONAL}/app_flutter").replace("\n", " | "))
     section("the new one, installed over it")
     before = saved(PERSONAL, "money_transactions_1")
     sh(f"am force-stop {PERSONAL}")
@@ -123,7 +125,10 @@ def update():
     guarded(bank_alert)
     logs("bank")
     guarded(lambda: speed(PERSONAL, "new"))
+    say("space used:", sh(f"du -sk /data/data/{PERSONAL}/files /data/data/{PERSONAL}/files/flet/* /data/data/{PERSONAL}/app_flutter").replace("\n", " | "))
+    guarded(lambda: rebuilt(PERSONAL, "new"))
     guarded(lambda: other_app("play", PLAY))
+    guarded(lambda: rebuilt(PLAY, "play"))
     guarded(shapes)
     guarded(finger)
     logs("finger")
@@ -256,11 +261,32 @@ def shapes():
     sh("settings put system user_rotation 0"); wait(3); shot("upright_again")
 
 
+def rebuilt(pkg, name):
+    """Changing the way of navigating (like a new wallpaper on newer phones) makes Android build the app's screen anew."""
+    section(f"Android builds the screen anew: {name}")
+    gestures = "gestural" in sh("cmd overlay list | grep -E '^.x. com.android.internal.systemui.navbar'")
+    other, usual = ("threebutton", "gestural") if gestures else ("gestural", "threebutton")
+    start(pkg, f"{name}_rebuild_before", (9,))
+    pid = sh(f"pidof {pkg}")
+    sh(f"cmd overlay enable com.android.internal.systemui.navbar.{other}")
+    t = time.time()
+    for s in (2, 5, 8, 14):
+        time.sleep(max(0, t + s - time.time())); shot(f"{name}_rebuilt_{s}s")
+    say("process before", pid, "after", sh(f"pidof {pkg}") or "gone", "| on the screen:", front())
+    tap("Money", exact=True); shot(f"{name}_rebuilt_money")
+    key(3, 2)
+    sh(f"cmd overlay enable com.android.internal.systemui.navbar.{usual}"); wait(4)
+    start(pkg, f"{name}_rebuilt_behind", (3, 6, 10))
+    say("process", sh(f"pidof {pkg}") or "gone", "| on the screen:", front())
+    say(sh(f"dumpsys activity recents | grep -E 'Recent #' | grep -c naira"), "entry in the list of open apps")
+    logs(f"{name}_rebuilt")
+
+
 def small_phone():
     section("a small phone")
     sh("wm size 720x1280; wm density 320"); wait(4)
     start(PLAY, "small", (9,))
-    tap("Money"); shot("small_money")
+    tap("Money", exact=True); shot("small_money")
     tap("Add income or expense"); shot("small_add")
     type_note("small")
     sh("wm size reset; wm density reset"); wait(3)
@@ -285,12 +311,13 @@ def dark():
     tap("Money"); shot("galaxy_money")
 
 
-def is_home(im):
-    """Home has cards and buttons down the screen; the opening pages are one flat colour there."""
-    from PIL import ImageStat
+def is_home(im, name):
+    """The new Home shows the round gold + in the middle of the bottom bar, the old one its wide green button."""
     w, h = im.size
-    band = im.crop((round(w * .05), round(h * .55), round(w * .95), round(h * .80))).convert("L")
-    return ImageStat.Stat(band).stddev[0] > 12
+    (l, t, r, b), (R, G, B) = ((.42, .72, .58, .93), (255, 213, 79)) if not name.startswith("old") else ((.1, .55, .9, .92), (46, 139, 87))
+    part = im.crop((round(w * l), round(h * t), round(w * r), round(h * b))).resize((60, 60))
+    hits = sum(abs(x - R) < 20 and abs(y - G) < 20 and abs(z - B) < 26 for x, y, z in part.getdata())
+    return hits > 150
 
 
 def speed(pkg=PERSONAL, name="", times=4):
@@ -309,7 +336,7 @@ def speed(pkg=PERSONAL, name="", times=4):
                 im = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True, timeout=40))).convert("RGB")
             except Exception:
                 continue
-            if is_home(im):
+            if is_home(im, name):
                 ready = time.time() - t
                 if i == 0:
                     p.state["n"] += 1; im.resize((im.width // 3, im.height // 3)).save(f"{p.OUT}/{p.state['name']}_{p.state['n']:02d}_speed_{name}.jpg")
@@ -336,23 +363,40 @@ def reboot():
 
 def play():
     prepare()
-    install(apk("play"), PLAY)
-    section("a new user")
-    start(PLAY, "play_first", (0.5, 1, 2, 3, 4, 5, 6, 8, 12))
-    texts("first")
-    logs("play_first")
+    section("the app that is on Google Play now")
+    install(apk("oldplay"), PLAY)
+    start(PLAY, "oldplay_first", (12,))
     seed(PLAY, data(now_on_phone(), {"motion_effects": "off"}))
+    start(PLAY, "oldplay_home", (12,))
+    guarded(lambda: speed(PLAY, "oldplay"))
+    section("the update, installed over it")
+    before = saved(PLAY, "money_transactions_1")
+    sh(f"am force-stop {PLAY}")
+    install(apk("play"), PLAY, grant=False)
     start(PLAY, "play_home", (0.5, 1, 1.5, 2, 3, 4, 5, 6, 10, 14))
+    after = saved(PLAY, "money_transactions_1")
+    say("records kept:", before is not None and before == after, "|", len(json.loads(after or "[]")), "entries")
+    logs("play_first")
     texts("home")
     tap("Got it", after=2.5); shot("play_reminders"); tap("OK", exact=True); shot("play_home")
     guarded(lambda: look_round("play", PLAY))
     logs("play_pages")
     guarded(lambda: speed(PLAY, "play"))
+    guarded(lambda: rebuilt(PLAY, "play"))
     guarded(lambda: other_app("new", PERSONAL))
     guarded(small_phone)
     guarded(share)
     guarded(play_reminder)
     logs("play_end")
+    guarded(new_user)
+
+
+def new_user():
+    section("a new user")
+    sh(f"pm clear {PLAY}")
+    start(PLAY, "first", (0.5, 1, 2, 3, 4, 5, 6, 8, 12))
+    texts("first")
+    logs("first")
 
 
 def share():
