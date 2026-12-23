@@ -46,10 +46,8 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        // Flet can start its Python engine only once per process. If Android closes this
-        // screen but keeps the process alive, the next launch shows a blank page until
-        // Force stop. Ending the process here makes every reopen a clean start.
-        // (Screen rotation is not affected: isChangingConfigurations is true then.)
+        // Android closed the screen but may keep the process alive: end it, so the next opening is a clean
+        // start. (Turning the phone on its side does not come here.)
         if (!isChangingConfigurations) {
             android.os.Process.killProcess(android.os.Process.myPid())
         }

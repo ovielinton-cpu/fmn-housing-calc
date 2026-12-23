@@ -16,6 +16,7 @@ import random
 import calendar
 import os
 import re
+import shutil
 import hashlib
 import time
 import traceback
@@ -1043,7 +1044,8 @@ def phone_look(bottom_bar):
     """Purple pickers, white icons in the phone's status bar, and its bottom bar in our colour."""
     return ft.Theme(color_scheme_seed="#6A1BB0", system_overlay_style=ft.SystemOverlayStyle(
         status_bar_color=ft.Colors.TRANSPARENT, status_bar_icon_brightness=ft.Brightness.LIGHT,
-        system_navigation_bar_color=bottom_bar, system_navigation_bar_icon_brightness=ft.Brightness.LIGHT))
+        system_navigation_bar_color=bottom_bar, system_navigation_bar_icon_brightness=ft.Brightness.LIGHT,
+        enforce_system_navigation_bar_contrast=False))  # (otherwise newer phones put a grey strip there)
 
 
 def opening_page(page: ft.Page):
@@ -1069,7 +1071,14 @@ def opening_page(page: ft.Page):
     )]
 
 
+_RUNNING = {"stop": None}
+
+
 async def build_ui(page: ft.Page):
+    # Newer Flet can put a new screen on the app while it keeps running (for example after the phone's
+    # colours are changed). The timers of the screen before it would go on in the background: stop them.
+    if _RUNNING["stop"] is not None:
+        _RUNNING["stop"]()
     # (newer Flet has no page.shared_preferences; the saved data is the same on the phone)
     prefs = _PrefsCache(page.shared_preferences if hasattr(page, "shared_preferences") else ft.SharedPreferences())
 
@@ -1412,6 +1421,11 @@ async def build_ui(page: ft.Page):
     # MAIN APP (Housing Upfront tab + Salary Management tab)
     # ==================================================================
     build_gen = {"n": 0, "stay_unlocked": False}
+
+    def stop_timers():
+        build_gen["n"] += 1
+
+    _RUNNING["stop"] = stop_timers
 
     async def build_main_app():
         # "Replay Tutorial" rebuilds the app. Stop the old animation loops and drop the old
@@ -3468,7 +3482,18 @@ async def build_ui(page: ft.Page):
 
         def safety_dir():
             base = os.getenv("FLET_APP_STORAGE_DATA")
-            return os.path.join(base, "safety_copies") if base else None
+            if not base:
+                return None
+            folder = os.path.join(base, "safety_copies")
+            # Newer Flet keeps the app's files in another folder of the phone: bring older copies along.
+            older = os.path.join(os.path.dirname(os.path.dirname(base)), "app_flutter", "safety_copies")
+            if os.path.isdir(older) and not os.path.exists(folder):
+                try:
+                    os.makedirs(base, exist_ok=True)
+                    os.replace(older, folder)
+                except OSError:
+                    pass
+            return folder
 
         def list_safety_copies():
             """[{path, date, entries, before}], newest first."""
@@ -3520,6 +3545,14 @@ async def build_ui(page: ft.Page):
                             pass
             await asyncio.to_thread(write)
             return True
+
+        def remove_old_engine():
+            """An update to a newer Flet leaves the old Python engine behind in the app's private folder
+            (tens of megabytes). These two folders only ever hold program files, never your records."""
+            data = os.getenv("FLET_APP_STORAGE_DATA") or ""
+            if os.path.basename(data) == "data" and os.path.basename(os.path.dirname(data)) == "files":
+                for name in ("python_bundle", "python_site_packages"):
+                    shutil.rmtree(os.path.join(os.path.dirname(data), "flet", name), ignore_errors=True)
 
         async def daily_safety_copy():
             try:
@@ -4428,6 +4461,8 @@ async def build_ui(page: ft.Page):
 
         add_draft = {"at": 0.0}  # what was typed when the sheet was closed by accident
 
+        sheet_strip = {"box": None}  # the part of the add window that lies behind the phone's three buttons
+
         async def open_add_sheet(e=None, kind="expense"):
             dark = ui_theme["dark"]
             sheet_bg, ink, quiet = ("#1B0C2C", "white", "#B9ACCB") if dark else ("#FFFFFF", INK, "#6B5A7E")
@@ -4665,8 +4700,16 @@ async def build_ui(page: ft.Page):
                              spacing=8 if small else 10, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
             # Only as tall as what is in it (newer Flet stretches anything that can scroll to the full screen).
             body = ft.Row([ft.Container(body, expand=True)], intrinsic_height=True)
+            # Newer phones draw the app behind their own buttons. Save stays clear of them, and phones with
+            # three buttons get a dark strip there, so the white buttons can be seen.
+            strip = bottom_space >= 40
+            body = ft.Container(body, padding=ft.Padding(left=16, right=16, top=10, bottom=14 + (0 if strip else bottom_space)))
+            sheet_strip["box"] = ft.Container(height=0 if _typing else bottom_space, bgcolor="#160726") if strip else None
+            if strip:
+                body.expand = body.expand_loose = True
+                body = ft.Column([body, sheet_strip["box"]], spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
             show_dialog(ft.BottomSheet(
-                content=ft.Container(body, padding=ft.Padding(left=16, right=16, top=10, bottom=14 + screen_space()[1])),
+                content=body,
                 bgcolor=sheet_bg, scrollable=True, use_safe_area=True, maintain_bottom_view_insets_padding=True, draggable=True, on_dismiss=keep_draft,
                 shape=ft.RoundedRectangleBorder(radius=ft.BorderRadius.only(top_left=26, top_right=26)),
             ))
@@ -10116,9 +10159,14 @@ async def build_ui(page: ft.Page):
             sig = (round(top), round(bottom), typing, round(page.width or 0))
             if sig == screen_state["sig"] or build_gen["n"] != my_gen:
                 return
+            turned = screen_state["sig"] is None or screen_state["sig"][3] != sig[3]
             screen_state["sig"], screen_state["typing"] = sig, typing
             fit_screen()
-            _refresh(top_bar, bottom_holder)
+            # The page itself only changes when the phone is turned, not each time the keyboard opens.
+            _refresh(top_bar, bottom_holder, *([page_area] if turned else []))
+            if sheet_strip["box"] is not None:
+                sheet_strip["box"].height = 0 if typing else bottom  # the keyboard takes that place
+                _refresh(sheet_strip["box"])
 
         page.on_media_change = on_screen_change
         page.on_resize = on_screen_change
@@ -10385,6 +10433,7 @@ async def build_ui(page: ft.Page):
                 load_banner_ad()
             await asyncio.sleep(3)
             await daily_safety_copy()
+            await asyncio.to_thread(remove_old_engine)
 
         asyncio.create_task(after_first_screen())
         resume_state = {"task": None}
