@@ -22,6 +22,20 @@ cd code || exit 1
     play) pip install -q flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
           python build_tools/prepare.py play "$RUNNER_TEMP/template"
           flet build apk --yes --verbose --arch x86_64 --template "$RUNNER_TEMP/template/build" --build-number 21 "${SIGN[@]}" ;;
+    aab)  # exactly the steps of release-aab.yml, with the throw-away key
+          pip install -q flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
+          python build_tools/prepare.py play "$RUNNER_TEMP/template"
+          flet build aab --yes --verbose --template "$RUNNER_TEMP/template/build" --build-number 22 "${SIGN[@]}"; echo "exit code $?"
+          ls -la build/aab; jarsigner -verify build/aab/*.aab | head -3
+          python - <<'Q'
+import glob, zipfile, io
+z = zipfile.ZipFile(glob.glob("build/aab/*.aab")[0]); n = z.namelist()
+print(len(n), "files;", sorted({x.split("/")[2] for x in n if x.startswith("base/lib/")}))
+for x in n:
+    if x.endswith("app.zip"):
+        i = zipfile.ZipFile(io.BytesIO(z.read(x))).namelist(); print(x, len(i), "files; keys:", [k for k in i if k.endswith(".jks")], "; .git:", sum(k.startswith(".git/") for k in i))
+Q
+          ;;
   esac
   echo "exit code $?"; date
   ls -la build/apk
