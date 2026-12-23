@@ -44,6 +44,7 @@ class BlankScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final logo = File(path.join(assetsDir, "logo_small.jpg"));
+    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light); // white icons in the status bar
     return Directionality(
       textDirection: TextDirection.ltr,
       child: ColoredBox(

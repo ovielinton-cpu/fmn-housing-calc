@@ -104,6 +104,8 @@ def personal(folder):
         shutil.copy(mine / name, code / name)
     manifest = main / "AndroidManifest.xml"
     manifest.write_text(swap(read(manifest), LISTENER_GOES_BEFORE, LISTENER + LISTENER_GOES_BEFORE, "AndroidManifest.xml"), encoding="utf-8")
+    # Newer Flet leaves more room around the phone icon, so it needs its own picture.
+    shutil.copy(mine / "icon_android.png", APP / "assets" / "icon_android.png")
     # The newer packages, in place of the ones for Google Play.
     path = APP / "pyproject.toml"
     text = read(path)
