@@ -18,10 +18,26 @@ org = "com.linton"
 # Never packed inside the app: things that only the repository needs (and, above all, no keys).
 [tool.flet.app]
 exclude = [
-  ".git", ".github", ".gitignore", "__pycache__", "personal_build", "upload-keystore.jks",
+  ".git", ".github", ".gitignore", "__pycache__", "build_tools", "upload-keystore.jks",
   "flet.yaml", "requirements.txt", "privacy.html", "generator.html",
   "Screenshot_20261029_232828_com_android_chrome_ChromeTabbedActivity.jpg",
+  "assets/icon.png", "assets/splash_android.png", "assets/background.png", "assets/logo.png", "assets/logo_bw.png",
 ]
+
+# The opening picture: the shield (assets/splash_android.png) on the app's purple, in light and dark mode.
+[tool.flet.splash]
+color = "#4B0082"
+dark_color = "#4B0082"
+
+# Then purple with a gold ring until the first page is there, instead of a white page. (Only newer
+# versions of Flet know this setting. For the Google Play build, build_tools/prepare.py does the same.)
+[tool.flet.boot_screen.flet]
+theme_mode = "dark"
+bgcolor_light = "#4B0082"
+bgcolor_dark = "#4B0082"
+spinner_color_light = "#FFD700"
+spinner_color_dark = "#FFD700"
+spinner_size = 24
 
 # Android only: pyjnius lets the app use the phone's vibrator directly
 # ("Vibrate on tap" now works on low-end phones too).

@@ -385,6 +385,18 @@ def request_notify_permission():
         return False
 
 
+def _notify_icon(sdk):
+    """The app's shield as a white shape, which is what Android wants in its status bar."""
+    try:
+        from jnius import autoclass
+        if sdk < 23:
+            return None
+        picture = autoclass("android.graphics.BitmapFactory").decodeFile(_asset_path("notify_icon.png"))
+        return autoclass("android.graphics.drawable.Icon").createWithBitmap(picture) if picture is not None else None
+    except Exception:
+        return None
+
+
 def native_notify(title, text, notif_id=1):
     """Show a notification in the phone's notification shade. Returns True when shown."""
     try:
@@ -414,7 +426,8 @@ def native_notify(title, text, notif_id=1):
         flags = PendingIntent.FLAG_UPDATE_CURRENT | (PendingIntent.FLAG_IMMUTABLE if sdk >= 23 else 0)
         content_intent = PendingIntent.getActivity(activity, int(notif_id) % 100000, launch, flags)
         BigText = autoclass("android.app.Notification$BigTextStyle")
-        builder.setSmallIcon(activity.getApplicationInfo().icon)
+        builder.setSmallIcon(_notify_icon(sdk) or activity.getApplicationInfo().icon)
+        builder.setColor(-9823312)  # our purple, #6A1BB0
         builder.setContentTitle(str(title))
         builder.setContentText(str(text))
         builder.setStyle(BigText().bigText(str(text)))
@@ -1026,6 +1039,13 @@ PRIVACY_URL = "https://ovielinton-cpu.github.io/fmn-housing-calc/privacy.html"
 PHOTO_STRIPPED_MSG = ("This picture has no data inside. It was probably sent as a photo, which removes the data. "
                       "Ask the sender to send it again on WhatsApp as a Document (📎 → Document).")
 
+def phone_look(bottom_bar):
+    """Purple pickers, white icons in the phone's status bar, and its bottom bar in our colour."""
+    return ft.Theme(color_scheme_seed="#6A1BB0", system_overlay_style=ft.SystemOverlayStyle(
+        status_bar_color=ft.Colors.TRANSPARENT, status_bar_icon_brightness=ft.Brightness.LIGHT,
+        system_navigation_bar_color=bottom_bar, system_navigation_bar_icon_brightness=ft.Brightness.LIGHT))
+
+
 async def build_ui(page: ft.Page):
     page.title = "Naira Finance Hub"
     page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
@@ -1507,11 +1527,7 @@ async def build_ui(page: ft.Page):
         def use_phone_theme():
             """Date and time pickers, and the phone's own bars, follow the look of the app."""
             page.theme_mode = ft.ThemeMode.DARK if dark_mode_state["value"] else ft.ThemeMode.LIGHT
-            bar = "#0B0414" if dark_mode_state["value"] else "#160726"
-            look = ft.Theme(color_scheme_seed="#6A1BB0", system_overlay_style=ft.SystemOverlayStyle(
-                status_bar_color=ft.Colors.TRANSPARENT, status_bar_icon_brightness=ft.Brightness.LIGHT,
-                system_navigation_bar_color=bar, system_navigation_bar_icon_brightness=ft.Brightness.LIGHT))
-            page.theme = page.dark_theme = look
+            page.theme = page.dark_theme = phone_look("#0B0414" if dark_mode_state["value"] else "#160726")
 
         use_phone_theme()
 
@@ -1650,7 +1666,7 @@ async def build_ui(page: ft.Page):
             # cuts through the cards and text.
             return ft.Stack(
                 controls=[
-                    ft.Image(src="background.png", fit=ft.BoxFit.COVER, left=0, top=0, right=0, bottom=0),
+                    ft.Image(src="background.jpg", fit=ft.BoxFit.COVER, left=0, top=0, right=0, bottom=0),
                     ft.Container(
                         left=0, top=0, right=0, bottom=0,
                         gradient=ft.LinearGradient(
@@ -1673,7 +1689,7 @@ async def build_ui(page: ft.Page):
             else:
                 galaxy_stars_active["value"] = False
                 background_layer.content = build_light_background()
-            logo_image.src = "logo_bw.png" if dark else "background.png"
+            logo_image.src = "logo_bw_small.jpg" if dark else "logo_small.jpg"
             logo_backing_square.bgcolor = "#FFFFFF" if dark else GOLD
             use_phone_theme()
             await prefs.set("theme_override", "dark" if dark else "light")
@@ -1683,7 +1699,7 @@ async def build_ui(page: ft.Page):
 
         # The purple "h" (same picture as the app icon), cropped to a rounded square.
         # In dark mode the logo turns black and white, on a white backing square instead of gold.
-        logo_image = ft.Image(src="logo_bw.png" if is_dark_mode else "background.png",
+        logo_image = ft.Image(src="logo_bw_small.jpg" if is_dark_mode else "logo_small.jpg",
                               width=40, height=40, fit=ft.BoxFit.COVER, border_radius=11)
         logo_container = ft.Container(
             content=logo_image,
@@ -7252,7 +7268,7 @@ async def build_ui(page: ft.Page):
             editing = goal is not None
             current = goal or {}
             name_field = dlg_field(value=current.get("name", ""), hint_text="e.g. Rent", max_length=40,
-                                   capitalization=ft.TextCapitalization.WORDS)
+                                   capitalization=ft.TextCapitalization.WORDS, autofocus=not editing)
             name_field.on_change = with_length_warning(name_field, 40)
             try:
                 target_text = f"{float(current.get('target') or 0):.0f}" if current.get("target") else ""
@@ -8167,8 +8183,16 @@ async def build_ui(page: ft.Page):
                 except Exception as ex:
                     friendly_error(f"Try a reminder: {type(ex).__name__}: {ex}")
                     return
-                tell_problem("Now close the app", "Close it fully and wait. A reminder rings in about 20 seconds. If nothing comes within two minutes, "
-                                                  "open your phone's Settings, then Apps, then this app, then Battery, and choose \"No restrictions\".")
+                show_dialog(ft.AlertDialog(
+                    scrollable=True, modal=True, bgcolor="#FFFFFF",
+                    title=ft.Text("Now close the app", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                    content=ft.Container(ft.Column([
+                        ft.Text("Close it fully and wait. A reminder rings in about 20 seconds.", color=DARK_TEXT, size=14),
+                        ft.Text("Nothing within two minutes? Then your phone puts the app to sleep. Open the phone's Settings, Apps, "
+                                "this app, Battery, and choose \"No restrictions\" (or \"Unrestricted\").", color="#666666", size=12),
+                    ], tight=True, spacing=10), width=300),
+                    actions=[ft.ElevatedButton("OK", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
+                    actions_alignment=ft.MainAxisAlignment.END))
             rows = [nav_row(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#81C784", "Reminders", "On. They ring even when the app is closed", open_phone_settings) if allowed
                     else nav_row(ft.Icons.NOTIFICATIONS_OFF_ROUNDED, MONEY_RED, "Reminders are blocked", "Tap here and allow notifications for this app", open_phone_settings)]
             if not exact:
@@ -8814,7 +8838,7 @@ async def build_ui(page: ft.Page):
         def brand_header(subtitle):
             return ft.Row(
                 [
-                    ft.Image(src="background.png", width=38, height=38, fit=ft.BoxFit.COVER, border_radius=10),
+                    ft.Image(src="logo_small.jpg", width=38, height=38, fit=ft.BoxFit.COVER, border_radius=10),
                     ft.Column([ft.Text("Naira Finance Hub", color="white", size=14, weight=ft.FontWeight.BOLD),
                                ft.Text(subtitle, color="#FFD54F", size=11, weight=ft.FontWeight.BOLD)], spacing=0, tight=True),
                 ],
@@ -9761,7 +9785,7 @@ async def build_ui(page: ft.Page):
             alignment=ft.Alignment(0, 0),
             content=ft.Column(
                 [
-                    ft.Image(src="background.png", width=76, height=76, fit=ft.BoxFit.COVER, border_radius=18),
+                    ft.Image(src="logo_small.jpg", width=76, height=76, fit=ft.BoxFit.COVER, border_radius=18),
                     ft.Text("Naira Finance Hub", color="white", size=18, weight=ft.FontWeight.BOLD),
                     ft.Container(height=4),
                     lock_message,
@@ -10409,10 +10433,12 @@ async def build_ui(page: ft.Page):
     # ==================================================================
     # Show the logo straight away while saved data loads, instead of a blank screen.
     page.bgcolor = "#4B0082"
+    page.theme_mode = ft.ThemeMode.LIGHT
+    page.theme = page.dark_theme = phone_look("#4B0082")
     page.controls.clear()
     page.add(ft.Container(
         content=ft.Column(
-            [ft.Image(src="background.png", width=110, height=110, fit=ft.BoxFit.COVER, border_radius=24),
+            [ft.Image(src="logo_small.jpg", width=110, height=110, fit=ft.BoxFit.COVER, border_radius=24),
              ft.Text("Naira Finance Hub", size=20, weight=ft.FontWeight.BOLD, color="white"),
              ft.ProgressRing(width=22, height=22, stroke_width=3, color="#FFD700")],
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,

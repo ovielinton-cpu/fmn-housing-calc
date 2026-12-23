@@ -24,6 +24,10 @@ jobs:
       - name: Install Flet and dependencies
         run: pip install flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
 
+      # Flet's own Android template, plus our purple opening screen.
+      - name: Prepare the Android template
+        run: python build_tools/prepare.py play "$RUNNER_TEMP/template"
+
       # The key is kept outside the folder that is packed into the app.
       - name: Decode keystore from secret
         run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
@@ -37,6 +41,7 @@ jobs:
         run: |
           flet build aab \
             --yes \
+            --template "$RUNNER_TEMP/template/build" \
             --build-number ${{ github.run_number }} \
             --android-signing-key-store "$RUNNER_TEMP/upload-keystore.jks" \
             --android-signing-key-alias "${{ secrets.KEY_ALIAS }}" \
