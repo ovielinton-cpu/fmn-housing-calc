@@ -2181,7 +2181,7 @@ async def build_ui(page: ft.Page):
                 raw = await prefs.get(profile_key("money_transactions"))
                 if raw is None or raw is not opened_book["raw"]:
                     full = json.loads(raw) if raw else []
-                    opened_book["raw"], opened_book["entries"] = raw, full if isinstance(full, list) else []
+                    opened_book["raw"], opened_book["entries"] = raw, [t for t in full if isinstance(t, dict)] if isinstance(full, list) else []
                 txn_read["failed"] = False
                 return list(opened_book["entries"])
             except Exception:
@@ -4055,7 +4055,7 @@ async def build_ui(page: ft.Page):
             """One line of a list of entries. Tapping it opens the entry."""
             is_in = t.get("type") == "income"
             cat = t.get("category") or "Other"
-            raw_note = (t.get("note") or "").strip()
+            raw_note = str(t.get("note") or "").strip()
             title = re.sub(r"^\s*Auto:\s*", "", raw_note)
             try:
                 hh, mm = (int(x) for x in (t.get("time") or "").split(":")[:2])
