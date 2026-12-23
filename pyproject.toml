@@ -24,6 +24,12 @@ exclude = [
   "assets/icon.png", "assets/splash_android.png", "assets/background.png", "assets/logo.png", "assets/logo_bw.png",
 ]
 
+# Ready-made Python files, so the phone doesn't have to translate the whole program (and every package)
+# each time the app opens.
+[tool.flet.compile]
+app = true
+packages = true
+
 # The opening picture: the shield (assets/splash_android.png) on the app's purple, in light and dark mode.
 [tool.flet.splash]
 color = "#4B0082"
