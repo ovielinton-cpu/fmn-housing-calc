@@ -1,0 +1,7 @@
+# The personal build runs on a newer Flet than the Google Play build (see pyproject.toml for that one).
+flet==1.1.4
+flet-ads==1.1.4
+flet-audio==1.1.4
+flet-notifications==1.1.4
+flet-local-auth==1.1.4
+fpdf2

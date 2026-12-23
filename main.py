@@ -276,6 +276,16 @@ def _android_activity():
     return autoclass(host).mActivity
 
 
+def leave_app():
+    """Goes back to the phone's own home screen without closing the app, so it opens again at once.
+    (When Android really closes the screen, some phones show an empty page the next time.)"""
+    try:
+        activity = _android_activity()
+        return activity is not None and bool(activity.moveTaskToBack(True))
+    except Exception:
+        return False
+
+
 def current_package_name():
     """The installed app's package: the Play version, or the side-by-side personal build
     (com.linton.naira_finance_hub.personal). Falls back to the Play package off-device."""
@@ -10133,10 +10143,12 @@ async def build_ui(page: ft.Page):
             await open_page(trail.pop() if trail else "Home", going_back=True)
 
         # ---- the phone's own back button: page by page back to Home, then out of the app
+        back_state = {"we_leave": on_android(page)}  # False: the phone closes the app by itself
+
         def set_back_button():
             try:
                 view = page.views[0]
-                view.can_pop = page_now["name"] == "Home" or lock_state["locked"]
+                view.can_pop = not back_state["we_leave"] and (page_now["name"] == "Home" or lock_state["locked"])
                 view.on_confirm_pop = on_back_button
             except Exception:
                 pass
@@ -10146,7 +10158,12 @@ async def build_ui(page: ft.Page):
                 await page.views[0].confirm_pop(False)
             except Exception:
                 pass
-            if not ajo_draw_overlay_container.visible and not lock_state["locked"]:
+            if lock_state["locked"] or (page_now["name"] == "Home" and not ajo_draw_overlay_container.visible):
+                if not leave_app():
+                    back_state["we_leave"] = False
+                    set_back_button()
+                    redraw()
+            elif not ajo_draw_overlay_container.visible:
                 await go_back()
 
         def name_changed():
