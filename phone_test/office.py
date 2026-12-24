@@ -45,8 +45,12 @@ def popup(word="OK"):
 def files_app(name, words, label):
     """The phone's own Files app: what a person does. A tap on a file opens it."""
     say("Files app", sh("am start -W -a android.intent.action.VIEW_DOWNLOADS").replace("\n", " ")[:200]); wait(4)
-    if not find(words):
+    if not find(words) and not find("Files in Downloads") and not find("Files on Downloads"):
         tap("Show roots") and wait(1) and tap("Downloads", after=3)
+    for _ in range(3):
+        if find(words):
+            break
+        swipe_up(300)
     shot(f"{label}_files_app")
     ok = tap(words, after=0.5)
     return ok
@@ -285,8 +289,25 @@ def ready(name, words, tries=12):
     return None
 
 
+def keyboard_open():
+    return "mInputShown=true" in sh("dumpsys input_method | grep mInputShown")
+
+
 def tick():
-    tap("Save", exact=True, after=2.5) or back()
+    """The gold tick, and the keyboard away."""
+    tap("Save", exact=True, after=2.5)
+    if keyboard_open():
+        back(1.5)
+
+
+def ink(name):
+    """How much of the middle of the screen is dark: is there anything on the page?"""
+    im = shot(name)
+    if im is not None:
+        w, h = im.size
+        part = im.crop((w // 12, h // 6, w * 11 // 12, h // 2)).convert("L").resize((200, 200))
+        dots = list(part.getdata())
+        say(f"INK {name}: {sum(z < 110 for z in dots) / 400:.1f}% dark, {sum(z > 200 for z in dots) / 400:.0f}% white")
 
 
 def typed(words):
@@ -297,8 +318,10 @@ def pdf(pkg, name):
     section(f"{name}: a PDF from the phone's Files app")
     sh(f"am force-stop {pkg}"); adb("logcat", "-c")
     say("Files app", sh("am start -W -a android.intent.action.VIEW_DOWNLOADS").replace("\n", " ")[:120]); wait(4)
-    if not find("Tenancy Agreement.pdf"):
-        swipe_up(350)
+    for _ in range(4):
+        if find("Tenancy Agreement.pdf"):
+            break
+        swipe_up(300)
     t0 = time.time(); ok = tap("Tenancy Agreement.pdf", after=1.5); shot(f"{name}_pdf_1s")
     if find("Naira", exact=False) and front() != pkg:  # the phone asks which app
         texts("which app"); tap("Naira", after=1.5); shot(f"{name}_pdf_which"); tap("Just once", after=1.5) or tap("Always", after=1.5)
@@ -307,21 +330,16 @@ def pdf(pkg, name):
     say("on the screen:", front())
     if not ok or front() != pkg or not find("Tenancy Agreement.pdf"):
         section(f"{name}: the PDF handed over by hand"); sh(f"am force-stop {pkg}"); hand_over(pkg, "Tenancy Agreement.pdf"); wait(12); shot(f"{name}_pdf_by_hand")
-    texts("pdf"); popup(); pdf_times(pkg, "first")
+    texts("pdf"); popup(); ink(f"{name}_pdf_open"); pdf_times(pkg, "first")
     section(f"{name}: change words of the PDF")
     top = page_top(); say("the page begins at", top)
     tap_dp(140, top + 132, 2.5); shot(f"{name}_pdf_tapped"); texts("tapped")
     tap_dp(140, top + 132, 2.5); shot(f"{name}_pdf_keyboard")
-    typed("The rent is N1,350,000 a year, paid in two parts"); shot(f"{name}_pdf_typed"); tick(); shot(f"{name}_pdf_changed")
-    if "mInputShown=true" in sh("dumpsys input_method | grep mInputShown"):
-        back(1.5)
-    wait(1); shot(f"{name}_pdf_changed2")
+    typed("The rent is N1,350,000 a year, paid in two parts"); shot(f"{name}_pdf_typed"); tick(); wait(1); shot(f"{name}_pdf_changed")
     section(f"{name}: write on the PDF")
     tap("Close", exact=True, after=1)
     if tap("Write", after=1.5):
         shot(f"{name}_pdf_write"); top = page_top(); tap_dp(80, top + 333, 2.5); typed("Witness: Musa Ibrahim"); shot(f"{name}_pdf_writing"); tick()
-        if "mInputShown=true" in sh("dumpsys input_method | grep mInputShown"):
-            back(1.5)
         shot(f"{name}_pdf_written")
         if tap("More", exact=True, after=2):
             shot(f"{name}_pdf_menu"); tap("Blue", after=2.5); shot(f"{name}_pdf_blue")
@@ -355,23 +373,17 @@ def pdf(pkg, name):
 
     section(f"{name}: a form")
     key(3, 1); hand_over(pkg, "Form 160F.pdf"); wait(8); shot(f"{name}_form"); top = page_top()
-    tap_dp(215, top + 63, 3); shot(f"{name}_form_box"); typed("Bello"); tick()
-    if "mInputShown=true" in sh("dumpsys input_method | grep mInputShown"):
-        back(1.5)
-    shot(f"{name}_form_filled"); pdf_reads(pkg, f"{name}_form", ["Bello"]); tap("Close", exact=True, after=1)
+    tap_dp(215, top + 63, 3); shot(f"{name}_form_box"); typed("Bello"); key(66, 3); shot(f"{name}_form_next"); typed("Tunde"); tick()
+    shot(f"{name}_form_filled"); pdf_reads(pkg, f"{name}_form", ["Bello", "Tunde"]); tap("Close", exact=True, after=1)
 
     section(f"{name}: a scanned page")
     key(3, 1); hand_over(pkg, "Scanned receipt.pdf"); wait(7); top = page_top()
     tap_dp(140, top + 112, 2); shot(f"{name}_scan_tapped")
     if tap("Write", after=1.5):
         tap_dp(134, top + 111, 2.5); typed("Musa Ibrahim"); shot(f"{name}_scan_writing"); tick()
-        if "mInputShown=true" in sh("dumpsys input_method | grep mInputShown"):
-            back(1.5)
         shot(f"{name}_scan_written"); tap("Hide the print", after=3); shot(f"{name}_scan_hidden"); tap("Close", exact=True, after=1)
         if tap("Write", after=1.5):
             tap_dp(120, page_top() + 221, 2.5); typed("Ada Obi"); tick()
-            if "mInputShown=true" in sh("dumpsys input_method | grep mInputShown"):
-                back(1.5)
             shot(f"{name}_scan_signed")
 
     section(f"{name}: 60 pages")
@@ -380,12 +392,14 @@ def pdf(pkg, name):
     r = screen_notes(); say(f"SCROLL {name} a PDF of 60 pages: {r['frames'] / (time.time() - t0):.0f} pictures a second, making one {r['build']} ms (90% {r['build90']}, worst {r['worst']}), painting {r['raster']} ms (90% {r['raster90']}), stood still {r['stalls'][:6]}")
     shot(f"{name}_long_pdf_scrolled"); wait(3); shot(f"{name}_long_pdf_settled"); pdf_times(pkg, "long")
     if tap("Find", exact=True, after=2):
-        typed("school fees 2300"); key(66, 3); shot(f"{name}_long_pdf_found"); texts("found"); back(1)
+        typed("Transfer to Musa Ibrahim 2"); key(66, 4); shot(f"{name}_long_pdf_found"); texts("found"); tap("Page 2", after=3) or tap("page", after=3); ink(f"{name}_long_pdf_shown"); tap("Close", exact=True, after=1)
     section(f"{name}: a PDF on its side")
     sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); wait(4); shot(f"{name}_pdf_side")
     sh("settings put system user_rotation 0"); wait(4); shot(f"{name}_pdf_upright")
     section(f"{name}: the files again after closing the app")
     sh(f"am force-stop {pkg}"); start(pkg, f"{name}_pdf_again", (8,)); tap("Tools", exact=True); tap("Office and PDF", after=2.5) or (swipe_up(300) or tap("Office and PDF", after=2.5)); shot(f"{name}_pdf_list"); texts("list")
+    if not find("Tenancy Agreement.pdf"):
+        swipe_up(300)
     if tap("Tenancy Agreement.pdf", after=5):
-        shot(f"{name}_pdf_reopened")
+        ink(f"{name}_pdf_reopened")
     notes(pkg, name + " pdf end")

@@ -71,6 +71,17 @@ def nodes():
                 out.append((t, ((l + r) // 2, (tp + b) // 2), (l, tp, r, b)))
     except ET.ParseError as ex:
         say("bad dump", ex)
+    stuck = next((t for t, _c, _b in out if "isn't responding" in t), None)
+    if stuck and not state.get("in_popup"):  # the phone's own message (on a slow emulator mostly about the launcher) hides everything
+        say("MESSAGE ON THE SCREEN:", stuck)
+        spot = next((c for t, c, _b in out if t == "Wait"), None) or next((c for t, c, _b in out if t == "Close app"), None)
+        if spot:
+            sh(f"input tap {spot[0]} {spot[1]}"); time.sleep(2.5)
+            state["in_popup"] = True
+            try:
+                return nodes()
+            finally:
+                state["in_popup"] = False
     return out
 
 
