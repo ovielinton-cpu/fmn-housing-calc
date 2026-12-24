@@ -17,13 +17,25 @@ jobs:
       builds: ${{ steps.p.outputs.builds }}
       phones: ${{ steps.p.outputs.phones }}
       apk_run: ${{ steps.p.outputs.apk_run }}
+      facts: ${{ steps.p.outputs.facts }}
     steps:
       - uses: actions/checkout@v4
       - id: p
         run: |
           python3 -c "
           import json; d = json.load(open('phone_test/plan.json'))
-          print('builds=' + json.dumps(d['builds'])); print('phones=' + json.dumps(d['phones'])); print('apk_run=' + str(d.get('apk_run') or ''))" >> "$GITHUB_OUTPUT"
+          print('builds=' + json.dumps(d['builds'])); print('phones=' + json.dumps(d['phones'])); print('apk_run=' + str(d.get('apk_run') or '')); print('facts=' + str(d.get('facts') or ''))" >> "$GITHUB_OUTPUT"
+  facts:
+    needs: plan
+    if: needs.plan.outputs.facts != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash phone_test/${{ needs.plan.outputs.facts }}
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "out-facts", path: out }
   build:
     needs: plan
     if: needs.plan.outputs.builds != '[]'
@@ -93,7 +105,7 @@ jobs:
         if: always()
         with: { name: "out-phone-${{ matrix.phone.run }}-${{ matrix.phone.api }}", path: phone_test/out, if-no-files-found: warn }
   report:
-    needs: [build, phone]
+    needs: [facts, build, phone]
     if: always()
     runs-on: ubuntu-latest
     steps:
