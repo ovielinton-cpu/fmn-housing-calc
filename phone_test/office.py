@@ -2,7 +2,7 @@
 And a debt that is paid by a bank alert, and the new night."""
 import json, os, re, time
 import phone as p
-from phone import OUT, adb, back, find, front, key, now_on_phone, say, saved, section, seed, sh, shot, start, swipe_up, tap, tap_dp, texts, wait
+from phone import OUT, adb, back, find, front, key, nodes, now_on_phone, say, saved, section, seed, sh, shot, start, swipe_up, tap, tap_dp, texts, wait
 from trouble import app_notes, base, screen_notes, scrolling
 
 D = "/sdcard/Download"
@@ -170,13 +170,18 @@ def in_background(pkg, name):
 
 def picker(pkg, name):
     section(f"{name}: Open a file, from the phone's own list")
-    sh(f"am force-stop {pkg}"); start(pkg, f"{name}_picker_home", (9,))
+    no_files_app(); sh(f"am force-stop {pkg}"); start(pkg, f"{name}_picker_home", (9,))
     tap("Tools", exact=True); tap("Office and PDF", after=2.5) or (swipe_up(300) or tap("Office and PDF", after=2.5)); shot(f"{name}_list"); texts("list")
     if not tap("Open a file", after=5):
         return
     shot(f"{name}_picker"); texts("picker")
-    if not find("Long statement"):
-        tap("Show roots") and wait(1) and tap("Downloads", after=2); shot(f"{name}_picker2")
+    for _ in range(5):
+        if find("Long statement"):
+            break
+        swipe_up(300)
+    else:
+        tap("Show roots") and wait(1) and tap("Downloads", after=2)
+    shot(f"{name}_picker2")
     t0 = time.time()
     tap("Long statement", after=3); shot(f"{name}_long_3s"); wait(4); shot(f"{name}_long"); texts("long"); say("shown after", round(time.time() - t0))
     adb("logcat", "-c"); wait(0.3); t0 = time.time(); scrolling(12); wait(1)
@@ -199,7 +204,13 @@ def picker(pkg, name):
     notes(pkg, name)
 
 
+def no_files_app():
+    """The phone's own file list would stay in front of everything that comes after."""
+    sh("am force-stop com.android.documentsui; am force-stop com.google.android.documentsui"); wait(0.5)
+
+
 def debts(pkg, name):
+    no_files_app()
     section(f"{name}: a debt that a bank alert pays")
     now = now_on_phone(); day = str(now.date())
     owed = [{"id": "a1", "kind": "owed_to_me", "person": "Tunde", "amount": 20000, "note": "school fees", "due": "", "created": day, "payments": []},
@@ -220,6 +231,7 @@ def debts(pkg, name):
 
 def night_speed(pkg, name):
     """The same small screen for the version before and this one."""
+    no_files_app()
     section(f"{name}: how smooth the night is on a small screen")
     sh("wm size 540x1200; wm density 210"); wait(3)
     seed(pkg, base({"theme_override": "dark", "motion_effects": "on"})); start(pkg, f"{name}_small_night", (12,))
@@ -234,6 +246,7 @@ def night_speed(pkg, name):
 
 
 def night(pkg, name):
+    no_files_app()
     section(f"{name}: the night")
     seed(pkg, base({"theme_override": "dark", "motion_effects": "on"})); start(pkg, f"{name}_night", (9,))
     for i in range(6):
@@ -249,8 +262,11 @@ def night(pkg, name):
 # ---------------------------------------------------------------- PDF files
 def page_top(n=1):
     """Where a page of the PDF begins on the screen, in dp."""
-    b = find(f"Page {n}", exact=True)
-    return (b[2][1] + b[2][3]) / 2 / p.size()[2] + 15 if b else 125.0
+    k = p.size()[2]
+    for _text, _centre, b in nodes():
+        if _text.split(" / ")[0].split("\n")[0].strip() == f"Page {n}":  # the line with the number, or line and page as one
+            return b[1] / k + 30 if (b[3] - b[1]) / k > 60 else (b[1] + b[3]) / 2 / k + 15
+    say("no page on the screen?"); return 125.0
 
 
 def pdf_reads(pkg, label, want, password=""):
@@ -316,7 +332,7 @@ def typed(words):
 
 def pdf(pkg, name):
     section(f"{name}: a PDF from the phone's Files app")
-    sh(f"am force-stop {pkg}"); adb("logcat", "-c")
+    no_files_app(); sh(f"am force-stop {pkg}"); adb("logcat", "-c")
     say("Files app", sh("am start -W -a android.intent.action.VIEW_DOWNLOADS").replace("\n", " ")[:120]); wait(4)
     for _ in range(4):
         if find("Tenancy Agreement.pdf"):
@@ -392,7 +408,7 @@ def pdf(pkg, name):
     r = screen_notes(); say(f"SCROLL {name} a PDF of 60 pages: {r['frames'] / (time.time() - t0):.0f} pictures a second, making one {r['build']} ms (90% {r['build90']}, worst {r['worst']}), painting {r['raster']} ms (90% {r['raster90']}), stood still {r['stalls'][:6]}")
     shot(f"{name}_long_pdf_scrolled"); wait(3); shot(f"{name}_long_pdf_settled"); pdf_times(pkg, "long")
     if tap("Find", exact=True, after=2):
-        typed("Transfer to Musa Ibrahim 2"); key(66, 4); shot(f"{name}_long_pdf_found"); texts("found"); tap("Page 2", after=3) or tap("page", after=3); ink(f"{name}_long_pdf_shown"); tap("Close", exact=True, after=1)
+        typed("school fees"); key(66, 4); shot(f"{name}_long_pdf_found"); texts("found"); tap("page 2", after=3) or tap("page", after=3); ink(f"{name}_long_pdf_shown"); tap("Close", exact=True, after=1)
     section(f"{name}: a PDF on its side")
     sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); wait(4); shot(f"{name}_pdf_side")
     sh("settings put system user_rotation 0"); wait(4); shot(f"{name}_pdf_upright")

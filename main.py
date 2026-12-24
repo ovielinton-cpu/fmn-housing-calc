@@ -10515,7 +10515,11 @@ async def build_ui(page: ft.Page):
                 return ft.Padding(left=8, right=8, top=2, bottom=6)
             return ft.Padding(left=side_pad["v"], right=side_pad["v"], top=4, bottom=28)
 
-        def on_screen_change(e=None):
+        async def keyboard_gone():
+            await asyncio.sleep(0.2)
+            on_screen_change(sure=True)
+
+        def on_screen_change(e=None, sure=False):
             """The keyboard opened or closed, or the phone was turned. It reports every small step of
             the movement; only a real change is acted on."""
             try:
@@ -10525,6 +10529,9 @@ async def build_ui(page: ft.Page):
             top, bottom, typing = screen_space()
             sig = (round(top), round(bottom), typing, round(page.width or 0))
             if sig == screen_state["sig"] or build_gen["n"] != my_gen:
+                return
+            if screen_state["typing"] and not typing and not sure and screen_state["sig"][3] == sig[3]:
+                page.run_task(keyboard_gone)  # from one box to the next it goes away for a moment only
                 return
             turned = screen_state["sig"] is None or screen_state["sig"][3] != sig[3]
             opened = typing and not screen_state["typing"]
@@ -10550,7 +10557,9 @@ async def build_ui(page: ft.Page):
         page.on_media_change = on_screen_change
         page.on_resize = on_screen_change
         # (Not on main_layer itself: its place in the Stack would be lost and the screen stays empty.)
-        room_box.on_size_change, room_box.size_change_interval = on_room_change, 80
+        # (0: every step is reported. With a pause between the reports, the last one can be an old size: when the
+        # keyboard goes away and comes back at once, the buttons would stand over it.)
+        room_box.on_size_change, room_box.size_change_interval = on_room_change, 0
 
         def mount_page():
             """Puts the open page on the screen, from its top. (A ListView keeps the finished page and only
