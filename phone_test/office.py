@@ -88,6 +88,12 @@ def notes(pkg, label):
     say(f"{label}: problems or long work written down: {len(bad)}")
     for l in bad[-8:]:
         say("    ", l)
+    lines = app_notes(pkg)
+    for n, l in enumerate(lines):
+        if "NFH-PROBLEM" in l:
+            say("THE PROBLEM IN FULL:")
+            for x in lines[n:n + 45]:
+                say("   |", x[:400])
 
 
 def open_with(pkg, name):

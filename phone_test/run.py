@@ -552,5 +552,18 @@ def office_run():
         guarded(lambda: o.night_speed(pkg, name), "night_speed"); logs(f"{name}_speed")
 
 
-guarded({"update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+def picker_run():
+    """Only the phone's own file chooser, twice."""
+    import office as o
+    prepare()
+    guarded(o.put_files)
+    install(apk("new"), PERSONAL)
+    start(PERSONAL, "new_first", (12,))
+    seed(PERSONAL, o.base())
+    start(PERSONAL, "new_home", (8,))
+    for turn in ("one", "two"):
+        guarded(lambda: o.picker(PERSONAL, f"new_{turn}"), "picker"); logs(f"new_{turn}")
+
+
+guarded({"picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
