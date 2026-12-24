@@ -48,10 +48,14 @@ def _mix(a, b, part):
     return "#" + "".join(f"{round(int(a[i:i + 2], 16) * (1 - part) + int(b[i:i + 2], 16) * part):02X}" for i in (1, 3, 5))
 
 
+def _grey(colour):
+    parts = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+    return max(parts) - min(parts) < 24
+
+
 def readable(ink, paper, usual):
     """The colour a file asks for, made lighter or darker when it can't be read on this paper."""
-    grey = ink and max(int(ink[i:i + 2], 16) for i in (1, 3, 5)) - min(int(ink[i:i + 2], 16) for i in (1, 3, 5)) < 24
-    if not ink or grey and _contrast(ink, paper) < 4:
+    if not ink or _grey(ink) and _contrast(ink, paper) < 4:
         return usual if _contrast(usual, paper) >= 4 else ("#000000" if _light(paper) > 0.3 else "#FFFFFF")
     for _n in range(6):
         if _contrast(ink, paper) >= 3.6:
@@ -931,6 +935,7 @@ class OfficePages(PdfPart):
                 words = words.replace("\n", " ")
                 number = type(cell.value) is float or doc.is_number(r1, c1)
                 side = style.align if style.align in ("left", "center", "right") else ("right" if number else "center" if isinstance(cell.value, (bool, office.Err)) else "left")
+                ink = None if paper != (style.fill or paper) and style.ink and _grey(style.ink) else style.ink  # the night made this cell dark: black letters become light ones
                 if side == "left" and not area and not number:  # long words run on over empty cells, as in Excel
                     need, i = text_width(words, style.bold) * self.big + 14, j + 1
                     while w < need and i < len(self.cols):
@@ -942,7 +947,7 @@ class OfficePages(PdfPart):
                 kids.append(ft.Text(words, left=x + 6, top=y + (tall - 18 * self.big) / 2, width=max(10, w - 12), size=13, max_lines=1, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS,
                                     weight=ft.FontWeight.BOLD if style.bold else None, italic=style.italic or None,
                                     style=ft.TextStyle(decoration=ft.TextDecoration.LINE_THROUGH) if style.strike else None,
-                                    color=readable(style.ink, paper, look["ink"]), text_align={"left": ft.TextAlign.LEFT, "right": ft.TextAlign.RIGHT, "center": ft.TextAlign.CENTER}[side]))
+                                    color=readable(ink, paper, look["ink"]), text_align={"left": ft.TextAlign.LEFT, "right": ft.TextAlign.RIGHT, "center": ft.TextAlign.CENTER}[side]))
         if self.sel and self.kind == "table":
             r, c = self.sel
             area = self.merge_at.get((r, c)) or (r, c, r, c)

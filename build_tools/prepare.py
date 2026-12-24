@@ -145,7 +145,7 @@ def play(folder):
     text, n = re.subn(r"class BlankScreen extends StatelessWidget \{.*?\n\}\n", "", text, count=1, flags=re.S)
     if n != 1:
         sys.exit("main.dart: no BlankScreen in the template")
-    text = swap(text, "import 'package:flutter/foundation.dart';\n", "import 'package:flutter/foundation.dart';\nimport 'package:audioplayers/audioplayers.dart' show AudioContextConfig, AudioContextConfigFocus, AudioPlayer;\n", "main.dart")
+    text = swap(text, "import 'package:flutter/foundation.dart';\n", "import 'package:flutter/foundation.dart';\nimport 'package:audioplayers/audioplayers.dart' show AudioContextConfig, AudioContextConfigFocus;\nimport 'package:flet_audio/src/audio.dart' show AudioService;\n", "main.dart")
     text = swap(text, "List<FletExtension> extensions = [\n", "List<FletExtension> extensions = [\nSoundsTogether(),\n", "main.dart")
     text = two_fingers(project, adverts_later(text))
     path.write_text(text + read(HERE / "play" / "opening_screen.dart") + read(HERE / "play" / "sounds_together.dart"), encoding="utf-8")

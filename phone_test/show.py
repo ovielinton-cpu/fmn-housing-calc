@@ -1,9 +1,9 @@
 """The new things on a real Android: two fingers in a file, the live draw with its music, group files and WhatsApp."""
 import json, os, re, subprocess, sys, time
 import phone as p
-from phone import OUT, adb, back, find, front, key, logs, now_on_phone, say, saved, section, seed, sh, shot, start, swipe_up, tap, tap_dp, texts, wait
+from phone import OUT, adb, back, find, front, logs, now_on_phone, say, saved, section, seed, sh, shot, start, swipe_up, tap, tap_dp, texts, wait
 from office import MIME, D, hand_over, media, notes, popup
-from trouble import app_notes, base
+from trouble import base
 sys.path.insert(0, "..")
 import finance_logic as logic
 
@@ -59,9 +59,21 @@ def zoom_kept(pkg):
         return str(ex)
 
 
-def frames(pkg, label):
-    f = [l for l in app_notes(pkg) if "NFH-FRAMES" in l or "NFH-STALL" in l]
-    say(f"{label}: pictures of the screen", " | ".join(re.sub(r".*NFH-", "", l) for l in f[-14:]))
+def frames(label, clear=True):
+    """How smooth it was since the last look: from the notes of the test build in the phone's log."""
+    raw = sh("logcat -d -s flutter:I | grep NFH-", timeout=60).splitlines()
+    n = b = r = worst = 0
+    stalls, seconds = [], 0
+    for l in raw:
+        m = re.search(r"NFH-FRAMES (\d+) build ([\d.]+) ([\d.]+) ([\d.]+) raster ([\d.]+)", l)
+        if m:
+            c = int(m[1]); n += c; b += c * float(m[2]); r += c * float(m[5]); worst = max(worst, float(m[4])); seconds += 1
+        m = re.search(r"NFH-STALL (\d+)", l)
+        if m:
+            stalls.append(int(m[1]))
+    say(f"SMOOTH {label}: {n / max(seconds, 1):.1f} pictures a second, making one {b / max(n, 1):.1f} ms (worst {worst}), painting {r / max(n, 1):.1f} ms, stood still {stalls[:12]}")
+    if clear:
+        adb("logcat", "-c")
 
 
 def zoom(pkg, name):
@@ -72,6 +84,7 @@ def zoom(pkg, name):
     W, H = w / k, h / k
     mid = (W / 2, H * 0.45)
     out = ((mid[0] - 25, mid[1] - 40), (mid[0] + 25, mid[1] + 40), (mid[0] - 70, mid[1] - 130), (mid[0] + 70, mid[1] + 130))
+    adb("logcat", "-c")
     for d in screens():
         fingers(*out, label=f"open, on {d[0]}", device=d); wait(2.5)
         z = zoom_kept(pkg)
@@ -81,14 +94,14 @@ def zoom(pkg, name):
             break
     if touch["device"] is None:
         say("NO TOUCH SCREEN TAKES TWO FINGERS"); shot(f"{name}_nofingers"); return
-    shot(f"{name}_sheet_large"); frames(pkg, "larger")
+    shot(f"{name}_sheet_large"); frames(f"{name} larger")
     tap_dp(mid[0], mid[1], 2.5); shot(f"{name}_sheet_large_tap"); texts("a tap in the large sheet")
     tap("Close", exact=True)
     sh(f"input swipe {w // 2} {round(h * .6)} {w // 2} {round(h * .35)} 300"); wait(1.5); shot(f"{name}_sheet_large_scrolled")
     fingers(out[2], out[3], out[0], out[1], label="close"); wait(2); shot(f"{name}_sheet_back"); say("size:", zoom_kept(pkg))
     fingers((mid[0] - 80, mid[1] - 150), (mid[0] + 80, mid[1] + 150), (mid[0] - 30, mid[1] - 50), (mid[0] + 30, mid[1] + 50), label="close more"); wait(2.5); shot(f"{name}_sheet_small"); say("size:", zoom_kept(pkg))
     fingers((mid[0], mid[1] - 40), (mid[0], mid[1] + 40), (mid[0], mid[1] - 45), (mid[0], mid[1] + 190), steps=26, label="only the lower finger moves"); wait(2.5); shot(f"{name}_sheet_one_moves"); say("size:", zoom_kept(pkg))
-    frames(pkg, "all")
+    frames(f"{name} sheet")
     section(f"{name}: two fingers in a Word file")
     hand_over(pkg, "Tenancy Agreement.docx"); wait(6); shot(f"{name}_word")
     fingers(*out, label="open"); wait(2.5); shot(f"{name}_word_large"); say("size:", zoom_kept(pkg))
@@ -103,9 +116,11 @@ def zoom(pkg, name):
 
 # ---- the draw
 def players(pkg, when):
-    uid = sh(f"stat -c %u /data/data/{pkg}")
-    own = [l.strip() for l in sh("dumpsys audio | grep 'AudioPlaybackConfiguration'").splitlines() if f"/{uid} " in l or f"u/pid:{uid}" in l]
-    say(f"players {when}: {len(own)}, playing {sum('state:started' in l for l in own)}", [re.sub(r".*(piid:\d+).*(state:\w+).*", r"\1 \2", l) for l in own])
+    """What can be heard right now: the sounds that the phone is mixing."""
+    out = sh("dumpsys media.audio_flinger")
+    busy = [m for m in re.findall(r"(\d+) Tracks? of which (\d+) are active", out)]
+    rows = [l.split() for l in out.splitlines() if re.search(r"\s(yes|A)\s", l) and re.search(r"0x[0-9a-fA-F]+", l) and "Thread" not in l]
+    say(f"SOUND {when}: tracks (all, playing) {[b for b in busy if b != ('0', '0')]}", [" ".join(r[:6]) for r in rows][:6])
 
 
 def draw(pkg, name, members=8, motion="on"):
@@ -129,6 +144,8 @@ def draw(pkg, name, members=8, motion="on"):
         wait(max(0, t + s - time.time()))
         shot(f"{name}_draw{members}_{s}s") if s in (1.5, 4, 8, 13, 25) else None
         players(pkg, f"after {s} s")
+        if s == 6:
+            back(0.5); say("Back during the draw:", front())
         if s > 20 and find("Draw again"):
             break
     for _ in range(12):
@@ -136,12 +153,12 @@ def draw(pkg, name, members=8, motion="on"):
             break
         wait(3)
     shot(f"{name}_draw{members}_result", scale=0.8); texts("the result"); players(pkg, "with the result")
-    frames(pkg, "the draw")
-    f = [l for l in app_notes(pkg) if "NFH-FRAMES" in l]
-    say("ALL FRAMES", " | ".join(re.sub(r".*NFH-FRAMES ", "", l) for l in f)[:3000])
+    frames(f"{name} draw of {members}, moving background {motion}")
     kept = json.loads(saved(pkg, "ajo_groups") or "[{}]")[0]
     say("order kept:", kept.get("order"), "| everybody is in it once:", sorted(kept.get("order") or []) == sorted(people))
     cam.terminate(); sh("pkill -2 screenrecord"); wait(3); adb("pull", film, f"{OUT}/{name}_draw{members}.mp4", timeout=120)
+    if members == 20:  # a member's phone: a file is tapped while the result is still on the screen
+        group_file("Street Ajo - round 1 of 4.ajo"); tapped_in_chat(pkg, "Street Ajo - round 1 of 4.ajo", f"{name}_file_over_result")
     if members == 8:
         tap("Share the order", after=4); shot(f"{name}_order_card"); tap("Share", exact=True, after=5); shot(f"{name}_order_sheet"); back(2); tap("Close", exact=True)
     back(3); shot(f"{name}_draw{members}_back"); texts("after Back"); players(pkg, "after the draw")
@@ -166,16 +183,16 @@ def agreed(pkg, name):
 
 
 # ---- the group file
-def group_file(name, **more):
+def group_file(file, **more):
     g = {"id": "1790000000777", "name": "Street Ajo", "members": ["Ada", "Bola", "Chidi", "Dayo"], "contribution_amount": 5000, "order": ["Chidi", "Ada", "Dayo", "Bola"], "every": "month", "round_dates": ["2026-12-31", "2027-01-31", "2027-02-28", "2027-03-31"],
          "round_months": ["2026-12", "2027-01", "2027-02", "2027-03"], "due_day": 31, "current_round": 1, "payments": {"1": {"Ada": True, "Bola": False, "Dayo": False}}, "history": [], "rules": "Pay early.", "is_admin": True, "updated_at": "2026-12-24T10:00:00"}
     g.update(more)
-    with open(f"/tmp/{name}", "wb") as f:
+    with open(f"/tmp/{file}", "wb") as f:
         f.write(logic.pack_ajo_group(g))
-    adb("push", f"/tmp/{name}", f"{D}/{name}")
-    sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{D}/{name}'")
+    adb("push", f"/tmp/{file}", f"{D}/{file}")
+    sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{D}/{file}'")
     sh("content call --method scan_volume --uri content://media --arg external_primary"); wait(3)
-    say("file", name, media(name))
+    say("file", file, media(file))
 
 
 def tapped_in_chat(pkg, name, label):

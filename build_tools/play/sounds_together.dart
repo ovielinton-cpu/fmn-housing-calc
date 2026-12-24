@@ -1,19 +1,16 @@
 
 // ---------------------------------------------------------------------------------------------
 // Naira Finance Hub: in this version of Flet every sound that starts stops the others for good, so the
-// music of the Ajo draw was gone after the first click. Before the first sound is loaded, this tells
-// Android that the app's sounds may play together. (Newer versions of Flet do the same.)
+// music of the Ajo draw was gone after the first click. Here every sound tells Android, before it is
+// loaded, that the others may go on. (Newer versions of Flet do the same.)
 // Added by build_tools/prepare.py.
 // ---------------------------------------------------------------------------------------------
 class SoundsTogether extends FletExtension {
-  bool _told = false;
-
   @override
   FletService? createService(Control control) {
-    if (!_told && control.type == "Audio") {
-      _told = true;
-      AudioPlayer.global.setAudioContext(AudioContextConfig(focus: AudioContextConfigFocus.duckOthers).build());
-    }
-    return null;
+    if (control.type != "Audio") return null;
+    final sound = AudioService(control: control);
+    sound.player.setAudioContext(AudioContextConfig(focus: AudioContextConfigFocus.duckOthers).build());
+    return sound;
   }
 }

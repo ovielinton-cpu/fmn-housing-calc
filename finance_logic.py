@@ -306,7 +306,7 @@ def clean_ajo_group(raw):
     def number(x, most=1e12):
         try:
             x = float(x)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return 0.0
         return x if math.isfinite(x) and 0 <= x <= most else 0.0
 

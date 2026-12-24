@@ -8,7 +8,7 @@ const phone = Size(400, 700);
 Map<String, double>? told;
 final tapped = <String>[];
 
-Widget sheet({double zoom = 1, double least = 0.5}) => Directionality(
+Widget sheet({double zoom = 1, double least = 0.5, int presses = 0}) => Directionality(
     textDirection: TextDirection.ltr,
     child: MediaQuery(
         data: const MediaQueryData(gestureSettings: DeviceGestureSettings(touchSlop: 8)),
@@ -18,6 +18,7 @@ Widget sheet({double zoom = 1, double least = 0.5}) => Directionality(
                 height: phone.height,
                 child: ZoomView(
                     zoom: zoom,
+                    presses: presses,
                     least: least,
                     onZoom: (s) => told = s,
                     child: CustomScrollView(scrollDirection: Axis.horizontal, slivers: [
@@ -156,14 +157,30 @@ void main() {
     await t.pumpWidget(sheet());
     list(t, Axis.vertical).jumpTo(720);
     await t.pump();
-    await t.pumpWidget(sheet(zoom: 1.6));
+    await t.pumpWidget(sheet(zoom: 1.6, presses: 1));
     await t.pumpAndSettle();
     expect(zoomOf(t), 1.6);
     expect(told!["zoom"], 1.6);
     expect(list(t, Axis.vertical).pixels, closeTo(720 + 350 - 350 / 1.6, 0.5));
-    await t.pumpWidget(sheet(zoom: 1));
+    await t.pumpWidget(sheet(zoom: 1, presses: 2));
     await t.pumpAndSettle();
     expect(list(t, Axis.vertical).pixels, closeTo(720, 0.5));
+  });
+
+  testWidgets("what Python heard earlier never moves the file back", (t) async {
+    t.view.physicalSize = const Size(800, 800); t.view.devicePixelRatio = 1;
+    await t.pumpWidget(sheet());
+    final at = t.getTopLeft(state) + const Offset(200, 300);
+    await pinch(t, at + const Offset(0, -50), at + const Offset(0, 50), at + const Offset(0, -100), at + const Offset(0, 100));
+    expect(zoomOf(t), closeTo(2, 0.02));
+    told = null;
+    await t.pumpWidget(sheet(zoom: 1.5));
+    await t.pumpAndSettle();
+    expect(zoomOf(t), closeTo(2, 0.02));
+    expect(told, isNull);
+    await t.pumpWidget(sheet(zoom: 1.5, presses: 1)); // the button
+    await t.pumpAndSettle();
+    expect(zoomOf(t), 1.5);
   });
 
   testWidgets("words that wrap: written again for the width, the paragraph under the fingers stays", (t) async {
