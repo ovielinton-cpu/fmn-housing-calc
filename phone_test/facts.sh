@@ -2,19 +2,36 @@
 # What kinds of files does WhatsApp accept from another app's "Send"? Reads the manifest of the official app
 # (whatsapp.com/android), nothing else.
 mkdir -p out && cd out
-UA="Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Mobile Safari/537.36"
-curl -sL -A "$UA" https://www.whatsapp.com/android/ -o /tmp/page.html
-echo "page: $(wc -c < /tmp/page.html) bytes" > facts.txt
+UA="Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36"
+DESK="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+echo start > facts.txt
+for ua in "$UA" "$DESK"; do
+  for u in https://www.whatsapp.com/android/ https://www.whatsapp.com/android/?lang=en https://www.whatsapp.com/download https://faq.whatsapp.com/1158717514796233/; do
+    curl -sL -A "$ua" -H "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" -H "Accept-Language: en-US,en;q=0.9" -H "Sec-Fetch-Mode: navigate" -H "Sec-Fetch-Dest: document" -H "Sec-Fetch-Site: none" -H "Upgrade-Insecure-Requests: 1" "$u" -o /tmp/p.html -w "%{http_code} %{url_effective}\n" >> facts.txt
+    echo "  $(wc -c < /tmp/p.html) bytes" >> facts.txt
+    cat /tmp/p.html >> /tmp/page.html
+    python3 - >> facts.txt <<'P'
+import re, html
+t = open('/tmp/p.html', encoding='utf-8', errors='replace').read()
+print('  title:', re.findall(r'<title[^>]*>(.*?)</title>', t, re.S)[:1], '| apk words:', [t[max(0, m.start() - 90):m.end() + 20] for m in re.finditer(r'\.apk', t)][:2])
+P
+  done
+done
+head -c 700 /tmp/p.html >> facts.txt; echo >> facts.txt
 url=$(python3 - <<'P'
 import re, html
 t = open('/tmp/page.html', encoding='utf-8', errors='replace').read()
-t = html.unescape(t).replace('\\/', '/').replace('\\u0026', '&')
+t = html.unescape(t).replace('\\/', '/').replace('\\u0026', '&').replace('\\u003D', '=').replace('\\u003d', '=')
 hits = re.findall(r'https://[^"\'\s<>\\]+\.apk[^"\'\s<>\\]*', t)
 print(hits[0] if hits else '')
 P
 )
 echo "found an address: ${url:0:80}" >> facts.txt
-curl -sL -A "$UA" "$url" -o /tmp/wa.apk
+for u in "$url" https://www.whatsapp.com/android/current/WhatsApp.apk https://www.whatsapp.com/android/WhatsApp.apk; do
+  [ -n "$u" ] || continue
+  curl -sL -A "$UA" "$u" -o /tmp/wa.apk -w "%{http_code} %{size_download} %{content_type}\n" >> facts.txt
+  unzip -l /tmp/wa.apk AndroidManifest.xml > /dev/null 2>&1 && break
+done
 ls -la /tmp/wa.apk >> facts.txt
 B=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
 $B/aapt dump badging /tmp/wa.apk | grep -E "^package|sdkVersion|native-code" >> facts.txt
