@@ -20,6 +20,8 @@ import shutil
 import hashlib
 import time
 import traceback
+import weakref
+from types import SimpleNamespace
 import zlib
 import finance_logic as logic
 from finance_logic import split_transfer_fee
@@ -743,6 +745,13 @@ async def copy_to_clipboard(text):
     await ft.Clipboard().set(text)
 
 
+async def read_clipboard():
+    try:
+        return await ft.Clipboard().get() or ""
+    except Exception:
+        return ""
+
+
 def safe_filename(name):
     return re.sub(r"[^A-Za-z0-9_-]+", "_", str(name or "")).strip("_") or "File"
 
@@ -995,6 +1004,8 @@ SKY = "#80D8FF"
 INK = "#2A0845"           # dark text on gold buttons
 SOFT_TEXT = "#D9CFE6"     # quieter text on the dark cards
 CARD_BG = ft.Colors.with_opacity(0.78, "#190A2C")
+NIGHT_CARD = ft.Colors.with_opacity(0.74, "#05030D")   # at night the cards are black glass with a neon edge
+NIGHT_EDGE = ft.Colors.with_opacity(0.55, "#8E6BFF")
 LINE = ft.Colors.with_opacity(0.13, ft.Colors.WHITE)
 SNACK_MARGIN = ft.Margin.only(bottom=150, left=12, right=12)  # floats just above the bottom bar
 
@@ -1027,13 +1038,13 @@ def page_field(**kwargs):
 # In galaxy mode a bright white pop-up is hard on the eyes. The pop-ups are written once, in their
 # light colours, and this turns those exact colours into their dark partners before one is shown.
 # Text on a gold or coloured button is left alone.
-_DARK_BG = {"#ffffff": "#26153C", "white": "#26153C", "#f3e9ff": "#35214F", "#f1e7fd": "#35214F", "#f3e8ff": "#35214F", "#f3eef8": "#35214F",
-            "#eeeeee": "#35214F", "#f5f5f5": "#35214F"}
+_DARK_BG = {"#ffffff": "#150D26", "white": "#150D26", "#f3e9ff": "#271A40", "#f1e7fd": "#271A40", "#f3e8ff": "#271A40", "#f3eef8": "#271A40",
+            "#eeeeee": "#271A40", "#f5f5f5": "#271A40"}
 _DARK_INK = {
     "#4b0082": "#E9DDFB", "#2a0845": "#E9DDFB", "#222222": "#E3DAEE", "black": "#E3DAEE", "#555555": "#B9ACCB",
     "#666666": "#B9ACCB", "#757575": "#B9ACCB", "#888888": "#B9ACCB", "#c62828": "#FF8A80", "red": "#FF8A80",
     "#2e7d32": "#5DE88C", "#2e8b57": "#5DE88C", "#1e88e5": "#64B5F6", "#8e24aa": "#CE93D8", "#e65100": "#FFB74D",
-    "#ef6c00": "#FFB74D", "#dddddd": "#4A3766",
+    "#ef6c00": "#FFB74D", "#dddddd": "#3D2E5C",
 }
 _KID_PROPS = ("content", "title", "subtitle", "leading", "trailing", "controls", "actions", "items", "suffix_icon",
               "prefix_icon", "suffix", "prefix", "icon", "spans")
@@ -1071,12 +1082,12 @@ def darken(control, on_button=False):
         bg = getattr(control, "bgcolor", None)
         if isinstance(bg, str):
             if bg.lower() in _DARK_BG:
-                control.bgcolor = "#35214F" if isinstance(control, (ft.TextField, ft.Dropdown)) else _DARK_BG[bg.lower()]
+                control.bgcolor = "#271A40" if isinstance(control, (ft.TextField, ft.Dropdown)) else _DARK_BG[bg.lower()]
             elif not isinstance(control, (ft.TextField, ft.Dropdown)) and bg.startswith("#") and "," not in bg \
-                    and bg not in _DARK_BG.values() and bg not in ("#35214F", "#4A3766"):
+                    and bg not in _DARK_BG.values() and bg not in ("#271A40", "#3D2E5C"):
                 on_button = True  # e.g. a gold chip: its text is already dark on bright
         elif isinstance(control, (ft.TextField, ft.Dropdown)):
-            control.bgcolor = "#35214F"
+            control.bgcolor = "#271A40"
         if not on_button:
             for prop in ("color", "icon_color"):
                 v = getattr(control, prop, None)
@@ -1230,6 +1241,28 @@ async def build_ui(page: ft.Page):
 
     ui_theme = {"dark": False}
     open_popups = []  # the pop-ups on screen, so parts added later get their dark colours too
+    cards = []        # the cards on the pages (weakly held), so they can change with day and night
+
+    def card_colour():
+        return NIGHT_CARD if ui_theme["dark"] else CARD_BG
+
+    def card_look(box):
+        box.bgcolor, box.border = card_colour(), ft.Border.all(1, NIGHT_EDGE) if ui_theme["dark"] else None
+
+    def card(content, **kwargs):
+        """A card: purple glass by day, black glass with a neon edge by night."""
+        box = ft.Container(content, **kwargs)
+        card_look(box)
+        cards.append(weakref.ref(box))
+        if len(cards) > 400:  # cards of pages drawn long ago
+            cards[:] = [c for c in cards if c() is not None]
+        return box
+
+    def paint_cards():
+        for c in list(cards):
+            box = c()
+            if box is not None:
+                card_look(box)
 
     def show_dialog(dlg):
         if ui_theme["dark"] and not isinstance(dlg, ft.SnackBar):
@@ -1630,7 +1663,7 @@ async def build_ui(page: ft.Page):
         def use_phone_theme():
             """Date and time pickers, and the phone's own bars, follow the look of the app."""
             page.theme_mode = ft.ThemeMode.DARK if dark_mode_state["value"] else ft.ThemeMode.LIGHT
-            page.theme = page.dark_theme = phone_look("#0B0414" if dark_mode_state["value"] else "#160726")
+            page.theme = page.dark_theme = phone_look("#020108" if dark_mode_state["value"] else "#160726")
 
         use_phone_theme()
 
@@ -1642,8 +1675,10 @@ async def build_ui(page: ft.Page):
         # and scrolling stuttered. Now nothing fades: a whole layer of stars is one drawing that moves
         # in one piece, and the phone makes the moves without asking Python.
         galaxy_now = {"anim": None}  # only the newest galaxy keeps moving
-        STAR_COLOURS = ["#FFFFFF", "#CFE3FF", "#FFFFFF", "#FFE4C4", "#FFFFFF", "#FFC8E8"]
-        SHOOTER_W, SHOOTER_H = 250, 23
+        STAR_COLOURS = ["#FFFFFF", "#9CC4FF", "#FFFFFF", "#FFD08A", "#8DF0FF", "#FF9AD5"]
+        SPARKLES = ("sparkle.png", "sparkle_cyan.png", "sparkle_pink.png", "sparkle.png", "sparkle_gold.png")
+        SHOOTERS = ("shooting_star.png", "shooting_star_cyan.png", "shooting_star_pink.png")
+        SHOOTER_W, SHOOTER_H, SPARKLE, NOVA = 270, 25, 62, 230
 
         def star_layer(tile_w, tile_h, count, sizes, seconds, room):
             """Stars that float up and to the right. Their pattern repeats, so after one round the
@@ -1684,8 +1719,8 @@ async def build_ui(page: ft.Page):
                 background_layer.bgcolor = None
                 background_layer.content = build_light_background()
                 return
-            background_layer.bgcolor = "#07041A"
-            sky = ft.Container(content=ft.Image(src="galaxy.jpg", fit=ft.BoxFit.COVER), left=0, top=0, right=0, bottom=0,
+            background_layer.bgcolor = "#020108"
+            sky = ft.Container(content=ft.Image(src="night_sky.jpg", fit=ft.BoxFit.COVER), left=0, top=0, right=0, bottom=0,
                                scale=1.1, rotate=0, animate_scale=ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT),
                                animate_rotation=ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT))
             if not motion["on"]:
@@ -1694,14 +1729,15 @@ async def build_ui(page: ft.Page):
             wide, high = float(page.width or 412), float(page.height or 900)
             room = max(wide, high, 700)
             layers = [star_layer(460, 990, 28, [2.4, 3.2], 88, room), star_layer(540, 1160, 15, [4.5, 5.5, 4.5, 6.5], 54, room)]
-            sparkles = [ft.Container(ft.Image(src="sparkle.png", width=46, height=46), width=46, height=46, left=0, top=0, scale=0,
-                                     animate_scale=ft.Animation(1500, ft.AnimationCurve.EASE_IN_OUT)) for _ in range(7)]
+            sparkles = [ft.Container(ft.Image(src=SPARKLES[n % len(SPARKLES)], width=SPARKLE, height=SPARKLE), width=SPARKLE, height=SPARKLE, left=0, top=0, scale=0,
+                                     animate_scale=ft.Animation(420, ft.AnimationCurve.EASE_OUT)) for n in range(10)]
             sparkle_box = ft.Stack(sparkles, left=0, top=0, right=0, bottom=0)
-            shooters = [ft.Container(ft.Image(src="shooting_star.png", width=SHOOTER_W, height=SHOOTER_H), width=SHOOTER_W, height=SHOOTER_H,
-                                     rotate=-0.5, left=-2 * SHOOTER_W, top=0, animate_position=ft.Animation(1)) for _ in range(3)]
+            nova = ft.Container(ft.Image(src="nova.png", width=NOVA, height=NOVA), width=NOVA, height=NOVA, left=0, top=0, scale=0, animate_scale=ft.Animation(1))
+            shooters = [ft.Container(ft.Image(src=src, width=SHOOTER_W, height=SHOOTER_H), width=SHOOTER_W, height=SHOOTER_H,
+                                     rotate=-0.5, left=-2 * SHOOTER_W, top=0, animate_position=ft.Animation(1)) for src in SHOOTERS]
             # A page of its own for the moving things: the rest of the screen isn't painted again with them.
-            background_layer.content = ft.Screenshot(ft.Stack([sky] + [d["box"] for d in layers] + [sparkle_box] + shooters))
-            anim = galaxy_now["anim"] = {"sky": sky, "layers": layers, "sparkles": sparkles, "sparkle_box": sparkle_box,
+            background_layer.content = ft.Screenshot(ft.Stack([sky] + [d["box"] for d in layers] + [nova, sparkle_box] + shooters))
+            anim = galaxy_now["anim"] = {"sky": sky, "layers": layers, "sparkles": sparkles, "sparkle_box": sparkle_box, "nova": nova,
                                          "shooters": shooters, "size": (wide, high)}
             asyncio.create_task(move_galaxy(anim))
 
@@ -1729,10 +1765,22 @@ async def build_ui(page: ft.Page):
             shooter.left, shooter.top = wide + 40 - way, top + way * 0.546
             _refresh(shooter)
 
+        async def star_flash(anim):
+            """A star far away explodes: it lights up in a moment and slowly goes out."""
+            wide, high = anim["size"]
+            nova = anim["nova"]
+            nova.left, nova.top = random.uniform(-NOVA / 3, wide - NOVA * 0.6), random.uniform(-NOVA / 4, high * 0.75)
+            nova.rotate = random.uniform(0, 0.7)
+            nova.animate_scale, nova.scale = ft.Animation(300, ft.AnimationCurve.EASE_OUT), random.uniform(0.8, 1.25)
+            _refresh(nova)
+            await asyncio.sleep(0.42)
+            nova.animate_scale, nova.scale = ft.Animation(1300, ft.AnimationCurve.EASE_IN_OUT), 0
+            _refresh(nova)
+
         async def move_galaxy(anim):
             """Starts the next move of each part. The phone does the moving, so this has little to do."""
             wide, high = anim["size"]
-            turn_at, shoot_at = 0.0, time.monotonic() + 1.5
+            turn_at, shoot_at, flash_at = 0.0, time.monotonic() + 1.5, time.monotonic() + 3.5
             sky = anim["sky"]
             try:
                 while galaxy_now["anim"] is anim and build_gen["n"] == my_gen:
@@ -1746,9 +1794,9 @@ async def build_ui(page: ft.Page):
                     for s in anim["sparkles"]:
                         if s.data == "lit":
                             s.scale, s.data = 0, None
-                        elif random.random() < 0.55:  # gone: it lights up again somewhere else
-                            s.left, s.top = random.uniform(-10, wide - 36), random.uniform(10, high * 0.86)
-                            s.scale, s.data = random.uniform(0.55, 1.25), "lit"
+                        elif random.random() < 0.6:  # gone: it lights up again somewhere else
+                            s.left, s.top = random.uniform(-16, wide - 46), random.uniform(0, high * 0.86)
+                            s.scale, s.data = random.uniform(0.5, 1.3), "lit"
                     _refresh(anim["sparkle_box"])
                     if now >= turn_at:  # the whole galaxy slowly turns and breathes
                         sky.scale = 1.1 if sky.scale > 1.12 else 1.16
@@ -1759,7 +1807,10 @@ async def build_ui(page: ft.Page):
                         for i, shooter in enumerate(anim["shooters"][:random.choice([1, 1, 2, 2, 3])]):
                             asyncio.create_task(shooting_star(anim, shooter, i * random.uniform(0.25, 0.7)))
                         shoot_at = now + random.uniform(4, 8)
-                    await asyncio.sleep(1.65)
+                    if now >= flash_at:
+                        asyncio.create_task(star_flash(anim))
+                        flash_at = now + random.uniform(6, 11)
+                    await asyncio.sleep(1.1)
             except Exception:
                 pass
 
@@ -1784,20 +1835,16 @@ async def build_ui(page: ft.Page):
         async def toggle_dark_mode(e=None):
             dark = dark_mode_state["value"] = ui_theme["dark"] = not dark_mode_state["value"]
             paint_background()
-            logo_image.src = "logo_bw_small.jpg" if dark else "logo_small.jpg"
-            logo_backing_square.bgcolor = "#FFFFFF" if dark else GOLD
+            paint_cards()
             use_phone_theme()
             await prefs.set("theme_override", "dark" if dark else "light")
             paint_top_bar()
             place_bottom()
-            redraw()
+            await refresh_open_page()
 
-        # The purple "h" (same picture as the app icon), cropped to a rounded square.
-        # In dark mode the logo turns black and white, on a white backing square instead of gold.
-        logo_image = ft.Image(src="logo_bw_small.jpg" if is_dark_mode else "logo_small.jpg",
-                              width=40, height=40, fit=ft.BoxFit.COVER, border_radius=11)
+        # The purple "h" (same picture as the app icon), cropped to a rounded square, on a gold one.
         logo_container = ft.Container(
-            content=logo_image,
+            content=ft.Image(src="logo_small.jpg", width=40, height=40, fit=ft.BoxFit.COVER, border_radius=11),
             scale=1.0,
             rotate=0,
             animate_scale=ft.Animation(3300, ft.AnimationCurve.EASE_IN_OUT),
@@ -1807,7 +1854,7 @@ async def build_ui(page: ft.Page):
         logo_backing_square = ft.Container(
             width=40,
             height=40,
-            bgcolor="#FFFFFF" if is_dark_mode else "#FFD54F",
+            bgcolor=GOLD,
             border_radius=11,
             rotate=0,
             animate_rotation=ft.Animation(18000, ft.AnimationCurve.LINEAR),
@@ -1949,8 +1996,8 @@ async def build_ui(page: ft.Page):
 
         housing_tab_content = ft.Column(
             [
-                ft.Container(housing_result, padding=16, border_radius=20, bgcolor=CARD_BG),
-                ft.Container(ft.Column([
+                card(housing_result, padding=16, border_radius=20),
+                card(ft.Column([
                     field_with_caption("Basic salary a month (₦)", salary_input),
                     side_by_side(field_with_caption("Increment (%)", increment_input), field_with_caption("Upfront rate (%)", rate_input)),
                     field_with_caption("Name of the increment, e.g. NJIC", increment_label_input),
@@ -1960,7 +2007,7 @@ async def build_ui(page: ft.Page):
                     ft.OutlinedButton(content=ft.Row([ft.Icon(ft.Icons.IOS_SHARE_ROUNDED, color="white", size=16), ft.Text("Share as picture", color="white", weight=ft.FontWeight.BOLD)],
                                                      spacing=6, tight=True, alignment=ft.MainAxisAlignment.CENTER), on_click=share_housing,
                                       style=ft.ButtonStyle(side=ft.BorderSide(1, ft.Colors.with_opacity(0.4, ft.Colors.WHITE)))),
-                ], spacing=14, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), padding=16, border_radius=20, bgcolor=CARD_BG),
+                ], spacing=14, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), padding=16, border_radius=20),
                 ft.Text("Some companies pay staff their housing allowance for the year in one go. This works out how much that is. "
                         "Confirm the rate with your HR.", color=SOFT_TEXT, size=12, text_align=ft.TextAlign.CENTER),
             ],
@@ -2118,8 +2165,8 @@ async def build_ui(page: ft.Page):
 
         salary_tab_content = ft.Column(
             [
-                ft.Container(sm_result, padding=16, border_radius=20, bgcolor=CARD_BG),
-                ft.Container(ft.Column([
+                card(sm_result, padding=16, border_radius=20),
+                card(ft.Column([
                     field_with_caption("Basic salary a month (₦)", sm_basic_input),
                     side_by_side(field_with_caption("Housing", sm_housing_input), field_with_caption("Transport", sm_transport_input)),
                     side_by_side(field_with_caption("Other allowances", sm_other_input), field_with_caption("Rent you pay a year", sm_rent_input)),
@@ -2127,10 +2174,10 @@ async def build_ui(page: ft.Page):
                     deduction_row("NHF (2.5%)", "Of basic. Private company? You can switch it off", sm_nhf_switch),
                     ft.ElevatedButton(content=ft.Text("Calculate", color="white", weight=ft.FontWeight.BOLD, size=15), on_click=sm_on_calculate_click,
                                       style=ft.ButtonStyle(bgcolor="#2E8B57", padding=ft.Padding(left=8, right=8, top=13, bottom=13))),
-                ], spacing=14, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), padding=16, border_radius=20, bgcolor=CARD_BG),
+                ], spacing=14, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), padding=16, border_radius=20),
                 # Google Play requires the official source of any government information (tax/pension/NHF
                 # rules) and a clear statement that the app is not a government app.
-                ft.Container(ft.Column([
+                card(ft.Column([
                     ft.Text("How it is worked out", size=14, color="white", weight=ft.FontWeight.BOLD),
                     ft.Text("Based on the Nigeria Tax Act 2025 (in force since January 2026): the first ₦800,000 a year is tax-free, and "
                             "20% of your rent, up to ₦500,000, is taken off before tax. NHF is optional for staff of private companies. "
@@ -2140,7 +2187,7 @@ async def build_ui(page: ft.Page):
                     _source_line("National Housing Fund, FMBN", "https://www.fmbn.gov.ng/"),
                     ft.Text("Naira Finance Hub is an independent app. It is not affiliated with, endorsed by, or representing the "
                             "Nigerian government or any government agency.", size=11, color=SOFT_TEXT, italic=True),
-                ], spacing=6, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), padding=16, border_radius=20, bgcolor=CARD_BG),
+                ], spacing=6, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), padding=16, border_radius=20),
             ],
             spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         )
@@ -2861,6 +2908,8 @@ async def build_ui(page: ft.Page):
                                     saved_total=notif_sync_state["saved_total"] + len(fresh),
                                     last_run=datetime.datetime.now().strftime("%H:%M:%S"))
             await _tick_todos_for(fresh)
+            if fresh and settings_actions.get("debts"):
+                asyncio.create_task(settings_actions["debts"](fresh))
             return True
 
         async def _tick_todos_for(fresh):
@@ -4230,9 +4279,8 @@ async def build_ui(page: ft.Page):
             )
 
         def panel(controls, spacing=12, **kwargs):
-            return ft.Container(
-                content=ft.Column(controls, spacing=spacing, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
-                padding=14, border_radius=20, bgcolor=CARD_BG, **kwargs)
+            return card(ft.Column(controls, spacing=spacing, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+                        padding=14, border_radius=20, **kwargs)
 
         def panel_title(text, trailing=None):
             return ft.Row([ft.Text(text, color="white", size=15, weight=ft.FontWeight.BOLD, expand=True)] + ([trailing] if trailing else []),
@@ -4507,7 +4555,14 @@ async def build_ui(page: ft.Page):
         async def money_changed():
             """An entry was added, changed or removed: redraw the page that is open. The other pages
             are drawn fresh when they are opened."""
+            try:
+                paid = await settle_debts()
+            except Exception as ex:
+                remember_problem("Debts and Money", ex)
+                paid = []
             await refresh_open_page()
+            if paid:
+                asyncio.create_task(say_paid(paid))
 
         async def step_month(step):
             total = current_view_date["year"] * 12 + current_view_date["month"] - 1 + step
@@ -4526,7 +4581,7 @@ async def build_ui(page: ft.Page):
 
         money_tab_content = ft.Column(
             [
-                ft.Container(
+                card(
                     ft.Column([
                         ft.Row([ft.IconButton(ft.Icons.CHEVRON_LEFT_ROUNDED, icon_color="white", icon_size=26, on_click=go_prev_month, tooltip="Month before"),
                                 mt_month_label,
@@ -4535,8 +4590,8 @@ async def build_ui(page: ft.Page):
                         ft.Row([money_figure("In", mt_in_text), money_figure("Out", mt_out_text), money_figure("Left", mt_left_text)], spacing=8),
                         mt_fee_text,
                     ], spacing=4, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
-                    padding=ft.Padding(left=14, right=14, top=4, bottom=12), border_radius=20, bgcolor=CARD_BG),
-                ft.Container(ft.Row(money_tabs, spacing=4), padding=4, border_radius=24, bgcolor=CARD_BG),
+                    padding=ft.Padding(left=14, right=14, top=4, bottom=12), border_radius=20),
+                card(ft.Row(money_tabs, spacing=4), padding=4, border_radius=24),
                 mt_body,
             ],
             spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
@@ -4568,7 +4623,7 @@ async def build_ui(page: ft.Page):
 
         async def open_add_sheet(e=None, kind="expense"):
             dark = ui_theme["dark"]
-            sheet_bg, ink, quiet = ("#1B0C2C", "white", "#B9ACCB") if dark else ("#FFFFFF", INK, "#6B5A7E")
+            sheet_bg, ink, quiet = ("#0F0920", "white", "#B9ACCB") if dark else ("#FFFFFF", INK, "#6B5A7E")
             soft = ft.Colors.with_opacity(0.09 if dark else 0.07, "white" if dark else INK)
             transactions = await load_transactions()
             shortcuts = await load_quick_add()
@@ -4828,7 +4883,7 @@ async def build_ui(page: ft.Page):
             if close:
                 items.append(ft.Container(ft.Icon(ft.Icons.CLOSE_ROUNDED, size=16, color=INK), on_click=close, padding=2))
             return ft.Container(ft.Row(items, spacing=5, tight=True), padding=ft.Padding(left=13, right=13, top=8, bottom=8), border_radius=18,
-                                bgcolor=GOLD if on else CARD_BG, on_click=handler, ink=True)
+                                bgcolor=GOLD if on else card_colour(), on_click=handler, ink=True)
 
         async def run_search():
             """Looks through every month of the open profile."""
@@ -9230,6 +9285,58 @@ async def build_ui(page: ft.Page):
         async def debts_changed():
             await refresh_open_page()
 
+        # Money that comes in with the same amount and the same name (or note) as a debt marks that debt
+        # as paid, and the same goes for money you pay back. When only one of the two is the same, the
+        # Debts page asks.
+        debt_lock, debt_maybe = asyncio.Lock(), {}
+
+        async def settle_debts(fresh=None):
+            """Looks in Money for debts that are paid. fresh: entries that came in just now, with the full
+            text of their bank alert. Returns [(debt, entry)] of the debts that were marked."""
+            async with debt_lock:
+                debts = await load_debts()
+                debt_maybe.clear()
+                if not debts:
+                    return []
+                entries, book = await load_transactions(), active_profile_state["value"]
+                if txn_read["failed"]:
+                    return []
+                changed = logic.debts_follow_money(debts, entries, book, datetime.date.today()) if entries else 0
+                paid, maybe = logic.match_debts(debts, entries, {logic.entry_key(t): t.get("_desc") or "" for t in fresh or []})
+                for debt, entry in paid:
+                    logic.pay_debt(debt, entry)
+                    debt["payments"][-1]["book"] = book
+                if (paid or changed) and not await save_debts(debts):
+                    return []
+                debt_maybe.update(maybe)
+                return paid
+
+        def paid_words(paid):
+            """'Tunde paid you ₦20,000.' for the message on the phone."""
+            words = [(f"{d.get('person')} paid you {naira(t.get('amount'))}." if d.get("kind") == "owed_to_me" else f"You paid {d.get('person')} {naira(t.get('amount'))}.").replace("\u2009", "")
+                     for d, t in paid[:3]]
+            return " ".join(words) + (f" And {len(paid) - 3} more." if len(paid) > 3 else "")
+
+        async def say_paid(paid):
+            if paid:
+                await asyncio.sleep(0.5)
+                snack(paid_words(paid) + f" The debt{'s are' if len(paid) > 1 else ' is'} marked as paid.", color="#2E8B57", seconds=5)
+
+        async def _settle_debts_for(fresh):
+            """Bank alerts came in: tell which debts they paid."""
+            try:
+                paid = await settle_debts(fresh)
+            except Exception as ex:
+                remember_problem("Debts and bank alerts", ex)
+                return
+            if paid:
+                words = paid_words(paid)
+                native_notify("Debt paid ✓", words, notif_id=zlib.crc32(("debtpaid" + words).encode("utf-8")))
+                await say_paid(paid)
+            await refresh_if_open("Debts", "Home", "Tools")
+
+        settings_actions["debts"] = _settle_debts_for
+
         def debt_when(debt, today_d):
             """('Due in 5 days', colour) for an open debt."""
             due = logic.debt_due(debt)
@@ -9245,7 +9352,16 @@ async def build_ui(page: ft.Page):
 
         debts_body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
+        def debt_paid_text(debt):
+            """'Paid 24 Dec (bank alert)'"""
+            day, last = logic.debt_paid_on(debt), (debt.get("payments") or [{}])[-1]
+            return "Paid" + (f" {day.day} {day.strftime('%b')}" if day else "") + (" (bank alert)" if last.get("alert") else "")
+
         async def refresh_debts_ui():
+            try:
+                await settle_debts()
+            except Exception as ex:
+                remember_problem("Debts and Money", ex)
             today_d = datetime.date.today()
             debts = logic.debts_in_order(await load_debts())
             to_me, i_owe = logic.debt_totals(debts)
@@ -9258,17 +9374,21 @@ async def build_ui(page: ft.Page):
                 left = logic.debt_left(d)
                 settled = left <= 0
                 mine = d.get("kind") == "owed_to_me"
-                colour = "#90A4AE" if settled else (MONEY_GREEN if mine else MONEY_RED)
-                when, when_colour = ("Settled", MONEY_GREEN) if settled else debt_when(d, today_d)
+                colour = MONEY_GREEN if mine or settled else MONEY_RED
+                when, when_colour = (debt_paid_text(d), MONEY_GREEN) if settled else debt_when(d, today_d)
                 try:
                     whole = float(d.get("amount") or 0)
                 except (TypeError, ValueError):
                     whole = 0.0
                 right = [ft.Text(naira(whole if settled else left), size=15, color=SOFT_TEXT if settled else "white", weight=ft.FontWeight.W_800)]
-                if not settled and left < whole:
+                if settled:
+                    right.append(ft.Container(ft.Text("Paid", size=11, color="#06331C", weight=ft.FontWeight.W_800), bgcolor=MONEY_GREEN, border_radius=8,
+                                              padding=ft.Padding(left=8, right=8, top=1, bottom=1)))
+                elif left < whole:
                     right.append(ft.Text(f"of {naira(whole)}", size=11, color=SOFT_TEXT))
-                return ft.Container(
-                    ft.Row([ft.Container(ft.Text((d.get("person") or "?").strip()[:1].upper(), size=16, color=colour, weight=ft.FontWeight.W_800), width=40, height=40,
+                row = ft.Container(
+                    ft.Row([ft.Container(ft.Icon(ft.Icons.CHECK_ROUNDED, size=20, color=colour) if settled else
+                                         ft.Text((d.get("person") or "?").strip()[:1].upper(), size=16, color=colour, weight=ft.FontWeight.W_800), width=40, height=40,
                                          border_radius=20, bgcolor=ft.Colors.with_opacity(0.16, colour), alignment=ft.Alignment(0, 0)),
                             ft.Column([ft.Text(d.get("person", ""), size=15, color="white", weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
                                        ft.Text(when + (f", {d['note']}" if d.get("note") else ""), size=12, color=when_colour, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)],
@@ -9276,6 +9396,41 @@ async def build_ui(page: ft.Page):
                             ft.Column(right, spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.END)],
                            spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
                     on_click=lambda e: open_debt_dialog(d), ink=True, border_radius=12, padding=ft.Padding(left=2, right=2, top=5, bottom=5))
+                entry = debt_maybe.get(d["id"]) if not settled else None
+                return ft.Column([row, maybe_paid(d, entry, left)], spacing=2, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH) if entry else row
+
+            def maybe_paid(d, entry, left):
+                """Money that may be this debt: the app is not sure, so it asks."""
+                person, amount = d.get("person", ""), float(entry.get("amount") or 0)
+                mine, part = d.get("kind") == "owed_to_me", amount < left - 1
+                source = re.sub(r"^\s*Auto:\s*", "", str(entry.get("note") or entry.get("category") or "")).strip()[:40]
+                text = (f"{naira(amount)} {'came in' if mine else 'went out'} {day_name(entry.get('date', '')).lower() if day_name(entry.get('date', '')) in ('Today', 'Yesterday') else 'on ' + day_name(entry.get('date', ''))}"
+                        + (f" ({source})" if source else "") + ". " + (f"Take it off what {person} owes you?" if mine and part else f"Take it off what you owe {person}?" if part
+                                                                        else f"Did {person} pay you back?" if mine else f"Did you pay {person} back?"))
+
+                async def answer(yes):
+                    items = await load_debts()
+                    for x in items:
+                        if x["id"] == d["id"]:
+                            if yes:
+                                logic.pay_debt(x, entry, sure=not part)
+                                x["payments"][-1]["book"] = active_profile_state["value"]
+                            else:  # and don't ask again about others of the same amount that are there already
+                                same = [logic.entry_key(t) for t in await load_transactions() if t.get("type") == entry.get("type") and abs(float(t.get("amount") or 0) - amount) < 1
+                                        and str(t.get("date") or "") >= str(d.get("created") or "")]
+                                x["not_entries"] = list(dict.fromkeys((x.get("not_entries") or []) + [logic.entry_key(entry)] + same))[-200:]
+                    if await save_debts(items):
+                        await debts_changed()
+
+                async def yes(e):
+                    await answer(True)
+
+                async def no(e):
+                    await answer(False)
+                return ft.Container(ft.Column([
+                    ft.Text(text, size=12, color="white"),
+                    ft.Row([link_button("Yes" if part else "Yes, it is paid", yes), link_button("No", no)], spacing=0)], spacing=0, tight=True),
+                    bgcolor=ft.Colors.with_opacity(0.14, GOLD), border_radius=12, padding=ft.Padding(left=12, right=8, top=8, bottom=0), margin=ft.Margin(left=0, right=0, top=0, bottom=4))
 
             def section(title, kind, empty):
                 items = [d for d in debts if d.get("kind") == kind]
@@ -9289,7 +9444,7 @@ async def build_ui(page: ft.Page):
                 section("People you owe", "i_owe", "Borrowed money, or bought something on credit? Add it so the date never passes you by."),
             ]
 
-        async def record_debt_in_tracker(kind, paying_back, amount, person, note=""):
+        async def record_debt_in_tracker(kind, paying_back, amount, person, debt_id):
             """Money that really moved: lending is money out, borrowing is money in, and the other way
             round when it is paid back."""
             money_in = (kind == "owed_to_me") == paying_back
@@ -9298,7 +9453,7 @@ async def build_ui(page: ft.Page):
             return await save_new_entry({
                 "type": "income" if money_in else "expense", "category": "Borrowed" if "Borrowed" in CATEGORY_OPTIONS else "Other",
                 "amount": amount, "charge": 0.0, "note": what[:100], "date": datetime.date.today().isoformat(),
-                "time": datetime.datetime.now().strftime("%H:%M")})
+                "time": datetime.datetime.now().strftime("%H:%M"), "debt": debt_id})
 
         def open_debt_form(kind, debt=None):
             """Add a debt, or change one."""
@@ -9354,12 +9509,13 @@ async def build_ui(page: ft.Page):
                         if d["id"] == now["id"]:
                             d.update(fields)
                 else:
-                    items.append({"id": new_ajo_id(), "kind": kind, "payments": [], "created": datetime.date.today().isoformat(), **fields})
+                    new_id = new_ajo_id()
+                    items.append({"id": new_id, "kind": kind, "payments": [], "created": datetime.date.today().isoformat(), **fields})
                 if not await save_debts(items):
                     busy["v"] = False
                     return
                 if not editing and also_box.value:
-                    await record_debt_in_tracker(kind, False, amount, person)
+                    await record_debt_in_tracker(kind, False, amount, person, new_id)
                 if due_state["d"]:
                     request_notify_permission()
                 page.pop_dialog()
@@ -9415,10 +9571,10 @@ async def build_ui(page: ft.Page):
                     busy["v"] = False
                     return
                 if also_box.value:
-                    await record_debt_in_tracker(debt.get("kind"), True, amount, person)
+                    await record_debt_in_tracker(debt.get("kind"), True, amount, person, debt["id"])
                 page.pop_dialog()
                 await debts_changed()
-                snack(f"Settled! {person} {'owes you' if mine else 'is owed'} nothing now." if done else f"Recorded. {naira(left - amount)} is left.", color="#2E8B57", seconds=4)
+                snack(f"Paid! {person} {'owes you' if mine else 'is owed'} nothing now." if done else f"Recorded. {naira(left - amount)} is left.", color="#2E8B57", seconds=4)
 
             async def remind(e):
                 due = logic.debt_due(debt)
@@ -9444,11 +9600,31 @@ async def build_ui(page: ft.Page):
                              ft.ElevatedButton("Delete", on_click=do_delete, style=ft.ButtonStyle(bgcolor="#C62828", color="white"))],
                     actions_alignment=ft.MainAxisAlignment.END))
 
-            payments = [ft.Row([ft.Text(fmt_txn_when({"date": p.get("date", "")}), color=DARK_TEXT, size=13, expand=True),
-                                ft.Text(naira(p.get("amount")), color="#2E7D32", size=13, weight=ft.FontWeight.BOLD)]) for p in debt.get("payments") or []]
-            body = [ft.Text(f"{naira(left)} left of {naira(debt.get('amount'))}" if left > 0 else f"{naira(debt.get('amount'))}, settled",
+            def payment_line(p):
+                line = ft.Row([ft.Text(fmt_txn_when({"date": p.get("date", "")}), color=DARK_TEXT, size=13, expand=True),
+                               ft.Text(naira(p.get("amount")), color="#2E7D32", size=13, weight=ft.FontWeight.BOLD)])
+                if not p.get("entry"):
+                    return line
+
+                async def not_this(e):
+                    """The app took somebody else's money for this debt: the debt is open again."""
+                    items = await load_debts()
+                    for d in items:
+                        if d["id"] == debt["id"]:
+                            d["payments"] = [x for x in d.get("payments") or [] if x.get("entry") != p["entry"]]
+                            d["not_entries"] = ((d.get("not_entries") or []) + [p["entry"]])[-200:]
+                    if await save_debts(items):
+                        page.pop_dialog()
+                        await debts_changed()
+                        snack(f"{naira(p.get('amount'))} no longer counts for {person}.", seconds=4)
+                return ft.Column([line, ft.Row([ft.Text(("Bank alert: " if p.get("alert") else "In Money: ") + (p.get("from") or "no note"), size=11, color="#757575", expand=True, max_lines=2,
+                                                        overflow=ft.TextOverflow.ELLIPSIS),
+                                                ft.TextButton(content=ft.Text("Not this one", size=12, color="#C62828", weight=ft.FontWeight.BOLD), on_click=not_this)],
+                                               vertical_alignment=ft.CrossAxisAlignment.CENTER)], spacing=0, tight=True)
+            payments = [payment_line(p) for p in debt.get("payments") or []]
+            body = [ft.Text(f"{naira(left)} left of {naira(debt.get('amount'))}" if left > 0 else f"{naira(debt.get('amount'))}, paid",
                             color=PURPLE_TEXT, size=17, weight=ft.FontWeight.BOLD),
-                    ft.Text((when if left > 0 else "Nothing is left to pay") + (f"\n{debt['note']}" if debt.get("note") else ""), color="#666666", size=13)]
+                    ft.Text((when if left > 0 else debt_paid_text(debt)) + (f"\n{debt['note']}" if debt.get("note") else ""), color="#666666", size=13)]
             if payments:
                 body += [ft.Text("Paid so far", color=PURPLE_TEXT, size=13, weight=ft.FontWeight.BOLD)] + payments
             if left > 0:
@@ -9462,7 +9638,7 @@ async def build_ui(page: ft.Page):
                         on_click=remind, style=ft.ButtonStyle(side=ft.BorderSide(1, "#2E8B57"))))
             show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
-                title=ft.Text(f"{person} owes you" if mine else f"You owe {person}", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                title=ft.Text((f"{person} owes you" if mine else f"You owe {person}") if left > 0 else (f"{person} paid you" if mine else f"You paid {person}"), color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(ft.Column(body, tight=True, spacing=10, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), width=300),
                 actions=[ft.TextButton("Delete", on_click=ask_delete, style=ft.ButtonStyle(color="#C62828")),
                          ft.TextButton("Change", on_click=change, style=ft.ButtonStyle(color=PURPLE_TEXT)),
@@ -9628,6 +9804,7 @@ async def build_ui(page: ft.Page):
                     nav_row(ft.Icons.AUTO_AWESOME_ROUNDED, GOLD, f"My {year}", "Your year in one picture, ready to share", open_this_year),
                     nav_row(ft.Icons.SEARCH_ROUNDED, "#64B5F6", "Search", "Find any entry, in any month", open_search),
                     nav_row(ft.Icons.TABLE_CHART_ROUNDED, "#81C784", "Export to Excel", "Your entries as a file, with totals", export_excel),
+                    nav_row(ft.Icons.FOLDER_OPEN_ROUNDED, "#90CAF9", "Office files", "Read and change Excel, Word and PowerPoint", page_opener("Office")),
                 ], spacing=8),
                 panel([
                     nav_row(ft.Icons.REPEAT_ROUNDED, "#4DD0E1", "Repeating entries", "Rent, salary and bills, added by themselves", manage_recurring_dialog),
@@ -10063,6 +10240,49 @@ async def build_ui(page: ft.Page):
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
 
+        # -------------------- OFFICE FILES --------------------
+        # Everything about Excel, Word and PowerPoint is in office_page.py and office_files.py. They are
+        # loaded when the page is opened for the first time, so the app opens as fast without them.
+        office_body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+        office_file_body = ft.Column([], spacing=8, expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+        office_ui = {"it": None}
+
+        async def share_file(data, name, mime):
+            """The phone's own share list with a file in it. False when the phone can't do that."""
+            external_busy["n"] += 1
+            try:
+                result = await share_service.share_files([ft.ShareFile.from_bytes(data, mime_type=mime, name=name)])
+                return getattr(result, "status", None) != ft.ShareResultStatus.UNAVAILABLE
+            except Exception as ex:
+                remember_problem("Sharing a file", ex, name)
+                return False
+            finally:
+                external_busy["n"] -= 1
+                external_busy["until"] = time.time() + 5
+
+        async def office():
+            if office_ui["it"] is None:
+                office_page = await asyncio.to_thread(__import__, "office_page")
+                office_ui["it"] = office_ui["it"] or office_page.OfficePages(SimpleNamespace(
+                    page=page, prefs=prefs, list_body=office_body, file_body=office_file_body, top_bar=top_bar, is_dark=lambda: dark_mode_state["value"],
+                    pick_files=picker_pick_files, save_file=picker_save_file, share_file=share_file, copy_to_clipboard=copy_to_clipboard, read_clipboard=read_clipboard,
+                    open_page=open_page, refresh_open_page=refresh_open_page, paint_top_bar=paint_top_bar, remember_problem=remember_problem,
+                    show_dialog=show_dialog, show_menu_dialog=show_menu_dialog, make_option_row=make_option_row, snack=snack, redraw=redraw, refresh=_refresh,
+                    panel=panel, panel_title=panel_title, nav_row=nav_row, round_button=round_button, gold_button=gold_button, dlg_field=dlg_field, page_field=page_field,
+                    card=card, card_colour=card_colour, GOLD=GOLD, INK=INK, SOFT_TEXT=SOFT_TEXT, PURPLE_TEXT=PURPLE_TEXT, DARK_TEXT=DARK_TEXT))
+            return office_ui["it"]
+
+        def gold_button(text, icon, handler):
+            return ft.Container(ft.Row([ft.Icon(icon, color=INK, size=20), ft.Text(text, color=INK, size=15, weight=ft.FontWeight.BOLD)],
+                                       spacing=8, alignment=ft.MainAxisAlignment.CENTER),
+                                height=48, border_radius=24, bgcolor=GOLD, on_click=handler, ink=True)
+
+        async def refresh_office_ui():
+            await (await office()).refresh_list()
+
+        async def refresh_office_file():
+            await (await office()).refresh_file()
+
         # -------------------- PAGES, TOP BAR AND BOTTOM BAR --------------------
         # Four main pages in the bar at the bottom. Everything else opens from them, with a back arrow.
         MAIN_PAGES = ("Home", "Money Tracker", "Ajo Groups", "Tools")
@@ -10076,6 +10296,8 @@ async def build_ui(page: ft.Page):
             "Debts": ("Debts", debts_body, refresh_debts_ui),
             "My Year": ("My year", year_body, refresh_year_ui),
             "Search": ("Search", search_tab_content, run_search),
+            "Office": ("Office files", office_body, refresh_office_ui),
+            "Office file": ("File", office_file_body, refresh_office_file),
             "Settings": ("Settings", settings_body, refresh_settings_ui),
         }
         trail = []  # the pages the back arrow returns to
@@ -10126,6 +10348,8 @@ async def build_ui(page: ft.Page):
                 top_sub.value = "Naira Finance Hub"
             elif name in ("Search", "My Year"):
                 top_sub.value = profile_name()
+            elif name == "Office file" and office_ui["it"] is not None:
+                office_ui["it"].paint_top(top_title, top_sub, top_actions)
             else:
                 top_sub.value = "Tools"
             if name not in ("Money Tracker", "Ajo Groups"):
@@ -10232,8 +10456,11 @@ async def build_ui(page: ft.Page):
             ad_strip.height = AD_HEIGHT if ad_state["room"] else 1
             hide = screen_state["typing"] or lock_state["locked"] or ajo_draw_overlay_container.visible
             bottom_holder.height = 0 if hide else NAV_HEIGHT + (AD_HEIGHT if ad_state["room"] else 0) + phone_buttons
-            bottom_holder.bgcolor = "#0B0414" if ad_state["room"] else ("#0D0618" if dark_mode_state["value"] else "#160726")
-            nav_bar.bgcolor = "#0D0618" if dark_mode_state["value"] else "#160726"
+            night = dark_mode_state["value"]
+            ad_strip.bgcolor = "#020108" if night else "#0B0414"
+            nav_bar.bgcolor = "#05030D" if night else "#160726"
+            nav_bar.border = ft.Border(top=ft.BorderSide(1, NIGHT_EDGE)) if night else None
+            bottom_holder.bgcolor = ad_strip.bgcolor if ad_state["room"] else nav_bar.bgcolor
 
         def fit_screen():
             """Leaves room for the phone's status bar and buttons, and keeps lines short on tablets."""
@@ -10247,6 +10474,8 @@ async def build_ui(page: ft.Page):
             place_bottom()
 
         def page_padding():
+            if page_now["name"] == "Office file":  # a sheet needs all the room there is
+                return ft.Padding(left=8, right=8, top=2, bottom=6)
             return ft.Padding(left=side_pad["v"], right=side_pad["v"], top=4, bottom=28)
 
         def on_screen_change(e=None):
@@ -10261,8 +10490,11 @@ async def build_ui(page: ft.Page):
             if sig == screen_state["sig"] or build_gen["n"] != my_gen:
                 return
             turned = screen_state["sig"] is None or screen_state["sig"][3] != sig[3]
+            opened = typing and not screen_state["typing"]
             screen_state["sig"], screen_state["typing"] = sig, typing
             fit_screen()
+            if page_now["name"] == "Office file" and office_ui["it"] is not None:
+                office_ui["it"].on_keyboard(opened)
             if galaxy_now["anim"] is not None and abs(galaxy_now["anim"]["size"][0] - (page.width or 0)) > 60:
                 paint_background()  # turned: the stars need the new shape of the screen
                 _refresh(background_layer)
@@ -10279,7 +10511,12 @@ async def build_ui(page: ft.Page):
             """Puts the open page on the screen, from its top. (A ListView keeps the finished page and only
             slides it while you scroll. A scrolling Column drew every line again at each step: measured on
             a phone with a long list, that is 3 to 4 times the work.)"""
-            page_area.content = ft.ListView([ft.Container(PAGES[page_now["name"]][1], padding=page_padding())], expand=True, padding=0, spacing=0)
+            body = ft.Container(PAGES[page_now["name"]][1], padding=page_padding())
+            if page_now["name"] == "Office file":  # it scrolls by itself, with its own buttons in view
+                body.expand = True
+                page_area.content = ft.Column([body], expand=True, spacing=0, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+            else:
+                page_area.content = ft.ListView([body], expand=True, padding=0, spacing=0)
 
         async def to_page_top():
             try:
@@ -10450,6 +10687,13 @@ async def build_ui(page: ft.Page):
             if alerts_on:
                 asyncio.create_task(capture_loop())
             await opening_popups()
+            try:
+                paid = await settle_debts()  # money that was already in Money, for a debt written down before
+                if paid:
+                    await refresh_if_open("Debts", "Home", "Tools")
+                    await say_paid(paid)
+            except Exception as ex:
+                remember_problem("Debts and Money", ex)
             await asyncio.sleep(1.5)
             if build_gen["n"] == my_gen:
                 load_banner_ad()
@@ -10524,6 +10768,8 @@ async def build_ui(page: ft.Page):
                 app_active["value"] = False
                 if lock_state["hidden_at"] is None:
                     lock_state["hidden_at"] = time.time()
+                if office_ui["it"] is not None:
+                    asyncio.create_task(office_ui["it"].flush())
                 if draw_sound["music_playing"]:
                     draw_sound["resume_after"] = True
                     try:

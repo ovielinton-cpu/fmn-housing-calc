@@ -303,9 +303,127 @@ def debt_due(debt):
 
 
 def debts_in_order(debts):
-    """Open debts first, the nearest due date on top; settled ones last."""
+    """Open debts first, the nearest due date on top; paid ones last."""
     far = datetime.date.max
     return sorted(debts or [], key=lambda d: (debt_left(d) <= 0, debt_due(d) or far, str(d.get("created") or "")))
+
+
+# Words that say nothing about who paid or what for
+_PLAIN_WORDS = {
+    "pay", "paid", "payment", "send", "sent", "money", "the", "for", "and", "with", "from", "this", "that", "his", "her", "their", "your",
+    "transfer", "trf", "frm", "nip", "naira", "ngn", "debit", "credit", "alert", "account", "acct", "bank", "amount", "balance", "date", "time",
+    "via", "ref", "txn", "transaction", "plus", "own", "back", "owe", "owes", "owed", "lent", "borrowed", "borrow", "auto",
+    "mrs", "miss", "alhaji", "alhaja", "chief", "engr", "pastor", "mummy", "mama", "daddy", "papa", "baba", "uncle", "aunty", "auntie",
+    "brother", "sister", "bro", "sis", "oga", "boss", "madam", "friend"}
+
+
+def _words(text):
+    return {w for w in re.findall(r"[^\W_]+", str(text or "").lower()) if len(w) >= 3 and not w.isdigit() and w not in _PLAIN_WORDS}
+
+
+def entry_key(entry):
+    """What an entry in Money is known by. Its note and category may be changed later, so they are not in it."""
+    try:
+        amount = float(entry.get("amount") or 0)
+    except (TypeError, ValueError):
+        amount = 0.0
+    return f"{entry.get('date', '')}|{entry.get('time', '')}|{amount:.2f}|{entry.get('type', '')}"
+
+
+def _from_debts_page(entry, person):
+    """True for entries the Debts page wrote itself: they are already counted there."""
+    if entry.get("debt"):
+        return True
+    note = str(entry.get("note") or "")
+    return entry.get("category") in ("Borrowed", "Other") and note in (f"{person} paid back", f"Lent to {person}", f"Paid back {person}", f"Borrowed from {person}")
+
+
+def match_debts(debts, entries, details=None):
+    """Looks in Money for what settles a debt. Returns (paid, maybe).
+
+    paid: [(debt, entry)]: the same amount, and the name or the note you wrote with the debt is in the
+    entry. maybe: {debt id: entry}: only the amount or only the name is the same, so the app asks.
+    details: {entry_key: the full text of a bank alert}, for entries that came in just now.
+    Money that was there before the debt was written down never counts, and nothing counts twice."""
+    details = details or {}
+    used = {p.get("entry") for d in debts for p in d.get("payments") or [] if p.get("entry")}
+    paid, maybe = [], {}
+    for debt in debts_in_order(debts):
+        left = debt_left(debt)
+        if left <= 0:
+            continue
+        kind = "income" if debt.get("kind") == "owed_to_me" else "expense"
+        since, person = str(debt.get("created") or ""), str(debt.get("person") or "").strip()
+        names, notes = _words(person), _words(debt.get("note"))
+        no = set(debt.get("not_entries") or [])
+        best = None
+        for entry in entries or []:
+            if not isinstance(entry, dict) or entry.get("type") != kind or str(entry.get("date") or "") < since:
+                continue
+            key = entry_key(entry)
+            if key in used or key in no or _from_debts_page(entry, person):
+                continue
+            try:
+                same = abs(float(entry.get("amount") or 0) - left) < 1
+            except (TypeError, ValueError):
+                continue
+            text = f"{entry.get('note') or ''} {entry.get('alert') or ''} {details.get(key, '')}".lower()
+            words = _words(text)
+
+            def said(wanted):  # banks often write names without a space between them
+                return sum(1 for w in wanted if w in words or (len(w) >= 4 and w in text))
+            name, note = said(names), said(notes)
+            if same and (name or note):
+                score = 100 + 10 * name + note
+            elif same:
+                score = 20
+            elif name:
+                score = 10 + name
+            else:
+                continue
+            place = (score, str(entry.get("date") or ""), str(entry.get("time") or ""))
+            # The first payment that fits settles it; of the uncertain ones the newest is asked about.
+            if best is None or place[0] > best[0][0] or (place[0] == best[0][0] and (place[1:] < best[0][1:]) == (score >= 100)):
+                best = (place, entry, key)
+        if best and best[0][0] >= 100:
+            paid.append((debt, best[1]))
+            used.add(best[2])
+        elif best:
+            maybe[debt["id"]] = best[1]
+    maybe = {k: e for k, e in maybe.items() if entry_key(e) not in used}
+    return paid, maybe
+
+
+def pay_debt(debt, entry, sure=True):
+    """Writes money from Money down as a payment of this debt."""
+    amount = min(float(entry.get("amount") or 0), debt_left(debt))
+    if sure:
+        amount = debt_left(debt)  # the same amount, give or take a kobo
+    debt["payments"] = (debt.get("payments") or []) + [{
+        "date": str(entry.get("date") or "")[:10], "amount": round(amount, 2), "entry": entry_key(entry),
+        "from": re.sub(r"^\s*Auto:\s*", "", str(entry.get("alert") or entry.get("note") or ""))[:80],
+        "alert": bool(entry.get("alert") or str(entry.get("note") or "").startswith("Auto:"))}]
+
+
+def debts_follow_money(debts, entries, book, today):
+    """Takes payments out again whose entry was deleted or changed in Money. book: the profile that
+    is open (only its entries are here). Returns how many debts changed."""
+    keys, changed = {entry_key(e) for e in entries or [] if isinstance(e, dict)}, 0
+    fresh = (today - datetime.timedelta(days=60)).isoformat()
+    for debt in debts:
+        keep = [p for p in debt.get("payments") or []
+                if not p.get("entry") or p["entry"] in keys or str(p.get("book") or "") != str(book) or str(p.get("date") or "") < fresh]
+        if len(keep) != len(debt.get("payments") or []):
+            debt["payments"], changed = keep, changed + 1
+    return changed
+
+
+def debt_paid_on(debt):
+    """The day the last payment was made (for a debt that is paid), or None."""
+    try:
+        return max(datetime.date.fromisoformat(str(p.get("date") or "")) for p in debt.get("payments") or [])
+    except ValueError:
+        return None
 
 
 # ---------------------------------------------------------------------------

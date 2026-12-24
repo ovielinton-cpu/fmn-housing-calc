@@ -21,7 +21,7 @@ exclude = [
   ".git", ".github", ".gitignore", "__pycache__", "build_tools", "upload-keystore.jks",
   "flet.yaml", "requirements.txt", "privacy.html", "generator.html",
   "Screenshot_20261029_232828_com_android_chrome_ChromeTabbedActivity.jpg",
-  "assets/icon.png", "assets/icon_android.png", "assets/splash_android.png", "assets/background.png", "assets/logo.png", "assets/logo_bw.png",
+  "assets/icon.png", "assets/icon_android.png", "assets/splash_android.png", "assets/background.png", "assets/logo.png",
 ]
 
 # Ready-made Python files, so the phone doesn't have to translate the whole program (and every package)
