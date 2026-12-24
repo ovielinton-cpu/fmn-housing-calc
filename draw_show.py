@@ -98,8 +98,8 @@ class DrawShow:
 
     @staticmethod
     def at(x, y, wide, high, content=None, **more):
-        """Something in the middle of (x, y)."""
-        return ft.Container(content, left=x - wide / 2, top=y - high / 2, width=wide, height=high, **more)
+        """Something in the middle of (x, y), only to look at: a tap goes through it to what lies under it."""
+        return ft.Container(content, left=x - wide / 2, top=y - high / 2, width=wide, height=high, ignore_interactions=True, **more)
 
     def text(self, words, size, colour="white", weight=ft.FontWeight.W_800, **more):
         return ft.Text(words, size=size / self.big, color=colour, weight=weight, max_lines=1, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS, style=self.app.ON_SKY, **more)
@@ -198,14 +198,14 @@ class DrawShow:
         self.mark = self.at(g.cx, g.cy - g.R, g.ball + 12, g.ball + 12, border=ft.Border.all(2.4, GOLD), border_radius=(g.ball + 12) / 2, scale=0, animate_scale=go(0.4, CURVE.EASE_OUT_BACK))
         self.crown = self.at(g.cx, g.cy - g.R - g.ball / 2 - 24, 42, 47.7, self.picture("draw_crown.webp", 42, 47.7), offset=ft.Offset(0, -3), animate_offset=go(0.7, CURVE.BOUNCE_OUT), scale=0, animate_scale=go(0.25))
         # over everything: the one that was drawn
-        self.shade = ft.Container(left=0, top=0, right=0, bottom=0, bgcolor=ft.Colors.with_opacity(0.62, NIGHT), opacity=0, animate_opacity=go(0.25), visible=True)
+        self.shade = ft.Container(left=0, top=0, right=0, bottom=0, bgcolor=ft.Colors.with_opacity(0.62, NIGHT), opacity=0, animate_opacity=go(0.25), visible=True, ignore_interactions=True)
         self.rays = self.at(g.cx, g.by, g.R * 2.9, g.R * 2.9, self.picture("draw_rays.webp", g.R * 2.9), scale=0, rotate=0, animate_scale=go(0.35), animate_rotation=NOW)
         self.burst = self.at(g.cx, g.by, g.R * 3.1, g.R * 3.1, self.picture("draw_burst.webp", g.R * 3.1), scale=0, opacity=0, animate_scale=NOW, animate_opacity=NOW)
         self.star = self.at(g.cx, g.by, g.big, g.big, None, scale=0, offset=ft.Offset(0, 0), animate_scale=NOW, animate_offset=NOW)
         self.said = [self.text("", 34, weight=ft.FontWeight.W_900, text_align=ft.TextAlign.CENTER), self.text("", 17, GOLD, text_align=ft.TextAlign.CENTER), self.text("", 14, "#F1EAFB", ft.FontWeight.W_600, text_align=ft.TextAlign.CENTER)]
         said = min(2 * g.cx - 8, max(300.0, g.R * 2.7))
         self.words = ft.Container(ft.Column(self.said, spacing=1, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), left=g.cx - said / 2, width=said,
-                                  top=g.by + g.big / 2 + 6, scale=0, animate_scale=go(0.4, CURVE.EASE_OUT_BACK))
+                                  top=g.by + g.big / 2 + 6, scale=0, animate_scale=go(0.4, CURVE.EASE_OUT_BACK), ignore_interactions=True)
         # the words at the top
         self.ask = [self.text(f"{len(names)} names are in", 20, text_align=ft.TextAlign.CENTER), self.text("", 14, GOLD, ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER)]
         self.sound = app.round_button(ft.Icons.VOLUME_UP_ROUNDED if app.sound_on() else ft.Icons.VOLUME_OFF_ROUNDED, self.toggle_sound, "Sound on or off", GOLD)
@@ -692,7 +692,7 @@ class DrawShow:
                               ft.Container(card, height=tall) if tall < H - top - bottom - 330 else card] + buttons, spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH, alignment=ft.MainAxisAlignment.CENTER)
         front = ft.Container(page, left=(W - (W - 24 if g.lying else wide)) / 2, width=W - 24 if g.lying else wide, top=top + 6, bottom=bottom + 14)
         wide_c = max(W * 1.04, 430.0)
-        fall = [ft.Container(self.picture(f"draw_confetti_{n}.webp", wide_c, wide_c * 1194 / 860), left=(W - wide_c) / 2, top=0, width=wide_c, height=wide_c * 1194 / 860, offset=ft.Offset(0, -1.02), animate_offset=NOW)
+        fall = [ft.Container(self.picture(f"draw_confetti_{n}.webp", wide_c, wide_c * 1194 / 860), left=(W - wide_c) / 2, top=0, width=wide_c, height=wide_c * 1194 / 860, offset=ft.Offset(0, -1.02), animate_offset=NOW, ignore_interactions=True)  # the buttons answer while it falls
                 for n in ("far", "near")]
         self.galaxy.animate_scale, self.galaxy.scale = go(1.6, CURVE.EASE_IN_OUT), 1.5
         # (the same Stack as before, so that the sky and the galaxy just go on)
