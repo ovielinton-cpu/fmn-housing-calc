@@ -564,7 +564,6 @@ def picker_run():
         start(pkg, f"{name}_first", (12,))
         seed(pkg, o.base())
         start(pkg, f"{name}_home", (8,))
-        guarded(lambda: o.keys(pkg, name), "keys"); logs(f"{name}_keys")
         guarded(lambda: o.forgetful(pkg, name), "forgetful"); logs(f"{name}_forgetful")
 
 

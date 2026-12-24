@@ -456,7 +456,7 @@ def keys(pkg, name):
     notes(pkg, name + " form keys")
 
 
-def forgetful(pkg, name):
+def forgetful(pkg, name, kill=True):
     """A phone with little memory closes the app's screen while the phone's file list is in front."""
     section(f"{name}: the phone closes the screen while the file list is open")
     no_files_app(); sh("settings put global always_finish_activities 1; am always-finish-activities 1"); say("setting", sh("settings get global always_finish_activities"))
@@ -465,6 +465,8 @@ def forgetful(pkg, name):
     tap("Tools", exact=True); tap("Office and PDF", after=2.5) or (swipe_up(300) or tap("Office and PDF", after=2.5))
     adb("logcat", "-c")
     tap("Open a file", after=9); shot(f"{name}_forget_picker")
+    if kill:  # what a phone does that has no memory left
+        say("killed:", sh(f"kill -9 $(pidof {pkg})"), "now", sh(f"pidof {pkg}")); wait(2); shot(f"{name}_forget_killed")
     for _ in range(5):
         if find("Sales December"):
             break
@@ -477,8 +479,12 @@ def forgetful(pkg, name):
     with open(f"{OUT}/{name}_forget_logcat.txt", "w") as f:
         f.write("\n".join(l[:400] for l in raw.splitlines() if re.search(r"naira|flutter|flet|python|picker|documentsui|ActivityTaskManager|ActivityManager", l, re.I)))
     notes(pkg, name + " forget")
+    say("what the chooser kept:", sh(f"cat /data/data/{pkg}/shared_prefs/flutter_file_picker_lost_data.xml")[:600])
+    say("start of the notes:", " | ".join(l[:160] for l in app_notes(pkg)[:25]))
     section(f"{name}: and while saving")
     if tap("Save or send", after=2) and tap("Save to my phone", after=6):
+        if kill:
+            say("killed:", sh(f"kill -9 $(pidof {pkg})")); wait(2)
         (tap("SAVE", exact=True, after=4) or tap("Save", exact=True, after=4)); shot(f"{name}_forget_saved"); wait(5); shot(f"{name}_forget_saved_5s"); texts("after saving"); say(sh(f"ls -la {D} | grep -i december"))
     notes(pkg, name + " forget saving")
     sh("settings put global always_finish_activities 0; am always-finish-activities 0"); no_files_app()
