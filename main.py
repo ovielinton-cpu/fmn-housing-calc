@@ -6341,9 +6341,9 @@ async def build_ui(page: ft.Page):
                 def every_pot(count):
                     return fmt_money((active_group.get("contribution_amount") or 0) * count, 0) if active_group.get("contribution_amount") else ""
 
-                async def show_result(show, order, labels, when, again=None):
+                async def show_result(show, order, labels, shorts, when, again=None):
                     try:
-                        await show.result(active_group.get("name", "Ajo"), when, order, labels, every_pot(len(order)),
+                        await show.result(active_group.get("name", "Ajo"), when, order, labels, shorts, every_pot(len(order)),
                                           share=lambda e: share_ajo_order(active_group, when), again=again, done=close_draw_overlay)
                     except Exception as ex:  # the order is kept already: the Ajo page shows it
                         remember_problem("Result of the draw", ex)
@@ -6368,7 +6368,7 @@ async def build_ui(page: ft.Page):
                     async def again(e):
                         await run_the_draw(due_date)
 
-                    await show_result(show, order, labels, f"Drawn live on {when}", again)
+                    await show_result(show, order, labels, shorts, f"Drawn live on {when}", again)
 
                 async def reveal_manual_order(order, due_date):
                     plan, labels = plan_rounds(due_date, len(order))
@@ -6379,7 +6379,7 @@ async def build_ui(page: ft.Page):
                         await show.agreed(active_group.get("name", "Ajo"), f"{len(order)} members", order, labels, shorts)
                     except Exception as ex:
                         remember_problem("Ajo order", ex)
-                    await show_result(show, order, labels, "Agreed on " + datetime.datetime.now().strftime("%d %b %Y").lstrip("0"))
+                    await show_result(show, order, labels, shorts, "Agreed on " + datetime.datetime.now().strftime("%d %b %Y").lstrip("0"))
 
                 async def discard_setup(e):
                     async def do_discard(ev):
@@ -9015,18 +9015,20 @@ async def build_ui(page: ft.Page):
             )
 
         def share_ajo_order(group, when):
-            """The whole order in one picture, for the group's chat right after the draw."""
-            order = list(group.get("order") or [])
+            """The whole order in one picture, for the group's chat right after the draw. (Its letters are as large
+            for everybody, whatever size the phone uses: there has to be room for the names.)"""
+            order, big = list(group.get("order") or []), draw_stage["letters"]
             labels = [logic.ajo_round_label(group, i) for i in range(len(order))]
             each = float(group.get("contribution_amount") or 0)
             about = f"{len(order)} members" + (f"  ·  {fmt_money(each, 0)} each" if each else "")
             medals = {0: "#FFD54F", 1: "#DDE3EC", 2: "#E6A15C"}
-            rows = [ft.Row([ft.Container(ft.Text(str(i + 1), size=11, color=INK, weight=ft.FontWeight.W_900), width=24, height=24, border_radius=12, alignment=ft.Alignment(0, 0), bgcolor=medals.get(i, "#B79AE0")),
-                            ft.Text(name, color="white", size=14, weight=ft.FontWeight.BOLD, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                            ft.Text(labels[i], color=SOFT_TEXT, size=12)], spacing=8) for i, name in enumerate(order)]
-            children = [brand_header("Ajo order"), ft.Text(group.get("name", "Ajo"), color="white", size=20, weight=ft.FontWeight.BOLD), ft.Text(about, color="#FFD54F", size=12, weight=ft.FontWeight.BOLD)]
+            long_names = any(len(name) > 16 for name in order)
+            rows = [ft.Row([ft.Container(ft.Text(str(i + 1), size=11 / big, color=INK, weight=ft.FontWeight.W_900), width=24, height=24, border_radius=12, alignment=ft.Alignment(0, 0), bgcolor=medals.get(i, "#B79AE0")),
+                            ft.Text(name, color="white", size=14 / big, weight=ft.FontWeight.BOLD, expand=True, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
+                            ft.Text(logic.ajo_round_label(group, i, short=True) if long_names else labels[i], color=SOFT_TEXT, size=12 / big)], spacing=8) for i, name in enumerate(order)]
+            children = [brand_header("Ajo order"), ft.Text(group.get("name", "Ajo"), color="white", size=20 / big, weight=ft.FontWeight.BOLD), ft.Text(about, color="#FFD54F", size=12 / big, weight=ft.FontWeight.BOLD)]
             if each:
-                children.append(ft.Text(f"Each one collects {fmt_money(each * len(order), 0)}", color="white", size=13))
+                children.append(ft.Text(f"Each one collects {fmt_money(each * len(order), 0)}", color="white", size=13 / big))
             children += [ft.Container(ft.Column(rows, spacing=7, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE)),
                          ft.Text(f"{when} · from the Naira Finance Hub app", color=SOFT_TEXT, size=10)]
             plain = [("Naira Finance Hub", "brand"), ("Ajo order", "sub"), ("", "gap"), (group.get("name", "Ajo"), "title"), (about.replace("  ", " "), "gold")]
