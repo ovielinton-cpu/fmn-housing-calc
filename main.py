@@ -6072,7 +6072,6 @@ async def build_ui(page: ft.Page):
             pdf.ln(4)
 
             order = group.get("order", [])
-            due_day = group.get("due_day", "")
 
             if order:
                 pdf.set_font(PF, "B", 12)
@@ -6081,7 +6080,8 @@ async def build_ui(page: ft.Page):
                 for i, name in enumerate(order):
                     safe_name = _san(name)
                     month_str = logic.ajo_round_label(group, i)
-                    due_str = f" (due by the {due_day})" if due_day and group.get("every", "month") == "month" else ""
+                    due = logic.ajo_due_date(group, i) if group.get("every", "month") == "month" else None
+                    due_str = f", due {due.day} {due.strftime('%b')}" if due else ""
                     pdf.cell(0, 6, f"{i + 1}. {safe_name} - {month_str}{due_str}", ln=True)
                 pdf.ln(4)
 
@@ -10567,9 +10567,10 @@ async def build_ui(page: ft.Page):
 
         async def close_draw_overlay(e=None):
             """The show is over: back to the page of the group."""
-            if not ajo_draw_overlay_container.visible:
+            if ajo_draw_overlay_container.visible:
+                await end_draw()
+            elif e is not None:
                 return  # a second tap
-            await end_draw()
             await refresh_ajo_ui()
             await to_page_top()
             redraw()
