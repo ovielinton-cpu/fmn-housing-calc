@@ -480,6 +480,66 @@ def ajo_member_leaves(group, number):
     return True
 
 
+def ajo_member(group, name):
+    """What there is to say about a member: {round, state ("now", "later", "collected", "skipped"), amount, date,
+    paid, of (earlier rounds paid, and how many there were), late (of them, after the round), owes, owes_for,
+    now (paid for the running round? None for the one who collects)}."""
+    order, current = group.get("order") or [], group.get("current_round", 1)
+    number = order.index(name) + 1 if name in order else 0
+    over = ajo_round_over(group, number) if number and number < current else None
+    out = {"round": number, "state": "later" if number > current else "now", "amount": ajo_each(group) * len(order), "date": "", "paid": 0, "of": 0, "late": 0, "owes": 0.0, "owes_for": [], "now": None}
+    if number < current:
+        skipped = over is None or ajo_skipped(over, ajo_each(group))
+        out.update(state="skipped" if skipped else "collected", date=(over or {}).get("date", ""))
+        if not skipped:
+            out["amount"] = float(over.get("amount") or 0)
+    for h in ajo_rounds_over(group)[0]:
+        if h.get("collector") != name:
+            out["of"] += 1
+            if name in (h.get("unpaid") or []):
+                out["owes"] += ajo_each(group)
+                out["owes_for"].append(h.get("round"))
+            else:
+                out["paid"] += 1
+                out["late"] += any(q.get("member") == name for q in h.get("paid_late") or [])
+    if current <= len(order) and number != current:
+        out["now"] = bool((group.get("payments") or {}).get(str(current), {}).get(name))
+    return out
+
+
+def ajo_rename(group, old, new):
+    """Another name for a member, everywhere in the group. False when somebody has that name already."""
+    new = " ".join(str(new).split())
+    everybody = set(group.get("members") or []) | set(group.get("order") or [])
+    if not new or old not in everybody or any(m != old and m.lower() == new.lower() for m in everybody):
+        return False
+
+    def name(m):
+        return new if m == old else m
+
+    def rounds(history):
+        for h in history or []:
+            if isinstance(h, dict):
+                h["collector"] = name(h.get("collector"))
+                if h.get("unpaid"):
+                    h["unpaid"] = [name(m) for m in h["unpaid"]]
+                for q in h.get("paid_late") or []:
+                    q["member"] = name(q.get("member"))
+    for part in [group] + [c for c in group.get("past_cycles") or [] if isinstance(c, dict)]:
+        for key in ("members", "order"):
+            if part.get(key):
+                part[key] = [name(m) for m in part[key]]
+        rounds(part.get("history"))
+    group["payments"] = {n: {name(m): v for m, v in ticks.items()} for n, ticks in (group.get("payments") or {}).items()}
+    if group.get("paid_ahead"):
+        group["paid_ahead"] = {name(k): [name(m) for m in who] for k, who in group["paid_ahead"].items()}
+    if group.get("planets"):
+        group["planets"] = {name(m): k for m, k in group["planets"].items()}
+    for r in group.get("by_money") or []:
+        r["who"] = [[n, name(m)] for n, m in r.get("who") or []]
+    return True
+
+
 def ajo_new_cycle(group):
     """The cycle that is over moves to the past ones, and the group is ready for new names and a new order."""
     group.setdefault("past_cycles", []).append({"history": list(group.get("history") or []), "order": list(group.get("order") or []), "contribution_amount": group.get("contribution_amount", 0)})
