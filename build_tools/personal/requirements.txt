@@ -5,3 +5,4 @@ flet-audio==1.1.4
 flet-notifications==1.1.4
 flet-local-auth==1.1.4
 fpdf2
+pypdf==7.4.2

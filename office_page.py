@@ -1,4 +1,4 @@
-"""The "Office files" pages: your Excel, Word and PowerPoint files, and one open file to read and change.
+"""The "Office files" pages: your Excel, Word, PowerPoint and PDF files, and one open file to read and change.
 
 main.py loads this only when the page is opened for the first time, so the app itself opens as fast
 as before. The app works on its own copy of a file: every change is kept there at once, and the file
@@ -6,6 +6,7 @@ goes back to the phone, or to somebody else, when you say so.
 """
 import asyncio
 import datetime
+import io
 import json
 import os
 import shutil
@@ -16,16 +17,17 @@ import flet as ft
 import flet.canvas as cv
 
 import office_files as office
+from pdf_page import PdfFile, PdfPart
 
 BLOCK = 10                                     # rows of a sheet that are drawn together
 WINDOW = 60                                    # rows or paragraphs put on the screen at a time
 KEEP = 20                                      # unchanged copies kept in the app
 LOOKS = {"excel": ("Excel", ft.Icons.TABLE_CHART_ROUNDED, "#66BB6A"), "word": ("Word", ft.Icons.DESCRIPTION_ROUNDED, "#64B5F6"),
-         "slides": ("PowerPoint", ft.Icons.SLIDESHOW_ROUNDED, "#FF8A65")}
+         "slides": ("PowerPoint", ft.Icons.SLIDESHOW_ROUNDED, "#FF8A65"), "pdf": ("PDF", ft.Icons.PICTURE_AS_PDF_ROUNDED, "#EF5350")}
 _DOC = "application/vnd.openxmlformats-officedocument."
 MIME = {"xlsx": _DOC + "spreadsheetml.sheet", "docx": _DOC + "wordprocessingml.document", "pptx": _DOC + "presentationml.presentation",
-        "csv": "text/csv", "tsv": "text/tab-separated-values"}
-EXTENSIONS = ["xlsx", "xlsm", "xls", "csv", "docx", "docm", "doc", "pptx", "pptm", "ppt"]
+        "csv": "text/csv", "tsv": "text/tab-separated-values", "pdf": "application/pdf"}
+EXTENSIONS = ["pdf", "xlsx", "xlsm", "xls", "csv", "docx", "docm", "doc", "pptx", "pptm", "ppt"]
 
 
 # ---- colours that can be read, on white paper and on night paper
@@ -66,17 +68,18 @@ def file_size(n):
     return f"{n / 1048576:.1f} MB" if n >= 1048576 else f"{max(1, round(n / 1024))} KB"
 
 
-class OfficePages:
+class OfficePages(PdfPart):
     def __init__(self, app):
         self.app = app                       # the parts of main.py this page needs
         self.list_body, self.file_body = app.list_body, app.file_body
         self.doc = self.entry = self.kind = None
         self.lock = asyncio.Lock()
-        self.unsaved, self.saver, self.trouble = False, None, False
+        self.unsaved, self.saver, self.trouble, self.painter = False, None, False, None
         self.sel = None                      # (row, column) of the cell, or the paragraph, being looked at
         self.before = ""                     # what stood there before you typed
         self.first, self.count = 0, WINDOW   # what part of the file is on the screen
         self.blocks, self.views, self.paper = [], {}, None
+        self.pics, self.waiting, self.rooms = {}, [], {}   # pictures ready for the screen, places that wait for one, how wide each paragraph is
         self.big, self.was_low = 1.0, False   # how large the phone's letters are set (1 is normal); lying on its side
         self._make_bar()
 
@@ -157,8 +160,8 @@ class OfficePages:
                                     ft.IconButton(icon=ft.Icons.MORE_VERT_ROUNDED, icon_color=app.SOFT_TEXT, icon_size=20, tooltip="More for this file", on_click=more())))
         self.list_body.controls = [
             app.panel([
-                app.panel_title("Read and change Office files"),
-                ft.Text("Excel, Word, PowerPoint and .csv files from your phone, WhatsApp or Google Drive.", size=13, color=app.SOFT_TEXT),
+                app.panel_title("Read and change your files"),
+                ft.Text("PDF, Word, Excel, PowerPoint and .csv files from your phone, WhatsApp or Google Drive.", size=13, color=app.SOFT_TEXT),
                 app.gold_button("Open a file", ft.Icons.FOLDER_OPEN_ROUNDED, self.pick),
                 ft.Row([self._quiet_button("New Excel sheet", ft.Icons.TABLE_CHART_ROUNDED, "#66BB6A", self.maker("excel")),
                         self._quiet_button("New Word file", ft.Icons.DESCRIPTION_ROUNDED, "#64B5F6", self.maker("word"))], spacing=8),
@@ -271,7 +274,7 @@ class OfficePages:
         app = self.app
         kinds = {} if everything else {"file_type": ft.FilePickerFileType.CUSTOM, "allowed_extensions": EXTENSIONS}
         try:
-            result = await app.pick_files(dialog_title="Open an Office file", allow_multiple=False, with_data=bool(app.page.web), **kinds)
+            result = await app.pick_files(dialog_title="Open a file", allow_multiple=False, with_data=bool(app.page.web), **kinds)
         except Exception as ex:
             app.remember_problem("Office file chooser", ex)
             app.snack("The phone's file list did not open. Please try again.", color="#C62828")
@@ -311,12 +314,34 @@ class OfficePages:
                                        actions=[ft.TextButton("OK", on_click=lambda e: app.page.pop_dialog(), style=ft.ButtonStyle(color=app.PURPLE_TEXT))]))
         app.redraw()
 
-    async def take_in(self, data, name, new=False):
+    def ask_password(self, data, name, why):
+        """A PDF that is locked: the password opens it."""
+        app = self.app
+        field = app.dlg_field(label="Password", password=True, can_reveal_password=True, autofocus=True)
+
+        async def go(e):
+            if not field.value or field.disabled:
+                return
+            field.disabled = True
+            app.page.pop_dialog()
+            app.redraw()
+            await self.take_in(data, name, password=field.value)
+        field.on_submit = go
+        app.show_dialog(ft.AlertDialog(modal=True, bgcolor="#FFFFFF", title=ft.Text("This PDF is locked", color=app.PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                                       content=ft.Column([ft.Text(why, color=app.DARK_TEXT), field, ft.Text("The app keeps an open copy, so you type it only once.", size=12, color="#666666")], tight=True, spacing=10),
+                                       actions=[ft.TextButton("Cancel", on_click=lambda e: app.page.pop_dialog(), style=ft.ButtonStyle(color=app.PURPLE_TEXT)),
+                                                ft.TextButton("Open", on_click=go, style=ft.ButtonStyle(color=app.PURPLE_TEXT))]))
+        app.redraw()
+
+    async def take_in(self, data, name, new=False, password=""):
         """A file from the phone: the app keeps its own copy and opens it."""
         app = self.app
-        app.snack(f"Opening {name}...", seconds=2) if len(data) > 400_000 else None
+        app.snack(f"Opening {name}...", seconds=2) if len(data) > 400_000 or password else None
         try:
-            doc = await asyncio.to_thread(self._open, data, name)
+            doc = await asyncio.to_thread(self._open, data, name, password)
+        except office.NeedsPassword as ex:
+            self.ask_password(data, name, "Type its password to open it." if not password else str(ex))
+            return
         except office.OfficeError as ex:
             self.explain("This file can't be opened", str(ex))
             return
@@ -324,12 +349,14 @@ class OfficePages:
             app.remember_problem("Office file", ex, name)
             self.explain("This file can't be opened", "Something in it is not understood by the app. It is not changed.")
             return
+        if doc.kind == "pdf":
+            data = doc.data  # without the password, or repaired
         entries = await self.load()
         for e in entries:  # the same file again: go on with the copy that is here
             if e["name"] == name and not e.get("changed") and e.get("size") == len(data) and os.path.exists(self.path(e)) and await asyncio.to_thread(self._read_file, self.path(e)) == data:
                 await self.open_entry(e, doc)
                 return
-        entry = {"id": uuid.uuid4().hex[:12], "name": name, "kind": office.KINDS.get(office.ending(name)) or ("slides" if getattr(doc, "slides", False) else "word" if doc.kind == "paper" else "excel"),
+        entry = {"id": uuid.uuid4().hex[:12], "name": name, "kind": office.KINDS.get(office.ending(name)) or ("pdf" if doc.kind == "pdf" else "slides" if getattr(doc, "slides", False) else "word" if doc.kind == "paper" else "excel"),
                  "size": len(data), "opened": datetime.datetime.now().isoformat(timespec="seconds"), "changed": ""}
         try:
             await asyncio.to_thread(self._write_file, self.path(entry), data)
@@ -347,8 +374,9 @@ class OfficePages:
             await (self.select(1, 1) if doc.kind == "table" else self.select_para(doc.paras[doc.body][0]))
             await self._focus()
 
-    @staticmethod
-    def _open(data, name):
+    def _open(self, data, name, password=""):
+        if b"%PDF-" in data[:1024]:
+            return PdfFile(data, password, self.app.pdf_fonts)
         doc = office.open_file(data, name)
         if doc.kind == "table":
             doc.open_sheet()
@@ -367,10 +395,18 @@ class OfficePages:
         await self.leave()
         entry["opened"] = datetime.datetime.now().isoformat(timespec="seconds")
         await self.update_entry(entry)
+        if self.kind == "pdf" and self.doc is not None and self.doc is not doc:
+            asyncio.get_running_loop().run_in_executor(None, self.doc.close)
         self.doc, self.entry, self.kind = doc, entry, doc.kind
+        self.pics, self.waiting = {}, []
+        if self.kind == "pdf":
+            self._pdf_start()
         self.sel, self.before, self.first, self.count, self.unsaved = None, "", 0, WINDOW, False
         self.field.value = ""
         await app.open_page("Office file")
+        self._changed_look()  # the name at the top, when another file was open
+        if self.kind == "pdf":
+            asyncio.create_task(self.pdf_get_ready())
 
     # ---------------------------------------------------------------- page two: the open file
     async def refresh_file(self):
@@ -386,7 +422,7 @@ class OfficePages:
     def build(self):
         """The whole view: the sheets, the paper and the bar for typing."""
         self.was_low = self.low
-        view = self._table_view() if self.kind == "table" else self._paper_view()
+        view = self._table_view() if self.kind == "table" else self._pdf_view() if self.kind == "pdf" else self._paper_view()
         self.paint_bar()
         tabs = [self.tabs] if self.kind == "table" and len(self.doc.shown) > 1 and not self.low and self._paint_tabs() else []
         self.file_body.controls = tabs + [view, self.bar] + ([self.file_probe] if self.kind == "table" else [])
@@ -431,7 +467,7 @@ class OfficePages:
 
     def on_turn(self):
         """The phone was turned: lay the page out again for its new shape."""
-        if self.doc is not None and self.low != self.was_low:
+        if self.doc is not None and (self.low != self.was_low or self.kind == "pdf"):
             self.build()
             self.app.refresh(self.file_body)
 
@@ -450,6 +486,10 @@ class OfficePages:
                 return ft.TextButton(content=ft.Row([ft.Icon(icon, color=app.GOLD, size=18), ft.Text(text, color=app.GOLD, size=13, weight=ft.FontWeight.BOLD)], spacing=5, tight=True),
                                      on_click=handler, style=ft.ButtonStyle(padding=ft.Padding(left=8, right=8, top=0, bottom=0)))
             hint = "Tap a cell to read or change it" if self.kind == "table" else "Tap the words you want to change"
+            if self.kind == "pdf":
+                self.quiet_row.controls = self.pdf_bar(small)
+                self.bar.content = self.quiet_row
+                return
             tabs = self.low and self.kind == "table" and len(doc.shown) > 1
             if tabs:
                 self._paint_tabs()
@@ -471,11 +511,17 @@ class OfficePages:
                 words[0] += " = " + (doc.text(r, c) or "nothing")
             self.where.value = "  ·  ".join(words)
             long = "\n" in self.before or len(self.before) > 34
+        elif self.kind == "pdf":
+            if self.moving:
+                self.bar.content = self._pdf_move_row()
+                return
+            self.where.value, long = self.pdf_where(), True
         else:
             self.where.value = "Enter starts a new line" if not self.before else "Your changes keep the look of the words"
             long = True
+        self.next_button.visible = self.kind != "pdf"
         self.next_button.content.icon = ft.Icons.ARROW_FORWARD_ROUNDED if self.kind == "table" else ft.Icons.KEYBOARD_RETURN_ROUNDED
-        self.field.multiline, self.field.min_lines, self.field.max_lines = long, 1, (3 if self.low else 7 if self.kind == "paper" else 4) if long else 1
+        self.field.multiline, self.field.min_lines, self.field.max_lines = long, 1, (3 if self.low else 7 if self.kind == "paper" else 5 if self.kind == "pdf" else 4) if long else 1
         self.bar.content = self._typing_row()
 
     async def unselect(self, e=None):
@@ -556,6 +602,8 @@ class OfficePages:
 
     async def commit(self):
         """Puts what was typed into the file. False when it could not be done."""
+        if self.kind == "pdf":
+            return await self.pdf_commit()
         if self.sel is None or (self.field.value or "") == self.before:
             return True
         text = self.field.value or ""
@@ -645,6 +693,14 @@ class OfficePages:
         if self.doc is None or not self.doc.can_undo:
             return
         self.field.value = self.before
+        if self.kind == "pdf":
+            page = {}
+
+            def work():
+                page["n"] = self.doc.undo()
+            if await self.change(work) is not None:
+                await self.pdf_undone(page["n"])
+            return
         sheet = self.doc.current if self.kind == "table" else None
         back = await self.change(self.doc.undo)
         if back is None:
@@ -872,6 +928,8 @@ class OfficePages:
                 if rows & set(b["rows"]):
                     b["stack"].controls = self._draw(b["rows"])
                     self.app.refresh(b["stack"])
+        elif self.kind == "pdf":
+            self._pdf_frames()
         else:
             for s in spots:
                 if s:
@@ -945,6 +1003,8 @@ class OfficePages:
 
     def on_keyboard(self, open_now):
         """The keyboard takes half of the screen: bring the cell you type in back into view."""
+        if open_now and self.kind == "pdf":
+            self.pdf_keyboard()
         if open_now and self.kind == "table" and self.sel and self.doc:
             r, c = self.sel
             k = next((i for i, rr in enumerate(rr for b in self.blocks for rr in b["rows"] if rr > min(self.grid.frozen[0], 5)) if rr == r), None)
@@ -1042,18 +1102,18 @@ class OfficePages:
         count = self.count if not doc.slides else max(size, self.count // 5)
         self.first = max(0, min(self.first, len(groups) - 1))
         part = groups[self.first:self.first + count]
-        items = []
+        self.waiting, room, items = [], (self.app.page.width or 400) - 44, []
         if self.first:
             items.append(self._paper_more("Show what comes before", self._earlier))
         for i, group in enumerate(part):
             if doc.slides:
-                kids = [ft.Text(group[0].title, size=12, color=self.sheet["head_ink"], weight=ft.FontWeight.BOLD)] + [self._block_view(b) for b in group[1:]]
+                kids = [ft.Text(group[0].title, size=12, color=self.sheet["head_ink"], weight=ft.FontWeight.BOLD)] + [self._block_view(b, room) for b in group[1:]]
                 if len(kids) == 1:
                     kids.append(ft.Text("No words on this slide.", size=13, color=self.sheet["head_ink"], italic=True))
                 items.append(ft.Container(ft.Column(kids, spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), bgcolor=self.sheet["paper"], border_radius=14,
                                           padding=ft.Padding(left=14, right=14, top=10, bottom=14), margin=ft.Margin(left=0, right=0, top=0, bottom=10)))
             else:
-                items.append(ft.Container(self._block_view(group[0]), bgcolor=self.sheet["paper"],
+                items.append(ft.Container(self._block_view(group[0], room), bgcolor=self.sheet["paper"],
                                           padding=ft.Padding(left=14, right=14, top=14 if i == 0 else 0, bottom=0)))
         left = len(groups) - self.first - len(part)
         if left <= 0 and not doc.slides:
@@ -1064,32 +1124,110 @@ class OfficePages:
             items.append(ft.Container(ft.Text(self._left_out(), size=12, color=self.sheet["head_ink"] if not doc.slides else self.app.SOFT_TEXT),
                                       bgcolor=None if doc.slides else self.sheet["paper"], padding=ft.Padding(left=14, right=14, top=14, bottom=14)))
         self.rows_list = ft.ListView(items, expand=True, spacing=0, padding=0)
+        self._start_pictures()
         return ft.Container(self.rows_list, expand=True, bgcolor=None if doc.slides else self.sheet["paper"], border_radius=14, clip_behavior=ft.ClipBehavior.ANTI_ALIAS)
 
     def _paper_more(self, text, handler):
         return ft.Container(ft.TextButton(content=ft.Text(text, color=self.app.GOLD if self.doc.slides else self.sheet["head_ink"], weight=ft.FontWeight.BOLD, size=13), on_click=handler), padding=8)
 
-    def _block_view(self, block):
+    # ---- the pictures between the words
+    @staticmethod
+    def _made_ready(doc, part):
+        """A picture from the file, small enough for a phone: (bytes, width, height, see-through). None: it can't be shown."""
+        try:
+            from PIL import Image, ImageOps
+            data = doc.package.read(part)
+            with Image.open(io.BytesIO(data)) as im:
+                w, h = im.size
+                if w * h > 80_000_000:
+                    return None
+                clear = im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info
+                if len(data) < 250_000 and max(w, h) <= 1600 and im.format in ("PNG", "JPEG", "GIF", "WEBP", "BMP"):
+                    return (data, h, w, clear) if im.getexif().get(274, 1) in (5, 6, 7, 8) else (data, w, h, clear)
+                im.draft("RGB", (1100, 1100))
+                small = ImageOps.exif_transpose(im)
+                small.thumbnail((1100, 1500))
+                out = io.BytesIO()
+                small.convert("RGBA" if clear else "RGB").save(out, "PNG" if clear else "JPEG", quality=86)
+                return out.getvalue(), *small.size, clear
+        except Exception:  # a kind of picture that only Windows can draw
+            return None
+
+    def _picture(self, image, room):
+        """The place of a picture. The picture comes a moment after the words, so a file opens at once."""
+        holder = ft.Container(bgcolor=self.sheet["head"], border_radius=3, clip_behavior=ft.ClipBehavior.HARD_EDGE)
+        part, cx, cy = image
+        wide = (room * min(1, cx / self.doc.wide * 1.6) if self.doc.slides else min(room, cx / 9525)) if cx else 0
+        holder.width, holder.height = max(8, wide or room * 0.6), min(560, max(1, (wide or room * 0.6) * (cy / cx if cx and cy else 0.6)))
+        if part in self.pics:
+            self._fill(holder, image, room)
+        else:
+            self.waiting.append((holder, image, room))
+        return ft.Row([holder], alignment=ft.MainAxisAlignment.START)
+
+    def _fill(self, holder, image, room):
+        ready = self.pics.get(image[0])
+        if ready is None:
+            holder.content, holder.bgcolor, holder.height, holder.width = self._picture_words("A picture stands here"), None, None, min(room, 220)
+            return
+        data, w, h, clear = ready
+        _part, cx, cy = image
+        wide = max(8, holder.width if cx else min(room, w))
+        shape = h / max(1, w)
+        if cx and cy and not 1 / 8 < (cy / cx) / shape < 8:
+            shape = cy / cx  # a dot that is stretched into a line
+        high = max(1, wide * shape)
+        if high > 560:
+            wide, high = wide * 560 / high, 560
+        holder.width, holder.height, holder.bgcolor = wide, high, "#F6F3FA" if clear and self.night else None
+        holder.content = ft.Image(src=data, width=wide, height=high, fit=ft.BoxFit.FILL, cache_width=round(min(1400, max(16, wide * 3))) if w > wide * 3 else None)
+
+    def _picture_words(self, text):
+        return ft.Row([ft.Icon(ft.Icons.IMAGE_OUTLINED, size=16, color=self.sheet["head_ink"]), ft.Text(text, size=12, color=self.sheet["head_ink"], italic=True)], spacing=6, tight=True)
+
+    def _start_pictures(self):
+        if self.waiting and (self.painter is None or self.painter.done()):
+            self.painter = asyncio.create_task(self._bring_pictures())
+
+    async def _bring_pictures(self):
+        while self.waiting:
+            doc, (holder, image, room) = self.doc, self.waiting.pop(0)
+            if image[0] not in self.pics:
+                async with self.lock:
+                    ready = await asyncio.to_thread(self._made_ready, doc, image[0])
+                if self.doc is not doc:
+                    continue
+                while len(self.pics) > 50:
+                    self.pics.pop(next(iter(self.pics)))
+                self.pics[image[0]] = ready
+            self._fill(holder, image, room)
+            self.app.refresh(holder)
+
+    def _block_view(self, block, room):
         if block.kind == "head":
             return ft.Container(ft.Row([ft.Text(block.title, size=12, color=self.sheet["head_ink"], weight=ft.FontWeight.BOLD), ft.Container(height=1, bgcolor=self.sheet["line"], expand=True)],
                                        spacing=8), padding=ft.Padding(left=0, right=0, top=10, bottom=6))
         if block.kind == "text":
-            return self._para_view(block.para)
+            return self._para_view(block.para, room)
+        if block.kind == "picture":
+            return ft.Container(self._picture(block.image, room), padding=ft.Padding(left=4, right=4, top=6, bottom=4))
         wide = max((len(row) for row in block.rows), default=1)
+        across = wide * 104 if wide > 4 else room
         lines = []
         for row in block.rows:
             weights = block.widths if len(block.widths) == len(row) and min(block.widths, default=0) > 0 else [1] * len(row)
             top = max(weights)
-            lines.append(ft.Row([ft.Container(ft.Column([self._para_view(p) for p in cell], spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+            lines.append(ft.Row([ft.Container(ft.Column([self._para_view(p, max(24, across * w / max(1, sum(weights)) - 21)) for p in cell], spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
                                               padding=ft.Padding(left=6, right=6, top=4, bottom=4), expand=max(1, round(w * 100 / top)), border=ft.Border.all(0.6, self.sheet["line"]))
                                  for cell, w in zip(row, weights)], spacing=0, vertical_alignment=ft.CrossAxisAlignment.STRETCH, intrinsic_height=True))
         table = ft.Column(lines, spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         if wide > 4:  # too narrow for a phone: slide it sideways
-            table = ft.Row([ft.Container(table, width=wide * 104)], scroll=ft.ScrollMode.AUTO)
+            table = ft.Row([ft.Container(table, width=across)], scroll=ft.ScrollMode.AUTO)
         return ft.Container(table, padding=ft.Padding(left=0, right=0, top=6, bottom=8))
 
-    def _para_view(self, para):
+    def _para_view(self, para, room):
         key = (para.part, para.n)
+        self.rooms[key] = room
 
         async def tap(e):
             await self.select_para(self.doc.paras[key[0]][key[1]], focus=self.sel == key)
@@ -1112,9 +1250,12 @@ class OfficePages:
             spans.append(ft.TextSpan(words, ft.TextStyle(size=size, weight=ft.FontWeight.BOLD if bold else None, italic=bool(run.italic) or None, bgcolor=run.mark,
                                                          decoration=lines[0] if lines else None, color=readable(run.ink, run.mark or paper, look["ink"]))))
         extra = []
-        if para.pictures:
-            extra.append(ft.Row([ft.Icon(ft.Icons.IMAGE_OUTLINED, size=16, color=look["head_ink"]),
-                                 ft.Text("A picture stands here" if para.pictures == 1 else f"{para.pictures} pictures stand here", size=12, color=look["head_ink"], italic=True)], spacing=6, tight=True))
+        for image in para.images:
+            extra.append(self._picture(image, self.rooms.get((para.part, para.n), 300) - 8))
+            extra[-1].alignment = {"center": ft.MainAxisAlignment.CENTER, "right": ft.MainAxisAlignment.END, "end": ft.MainAxisAlignment.END}.get(para.align, ft.MainAxisAlignment.START)
+        rest = para.pictures - len(para.images)
+        if rest > 0:
+            extra.append(self._picture_words("A picture or chart stands here" if rest == 1 else f"{rest} pictures or charts stand here"))
         side = {"center": ft.TextAlign.CENTER, "right": ft.TextAlign.RIGHT, "end": ft.TextAlign.RIGHT, "both": ft.TextAlign.LEFT}.get(para.align, ft.TextAlign.LEFT)
         text = ft.Text(spans=spans, size=14.5, color=look["ink"], text_align=side, style=ft.TextStyle(height=1.35)) if spans else (ft.Container(height=0 if extra else 18))
         label = para.label or ("•" if para.bullet and spans and not para.title else "")
@@ -1134,6 +1275,7 @@ class OfficePages:
             view.content = self._para_words(paras[key[1]])
             view.bgcolor = self.sheet["mark"] if self.sel == key else None
             self.app.refresh(view)
+            self._start_pictures()
 
     async def select_para(self, para, focus=False):
         key, old = (para.part, para.n), self.sel
@@ -1156,6 +1298,9 @@ class OfficePages:
         """More for the cell, or for the paragraph."""
         app, doc = self.app, self.doc
         if self.sel is None:
+            return
+        if self.kind == "pdf":
+            await self.pdf_menu()
             return
 
         async def copy(ev):
@@ -1275,7 +1420,7 @@ class OfficePages:
     async def find(self, e=None):
         """Looks for words; in a document they can be changed everywhere at once."""
         app, doc = self.app, self.doc
-        if not await self.commit():
+        if self.kind == "pdf" and not await self._pdf_ready() or not await self.commit():
             return
         words = app.dlg_field(label="Find", autofocus=True, max_length=60)
         new = app.dlg_field(label="Change it to", max_length=200)
@@ -1286,6 +1431,9 @@ class OfficePages:
             text = (words.value or "").strip()
             if not text:
                 return
+            if self.kind == "pdf" and len(doc.sizes) > 8:
+                message.visible, message.value = True, "Looking..."
+                app.redraw()
             async with self.lock:
                 hits = await asyncio.to_thread(doc.find, text, 60)
             message.visible = True
@@ -1328,12 +1476,17 @@ class OfficePages:
             s, r, c = hit
             head, line = office.cell_name(r, c) + (f", {doc.sheets[s]}" if len(doc.shown) > 1 else ""), doc.text(r, c, s)
         else:
+            if self.kind == "pdf":
+                page, hit = hit
             text = hit.text.replace("\n", " ").replace("\t", " ")
             at = max(0, text.lower().find(words.lower()) - 14)
-            head, line = (doc.titles[hit.part] or ""), ("..." if at else "") + text[at:at + 70]
+            head, line = f"Page {page + 1}" if self.kind == "pdf" else doc.titles[hit.part] or "", ("..." if at else "") + text[at:at + 70]
 
         async def go(e):
             app.page.pop_dialog()
+            if self.kind == "pdf":
+                await self.pdf_show(page, hit)
+                return
             if self.kind == "table":
                 if s != doc.current:
                     async with self.lock:
@@ -1358,7 +1511,8 @@ class OfficePages:
         if package is None:
             return ""
         names = list(package.names)
-        pictures = sum(1 for n in names if "/media/" in n)
+        shown = self.doc.images() if self.kind == "paper" else set()
+        pictures = sum(1 for n in names if "/media/" in n and n not in shown)
         charts = sum(1 for n in names if "/charts/chart" in n and n.endswith(".xml"))
         words = [f"{n} {one if n == 1 else one + 's'}" for n, one in ((pictures, "picture"), (charts, "chart")) if n]
         if not words:
