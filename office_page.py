@@ -5,6 +5,7 @@ as before. The app works on its own copy of a file: every change is kept there a
 goes back to the phone, or to somebody else, when you say so.
 """
 import asyncio
+import colorsys
 import datetime
 import io
 import json
@@ -18,6 +19,7 @@ import flet.canvas as cv
 
 import office_files as office
 from pdf_page import PdfFile, PdfPart
+from zoom_view import ZoomView
 
 BLOCK = 10                                     # rows of a sheet that are drawn together
 WINDOW = 60                                    # rows or paragraphs put on the screen at a time
@@ -58,6 +60,19 @@ def readable(ink, paper, usual):
     return ink
 
 
+def night_fill(colour, paper):
+    """The colour of a cell, for the night: white paper becomes night paper, light colours become deep ones. Dark
+    and strong colours stay as they are. (Before, a file with white cells was half white and half dark at night.)"""
+    r, g, b = (int(colour[i:i + 2], 16) for i in (1, 3, 5))
+    hue, light, strong = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+    if max(r, g, b) - min(r, g, b) < 14:                       # white and the greys
+        return paper if light > 0.97 else _mix(paper, "#FFFFFF", 0.05 + (1 - light) * 0.8) if light > 0.6 else colour
+    if light <= 0.6 and _light(colour) <= 0.5:
+        return colour
+    light = 0.30 if light <= 0.6 else 0.52 - 0.36 * light      # the lighter the paper by day, the deeper at night
+    return "#" + "".join(f"{round(c * 255):02X}" for c in colorsys.hls_to_rgb(hue, light, min(0.70, strong * 0.75 + 0.05)))
+
+
 def text_width(text, bold=False):
     """About how wide a line of text is in the sheet."""
     wide = sum(4.0 if ch in "il.,:;|'!()[] " else 8.7 if ch.isupper() or ch in "₦mwMW%@" else 7.4 for ch in text)
@@ -81,6 +96,7 @@ class OfficePages(PdfPart):
         self.blocks, self.views, self.paper = [], {}, None
         self.pics, self.waiting, self.rooms = {}, [], {}   # pictures ready for the screen, places that wait for one, how wide each paragraph is
         self.big, self.was_low = 1.0, False   # how large the phone's letters are set (1 is normal); lying on its side
+        self.zoom, self.zoomer, self.holders = 1.0, None, []   # how large you made the file with two fingers; the places of its pictures
         self._make_bar()
 
     # ---- the size of the letters on this phone decides how wide and high a cell must be
@@ -404,6 +420,7 @@ class OfficePages(PdfPart):
         if self.kind == "pdf":
             self._pdf_start()
         self.sel, self.before, self.first, self.count, self.unsaved = None, "", 0, WINDOW, False
+        self.zoom = max(0.4, min(4.0, float(entry.get("zoom") or 1)))  # every file remembers how large you had it
         self.field.value = ""
         await app.open_page("Office file")
         self._changed_look()  # the name at the top, when another file was open
@@ -429,6 +446,30 @@ class OfficePages(PdfPart):
         tabs = [self.tabs] if self.kind == "table" and len(self.doc.shown) > 1 and not self.low and self._paint_tabs() else []
         self.file_body.controls = tabs + [view, self.bar] + ([self.file_probe] if self.kind == "table" else [])
 
+    # ---- larger and smaller, with two fingers
+    def _zoomed(self, view, least, most, wraps=False):
+        self.zoomer = ZoomView(self.app.page, view, self.zoom, least, most, wraps, self._zoom_told)
+        return self.zoomer.view
+
+    def _zoom_told(self, seen):
+        """The fingers left the screen: this is how large the file is now."""
+        entry, before = self.entry, self.zoom
+        self.zoom = float(seen["zoom"])
+        if self.kind == "pdf":
+            self.pdf_zoomed(seen)
+        elif self.kind == "paper" and self.holders:
+            for holder, image, room in self.holders:
+                self._size(holder, image, room * self._narrow())
+            self.app.refresh(self.rows_list)
+        if entry is not None and abs(self.zoom - before) > 0.001:
+            entry["zoom"] = round(self.zoom, 3)
+            self.tasks = {t for t in getattr(self, "tasks", ()) if not t.done()} | {asyncio.create_task(self.update_entry(entry))}
+
+    def _narrow(self):
+        """Large letters leave less room on a line, also for the pictures between them."""
+        wide = (self.app.page.width or 400) - 16
+        return max(0.15, (wide / self.zoom - 28) / (wide - 28))
+
     def paint_top(self, title, sub, actions):
         """The line at the top of the app while a file is open (called by main.py)."""
         app = self.app
@@ -436,7 +477,7 @@ class OfficePages(PdfPart):
             return
         title.value = self.entry["name"]
         kind = "Table" if office.ending(self.entry["name"]) in ("csv", "tsv") else LOOKS.get(self.entry.get("kind"), LOOKS["excel"])[0]
-        sub.value = kind + (": changes kept in the app" if self.entry.get("changed") else "")
+        sub.value = (kind if kind != "PowerPoint" else "Slides") + ", saved in the app" if self.entry.get("changed") else kind
         actions.controls = [app.round_button(ft.Icons.UNDO_ROUNDED, self.undo, "Undo")] if self.doc.can_undo else []
         actions.controls.append(app.round_button(ft.Icons.SEND_ROUNDED, self.file_menu, "Save or send", app.GOLD))
 
@@ -574,7 +615,7 @@ class OfficePages(PdfPart):
             spot = (under, next((k for k in self.cols if k >= first and free(under, k)), self.cols[0]))
         await self.select(*spot, focus=True)
         j = self.cols.index(spot[1])
-        room = (self.app.page.width or 400) - 16
+        room = ((self.app.page.width or 400) - 16) / self.zoom
         try:
             await self.sideways.scroll_to(offset=0 if self.x[j] + self.w[j] <= room else self.x[j] + self.w[j] - room + min(60, self.w[j]), duration=200)
         except Exception:
@@ -793,7 +834,7 @@ class OfficePages(PdfPart):
         width = self.total + (90 if more_cols > 0 else 0)
         self.sideways = ft.Row([ft.Container(ft.Column(top + [self.rows_list], spacing=0, expand=True), width=width)], scroll=ft.ScrollMode.AUTO, expand=True,
                                vertical_alignment=ft.CrossAxisAlignment.STRETCH, spacing=0)
-        return ft.Container(self.sideways, expand=True, bgcolor=self.sheet["paper"], border_radius=14, clip_behavior=ft.ClipBehavior.ANTI_ALIAS)
+        return ft.Container(self._zoomed(self.sideways, 0.4, 3.0), expand=True, bgcolor=self.sheet["paper"], border_radius=14, clip_behavior=ft.ClipBehavior.ANTI_ALIAS)
 
     def _find_heading(self, g, frozen):
         """The row with the names of the columns."""
@@ -879,7 +920,7 @@ class OfficePages(PdfPart):
                 else:
                     cell, r1, c1 = row.get(c), r, c
                 style = doc.look(r1, c1) if cell or area else None
-                paper = style.fill if style and style.fill else look["paper"]
+                paper = (night_fill(style.fill, look["paper"]) if self.night else style.fill) if style and style.fill else look["paper"]
                 if area or paper != look["paper"]:
                     kids.append(ft.Container(left=x, top=y, width=w - 1, height=tall - 1, bgcolor=paper))
                 if cell is None:
@@ -1004,7 +1045,7 @@ class OfficePages(PdfPart):
             await asyncio.sleep(0.05)
             await self.rows_list.scroll_to(offset=max(0, (k - 2) * self.row_h), duration=0)
             j = self.cols.index(c)
-            if self.x[j] + self.w[j] > (self.app.page.width or 400) - 30:
+            if self.x[j] + self.w[j] > ((self.app.page.width or 400) - 30) / self.zoom:
                 await self.sideways.scroll_to(offset=max(0, self.x[j] - 90), duration=0)
         except Exception:
             pass
@@ -1110,7 +1151,7 @@ class OfficePages(PdfPart):
         count = self.count if not doc.slides else max(size, self.count // 5)
         self.first = max(0, min(self.first, len(groups) - 1))
         part = groups[self.first:self.first + count]
-        self.waiting, room, items = [], (self.app.page.width or 400) - 44, []
+        self.waiting, self.holders, room, items = [], [], (self.app.page.width or 400) - 44, []
         if self.first:
             items.append(self._paper_more("Show what comes before", self._earlier))
         for i, group in enumerate(part):
@@ -1133,7 +1174,7 @@ class OfficePages(PdfPart):
                                       bgcolor=None if doc.slides else self.sheet["paper"], padding=ft.Padding(left=14, right=14, top=14, bottom=14)))
         self.rows_list = ft.ListView(items, expand=True, spacing=0, padding=0)
         self._start_pictures()
-        return ft.Container(self.rows_list, expand=True, bgcolor=None if doc.slides else self.sheet["paper"], border_radius=14, clip_behavior=ft.ClipBehavior.ANTI_ALIAS)
+        return ft.Container(self._zoomed(self.rows_list, 0.6, 3.0, wraps=True), expand=True, bgcolor=None if doc.slides else self.sheet["paper"], border_radius=14, clip_behavior=ft.ClipBehavior.ANTI_ALIAS)
 
     def _paper_more(self, text, handler):
         return ft.Container(ft.TextButton(content=ft.Text(text, color=self.app.GOLD if self.doc.slides else self.sheet["head_ink"], weight=ft.FontWeight.BOLD, size=13), on_click=handler), padding=8)
@@ -1162,25 +1203,32 @@ class OfficePages(PdfPart):
             return None
 
     def _picture(self, image, room):
-        """The place of a picture. The picture comes a moment after the words, so a file opens at once."""
+        """The place of a picture. The picture comes a moment after the words, so a file opens at once.
+        room: how wide it may be when the file is shown at its usual size."""
         holder = ft.Container(bgcolor=self.sheet["head"], border_radius=3, clip_behavior=ft.ClipBehavior.HARD_EDGE)
-        part, cx, cy = image
-        wide = (room * min(1, cx / self.doc.wide * 1.6) if self.doc.slides else min(room, cx / 9525)) if cx else 0
-        holder.width, holder.height = max(8, wide or room * 0.6), min(560, max(1, (wide or room * 0.6) * (cy / cx if cx and cy else 0.6)))
-        if part in self.pics:
-            self._fill(holder, image, room)
-        else:
+        self.holders.append((holder, image, room))
+        self._size(holder, image, room * self._narrow())
+        if image[0] not in self.pics:
             self.waiting.append((holder, image, room))
         return ft.Row([holder], alignment=ft.MainAxisAlignment.START)
 
-    def _fill(self, holder, image, room):
+    def _size(self, holder, image, room):
+        """The measures of the place, and the picture in it when it is there already."""
+        part, cx, cy = image
+        wide = (room * min(1, cx / self.doc.wide * 1.6) if self.doc.slides else min(room, cx / 9525)) if cx else 0
+        if part in self.pics:
+            self._fill(holder, image, room, max(8, wide))
+            return
+        holder.width, holder.height = max(8, wide or room * 0.6), min(560, max(1, (wide or room * 0.6) * (cy / cx if cx and cy else 0.6)))
+
+    def _fill(self, holder, image, room, wide):
         ready = self.pics.get(image[0])
         if ready is None:
             holder.content, holder.bgcolor, holder.height, holder.width = self._picture_words("A picture stands here"), None, None, min(room, 220)
             return
         data, w, h, clear = ready
         _part, cx, cy = image
-        wide = max(8, holder.width if cx else min(room, w))
+        wide = wide if cx else max(8, min(room, w))
         shape = h / max(1, w)
         if cx and cy and not 1 / 8 < (cy / cx) / shape < 8:
             shape = cy / cx  # a dot that is stretched into a line
@@ -1208,7 +1256,7 @@ class OfficePages(PdfPart):
                 while len(self.pics) > 50:
                     self.pics.pop(next(iter(self.pics)))
                 self.pics[image[0]] = ready
-            self._fill(holder, image, room)
+            self._size(holder, image, room * self._narrow())
             self.app.refresh(holder)
 
     def _block_view(self, block, room):

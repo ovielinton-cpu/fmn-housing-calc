@@ -567,5 +567,23 @@ def picker_run():
         guarded(lambda: o.forgetful(pkg, name), "forgetful"); logs(f"{name}_forgetful")
 
 
-guarded({"picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+def show_run():
+    """Two fingers in files, the new live draw, group files and WhatsApp."""
+    import office as o
+    import show as v
+    prepare()
+    guarded(o.put_files)
+    name, pkg = ("play", PLAY) if what == "show_play" else ("new", PERSONAL)
+    install(apk(name), pkg)
+    if pkg == PERSONAL:
+        sh(f"pm grant {pkg} android.permission.READ_SMS; cmd notification allow_listener {pkg}/{pkg}.NotificationCaptureService")
+    start(pkg, f"{name}_first", (12,))
+    guarded(lambda: v.zoom(pkg, name), "zoom"); logs(f"{name}_zoom")
+    guarded(lambda: v.draw(pkg, name, 8, "on"), "draw8")
+    guarded(lambda: v.draw(pkg, name, 20, "off"), "draw20")
+    guarded(lambda: v.agreed(pkg, name), "agreed"); logs(f"{name}_agreed")
+    guarded(lambda: v.whatsapp(pkg, name), "whatsapp"); logs(f"{name}_whatsapp_end")
+
+
+guarded({"show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")

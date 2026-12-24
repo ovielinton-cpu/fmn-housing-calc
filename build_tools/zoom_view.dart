@@ -225,7 +225,7 @@ class ZoomViewState extends State<ZoomView> {
       list.jumpTo((list.pixels + way / _zoom).clamp(list.minScrollExtent, list.maxScrollExtent).toDouble());
       if (box == null && --tries > 0) {
         WidgetsBinding.instance.addPostFrameCallback(settle);
-        WidgetsBinding.instance.scheduleFrame();
+        WidgetsBinding.instance.ensureVisualUpdate();
       } else {
         _tell();
       }
@@ -277,6 +277,7 @@ class ZoomViewState extends State<ZoomView> {
       }
       widget.onZoom?.call(seen);
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   @override

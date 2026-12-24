@@ -1,0 +1,225 @@
+"""The new things on a real Android: two fingers in a file, the live draw with its music, group files and WhatsApp."""
+import json, os, re, subprocess, sys, time
+import phone as p
+from phone import OUT, adb, back, find, front, key, logs, now_on_phone, say, saved, section, seed, sh, shot, start, swipe_up, tap, tap_dp, texts, wait
+from office import MIME, D, hand_over, media, notes, popup
+from trouble import app_notes, base
+sys.path.insert(0, "..")
+import finance_logic as logic
+
+MIME["ajo"] = "application/octet-stream"
+touch = {"device": None}
+
+
+# ---- two fingers: written straight to the touch screen of the emulator
+def screens():
+    out, found, name = sh("getevent -pl", timeout=40), [], None
+    for l in out.splitlines():
+        m = re.match(r"add device \d+: (\S+)", l)
+        if m:
+            name = m[1]
+        m = re.search(r"ABS_MT_POSITION_X\s*:.*max (\d+)", l)
+        if m:
+            found.append([name, int(m[1]), 0])
+        m = re.search(r"ABS_MT_POSITION_Y\s*:.*max (\d+)", l)
+        if m and found:
+            found[-1][2] = int(m[1])
+    return found
+
+
+def fingers(a, b, a2, b2, steps=22, label="pinch", device=None):
+    """Two fingers from a and b to a2 and b2 (all in dp)."""
+    w, h, k = p.size()
+    name, mx, my = device or touch["device"]
+    X, Y = (lambda x: round(x * k / w * mx)), (lambda y: round(y * k / h * my))
+    s = f"sendevent {name}"
+    lines = []
+    for n, (x, y) in enumerate((a, b)):
+        lines += [f"{s} 3 47 {n}", f"{s} 3 57 {100 + n}", f"{s} 3 53 {X(x)}", f"{s} 3 54 {Y(y)}", f"{s} 3 58 1024"]
+        if n == 0:
+            lines += [f"{s} 1 330 1", f"{s} 0 0 0", "sleep 0.05"]
+    lines += [f"{s} 0 0 0", "sleep 0.03"]
+    for i in range(1, steps + 1):
+        for n, (s0, s1) in enumerate(((a, a2), (b, b2))):
+            lines += [f"{s} 3 47 {n}", f"{s} 3 53 {X(s0[0] + (s1[0] - s0[0]) * i / steps)}", f"{s} 3 54 {Y(s0[1] + (s1[1] - s0[1]) * i / steps)}"]
+        lines.append(f"{s} 0 0 0")
+    lines += ["sleep 0.05", f"{s} 3 47 0", f"{s} 3 57 4294967295", f"{s} 3 47 1", f"{s} 3 57 4294967295", f"{s} 1 330 0", f"{s} 0 0 0"]
+    with open("/tmp/fingers.sh", "w") as f:
+        f.write("\n".join(lines) + "\n")
+    adb("push", "/tmp/fingers.sh", "/data/local/tmp/fingers.sh")
+    t = time.time()
+    out = sh("sh /data/local/tmp/fingers.sh", timeout=40)
+    say(f"two fingers: {label}, {time.time() - t:.1f} s", out[:200])
+
+
+def zoom_kept(pkg):
+    try:
+        return {e["name"]: e.get("zoom") for e in json.loads(saved(pkg, "office_files") or "[]")}
+    except Exception as ex:
+        return str(ex)
+
+
+def frames(pkg, label):
+    f = [l for l in app_notes(pkg) if "NFH-FRAMES" in l or "NFH-STALL" in l]
+    say(f"{label}: pictures of the screen", " | ".join(re.sub(r".*NFH-", "", l) for l in f[-14:]))
+
+
+def zoom(pkg, name):
+    section(f"{name}: two fingers in a sheet")
+    seed(pkg, base({"theme_override": "dark"}))
+    hand_over(pkg, "port v8 26.xlsx"); wait(14); popup(); shot(f"{name}_sheet"); texts("sheet")
+    w, h, k = p.size()
+    W, H = w / k, h / k
+    mid = (W / 2, H * 0.45)
+    out = ((mid[0] - 25, mid[1] - 40), (mid[0] + 25, mid[1] + 40), (mid[0] - 70, mid[1] - 130), (mid[0] + 70, mid[1] + 130))
+    for d in screens():
+        fingers(*out, label=f"open, on {d[0]}", device=d); wait(2.5)
+        z = zoom_kept(pkg)
+        say("  size kept:", z)
+        if isinstance(z, dict) and any(v and abs(v - 1) > 0.05 for v in z.values()):
+            touch["device"] = d
+            break
+    if touch["device"] is None:
+        say("NO TOUCH SCREEN TAKES TWO FINGERS"); shot(f"{name}_nofingers"); return
+    shot(f"{name}_sheet_large"); frames(pkg, "larger")
+    tap_dp(mid[0], mid[1], 2.5); shot(f"{name}_sheet_large_tap"); texts("a tap in the large sheet")
+    tap("Close", exact=True)
+    sh(f"input swipe {w // 2} {round(h * .6)} {w // 2} {round(h * .35)} 300"); wait(1.5); shot(f"{name}_sheet_large_scrolled")
+    fingers(out[2], out[3], out[0], out[1], label="close"); wait(2); shot(f"{name}_sheet_back"); say("size:", zoom_kept(pkg))
+    fingers((mid[0] - 80, mid[1] - 150), (mid[0] + 80, mid[1] + 150), (mid[0] - 30, mid[1] - 50), (mid[0] + 30, mid[1] + 50), label="close more"); wait(2.5); shot(f"{name}_sheet_small"); say("size:", zoom_kept(pkg))
+    fingers((mid[0], mid[1] - 40), (mid[0], mid[1] + 40), (mid[0], mid[1] - 45), (mid[0], mid[1] + 190), steps=26, label="only the lower finger moves"); wait(2.5); shot(f"{name}_sheet_one_moves"); say("size:", zoom_kept(pkg))
+    frames(pkg, "all")
+    section(f"{name}: two fingers in a Word file")
+    hand_over(pkg, "Tenancy Agreement.docx"); wait(6); shot(f"{name}_word")
+    fingers(*out, label="open"); wait(2.5); shot(f"{name}_word_large"); say("size:", zoom_kept(pkg))
+    tap_dp(mid[0] - 40, mid[1], 2.5); shot(f"{name}_word_large_tap"); texts("a tap in the large words"); tap("Close", exact=True)
+    section(f"{name}: two fingers in a PDF")
+    hand_over(pkg, "Tenancy Agreement.pdf"); wait(8); shot(f"{name}_pdf")
+    fingers((mid[0] - 20, 200), (mid[0] + 20, 260), (mid[0] - 60, 120), (mid[0] + 60, 380), label="open"); wait(4); shot(f"{name}_pdf_large", scale=1); say("size:", zoom_kept(pkg))
+    tap_dp(mid[0], 230, 3); shot(f"{name}_pdf_large_tap"); texts("a tap in the large page"); tap("Close", exact=True)
+    tap("Larger", exact=True, after=3); shot(f"{name}_pdf_button"); say("size after the button:", zoom_kept(pkg))
+    notes(pkg, f"{name} zoom")
+
+
+# ---- the draw
+def players(pkg, when):
+    uid = sh(f"stat -c %u /data/data/{pkg}")
+    own = [l.strip() for l in sh("dumpsys audio | grep 'AudioPlaybackConfiguration'").splitlines() if f"/{uid} " in l or f"u/pid:{uid}" in l]
+    say(f"players {when}: {len(own)}, playing {sum('state:started' in l for l in own)}", [re.sub(r".*(piid:\d+).*(state:\w+).*", r"\1 \2", l) for l in own])
+
+
+def draw(pkg, name, members=8, motion="on"):
+    section(f"{name}: the live draw, {members} members, moving background {motion}")
+    today = str(now_on_phone().date())
+    people = "Maro Tega Ovie Ese Blessing Emeka Chidinma Tunde Aisha Kunle Efe Ngozi Ibrahim Oghenerukevwe Yetunde Samuel Zainab Obinna Funke Musa".split()[:members]
+    group = {"id": "1798016726342", "name": "Family Ajo", "members": people, "contribution_amount": 20000.0, "order": [], "current_round": 1, "payments": {}, "history": [], "rules": "", "is_admin": True,
+             "updated_at": f"{today}T07:05:41", "every": "month", "pending_due_date": today}
+    seed(pkg, dict(base(), ajo_groups=json.dumps([group]), active_ajo_group_id=group["id"], motion_effects=motion, theme_override="dark"))
+    start(pkg, f"{name}_draw{members}_open", (8,)); popup()
+    tap("Ajo", exact=True, after=2); swipe_up(900); swipe_up(900)
+    tap("Draw the order live", after=2.5); shot(f"{name}_draw{members}_review")
+    tap("Looks good, continue", after=1.5)
+    adb("logcat", "-c")
+    film = f"/data/local/tmp/{name}{members}.mp4"
+    cam = subprocess.Popen(["adb", "shell", f"screenrecord --size 540x1200 --bit-rate 3000000 --time-limit 75 {film}"])
+    wait(1)
+    tap("I'm ready, start the draw", after=0.2)
+    t = time.time()
+    for s in (1.5, 4, 6, 8, 10.5, 13, 16, 20, 25, 30, 36, 42):
+        wait(max(0, t + s - time.time()))
+        shot(f"{name}_draw{members}_{s}s") if s in (1.5, 4, 8, 13, 25) else None
+        players(pkg, f"after {s} s")
+        if s > 20 and find("Draw again"):
+            break
+    for _ in range(12):
+        if find("Draw again"):
+            break
+        wait(3)
+    shot(f"{name}_draw{members}_result", scale=0.8); texts("the result"); players(pkg, "with the result")
+    frames(pkg, "the draw")
+    f = [l for l in app_notes(pkg) if "NFH-FRAMES" in l]
+    say("ALL FRAMES", " | ".join(re.sub(r".*NFH-FRAMES ", "", l) for l in f)[:3000])
+    kept = json.loads(saved(pkg, "ajo_groups") or "[{}]")[0]
+    say("order kept:", kept.get("order"), "| everybody is in it once:", sorted(kept.get("order") or []) == sorted(people))
+    cam.terminate(); sh("pkill -2 screenrecord"); wait(3); adb("pull", film, f"{OUT}/{name}_draw{members}.mp4", timeout=120)
+    if members == 8:
+        tap("Share the order", after=4); shot(f"{name}_order_card"); tap("Share", exact=True, after=5); shot(f"{name}_order_sheet"); back(2); tap("Close", exact=True)
+    back(3); shot(f"{name}_draw{members}_back"); texts("after Back"); players(pkg, "after the draw")
+    notes(pkg, f"{name} draw"); logs(f"{name}_draw{members}")
+
+
+def agreed(pkg, name):
+    """An order that the group agreed on."""
+    section(f"{name}: the order is typed")
+    today = str(now_on_phone().date())
+    group = {"id": "1798016726342", "name": "Family Ajo", "members": ["Maro", "Tega", "Ovie"], "contribution_amount": 20000.0, "order": [], "current_round": 1, "payments": {}, "history": [], "rules": "", "is_admin": True,
+             "updated_at": f"{today}T07:05:41", "every": "week", "pending_due_date": today}
+    seed(pkg, dict(base(), ajo_groups=json.dumps([group]), active_ajo_group_id=group["id"], motion_effects="off", theme_override="light"))
+    start(pkg, f"{name}_agreed_open", (8,)); popup()
+    tap("Ajo", exact=True, after=2); swipe_up(900); swipe_up(900)
+    tap("Set the order myself", after=2.5)
+    for n in ("Ovie", "Maro", "Tega"):
+        tap(f"+ {n}", after=1)
+    shot(f"{name}_agreed_dialog"); tap("Confirm order", after=2.2); shot(f"{name}_agreed_now"); wait(6); shot(f"{name}_agreed_result")
+    say("order kept:", json.loads(saved(pkg, "ajo_groups"))[0].get("order"))
+    tap("Done", exact=True, after=3); shot(f"{name}_agreed_done"); notes(pkg, f"{name} agreed")
+
+
+# ---- the group file
+def group_file(name, **more):
+    g = {"id": "1790000000777", "name": "Street Ajo", "members": ["Ada", "Bola", "Chidi", "Dayo"], "contribution_amount": 5000, "order": ["Chidi", "Ada", "Dayo", "Bola"], "every": "month", "round_dates": ["2026-12-31", "2027-01-31", "2027-02-28", "2027-03-31"],
+         "round_months": ["2026-12", "2027-01", "2027-02", "2027-03"], "due_day": 31, "current_round": 1, "payments": {"1": {"Ada": True, "Bola": False, "Dayo": False}}, "history": [], "rules": "Pay early.", "is_admin": True, "updated_at": "2026-12-24T10:00:00"}
+    g.update(more)
+    with open(f"/tmp/{name}", "wb") as f:
+        f.write(logic.pack_ajo_group(g))
+    adb("push", f"/tmp/{name}", f"{D}/{name}")
+    sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{D}/{name}'")
+    sh("content call --method scan_volume --uri content://media --arg external_primary"); wait(3)
+    say("file", name, media(name))
+
+
+def tapped_in_chat(pkg, name, label):
+    """What WhatsApp does when a file is tapped: "show this to somebody who can", without naming an app."""
+    uri = media(name)
+    say("VIEW", name, sh(f"su shell am start -W -a android.intent.action.VIEW -d {uri} -t application/octet-stream --grant-read-uri-permission").replace("\n", " ")[:300]); wait(3)
+    say("on the screen:", front()); shot(f"{label}_asked")
+    if "intentresolver" in front() or front() == "android" or find("Open with"):
+        texts("apps that can open it")
+        tap("Naira", after=2); tap("Just once", after=1) if find("Just once") else None
+    wait(7); shot(f"{label}_opened"); texts(label)
+
+
+def whatsapp(pkg, name):
+    section(f"{name}: a group file without WhatsApp on the phone")
+    seed(pkg, dict(base(), theme_override="dark"))
+    start(pkg, f"{name}_ajo_open", (8,)); popup()
+    tap("Ajo", exact=True, after=2); swipe_up(900); swipe_up(900); shot(f"{name}_ajo_row"); texts("ajo")
+    tap("Send update", after=5) or tap("Send", exact=True, after=5); shot(f"{name}_send_sheet"); say("on the screen:", front()); texts("share list"); back(2); shot(f"{name}_after_sheet")
+    section(f"{name}: a member taps the file")
+    for f, more in (("Street Ajo - round 1 of 4.ajo", {}), ("Street Ajo - newer.ajo", {"updated_at": "2026-12-25T09:00:00", "payments": {"1": {"Ada": True, "Bola": True, "Dayo": False}}}), ("Street Ajo - older.ajo", {"updated_at": "2026-12-20T09:00:00"})):
+        group_file(f, **more)
+        tapped_in_chat(pkg, f, f"{name}_{f.split(' - ')[1].split('.')[0].split(' ')[0]}")
+        gs = json.loads(saved(pkg, "ajo_groups") or "[]")
+        say("groups now:", [(g["name"], g.get("is_admin"), g.get("updated_at"), (g.get("payments") or {}).get("1")) for g in gs])
+    section(f"{name}: the admin taps the own file, with the app closed")
+    own = json.loads(saved(pkg, "ajo_groups"))[0]
+    group_file("Office Ajo - round 3 of 6.ajo", **{k: v for k, v in own.items() if k != "is_admin"})
+    sh(f"am force-stop {pkg}"); tapped_in_chat(pkg, "Office Ajo - round 3 of 6.ajo", f"{name}_own"); wait(5); shot(f"{name}_own_later"); texts("own")
+    section(f"{name}: a file that is something else")
+    with open("/tmp/strange.bin", "wb") as f:
+        f.write(os.urandom(3000))
+    adb("push", "/tmp/strange.bin", f"{D}/strange.bin"); sh("content call --method scan_volume --uri content://media --arg external_primary"); wait(3)
+    tapped_in_chat(pkg, "strange.bin", f"{name}_strange"); tap("OK", exact=True)
+    if not os.path.exists("apks/whatsapp.apk"):
+        say("no WhatsApp to try"); return
+    section(f"{name}: with WhatsApp on the phone")
+    say(adb("install", "-r", "apks/whatsapp.apk", timeout=400)[-200:])
+    start(pkg, f"{name}_wa_open", (7,)); popup()
+    tap("Ajo", exact=True, after=2); swipe_up(900); swipe_up(900)
+    if find("Street Ajo"):
+        texts("group on the screen")
+    tap("Send again", after=6) or tap("Send update", after=6) or tap("Send", exact=True, after=6)
+    say("on the screen:", front()); shot(f"{name}_wa_in_front"); texts("WhatsApp"); logs(f"{name}_whatsapp")
+    back(2); back(2)
+    start(pkg, f"{name}_wa_back", (5,)); popup(); tap("Ajo", exact=True, after=2); swipe_up(900); swipe_up(900); shot(f"{name}_wa_row"); texts("after WhatsApp")
+    notes(pkg, f"{name} whatsapp")

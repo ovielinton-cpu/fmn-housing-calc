@@ -4129,7 +4129,7 @@ def open_file(data, name=""):
         raise OfficeError("This file is really a web page with an Office name. Open it in Excel or Word and save it as a new file, then open it here.")
     if data[:5] == b"%PDF-":
         raise OfficeError("This is a PDF. The app opens Excel, Word and PowerPoint files.")
-    raise OfficeError("This file can't be opened here. The app opens Excel, Word, PowerPoint and .csv files.")
+    raise OfficeError("This file can't be opened here. The app opens PDF, Excel, Word, PowerPoint and .csv files, and Ajo group files.")
 
 
 _HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
