@@ -37,9 +37,11 @@ LISTENER = """        <!-- Bank alerts: reads the notifications of other apps, o
 """
 GOES_BEFORE = "        <!-- Don't delete the meta-data below."
 
-# "Open with Naira Finance Hub" for Excel, Word, PowerPoint, PDF and .csv files (see OpenFileActivity.kt).
+# "Open with Naira Finance Hub" for Excel, Word, PowerPoint, PDF and .csv files, and for the group files of an
+# Ajo (.ajo): "application/octet-stream" is what WhatsApp says about a file it doesn't know (see OpenFileActivity.kt).
 OFFICE = ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-          "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/csv", "text/comma-separated-values", "application/pdf")
+          "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/csv", "text/comma-separated-values", "application/pdf",
+          "application/octet-stream")
 OPEN_WITH = """        <!-- "Open with": shows nothing, copies the file into the app's own folder and opens the app. -->
         <activity
             android:name=".OpenFileActivity"
@@ -56,6 +58,12 @@ OPEN_WITH = """        <!-- "Open with": shows nothing, copies the file into the
                 <category android:name="android.intent.category.DEFAULT" />
 """ + "".join(f'                <data android:mimeType="{m}" />\n' for m in OFFICE) + """            </intent-filter>
         </activity>
+"""
+
+# The app may see whether WhatsApp is on the phone, so it can open it with a group file (hand_file_to in main.py).
+WHATSAPP = """    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
 """
 
 PERSONAL_ANDROID = """[tool.flet.android]
@@ -100,10 +108,18 @@ def get_template(version, folder):
 
 
 def open_with(main, code):
-    """Other apps can hand Office files to this one."""
+    """Other apps can hand Office files and Ajo groups to this one, and this one can hand a file to WhatsApp."""
     shutil.copy(HERE / "OpenFileActivity.kt", code / "OpenFileActivity.kt")
     manifest = main / "AndroidManifest.xml"
-    manifest.write_text(swap(read(manifest), GOES_BEFORE, OPEN_WITH + GOES_BEFORE, "AndroidManifest.xml"), encoding="utf-8")
+    text = swap(read(manifest), GOES_BEFORE, OPEN_WITH + GOES_BEFORE, "AndroidManifest.xml")
+    manifest.write_text(swap(text, "    <queries>\n", WHATSAPP, "AndroidManifest.xml"), encoding="utf-8")
+
+
+def two_fingers(project, text):
+    """An open file gets larger and smaller with two fingers (see zoom_view.dart)."""
+    shutil.copy(HERE / "zoom_view.dart", project / "lib" / "zoom_view.dart")
+    text = swap(text, "import 'package:flutter/foundation.dart';\n", "import 'package:flutter/foundation.dart';\nimport 'zoom_view.dart';\n", "main.dart")
+    return swap(text, "  FletDeepLinkingBootstrap.install();\n", "  FletDeepLinkingBootstrap.install();\n  extensions.insert(0, ZoomExtension());\n", "main.dart")
 
 
 def adverts_later(text):
@@ -129,8 +145,11 @@ def play(folder):
     text, n = re.subn(r"class BlankScreen extends StatelessWidget \{.*?\n\}\n", "", text, count=1, flags=re.S)
     if n != 1:
         sys.exit("main.dart: no BlankScreen in the template")
-    path.write_text(adverts_later(text) + read(HERE / "play" / "opening_screen.dart"), encoding="utf-8")
-    print("Added: the opening screen, adverts after the app, \"Open with\" for Office files, and a clean start after Android closes the app")
+    text = swap(text, "import 'package:flutter/foundation.dart';\n", "import 'package:flutter/foundation.dart';\nimport 'package:audioplayers/audioplayers.dart' show AudioContextConfig, AudioContextConfigFocus, AudioPlayer;\n", "main.dart")
+    text = swap(text, "List<FletExtension> extensions = [\n", "List<FletExtension> extensions = [\nSoundsTogether(),\n", "main.dart")
+    text = two_fingers(project, adverts_later(text))
+    path.write_text(text + read(HERE / "play" / "opening_screen.dart") + read(HERE / "play" / "sounds_together.dart"), encoding="utf-8")
+    print("Added: the opening screen, adverts after the app, zoom with two fingers, music under other sounds, \"Open with\" for Office files and Ajo groups, and a clean start after Android closes the app")
 
 
 def personal(folder):
@@ -143,7 +162,7 @@ def personal(folder):
     open_with(main, code)
     path = project / "lib" / "main.dart"
     text = swap(read(path), "import 'flet_generated.dart';\n", "import 'flet_generated.dart';\nimport 'package:flet_ads/flet_ads.dart' as flet_ads;\n", "main.dart")
-    path.write_text(adverts_later(text), encoding="utf-8")
+    path.write_text(two_fingers(project, adverts_later(text)), encoding="utf-8")
     # Taps are handed to Python by a helper, so the screen never waits for it (see courier.dart).
     path = project / "lib" / "native_runtime.dart"
     text = swap(read(path), "import 'dart:io';\n", "import 'dart:ffi' show AllocatorAlloc, Uint8, Uint8Pointer;\nimport 'dart:io';\nimport 'dart:isolate';\n", "native_runtime.dart")
@@ -170,7 +189,7 @@ def personal(folder):
     text = swap(text, "[tool.flet.android]\n", PERSONAL_ANDROID, "pyproject.toml")
     text = swap(text, "[tool.flet.android.permission]\n", PERSONAL_PERMISSIONS, "pyproject.toml")
     path.write_text(text, encoding="utf-8")
-    print("Added: the bank-alert listener, a helper that hands taps to Python, \"Open with\" for Office files, and adverts after the app. Packages:", ", ".join(wanted))
+    print("Added: the bank-alert listener, a helper that hands taps to Python, zoom with two fingers, \"Open with\" for Office files and Ajo groups, and adverts after the app. Packages:", ", ".join(wanted))
 
 
 if __name__ == "__main__":

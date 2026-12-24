@@ -6,9 +6,11 @@ tested on its own.
 import calendar
 import datetime
 import io
+import json
 import math
 import re
 import zipfile
+import zlib
 from xml.sax.saxutils import escape
 
 # ---------------------------------------------------------------------------
@@ -273,6 +275,94 @@ def ajo_still_owing(group):
         for name in (h.get("unpaid") or []):
             out.append({"round": h.get("round"), "member": name, "collector": h.get("collector", ""), "amount": each})
     return out
+
+
+# ---- the file with a group: the admin sends it, the members tap it in WhatsApp and the app opens it
+GROUP_MARK = b"NFHAJO1\n"
+
+
+def pack_ajo_group(group):
+    """The group as a small file for its members. Their copy is always one to look at, not to change."""
+    copy = {k: v for k, v in group.items() if k not in ("last_shared_at", "last_sent_on")}
+    copy["is_admin"] = False
+    return GROUP_MARK + zlib.compress(json.dumps(copy, ensure_ascii=False).encode("utf-8"), 9)
+
+
+def unpack(data, most=8_000_000):
+    """Compressed data, opened. Never more than this much: a tiny file can hide a gigantic one."""
+    opener = zlib.decompressobj()
+    out = opener.decompress(data, most)
+    if opener.unconsumed_tail:
+        raise ValueError("too big")
+    return out
+
+
+def clean_ajo_group(raw):
+    """A group from somebody else's file, or None when it isn't one. Anybody can make a file, so only what the
+    app knows is taken over, each thing in the right form: a strange file must never stop the Ajo page."""
+    def words(x, most=60):
+        return " ".join(str(x).split())[:most] if isinstance(x, (str, int, float)) and not isinstance(x, bool) else ""
+
+    def number(x, most=1e12):
+        try:
+            x = float(x)
+        except (TypeError, ValueError):
+            return 0.0
+        return x if math.isfinite(x) and 0 <= x <= most else 0.0
+
+    def listed(x, most=200):
+        return x[:most] if isinstance(x, list) else []
+
+    def names(x):
+        return [n for n in (words(m) for m in listed(x)) if n]
+
+    def day(x):
+        try:
+            return datetime.date.fromisoformat(str(x)[:10]).isoformat()
+        except ValueError:
+            return ""
+
+    def rounds(x):
+        out = []
+        for h in listed(x):
+            if isinstance(h, dict):
+                done = {"round": int(number(h.get("round"), 1000)), "collector": words(h.get("collector")), "amount": number(h.get("amount")), "date": day(h.get("date"))}
+                if names(h.get("unpaid")):
+                    done["unpaid"] = names(h.get("unpaid"))
+                late = [{"member": words(q.get("member")), "date": day(q.get("date"))} for q in listed(h.get("paid_late")) if isinstance(q, dict) and words(q.get("member"))]
+                if late:
+                    done["paid_late"] = late
+                out.append(done)
+        return out
+
+    if not isinstance(raw, dict) or not isinstance(raw.get("id"), str) or not words(raw["id"], 40) or not words(raw.get("name")) or not isinstance(raw.get("members", []), list):
+        return None
+    order = names(raw.get("order"))
+    group = {"id": words(raw["id"], 40), "name": words(raw["name"]), "members": names(raw.get("members")), "contribution_amount": number(raw.get("contribution_amount")), "order": order,
+             "current_round": max(1, min(int(number(raw.get("current_round"), 1000)), len(order) + 1)), "history": rounds(raw.get("history")),
+             "rules": str(raw.get("rules") or "")[:2000] if isinstance(raw.get("rules"), str) else "", "is_admin": False}
+    paid = raw.get("payments") if isinstance(raw.get("payments"), dict) else {}
+    group["payments"] = {words(k, 6): {words(m): bool(v) for m, v in list(who.items())[:200] if words(m)} for k, who in list(paid.items())[:200] if isinstance(who, dict)}
+    if raw.get("every") in ("week", "2weeks", "month"):
+        group["every"] = raw["every"]
+    dates = [day(d) for d in listed(raw.get("round_dates"))]
+    if dates and all(dates):
+        group["round_dates"] = dates
+    months = [m for m in listed(raw.get("round_months")) if isinstance(m, str) and re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", m)]
+    if months:
+        group["round_months"] = months
+    if 1 <= number(raw.get("due_day"), 31) <= 31:
+        group["due_day"] = int(raw["due_day"])
+    if day(raw.get("pending_due_date")):
+        group["pending_due_date"] = day(raw["pending_due_date"])
+    try:
+        group["updated_at"] = datetime.datetime.fromisoformat(str(raw.get("updated_at"))).isoformat(timespec="seconds")
+    except ValueError:
+        pass
+    past = [{"history": rounds(c.get("history")), "order": names(c.get("order")), "contribution_amount": number(c.get("contribution_amount"))} for c in listed(raw.get("past_cycles")) if isinstance(c, dict)]
+    if past:
+        group["past_cycles"] = past
+    return group
 
 
 # ---------------------------------------------------------------------------

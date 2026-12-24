@@ -12,7 +12,7 @@ import java.io.IOException
 import kotlin.concurrent.thread
 
 // "Open with Naira Finance Hub": WhatsApp, the phone's file list or Google Drive hands over an Excel,
-// Word, PowerPoint or PDF file. This screen shows nothing. It copies the file into the app's own folder and
+// Word, PowerPoint or PDF file, or the group file of an Ajo (.ajo). This screen shows nothing. It copies the file into the app's own folder and
 // brings the app to the front, which finds the file there (see open_waiting_file in main.py).
 class OpenFileActivity : Activity() {
 
@@ -63,7 +63,8 @@ class OpenFileActivity : Activity() {
                 kind.contains("wordprocessingml") -> ".docx"
                 kind.contains("presentationml") -> ".pptx"
                 kind.contains("pdf") -> ".pdf"
-                else -> ".csv"
+                kind.startsWith("text") -> ".csv"
+                else -> ""  // the app looks inside
             }
         }
         val part = File(folder, "part")

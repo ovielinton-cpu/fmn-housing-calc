@@ -5,6 +5,7 @@ reader. pdf_files.py reads and changes what is in the file; it is loaded a momen
 screen at once."""
 import asyncio
 import io
+import math
 import os
 import shutil
 import tempfile
@@ -338,14 +339,14 @@ class PdfPart:
 
     def _pdf_start(self):
         """A PDF was opened."""
-        self.zoom, self.offset, self.aside, self.seen_page = 1.0, 0.0, 0.0, 0
+        self.offset, self.aside, self.seen_page, self.tall = 0.0, 0.0, 0, 0
         self.sheets, self.first, self.writing, self.moving, self.over_print, self.on_rule = [], 0, False, False, None, False
         self.pencil = {"size": None, "fill": BLACK, "bold": False}
         self.pdf_task = None
 
     # ---------------------------------------------------------------- the pages
     def _pdf_wide(self):
-        return ((self.app.page.width or 400) - 16) * self.zoom
+        return (self.app.page.width or 400) - 16
 
     def _pdf_view(self):
         doc, wide = self.doc, self._pdf_wide()
@@ -365,16 +366,10 @@ class PdfPart:
         if self.first + MANY < len(sizes):
             items.append(self._pdf_more(f"Pages {self.first + MANY + 1} to {min(len(sizes), self.first + 2 * MANY)}", MANY))
         self.rows_list = ft.ListView(items, expand=True, spacing=0, padding=0, on_scroll=self._pdf_scrolled, scroll_interval=200)
-        inside = self.rows_list
-        self.sideways = None
-        if self.zoom > 1.01:
-            self.sideways = ft.Row([ft.Container(self.rows_list, width=wide)], scroll=ft.ScrollMode.AUTO, expand=True, vertical_alignment=ft.CrossAxisAlignment.STRETCH,
-                                   spacing=0, on_scroll=self._pdf_scrolled_aside, scroll_interval=200)
-            inside = self.sideways
-        self.pinch_box = ft.Container(inside, expand=True, scale=1)
-        view = ft.GestureDetector(self.pinch_box, expand=True, on_scale_start=self._pinch_start, on_scale_update=self._pinch_move, on_scale_end=self._pinch_end)
+        self.sideways = ft.Row([ft.Container(self.rows_list, width=wide)], scroll=ft.ScrollMode.HIDDEN, expand=True, vertical_alignment=ft.CrossAxisAlignment.STRETCH,
+                               spacing=0, on_scroll=self._pdf_scrolled_aside, scroll_interval=200)
         self._pdf_want()
-        return ft.Container(view, expand=True, border_radius=8, clip_behavior=ft.ClipBehavior.ANTI_ALIAS)
+        return ft.Container(self._zoomed(self.sideways, 1.0, 5.0), expand=True, border_radius=8, clip_behavior=ft.ClipBehavior.ANTI_ALIAS)
 
     def _pdf_more(self, text, step):
         async def go(e):
@@ -389,7 +384,7 @@ class PdfPart:
         """One page: a line with its number, and the picture with room for frames over it."""
         app = self.app
         paper = "#E4DEEC" if self.night else "#FFFFFF"
-        sheet = {"n": i, "wide": wide, "high": high, "look": None, "picture": None, "scale": 1.0, "boxes": None}
+        sheet = {"n": i, "wide": wide, "high": high, "look": None, "dots": 0, "picture": None, "scale": 1.0, "boxes": None}
         sheet["paper"] = ft.Container(width=wide, height=high, bgcolor=paper, alignment=ft.Alignment(0, 0),
                                       content=ft.Text(f"Page {i + 1}", size=13, color="#8A8194"))
         sheet["frame"] = ft.Container(visible=False, left=0, top=0, width=1, height=1, border=ft.Border.all(2, "#E0A800"), border_radius=4, bgcolor=ft.Colors.with_opacity(0.10, "#FFC400"))
@@ -405,7 +400,7 @@ class PdfPart:
         self._pdf_frame(sheet)
         return ft.Container(ft.Column([
             ft.Container(ft.Row([sheet["label"], ft.IconButton(icon=ft.Icons.MORE_HORIZ_ROUNDED, icon_color="#F1EAFB", icon_size=20, tooltip="This page", on_click=menu, width=40, height=HEAD, padding=0)],
-                                alignment=ft.MainAxisAlignment.SPACE_BETWEEN, spacing=0), height=HEAD, width=min(wide, (app.page.width or 400) - 16), padding=ft.Padding(left=6, right=0, top=0, bottom=0)),
+                                alignment=ft.MainAxisAlignment.SPACE_BETWEEN, spacing=0), height=HEAD, width=wide, padding=ft.Padding(left=6, right=0, top=0, bottom=0)),
             ft.GestureDetector(sheet["stack"], on_tap_up=tapped)], spacing=0, tight=True), height=HEAD + high + GAP)
 
     def _pdf_scrolled(self, e):
@@ -430,7 +425,7 @@ class PdfPart:
             if self.sel is None and getattr(self, "page_hint", None) is not None:
                 self.page_hint.value = self._pdf_hint()
                 self.app.refresh(self.page_hint)
-        return sorted(hits, key=lambda k: abs(k - middle)) + near
+        return sorted(hits, key=lambda k: abs(k - middle)) + (near if self.zoom < 1.5 else [])  # (large pages take a lot of memory)
 
     def _pdf_want(self):
         """Makes sure the pages in view get drawn."""
@@ -443,7 +438,8 @@ class PdfPart:
             ratio = float(self.app.page.media.device_pixel_ratio or 0) or 2.6
         except Exception:
             ratio = 2.6
-        return int(min(2200, max(700, wide * min(ratio, 3.2))))
+        large = math.ceil(self.zoom * 2 - 0.1) / 2   # half steps, so a small move of the fingers doesn't draw it again
+        return int(min(2200, max(700, wide * large * min(ratio, 3.2))))
 
     async def _pdf_paint(self):
         doc = self.doc
@@ -452,18 +448,18 @@ class PdfPart:
             sheets, todo = self.sheets, None
             for k in self._pdf_in_view():
                 sheet = sheets[k]
-                if sheet["look"] != doc.look_of(sheet["n"]):
+                if sheet["look"] != doc.look_of(sheet["n"]) or sheet["dots"] != self._pdf_dots(sheet["wide"]):
                     todo = sheet
                     break
             if todo is None:
                 break
-            look = doc.look_of(todo["n"])
+            look, dots = doc.look_of(todo["n"]), self._pdf_dots(todo["wide"])
             try:
                 async with self.lock:
-                    data, w, h = await asyncio.to_thread(doc.draw, todo["n"], self._pdf_dots(todo["wide"]))
+                    data, w, h = await asyncio.to_thread(doc.draw, todo["n"], dots)
             except Exception as ex:
                 self.app.remember_problem("PDF page", ex, self.entry["name"] if self.entry else "")
-                todo["look"] = look
+                todo["look"], todo["dots"] = look, dots
                 todo["paper"].content = ft.Text("This page can't be drawn.", size=13, color="#8A8194")
                 self.app.refresh(todo["paper"])
                 continue
@@ -471,8 +467,8 @@ class PdfPart:
                 return
             if self.sheets is not sheets:
                 continue
-            todo["look"], todo["picture"] = look, data
-            todo["scale"] = self._pdf_dots(todo["wide"]) / max(1, w)
+            todo["look"], todo["dots"], todo["picture"] = look, dots, data
+            todo["scale"] = dots / max(1, w)
             high = todo["wide"] * h / max(1, w)
             if abs(high - todo["high"]) > 1.5:  # another shape than the first page
                 self._pdf_reshape(todo, high)
@@ -562,63 +558,23 @@ class PdfPart:
                 await asyncio.to_thread(doc.model.words, min(page, len(doc.model.pages) - 1))
 
     # ---------------------------------------------------------------- larger and smaller
-    def _pinch_start(self, e):
-        self.pinch = {"scale": 1.0, "x": e.local_focal_point.x, "y": e.local_focal_point.y, "two": False, "shown": 1.0}
-
-    def _pinch_move(self, e):
-        now = getattr(self, "pinch", None)
-        if now is None or (e.pointer_count or 1) < 2:
-            return
-        now["two"], now["scale"] = True, e.scale or 1.0
-        if abs(now["scale"] - now["shown"]) > 0.03:
-            now["shown"] = now["scale"]
-            wide, tall = self.app.page.width or 400, getattr(self, "tall", 0) or 600
-            self.pinch_box.scale = ft.Scale(max(0.6, min(3.0, now["scale"])), alignment=ft.Alignment(max(-1, min(1, now["x"] / wide * 2 - 1)), max(-1, min(1, now["y"] / tall * 2 - 1))))
-            self.app.refresh(self.pinch_box)
-
-    async def _pinch_end(self, e):
-        now, self.pinch = getattr(self, "pinch", None), None
-        if now is None or not now["two"]:
-            return
-        self.pinch_box.scale = 1
-        if abs(now["scale"] - 1) > 0.08:
-            await self.pdf_zoom(self.zoom * now["scale"], now["x"], now["y"])
-        else:
-            self.app.refresh(self.pinch_box)
-
-    async def pdf_zoom(self, zoom, x=None, y=None):
-        """Draws the pages larger or smaller; the place under your fingers stays where it is."""
-        zoom = max(1.0, min(4.0, zoom))
-        if zoom < 1.08:
-            zoom = 1.0
-        if abs(zoom - self.zoom) < 0.02:
-            self.app.refresh(self.pinch_box)
-            return
-        tall = getattr(self, "tall", 0) or 600
-        x, y = (self.app.page.width or 400) / 2 if x is None else x, tall / 2 if y is None else y
-        k = zoom / self.zoom
-        sheet = next((s for s in reversed(self.sheets) if s["y"] <= self.offset + y), None)
-        inside = (self.offset + y - sheet["y"] - HEAD) * k if sheet else 0
-        aside = (self.aside + x) * k - x
-        self.zoom = zoom
-        place = self.sheets.index(sheet) if sheet else 0
-        self.build()
-        top = max(0.0, self.sheets[place]["y"] + HEAD + inside - y) if self.sheets else 0.0
-        self.offset, self.aside = top, max(0.0, aside)
-        self.app.refresh(self.file_body)
-        await self._pdf_go(top, max(0.0, aside))
+    def pdf_zoomed(self, seen):
+        """Two fingers, or the button, made the pages larger or smaller: now they are drawn sharp for that size."""
+        self.offset, self.aside, self.tall = seen.get("down", self.offset), seen.get("across", self.aside), seen.get("tall", self.tall)
         self._pdf_want()
+        if self.sel is None:
+            self.paint_bar()
+            self.app.refresh(self.bar)
 
     async def pdf_larger(self, e=None):
-        steps = (1.0, 1.6, 2.4)
-        await self.pdf_zoom(next((s for s in steps if s > self.zoom + 0.1), 1.0))
+        self.zoomer.set(next((s for s in (1.0, 1.6, 2.4) if s > self.zoom + 0.1), 1.0))
 
     async def _pdf_go(self, top, aside=None):
         for wait in (0.05, 0.25):  # the second time for slow phones
             await asyncio.sleep(wait)
             try:
                 await self.rows_list.scroll_to(offset=top, duration=0)
-                if aside is not None and self.sideways is not None:
+                if aside is not None:
                     await self.sideways.scroll_to(offset=aside, duration=0)
             except Exception:
                 pass
@@ -786,7 +742,7 @@ class PdfPart:
         await asyncio.sleep(0.35)  # until the keyboard stands still
         tall = high or getattr(self, "tall", 0) or 300
         if top < self.offset + 10 or bottom > self.offset + tall - 20:
-            await self._pdf_go(max(0.0, top - tall * 0.35), None if self.sideways is None else max(0.0, min(self.aside, box[0] * k - 20) if box[0] * k < self.aside else self.aside))
+            await self._pdf_go(max(0.0, top - tall * 0.35), None if self.zoom < 1.02 else max(0.0, min(self.aside, box[0] * k - 20) if box[0] * k < self.aside else self.aside))
 
     # ---------------------------------------------------------------- the bar
     def _pdf_hint(self):

@@ -275,6 +275,43 @@ def leave_app():
         return False
 
 
+WHATSAPPS = (("com.whatsapp", "WhatsApp"), ("com.whatsapp.w4b", "WhatsApp Business"))
+
+
+def whatsapps_here():
+    """Which of the two WhatsApps this phone has. (The app is allowed to see them: build_tools/prepare.py.)"""
+    try:
+        activity = _android_activity()
+        apps = activity.getPackageManager()
+        return [(package, name) for package, name in WHATSAPPS if apps.getLaunchIntentForPackage(package) is not None]
+    except Exception:
+        return []
+
+
+def hand_file_to(package, data, name, mime, text=""):
+    """Opens another app with a file in its hands; there you only choose who gets it. The file lies in the
+    folder that Flet's own share button uses, so the phone lets the other app read it."""
+    from urllib.parse import quote
+    from jnius import autoclass, cast
+    activity = _android_activity()
+    folder = os.path.join(activity.getCacheDir().getAbsolutePath(), "share_plus")
+    os.makedirs(folder, exist_ok=True)
+    for old in os.listdir(folder):
+        os.remove(os.path.join(folder, old))
+    with open(os.path.join(folder, name), "wb") as f:
+        f.write(data)
+    place = autoclass("android.net.Uri").parse(f"content://{activity.getPackageName()}.flutter.share_provider/cache/{quote(name)}")
+    activity.getContentResolver().openInputStream(place).close()  # fails here, not in the other app, when the address is wrong
+    intent = autoclass("android.content.Intent")("android.intent.action.SEND")
+    intent.setType(mime)
+    intent.setPackage(package)
+    intent.putExtra("android.intent.extra.STREAM", cast("android.os.Parcelable", place))
+    if text:
+        intent.putExtra("android.intent.extra.TEXT", autoclass("java.lang.String")(text))
+    intent.addFlags(1)  # it may read this one file
+    activity.startActivity(intent)
+
+
 _PACKAGE = {"name": None}
 
 
@@ -661,6 +698,8 @@ def make_branded_file(card_name, data_bytes):
 def read_branded_file(raw):
     """Returns the data bytes from a branded PNG or a plain JSON file.
     Raises ValueError("photo") if it's a picture whose data was stripped (e.g. sent as a WhatsApp photo)."""
+    if raw.startswith(logic.GROUP_MARK):
+        return logic.unpack(raw[len(logic.GROUP_MARK):])
     if not raw.startswith(_PNG_SIG):
         return raw
     pos = 8
@@ -957,7 +996,7 @@ def render_card_png(lines):
     return buf.getvalue()
 
 
-_GROUP_META_KEYS = ("updated_at", "last_shared_at", "is_admin")
+_GROUP_META_KEYS = ("updated_at", "last_shared_at", "last_sent_on", "is_admin")
 
 
 def group_fingerprint(group):
@@ -1536,25 +1575,30 @@ async def build_ui(page: ft.Page):
             page.services.clear()
         except Exception:
             pass
-        # The "live show" sounds of the Ajo draw (original, generated for this app). They are loaded when
-        # a draw is near; loading all six each time the app opened only made it slower.
-        draw_sound = {"on": True, "music_playing": False}
+        # The music and the sounds of the Ajo draw (made for this app). They are loaded when a draw is near;
+        # loading them each time the app opened only made it slower.
+        draw_sound = {"on": True, "music_playing": False, "music": "draw_music"}
         sounds = {}
 
         def load_draw_sounds():
-            for name, volume in (("dice_tick", 1), ("reveal_ding", 1), ("fanfare", 1), ("drumroll", 0.9), ("crowd_cheer", 0.8), ("draw_music", 0.35)):
+            for name, volume in (("draw_music", 0.42), ("draw_final", 0.75), ("draw_count", 0.9), ("draw_spin_a", 0.85), ("draw_spin_b", 0.85), ("draw_spin_c", 0.85),
+                                 ("draw_hit_a", 1), ("draw_hit_b", 0.95), ("draw_place", 0.8)):
                 if name not in sounds:
-                    repeat = {"release_mode": fta_audio.ReleaseMode.LOOP} if name == "draw_music" else {}
-                    sounds[name] = fta_audio.Audio(src=f"{name}.wav", autoplay=False, volume=volume, **repeat)
+                    mode = fta_audio.ReleaseMode.LOOP if name == "draw_music" else fta_audio.ReleaseMode.STOP  # STOP: ready to be played again at once
+                    sounds[name] = fta_audio.Audio(src=f"{name}.ogg", autoplay=False, volume=volume, release_mode=mode)
 
-        def play_sound(name):
+        def play_sound(name, wait=0.0, start=0.0):
+            """wait: seconds until it begins; start: seconds of it that are left out."""
             async def play():
                 try:
                     load_draw_sounds()
-                    await sounds[name].play()
+                    if wait > 0:
+                        await asyncio.sleep(wait)
+                    await sounds[name].play(ft.Duration(milliseconds=round(start * 1000)))
                 except Exception:
                     pass
-            asyncio.create_task(play())
+            if draw_sound["on"]:
+                asyncio.create_task(play())
 
         # ---- Settings from the Menu: "Motion effects" and "Vibrate on tap" (both On by default) ----
         async def _load_flag(key, default=True):
@@ -1594,22 +1638,28 @@ async def build_ui(page: ft.Page):
         _TAP_HOOK["fn"] = _on_any_tap
         settings_actions = {}
 
-        async def start_draw_music():
+        async def start_draw_music(name=None):
+            """name: another piece, from its beginning. Without it: go on with the one that was playing."""
+            if name is not None and name != draw_sound["music"]:
+                await stop_draw_music()
+            fresh = name is not None
+            draw_sound["music"] = name or draw_sound["music"]
             if draw_sound["on"] and not draw_sound["music_playing"]:
                 try:
                     load_draw_sounds()
-                    await sounds["draw_music"].play()
                     draw_sound["music_playing"] = True
+                    music = sounds[draw_sound["music"]]
+                    await (music.play() if fresh else music.resume())
                 except Exception:
                     pass
 
         async def stop_draw_music():
             if draw_sound["music_playing"]:
+                draw_sound["music_playing"] = False
                 try:
-                    await sounds["draw_music"].pause()
+                    await sounds[draw_sound["music"]].pause()
                 except Exception:
                     pass
-                draw_sound["music_playing"] = False
 
         try:
             saved_theme = await prefs.get("theme_override")
@@ -5585,36 +5635,65 @@ async def build_ui(page: ft.Page):
                     g["updated_at"] = now_iso
             await prefs.set("ajo_groups", json.dumps(groups))
 
-        async def send_group_file(group_id):
-            """Admin: save the group as a file to send to members (WhatsApp → Document)."""
+        async def send_group_file(group_id, any_app=False):
+            """Sends the group to its members: WhatsApp opens with the file in its hands. The members tap it there,
+            and their own app opens it (see take_in_group). any_app: the phone's whole list of apps."""
             groups_now = await load_ajo_groups()
             group = next((g for g in groups_now if g.get("id") == group_id), None)
             if not group:
                 return
             if not group.get("updated_at"):
                 group["updated_at"] = datetime.datetime.now().isoformat(timespec="seconds")
-            shared_copy = dict(group)
-            shared_copy["is_admin"] = False
-            shared_copy.pop("last_shared_at", None)
-            export_bytes, ext = make_branded_file("ajo_card.png", json.dumps(shared_copy).encode("utf-8"))
-            file_path = await picker_save_file(
-                dialog_title="Send Group File",
-                file_name=f"NairaFinanceHub_Ajo_{safe_filename(group['name'])}_{datetime.datetime.now().strftime('%d%b_%H%M')}.{ext}",
-                file_type=ft.FilePickerFileType.CUSTOM,
-                allowed_extensions=[ext],
-                src_bytes=export_bytes,
-            )
-            file_path = file_path or (page.web and file_path is None)  # web: the browser downloads it and returns nothing
-            if file_path:
+            data = logic.pack_ajo_group(group)
+            st = ajo_round_status(group)
+            stand = f"round {st['round']} of {st['rounds']}" if st else f"{len(group.get('members') or [])} members"
+            plain_name = re.sub(r"[^\w \-]+", " ", group["name"]).strip() or "Ajo"
+            name = f"{plain_name} - {stand}.ajo"
+            text = (f"{group['name']}, {stand}. Tap the file to open it in the Naira Finance Hub app. "
+                    f"No app yet? https://play.google.com/store/apps/details?id={NOTIF_PACKAGE_NAME}")
+
+            async def sent():
                 group["last_shared_at"] = group["updated_at"]
+                group["last_sent_on"] = datetime.datetime.now().isoformat(timespec="seconds")
                 await save_ajo_groups(groups_now)
-                await refresh_ajo_ui()
-            show_dialog(ft.SnackBar(
-                ft.Text("Group file saved! On WhatsApp send it as a Document (📎 → Document), not as a photo. "
-                        "Members open it with Ajo → options → Open a group file, and their copy updates." if file_path else "Cancelled.", color="white"),
-                bgcolor="#8E24AA", duration=ft.Duration(seconds=6), behavior=ft.SnackBarBehavior.FLOATING,
-                margin=SNACK_MARGIN))
-            redraw()
+                await refresh_if_open("Ajo Groups")
+
+            async def with_any_app(e=None):
+                if e is not None:
+                    page.pop_dialog()
+                if await share_file(data, name, "application/octet-stream", text):
+                    await sent()
+                    return
+                path = await picker_save_file(dialog_title="Save the group file", file_name=name, file_type=ft.FilePickerFileType.ANY, src_bytes=data)
+                if path or (page.web and path is None):  # web: the browser downloads it and returns nothing
+                    await sent()
+                    snack("Group file saved. Send it to your members on WhatsApp, as a document.", color="#8E24AA", seconds=6)
+
+            def with_whatsapp(package):
+                async def go(e=None):
+                    if e is not None:
+                        page.pop_dialog()
+                    external_busy["until"] = time.time() + 5
+                    try:
+                        await asyncio.to_thread(hand_file_to, package, data, name, "application/octet-stream", text)
+                    except Exception as ex:
+                        remember_problem("Group file to WhatsApp", ex)
+                        await with_any_app()
+                        return
+                    await sent()
+                return go
+
+            here = await asyncio.to_thread(whatsapps_here) if on_android(page) and not any_app else []
+            if len(here) == 1:
+                await with_whatsapp(here[0][0])()
+            elif here:
+                show_dialog(ft.AlertDialog(modal=True, bgcolor="#FFFFFF", title=ft.Text("Send with", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                                           content=ft.Column([gold_button(label, ft.Icons.SEND_ROUNDED, with_whatsapp(package)) for package, label in here], tight=True, spacing=10, width=270),
+                                           actions=[ft.TextButton("Another app", on_click=with_any_app, style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                                                    ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))]))
+                redraw()
+            else:
+                await with_any_app()
 
         def group_sync_row(group, is_admin):
             """Admin: reminds you to send members the latest file. Member: shows how fresh your copy is."""
@@ -5625,26 +5704,23 @@ async def build_ui(page: ft.Page):
                     else "Ask the admin for a new group file to see the latest payments.",
                     color="#DDDDDD", size=11, italic=True, text_align=ft.TextAlign.CENTER)
             shared = group.get("last_shared_at")
-            if shared and shared >= (group.get("updated_at") or ""):
-                return ft.Text(f"✓ Members have your latest changes (sent {fmt_stamp(shared)})",
-                               color="#5DE88C", size=11, text_align=ft.TextAlign.CENTER)
+            fresh = shared and shared >= (group.get("updated_at") or "")
 
             async def send(e):
                 await send_group_file(group["id"])
 
-            label = ("You have changes your members haven't received." if shared
-                     else "Members with the app can follow this group on their phone.")
-            return ft.Container(
-                content=ft.Row(
-                    [ft.Icon(ft.Icons.SYNC_ROUNDED, color="#FFB74D", size=18),
-                     ft.Text(label, color="white", size=12, expand=True),
-                     ft.TextButton(content=ft.Text("Send update" if shared else "Send file", color="#FFD54F", weight=ft.FontWeight.BOLD, size=12),
-                                   on_click=send)],
-                    spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                ),
-                padding=ft.Padding(left=10, right=4, top=2, bottom=2), border_radius=10,
-                bgcolor=ft.Colors.with_opacity(0.12, ft.Colors.WHITE),
-            )
+            if fresh:
+                label, button = f"Sent on {fmt_stamp(group.get('last_sent_on') or shared)}. Your members have the latest.", "Send again"
+            elif shared:
+                label, button = "You have changes your members haven't received.", "Send update"
+            else:
+                label, button = "Send this group to your members. They tap the file in WhatsApp and follow it in their own app.", "Send"
+            return ft.Row(
+                [ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED if fresh else ft.Icons.SYNC_ROUNDED, color="#5DE88C" if fresh else "#FFB74D", size=20),
+                 ft.Text(label, color="white", size=13, expand=True),
+                 ft.ElevatedButton(content=ft.Row([ft.Icon(ft.Icons.SEND_ROUNDED, size=15, color="white"), ft.Text(button, color="white", weight=ft.FontWeight.BOLD, size=13)], spacing=5, tight=True),
+                                   on_click=send, style=ft.ButtonStyle(bgcolor="#2E8B57", padding=ft.Padding(left=12, right=14, top=0, bottom=0)))],
+                spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
         async def load_active_ajo_id():
             try:
@@ -6010,76 +6086,12 @@ async def build_ui(page: ft.Page):
                             "round_months": [f"{d.year}-{d.month:02d}" for d in dates], "due_day": first_due.day}
                     return plan, [logic.ajo_round_label(plan, i) for i in range(count)]
 
-                twinkle_active = {"value": False}
-
-                def build_starry_background():
-                    money_glyphs = ["💵", "💰", "🪙", "💸"]
-                    sparkle_glyphs = ["✨", "⭐", "🌟"]
-
-                    money_drops = []
-                    for _ in range(14):
-                        drop = ft.Container(
-                            content=ft.Text(random.choice(money_glyphs), size=random.choice([18, 22, 26])),
-                            left=random.randint(5, 340),
-                            top=random.randint(-500, -20),
-                            rotate=random.uniform(-0.4, 0.4),
-                            animate_position=ft.Animation(random.randint(2500, 4500), ft.AnimationCurve.LINEAR),
-                        )
-                        money_drops.append(drop)
-
-                    sparkles = []
-                    for _ in range(10):
-                        sparkle = ft.Container(
-                            content=ft.Text(random.choice(sparkle_glyphs), size=random.choice([10, 14, 18])),
-                            left=random.randint(5, 340),
-                            top=random.randint(10, 780),
-                            opacity=random.uniform(0.2, 1.0),
-                            animate_opacity=ft.Animation(random.randint(700, 1600), ft.AnimationCurve.EASE_IN_OUT),
-                        )
-                        sparkles.append(sparkle)
-
-                    return (money_drops, sparkles), ft.Stack(controls=money_drops + sparkles, expand=True)
-
-                async def fall_one_drop(drop):
-                    try:
-                        while twinkle_active["value"]:
-                            fall_ms = random.randint(2500, 4500)
-                            drop.animate_position = ft.Animation(fall_ms, ft.AnimationCurve.LINEAR)
-                            drop.top = random.randint(820, 900)
-                            drop.update()  # only this coin, not the whole page
-                            await asyncio.sleep(fall_ms / 1000)
-                            if not twinkle_active["value"]:
-                                break
-                            drop.animate_position = ft.Animation(0, ft.AnimationCurve.LINEAR)
-                            drop.top = random.randint(-500, -20)
-                            drop.left = random.randint(5, 340)
-                            drop.update()
-                            await asyncio.sleep(0.05)
-                    except Exception:
-                        pass
-
-                async def twinkle_stars(assets):
-                    money_drops, sparkles = assets
-                    try:
-                        for drop in money_drops:
-                            asyncio.create_task(fall_one_drop(drop))
-                            await asyncio.sleep(0.15)
-                        while twinkle_active["value"]:
-                            for s in sparkles:
-                                s.opacity = random.uniform(0.15, 1.0)
-                                s.update()
-                            await asyncio.sleep(1.2)
-                    except Exception:
-                        pass
-
-                async def close_draw_overlay(e):
-                    await stop_draw_music()
-                    twinkle_active["value"] = False
-                    ajo_draw_overlay_container.visible = False
-                    ajo_draw_overlay_container.content = None
-                    place_bottom()
-                    redraw()
+                async def close_draw_overlay(e=None):
+                    await end_draw()
                     await refresh_ajo_ui()
+                    redraw()
+
+                draw_stage["close"] = close_draw_overlay
 
                 async def manual_order_dialog(e):
                     members = list(active_group.get("members", []))
@@ -6214,7 +6226,7 @@ async def build_ui(page: ft.Page):
                         ],
                         actions_alignment=ft.MainAxisAlignment.END,
                     )
-                    load_draw_sounds()
+                    manual_dlg.content.content.controls.append(await draw_warm_up())
                     show_dialog(manual_dlg)
 
                 async def draw_order(e):
@@ -6312,309 +6324,60 @@ async def build_ui(page: ft.Page):
                         ],
                         actions_alignment=ft.MainAxisAlignment.END,
                     )
-                    load_draw_sounds()
+                    review_dlg.content.content.controls.append(await draw_warm_up())
                     show_dialog(review_dlg)
 
-                async def run_the_draw(due_date):
-                    rng = random.SystemRandom()  # OS-level randomness: fair and unpredictable
-                    pool = list(active_group.get("members", []))
-                    total_n = len(pool)
-
-                    plan, month_labels = plan_rounds(due_date, total_n)
-                    draw_started = datetime.datetime.now()
-
-                    slide_container = ft.Container(
-                        content=None, opacity=1, scale=1,
-                        animate_opacity=ft.Animation(350, ft.AnimationCurve.EASE_IN_OUT),
-                        animate_scale=ft.Animation(350, ft.AnimationCurve.EASE_IN_OUT),
-                        alignment=ft.Alignment(0, 0), expand=True, padding=20,
-                    )
-                    confetti_layer = ft.Stack([], expand=True)
-                    animated_assets, starry_stack = build_starry_background()
-                    ajo_draw_overlay_container.content = ft.Stack([starry_stack, slide_container, confetti_layer], expand=True)
-                    ajo_draw_overlay_container.visible = True
-                    place_bottom()
-                    twinkle_active["value"] = True
-                    redraw()
-                    asyncio.create_task(twinkle_stars(animated_assets))
-
-                    def play(name):
-                        if draw_sound["on"]:
-                            play_sound(name)
-
-                    async def toggle_sound(e):
-                        draw_sound["on"] = not draw_sound["on"]
-                        sound_btn.icon = ft.Icons.VOLUME_UP_ROUNDED if draw_sound["on"] else ft.Icons.VOLUME_OFF_ROUNDED
-                        if draw_sound["on"]:
-                            await start_draw_music()
-                        else:
-                            await stop_draw_music()
-                        sound_btn.update()
-
-                    sound_btn = ft.IconButton(
-                        icon=ft.Icons.VOLUME_UP_ROUNDED if draw_sound["on"] else ft.Icons.VOLUME_OFF_ROUNDED,
-                        icon_color="#FFD700", tooltip="Sound on/off", on_click=toggle_sound,
-                    )
-
-                    async def confetti_burst():
-                        pieces = []
-                        for _ in range(18):
-                            c = ft.Container(
-                                content=ft.Text(rng.choice(["🎉", "🎊", "✨", "⭐", "💛", "💚"]), size=rng.choice([16, 20, 24])),
-                                left=165, top=250, opacity=1,
-                                animate_position=ft.Animation(rng.randint(700, 1100), ft.AnimationCurve.EASE_OUT),
-                                animate_opacity=ft.Animation(1100, ft.AnimationCurve.EASE_IN),
-                            )
-                            pieces.append(c)
-                        confetti_layer.controls = pieces
-                        confetti_layer.update()
-                        await asyncio.sleep(0.03)
-                        for c in pieces:
-                            c.left = rng.randint(0, 340)
-                            c.top = rng.randint(60, 600)
-                            c.opacity = 0
-                        confetti_layer.update()
-
-                    # ---- live draw screen ----
-                    skip = {"value": False}
-
-                    def on_skip(e):
-                        skip["value"] = True
-
-                    header_pos = ft.Text("", color="#FFD700", weight=ft.FontWeight.BOLD, size=18, text_align=ft.TextAlign.CENTER)
-                    header_month = ft.Text("", color="#7CFC9A", weight=ft.FontWeight.BOLD, size=15, text_align=ft.TextAlign.CENTER)
-                    reel_text = ft.Text("", color="white", weight=ft.FontWeight.BOLD, size=30, text_align=ft.TextAlign.CENTER, max_lines=1)
-                    reel_box = ft.Container(
-                        content=reel_text, width=300, height=100, alignment=ft.Alignment(0, 0),
-                        bgcolor="#1B0B2E", border_radius=18,
-                        border=ft.Border(ft.BorderSide(3, "#FFD700"), ft.BorderSide(3, "#FFD700"), ft.BorderSide(3, "#FFD700"), ft.BorderSide(3, "#FFD700")),
-                        scale=1, animate_scale=ft.Animation(250, ft.AnimationCurve.EASE_OUT_BACK),
-                        shadow=ft.BoxShadow(blur_radius=18, color=ft.Colors.with_opacity(0.5, "#FFD700")),
-                    )
-                    status_text = ft.Text("", color="white", size=14, text_align=ft.TextAlign.CENTER)
-                    bowl_label = ft.Text("", color="#FFD700", size=12, weight=ft.FontWeight.BOLD)
-                    bowl_row = ft.Row([], wrap=True, spacing=6, run_spacing=6, alignment=ft.MainAxisAlignment.CENTER)
-                    drawn_col = ft.Column([], spacing=4, scroll=ft.ScrollMode.AUTO, auto_scroll=True)
-
-                    def render_bowl():
-                        bowl_label.value = f"Still in the bowl ({len(pool)})"
-                        bowl_row.controls = [
-                            ft.Container(content=ft.Text(n, color="white", size=11), padding=ft.Padding(left=8, right=8, top=3, bottom=3),
-                                         border_radius=12, bgcolor=ft.Colors.with_opacity(0.18, ft.Colors.WHITE))
-                            for n in pool
-                        ]
-
-                    slide_container.content = ft.Column(
-                        [
-                            ft.Row([ft.Text("🎲 LIVE AJO DRAW", color="#FFD700", weight=ft.FontWeight.BOLD, size=22), sound_btn],
-                                   alignment=ft.MainAxisAlignment.CENTER, spacing=4),
-                            ft.Text(f"{active_group.get('name', '')}  ·  {total_n} members", color="white", size=12),
-                            ft.Container(height=6),
-                            header_pos, header_month, reel_box, status_text,
-                            ft.Container(height=4),
-                            bowl_label,
-                            ft.Container(content=bowl_row, height=70),
-                            ft.Text("Drawn so far", color="#FFD700", size=12, weight=ft.FontWeight.BOLD),
-                            ft.Container(content=drawn_col, height=150, width=300),
-                            ft.TextButton("Skip animation ▶▶", on_click=on_skip, style=ft.ButtonStyle(color="#BBBBBB")),
-                        ],
-                        horizontal_alignment=ft.CrossAxisAlignment.CENTER, alignment=ft.MainAxisAlignment.CENTER,
-                        spacing=6, expand=True, scroll=ft.ScrollMode.AUTO,
-                    )
-                    render_bowl()
-                    redraw()
-                    await start_draw_music()
-                    await asyncio.sleep(0.8)  # let the groove kick in before the first spin
-
-                    members = []
-                    for i in range(total_n):
-                        header_pos.value = f"Drawing position #{i + 1} of {total_n}"
-                        header_month.value = f"Collects {'in' if plan['every'] == 'month' else 'on'} {month_labels[i]}"
-
-                        if len(pool) == 1:
-                            winner = pool[0]
-                            status_text.value = "Last name in the bowl"
-                        else:
-                            winner = rng.choice(pool)  # picked live, from whoever is left right now
-                            if not skip["value"]:
-                                status_text.value = "Shuffling..."
-                                # spin fast, then slow down like a real reel
-                                spins = 14 if total_n <= 12 else 9
-                                # fast-then-slow timing, stretched to 2.3 s so the drum
-                                # roll's cymbal crash lands exactly as the name appears
-                                base = [0.06 + (k / spins) ** 2 * 0.35 for k in range(spins)]
-                                scale = 2.3 / sum(base)
-                                play("drumroll")
-                                for k in range(spins):
-                                    if skip["value"]:
-                                        break
-                                    reel_text.value = rng.choice(pool)
-                                    reel_text.update()
-                                    status_text.update()
-                                    if k % 2 == 0:
-                                        play("dice_tick")
-                                    await asyncio.sleep(base[k] * scale)
-                            status_text.value = "🎉 Picked!"
-
-                        pool.remove(winner)
-                        members.append(winner)
-                        reel_text.value = winner
-                        reel_box.scale = 1.15
-                        drawn_col.controls.append(ft.Text(f"{i + 1}. {winner}  —  {month_labels[i]}", color="white", size=13, weight=ft.FontWeight.BOLD))
-                        render_bowl()
-                        redraw()
-                        if not skip["value"]:
-                            play("reveal_ding")
-                            play("crowd_cheer")
-                            await confetti_burst()
-                            await asyncio.sleep(0.9)
-                        reel_box.scale = 1
-                        reel_box.update()
-
-                    await asyncio.sleep(0.4 if not skip["value"] else 0.1)
-                    confetti_layer.controls = []
-
-                    active_group["order"] = members
+                async def keep_order(order, plan):
+                    active_group["order"] = order
                     active_group.update(plan)
                     active_group["current_round"] = 1
-                    active_group["payments"] = {"1": {m: False for m in members if m != members[0]}}
+                    active_group["payments"] = {"1": {m: False for m in order if m != order[0]}}
                     active_group["history"] = []
                     active_group.pop("pending_due_date", None)
                     await save_ajo_groups(groups)
 
-                    slide_container.opacity = 0
-                    slide_container.scale = 0.9
-                    redraw()
-                    await asyncio.sleep(0.3)
+                def every_pot(count):
+                    return fmt_money((active_group.get("contribution_amount") or 0) * count, 0) if active_group.get("contribution_amount") else ""
 
-                    summary_chips = [
-                        ft.Container(
-                            content=ft.Text(f"{i + 1}. {name}\n{month_labels[i]}", color="white", weight=ft.FontWeight.BOLD, size=13, text_align=ft.TextAlign.CENTER),
-                            bgcolor=ft.Colors.with_opacity(0.35, ft.Colors.WHITE), border_radius=10, padding=10, width=150,
-                        )
-                        for i, name in enumerate(members)
-                    ]
+                async def show_result(show, order, labels, when, again=None):
+                    try:
+                        await show.result(active_group.get("name", "Ajo"), when, order, labels, every_pot(len(order)),
+                                          share=lambda e: share_ajo_order(active_group, when), again=again, done=close_draw_overlay)
+                    except Exception as ex:  # the order is kept already: the Ajo page shows it
+                        remember_problem("Result of the draw", ex)
+                        await close_draw_overlay()
 
-                    async def reshuffle(e):
+                async def run_the_draw(due_date):
+                    """The live draw (see draw_show.py). The order is kept as soon as it is known."""
+                    names = list(active_group.get("members", []))
+                    plan, labels = plan_rounds(due_date, len(names))
+                    shorts = [logic.ajo_round_label(plan, i, short=True) for i in range(len(names))]
+                    when = datetime.datetime.now().strftime("%d %b %Y, %I:%M %p").lstrip("0").replace(", 0", ", ")
+                    show = await draw_show()
+                    try:
+                        order = await show.live(active_group.get("name", "Ajo"), f"Live draw, {when}", names, labels, shorts, every_pot(len(names)))
+                    except Exception as ex:
+                        remember_problem("Ajo draw", ex)
+                        order = random.SystemRandom().sample(names, len(names))  # just as fair, without the show
+                    if order is None:
+                        return
+                    await keep_order(order, plan)
+
+                    async def again(e):
                         await run_the_draw(due_date)
 
-                    slide_container.content = ft.Column(
-                        [
-                            ft.Text("✅ Final order", color="#FFD700", weight=ft.FontWeight.BOLD, size=24),
-                            ft.Text(f"Drawn live on {draw_started.strftime('%d %b %Y, %I:%M %p')}", color="white", size=12),
-                            ft.Container(
-                                content=ft.Row(summary_chips, wrap=True, alignment=ft.MainAxisAlignment.CENTER, spacing=8, run_spacing=8, scroll=ft.ScrollMode.AUTO),
-                                width=340, height=350,
-                            ),
-                            ft.Row(
-                                [
-                                    ft.ElevatedButton(
-                                        content=ft.Row([ft.Icon(ft.Icons.REPLAY_ROUNDED, color="white", size=16), ft.Text("Reshuffle", color="white", weight=ft.FontWeight.BOLD)], spacing=4, tight=True),
-                                        on_click=reshuffle,
-                                        style=ft.ButtonStyle(bgcolor="#8E24AA"),
-                                    ),
-                                    ft.ElevatedButton("Continue", on_click=close_draw_overlay, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
-                                ],
-                                alignment=ft.MainAxisAlignment.CENTER, spacing=10,
-                            ),
-                        ],
-                        horizontal_alignment=ft.CrossAxisAlignment.CENTER, alignment=ft.MainAxisAlignment.CENTER, spacing=18, expand=True,
-                    )
-                    slide_container.opacity = 1
-                    slide_container.scale = 1
-                    redraw()
-                    await stop_draw_music()
-                    if draw_sound["on"]:
-                        play_sound("fanfare")
-                        play_sound("crowd_cheer")
+                    await show_result(show, order, labels, f"Drawn live on {when}", again)
 
-                async def reveal_manual_order(chosen_order, due_date):
-                    plan, month_labels = plan_rounds(due_date, len(chosen_order))
-
-                    slide_container = ft.Container(
-                        content=None,
-                        opacity=1,
-                        scale=1,
-                        animate_opacity=ft.Animation(350, ft.AnimationCurve.EASE_IN_OUT),
-                        animate_scale=ft.Animation(350, ft.AnimationCurve.EASE_IN_OUT),
-                        alignment=ft.Alignment(0, 0),
-                        expand=True,
-                        padding=30,
-                    )
-                    animated_assets, starry_stack = build_starry_background()
-                    ajo_draw_overlay_container.content = ft.Stack([starry_stack, slide_container], expand=True)
-                    ajo_draw_overlay_container.visible = True
-                    place_bottom()
-                    twinkle_active["value"] = True
-                    redraw()
-                    asyncio.create_task(twinkle_stars(animated_assets))
-
-                    await start_draw_music()
-                    slide_container.content = ft.Column(
-                        [ft.Text("📝 Confirming your arrangement", color="#FFD700", weight=ft.FontWeight.BOLD, size=22, text_align=ft.TextAlign.CENTER)],
-                        horizontal_alignment=ft.CrossAxisAlignment.CENTER, alignment=ft.MainAxisAlignment.CENTER, expand=True,
-                    )
-                    redraw()
-                    await asyncio.sleep(1.2)
-
-                    for i, name in enumerate(chosen_order):
-                        slide_container.opacity = 0
-                        slide_container.scale = 0.9
-                        redraw()
-                        await asyncio.sleep(0.3)
-                        slide_container.content = ft.Column(
-                            [
-                                ft.Text(f"#{i + 1} of {len(chosen_order)}", color="#FFD700", weight=ft.FontWeight.BOLD, size=20),
-                                ft.Text(name, color="white", weight=ft.FontWeight.BOLD, size=40, text_align=ft.TextAlign.CENTER),
-                                ft.Text(month_labels[i], color=MONEY_GREEN, weight=ft.FontWeight.BOLD, size=20),
-                            ],
-                            horizontal_alignment=ft.CrossAxisAlignment.CENTER, alignment=ft.MainAxisAlignment.CENTER, spacing=14, expand=True,
-                        )
-                        slide_container.opacity = 1
-                        slide_container.scale = 1
-                        redraw()
-                        play_sound("dice_tick")
-                        await asyncio.sleep(1.1)
-
-                    active_group["order"] = chosen_order
-                    active_group.update(plan)
-                    active_group["current_round"] = 1
-                    active_group["payments"] = {"1": {m: False for m in chosen_order if m != chosen_order[0]}}
-                    active_group["history"] = []
-                    active_group.pop("pending_due_date", None)
-                    await save_ajo_groups(groups)
-
-                    slide_container.opacity = 0
-                    slide_container.scale = 0.9
-                    redraw()
-                    await asyncio.sleep(0.3)
-
-                    summary_chips = [
-                        ft.Container(
-                            content=ft.Text(f"{i + 1}. {name}\n{month_labels[i]}", color="white", weight=ft.FontWeight.BOLD, size=13, text_align=ft.TextAlign.CENTER),
-                            bgcolor=ft.Colors.with_opacity(0.35, ft.Colors.WHITE), border_radius=10, padding=10, width=150,
-                        )
-                        for i, name in enumerate(chosen_order)
-                    ]
-
-                    slide_container.content = ft.Column(
-                        [
-                            ft.Text("✅ Final order", color="#FFD700", weight=ft.FontWeight.BOLD, size=24),
-                            ft.Container(
-                                content=ft.Row(summary_chips, wrap=True, alignment=ft.MainAxisAlignment.CENTER, spacing=8, run_spacing=8, scroll=ft.ScrollMode.AUTO),
-                                width=340, height=350,
-                            ),
-                            ft.ElevatedButton("Continue", on_click=close_draw_overlay, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white")),
-                        ],
-                        horizontal_alignment=ft.CrossAxisAlignment.CENTER, alignment=ft.MainAxisAlignment.CENTER, spacing=18, expand=True,
-                    )
-                    slide_container.opacity = 1
-                    slide_container.scale = 1
-                    redraw()
-                    await stop_draw_music()
-                    if draw_sound["on"]:
-                        play_sound("fanfare")
-                        play_sound("crowd_cheer")
+                async def reveal_manual_order(order, due_date):
+                    plan, labels = plan_rounds(due_date, len(order))
+                    shorts = [logic.ajo_round_label(plan, i, short=True) for i in range(len(order))]
+                    await keep_order(order, plan)
+                    show = await draw_show()
+                    try:
+                        await show.agreed(active_group.get("name", "Ajo"), f"{len(order)} members", order, labels, shorts)
+                    except Exception as ex:
+                        remember_problem("Ajo order", ex)
+                    await show_result(show, order, labels, "Agreed on " + datetime.datetime.now().strftime("%d %b %Y").lstrip("0"))
 
                 async def discard_setup(e):
                     async def do_discard(ev):
@@ -7011,75 +6774,60 @@ async def build_ui(page: ft.Page):
             redraw()
 
         async def import_ajo_group(e):
-            result = await picker_pick_files(
-                dialog_title="Import Ajo Group",
-                file_type=ft.FilePickerFileType.CUSTOM,
-                allowed_extensions=["png", "json"],
-                allow_multiple=False,
-                with_data=True,
-            )
+            """The phone's own list of files. (Easier: tap the file in WhatsApp, see take_waiting_file.)"""
+            result = await picker_pick_files(dialog_title="Open a group file", file_type=ft.FilePickerFileType.ANY, allow_multiple=False, with_data=True)
             files = getattr(result, "files", result)
             if not files:
-                show_dialog(ft.SnackBar(ft.Text("Import cancelled.", color="white"), bgcolor=PURPLE_TEXT, duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
-                redraw()
                 return
-            picked = files[0]
-            if not getattr(picked, "bytes", None):
-                show_dialog(ft.SnackBar(ft.Text("Could not read that file.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
-                redraw()
+            if not getattr(files[0], "bytes", None):
+                snack("Could not read that file.", color="#C62828")
                 return
+            await take_in_group(bytes(files[0].bytes))
+
+        def looks_like_group(name, data):
+            """Is this file from another app an Ajo group? (The older ones were pictures with the group inside.)"""
+            return name.lower().endswith(".ajo") or data.startswith(logic.GROUP_MARK) or data.startswith(_PNG_SIG) and _DATA_CHUNK in data
+
+        async def take_in_group(data):
+            """A group file from the admin: this phone gets the group, or its newest state, and shows it."""
+            async def look_at(group_id):
+                await save_active_ajo_id(group_id)
+                await open_page("Ajo Groups")
+
             try:
-                try:
-                    imported_group = json.loads(read_branded_file(bytes(picked.bytes)).decode("utf-8"))
-                except ValueError as ve:
-                    if str(ve) == "photo":
-                        show_dialog(ft.SnackBar(ft.Text(PHOTO_STRIPPED_MSG, color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=7), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
-                        redraw()
-                        return
-                    raise
-                if not is_valid_ajo_group(imported_group):
-                    msg = ("That's a backup of your records, not an Ajo group. Open it from Tools → Backup & restore."
-                           if isinstance(imported_group, dict) and "profiles" in imported_group
-                           else "That doesn't look like a valid group file.")
-                    show_dialog(ft.SnackBar(ft.Text(msg, color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=5), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
-                    redraw()
-                    return
-                for _k, _v in (("members", []), ("contribution_amount", 0), ("order", []), ("current_round", 1),
-                               ("payments", {}), ("history", []), ("rules", "")):
-                    imported_group.setdefault(_k, _v)
-                imported_group["is_admin"] = False  # an imported copy is always a member's copy
-                fresh_groups = await load_ajo_groups()
-                existing_idx = next((i for i, g in enumerate(fresh_groups) if g["id"] == imported_group.get("id")), None)
-                if existing_idx is not None and fresh_groups[existing_idx].get("is_admin", True):
-                    show_dialog(ft.SnackBar(ft.Text("You are the Admin of this group — import blocked to protect your copy.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
-                    redraw()
-                    return
-                new_t = str(imported_group.get("updated_at") or "")
-                if existing_idx is not None:
-                    have_t = str(fresh_groups[existing_idx].get("updated_at") or "")
-                    if have_t and new_t and new_t < have_t:
-                        show_dialog(ft.SnackBar(ft.Text(
-                            f"This file is older than the copy you already have (yours: {fmt_stamp(have_t)}, file: {fmt_stamp(new_t)}). "
-                            "Nothing was changed. Ask the admin for the newest file.", color="white"),
-                            bgcolor="#C62828", duration=ft.Duration(seconds=7), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
-                        redraw()
-                        return
-                    fresh_groups[existing_idx] = imported_group
-                    if have_t and new_t == have_t:
-                        msg = f"Already up to date: {imported_group.get('name', 'Ajo Group')} ({fmt_stamp(new_t)})."
-                    else:
-                        msg = f"Updated: {imported_group.get('name', 'Ajo Group')}" + (f" (admin's changes from {fmt_stamp(new_t)})" if new_t else "")
-                else:
-                    fresh_groups.append(imported_group)
-                    msg = f"Imported: {imported_group.get('name', 'Ajo Group')}"
-                await save_ajo_groups(fresh_groups)
-                await save_active_ajo_id(imported_group["id"])
-                show_dialog(ft.SnackBar(ft.Text(msg, color="white"), bgcolor="#2E8B57", duration=ft.Duration(seconds=5), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
-                await refresh_ajo_ui()
-                redraw()
+                raw = json.loads(read_branded_file(data).decode("utf-8"))
+            except ValueError as ex:
+                snack(PHOTO_STRIPPED_MSG if str(ex) == "photo" else "This is not a group file, or it is damaged. Ask your admin to send it again.", color="#C62828", seconds=7)
+                return
             except Exception:
-                show_dialog(ft.SnackBar(ft.Text("That doesn't look like a valid group file.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
-                redraw()
+                snack("This is not a group file, or it is damaged. Ask your admin to send it again.", color="#C62828", seconds=6)
+                return
+            group = logic.clean_ajo_group(raw)
+            if group is None:
+                snack("That's a backup of your records, not an Ajo group. Open it from Tools → Backup & restore." if isinstance(raw, dict) and "profiles" in raw
+                      else "This is not a group file. Ask your admin to send it again.", color="#C62828", seconds=6)
+                return
+            mine = await load_ajo_groups()
+            at = next((i for i, g in enumerate(mine) if g["id"] == group["id"]), None)
+            if at is not None and mine[at].get("is_admin", True):
+                await look_at(group["id"])
+                snack(f"{mine[at].get('name', 'This group')} is your own group, so your copy stays as it is. Your members tap this file to follow it.", color="#2E8B57", seconds=7)
+                return
+            new_t = str(group.get("updated_at") or "")
+            if at is None:
+                mine.append(group)
+                say = f"You now follow {group['name']}."
+            else:
+                have_t = str(mine[at].get("updated_at") or "")
+                if have_t and new_t and new_t < have_t:
+                    await look_at(group["id"])
+                    snack(f"You already have a newer copy, from {fmt_stamp(have_t)}. This file is from {fmt_stamp(new_t)}, so nothing was changed.", color="#8E24AA", seconds=7)
+                    return
+                mine[at] = group
+                say = f"{group['name']} is up to date." if have_t and new_t == have_t else f"{group['name']} is up to date, with the admin's changes from {fmt_stamp(new_t)}." if new_t else f"{group['name']} is up to date."
+            await save_ajo_groups(mine)
+            await look_at(group["id"])
+            snack(say, color="#2E8B57", seconds=5)
 
         async def create_ajo_group_dialog(e=None):
             name_field = NFTextField(label="Group name", bgcolor="#FFFFFF", color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD), capitalization=ft.TextCapitalization.WORDS, max_length=30)
@@ -7356,7 +7104,7 @@ async def build_ui(page: ft.Page):
 
             async def export_ajo_group(e):
                 page.pop_dialog()
-                await send_group_file(active_id)
+                await send_group_file(active_id, any_app=True)
 
             async def import_from_switcher(e):
                 page.pop_dialog()
@@ -7426,7 +7174,7 @@ async def build_ui(page: ft.Page):
                 more = [
                     line(ft.Icons.ADD_ROUNDED, "#2E8B57", "New group", new_group_from_switcher),
                     line(ft.Icons.DOWNLOAD_ROUNDED, "#1E88E5", "Open a group file", import_from_switcher,
-                         "Your admin sends it on WhatsApp. The phone keeps it in Android / media / com.whatsapp / WhatsApp / Media / WhatsApp Documents"),
+                         "Easier: tap the file in WhatsApp and choose Naira Finance Hub"),
                 ]
                 if not options:
                     return rows + [ft.Divider(height=9, color="#DDDDDD")] + more
@@ -7435,7 +7183,7 @@ async def build_ui(page: ft.Page):
                 return [
                     line(ft.Icons.GAVEL_ROUNDED, "#8E24AA", "Rules", view_rules_dialog),
                     line(ft.Icons.HISTORY_ROUNDED, "#8E24AA", "Past cycles", view_past_cycles_dialog),
-                    line(ft.Icons.SHARE_ROUNDED, "#2E8B57", "Send group file to members", export_ajo_group, "They follow the group in their own app"),
+                    line(ft.Icons.SHARE_ROUNDED, "#2E8B57", "Send group file to members", export_ajo_group, "WhatsApp, Telegram, email... They tap it to follow the group"),
                     *([line(ft.Icons.PICTURE_AS_PDF_ROUNDED, "#C62828", "Progress report (PDF)", export_ajo_pdf)] if current_group_is_admin else []),
                     ft.Divider(height=9, color="#DDDDDD"),
                     *more,
@@ -9260,6 +9008,26 @@ async def build_ui(page: ft.Page):
                 plain_lines=plain,
             )
 
+        def share_ajo_order(group, when):
+            """The whole order in one picture, for the group's chat right after the draw."""
+            order = list(group.get("order") or [])
+            labels = [logic.ajo_round_label(group, i) for i in range(len(order))]
+            each = float(group.get("contribution_amount") or 0)
+            about = f"{len(order)} members" + (f"  ·  {fmt_money(each, 0)} each" if each else "")
+            medals = {0: "#FFD54F", 1: "#DDE3EC", 2: "#E6A15C"}
+            rows = [ft.Row([ft.Container(ft.Text(str(i + 1), size=11, color=INK, weight=ft.FontWeight.W_900), width=24, height=24, border_radius=12, alignment=ft.Alignment(0, 0), bgcolor=medals.get(i, "#B79AE0")),
+                            ft.Text(name, color="white", size=14, weight=ft.FontWeight.BOLD, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                            ft.Text(labels[i], color=SOFT_TEXT, size=12)], spacing=8) for i, name in enumerate(order)]
+            children = [brand_header("Ajo order"), ft.Text(group.get("name", "Ajo"), color="white", size=20, weight=ft.FontWeight.BOLD), ft.Text(about, color="#FFD54F", size=12, weight=ft.FontWeight.BOLD)]
+            if each:
+                children.append(ft.Text(f"Each one collects {fmt_money(each * len(order), 0)}", color="white", size=13))
+            children += [ft.Container(ft.Column(rows, spacing=7, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE)),
+                         ft.Text(f"{when} · from the Naira Finance Hub app", color=SOFT_TEXT, size=10)]
+            plain = [("Naira Finance Hub", "brand"), ("Ajo order", "sub"), ("", "gap"), (group.get("name", "Ajo"), "title"), (about.replace("  ", " "), "gold")]
+            plain += [(f"Each one collects {fmt_money(each * len(order), 0)}", "text")] if each else []
+            plain += [("", "gap")] + [(f"{i + 1}. {name}", labels[i], "text") for i, name in enumerate(order)] + [("", "gap"), (f"{when} · from the Naira Finance Hub app", "soft")]
+            open_share_card("Share the order", share_card_shell(children), f"Ajo_{safe_filename(group.get('name', 'Ajo'))}_Order", share_text=f"{group.get('name', 'Ajo')}: who collects when. {when}.", plain_lines=plain)
+
         def share_payslip(result, copy_text):
             children = [
                 brand_header("Payslip estimate"),
@@ -10272,6 +10040,55 @@ async def build_ui(page: ft.Page):
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
 
+        # -------------------- THE LIVE DRAW OF AN AJO GROUP --------------------
+        # The show itself is in draw_show.py. It is loaded when a draw is near.
+        draw_stage = {"show": None, "close": None, "letters": 1.0}
+
+        def draw_opened():
+            """The show covers everything, so the phone doesn't have to paint what is under it."""
+            background_layer.visible = top_bar.visible = page_area.visible = False
+            galaxy_now["anim"] = None
+            place_bottom()
+            redraw()
+
+        async def end_draw():
+            await draw_stage["show"].close()
+            background_layer.visible = top_bar.visible = page_area.visible = True
+            paint_background()
+            place_bottom()
+
+        async def toggle_draw_sound():
+            draw_sound["on"] = not draw_sound["on"]
+            if draw_sound["on"]:
+                await start_draw_music()
+            else:
+                await stop_draw_music()
+                for name, sound in sounds.items():
+                    if name.startswith(("draw_spin", "draw_hit", "draw_count")):
+                        try:
+                            await sound.pause()
+                        except Exception:
+                            pass
+            return draw_sound["on"]
+
+        async def draw_show():
+            if draw_stage["show"] is None:
+                module = await asyncio.to_thread(__import__, "draw_show")
+                draw_stage["show"] = draw_stage["show"] or module.DrawShow(SimpleNamespace(
+                    page=page, refresh=_refresh, insets=lambda: screen_space()[:2], opened=draw_opened, letter_size=lambda: draw_stage["letters"], motion=lambda: motion["on"], ON_SKY=ON_SKY,
+                    play=play_sound, start_music=start_draw_music, stop_music=stop_draw_music, sound_on=lambda: draw_sound["on"], toggle_sound=toggle_draw_sound, buzz=_on_any_tap,
+                    round_button=round_button, gold_button=gold_button), ajo_draw_overlay_container)
+            return draw_stage["show"]
+
+        async def draw_warm_up():
+            """Something nobody sees, for the window before the draw: the phone gets the pictures and the sounds
+            ready, and tells how large its letters are."""
+            def measured(e):
+                if e.width:
+                    draw_stage["letters"] = max(0.8, min(2.0, e.width / 73))
+            load_draw_sounds()
+            return ft.Row([(await draw_show()).warm_up(), ft.Container(ft.Text("0000000000", size=13, no_wrap=True, color=ft.Colors.TRANSPARENT), on_size_change=measured)], height=1, spacing=0)
+
         # -------------------- OFFICE FILES --------------------
         # Everything about Excel, Word and PowerPoint is in office_page.py and office_files.py. They are
         # loaded when the page is opened for the first time, so the app opens as fast without them.
@@ -10279,11 +10096,11 @@ async def build_ui(page: ft.Page):
         office_file_body = ft.Column([], spacing=8, expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         office_ui = {"it": None}
 
-        async def share_file(data, name, mime):
+        async def share_file(data, name, mime, text=None):
             """The phone's own share list with a file in it. False when the phone can't do that."""
             external_busy["n"] += 1
             try:
-                result = await share_service.share_files([ft.ShareFile.from_bytes(data, mime_type=mime, name=name)])
+                result = await share_service.share_files([ft.ShareFile.from_bytes(data, mime_type=mime, name=name)], text=text or None)
                 return getattr(result, "status", None) != ft.ShareResultStatus.UNAVAILABLE
             except Exception as ex:
                 remember_problem("Sharing a file", ex, name)
@@ -10340,7 +10157,10 @@ async def build_ui(page: ft.Page):
                 if not found or found == "wait":
                     return False
                 name, data = found
-                if name.rsplit(".", 1)[-1].lower() in ("png", "json"):  # a backup or an Ajo group: choose it again (after_the_chooser says so)
+                if looks_like_group(name, data):
+                    await take_in_group(data)
+                    return True
+                if name.rsplit(".", 1)[-1].lower() in ("png", "json"):  # a backup: choose it again (after_the_chooser says so)
                     return False
                 await (await office()).take_in(data, name)
                 return True
@@ -10375,6 +10195,9 @@ async def build_ui(page: ft.Page):
                 if not found:
                     return False
                 name, data = found
+                if looks_like_group(name, data):
+                    await take_in_group(data)
+                    return True
                 pages = await office()
                 if name == "failed":
                     remember_problem("File from another app", details=data.decode("utf-8", "replace"))
@@ -10729,7 +10552,10 @@ async def build_ui(page: ft.Page):
                     back_state["we_leave"] = False
                     set_back_button()
                     redraw()
-            elif not ajo_draw_overlay_container.visible:
+            elif ajo_draw_overlay_container.visible:
+                if draw_stage["show"] is not None and draw_stage["show"].over and draw_stage["close"] is not None:
+                    await draw_stage["close"]()
+            else:
                 await go_back()
 
         def name_changed():
