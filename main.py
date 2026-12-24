@@ -25,6 +25,7 @@ from types import SimpleNamespace
 import zlib
 import finance_logic as logic
 from finance_logic import split_transfer_fee
+import moving_amount
 # Two add-ons that only the newer builds carry: reminders that ring while the app is closed, and
 # unlocking with a fingerprint. Without them the app simply doesn't offer these.
 try:
@@ -1171,7 +1172,7 @@ BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "s
 # Your app settings, so a restore after reinstalling brings them back too (theme, animations,
 # vibration, hidden amounts, and how far the bank-SMS import had got).
 BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms",
-                       "salary_pension_on", "salary_nhf_on")
+                       "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed")
 
 APP_VERSION = "2.0"
 BUILD = ""  # the number of your personal build, filled in by build_tools/prepare.py
@@ -1623,6 +1624,24 @@ async def build_ui(page: ft.Page):
         # on low-end phones.
         motion = {"wanted": await _load_flag("motion_effects", default=False), "still": False}  # still: see look_at_phone_animations
         motion["on"] = motion["wanted"]
+
+        async def _load_choice(key, choices):
+            """A saved number, if it is still one of the choices."""
+            try:
+                value = int(await prefs.get(key) or "")
+                return value if value in choices else None
+            except Exception:
+                return None
+
+        # The balance on Home that comes in number by number (moving_amount.py). every: the seconds you chose on
+        # the regulator, None until then: it follows "Motion effects", which small phones do better without.
+        balance = {"every": await _load_choice("balance_every", moving_amount.EVERY), "speed": await _load_choice("balance_speed", range(len(moving_amount.SPEEDS)))}
+        if balance["speed"] is None:
+            balance["speed"] = moving_amount.USUAL_SPEED
+
+        def balance_every():
+            return balance["every"] if balance["every"] is not None else (5 if motion["wanted"] else 0)
+
         haptic = {"on": await _load_flag("vibrate_on_tap")}
         haptics = ft.HapticFeedback()
         page.services.append(haptics)
@@ -4466,6 +4485,7 @@ async def build_ui(page: ft.Page):
                 month_chart["fitting"] = False
 
         def months_slid(e):
+            ft.context.mark_update_called()  # only what changes is sent, not the whole page
             month_chart["offset"], month_chart["view"], month_chart["moved"] = float(e.pixels or 0), float(e.viewport_dimension or month_chart["view"]), time.monotonic()
             if say_month_range():
                 _refresh(month_range)
@@ -4784,7 +4804,10 @@ async def build_ui(page: ft.Page):
             except Exception as ex:
                 remember_problem("Debts and Money", ex)
                 paid = []
-            ticked = await settle_ajo()
+            try:
+                ticked = await settle_ajo()
+            except Exception:  # (an entry that is added while the app is still being built)
+                ticked = []
             await refresh_open_page()
             if paid:
                 asyncio.create_task(say_paid(paid))
@@ -5982,7 +6005,11 @@ async def build_ui(page: ft.Page):
             if group is None or not group.get("is_admin", True):
                 return False
             before = json.dumps(group)
-            if change(group) is False or not await save_ajo_groups(groups):
+            if change(group) is False:
+                await refresh_ajo_ui()
+                snack("The group has changed in the meantime. Please look again.", color="#8E24AA", seconds=4)
+                return False
+            if not await save_ajo_groups(groups):
                 return False
             await refresh_ajo_ui()
             offer_group_undo(say, gid, before, group_fingerprint(group))
@@ -6217,8 +6244,16 @@ async def build_ui(page: ft.Page):
             ajo_now.update(name=active_group["name"], admin=is_admin, exists=True)
             paint_top_bar()
 
+            planets = logic.ajo_planets(active_group)
+
             def planet_of(name, size=28, **more):
-                return planet_pic(logic.ajo_planets(active_group).get(name, 0), size, **more)
+                if name not in planets:  # somebody was added just now
+                    planets.update(logic.ajo_planets(active_group))
+                return planet_pic(planets.get(name, 0), size, **more)
+
+            def sign_of(name):
+                """The planet in a WhatsApp message."""
+                return logic.AJO_SIGNS[planets[name]] if name in planets else "•"
 
             if not active_group.get("order"):
                 members_col = ft.Column([], spacing=6)
@@ -6559,7 +6594,15 @@ async def build_ui(page: ft.Page):
                         )
                         show_dialog(reminder_dlg)
 
-                    review_rows_col = ft.Column([], spacing=8, scroll=ft.ScrollMode.AUTO, expand=True)  # fills the box and scrolls inside it
+                    review_rows_col = ft.Column([], spacing=2, scroll=ft.ScrollMode.AUTO, expand=True)  # fills the box and scrolls inside it
+
+                    def review_height():
+                        """As high as the list needs, as long as the phone has the room for it."""
+                        return min((56 + 40 * len(members)) * max(1.0, min(1.4, draw_stage["letters"])), max(240.0, (page.height or 800) * 0.5))
+
+                    review_box = ft.Container(
+                        ft.Column([ft.Text("Check the list below for mistakes or missing names before drawing. Tap ✕ to remove someone.", color=DARK_TEXT, size=12), review_rows_col], spacing=8, tight=True),
+                        width=280)
 
                     def build_review_rows():
                         def make_delete_from_review(name):
@@ -6578,12 +6621,13 @@ async def build_ui(page: ft.Page):
                                 [
                                     ft.Text(f"{i + 1}.", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=14), planet_of(m, 26),
                                     ft.Text(m, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=14, expand=True),
-                                    ft.IconButton(icon=ft.Icons.CLOSE, icon_color="#C62828", icon_size=16, on_click=make_delete_from_review(m)),
+                                    ft.IconButton(icon=ft.Icons.CLOSE, icon_color="#C62828", icon_size=18, width=44, height=38, padding=0, on_click=make_delete_from_review(m), tooltip=f"Remove {m}"),
                                 ],
                                 spacing=8,
                             )
                             for i, m in enumerate(members)
                         ]
+                        review_box.height = review_height()
 
                     build_review_rows()
 
@@ -6599,20 +6643,14 @@ async def build_ui(page: ft.Page):
                     review_dlg = ft.AlertDialog(scrollable=True, 
                         modal=True, bgcolor="#FFFFFF",
                         title=ft.Text(f"Review members ({len(members)})", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-                        content=ft.Container(
-                            content=ft.Column(
-                                [ft.Text("Check the list below for mistakes or missing names before drawing. Tap ✕ to remove someone.", color=DARK_TEXT, size=12), review_rows_col],
-                                spacing=8, tight=True,
-                            ),
-                            width=280, height=320,
-                        ),
+                        content=review_box,
                         actions=[
                             ft.TextButton("Go back and edit", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
                             ft.TextButton("Looks good, continue", on_click=proceed_to_reminder, style=ft.ButtonStyle(color="#2E8B57")),
                         ],
                         actions_alignment=ft.MainAxisAlignment.END,
                     )
-                    review_dlg.content.content.controls.append(await draw_warm_up())
+                    review_box.content.controls.append(await draw_warm_up())
                     show_dialog(review_dlg)
 
                 async def keep_order(order, plan):
@@ -6644,9 +6682,9 @@ async def build_ui(page: ft.Page):
                     plan, labels = plan_rounds(due_date, len(names))
                     shorts = [logic.ajo_round_label(plan, i, short=True) for i in range(len(names))]
                     when = datetime.datetime.now().strftime("%d %b %Y, %I:%M %p").lstrip("0").replace(", 0", ", ")
-                    show, planets = await draw_show(), logic.ajo_planets(active_group, names)
+                    show, theirs = await draw_show(), logic.ajo_planets(active_group, names)
                     try:
-                        order = await show.live(active_group.get("name", "Ajo"), f"Live draw, {when}", names, labels, shorts, [planets[m] for m in names], every_pot(len(names)))
+                        order = await show.live(active_group.get("name", "Ajo"), f"Live draw, {when}", names, labels, shorts, [theirs[m] for m in names], every_pot(len(names)))
                     except Exception as ex:
                         remember_problem("Ajo draw", ex)
                         order = random.SystemRandom().sample(names, len(names))  # just as fair, without the show
@@ -6663,9 +6701,9 @@ async def build_ui(page: ft.Page):
                     plan, labels = plan_rounds(due_date, len(order))
                     shorts = [logic.ajo_round_label(plan, i, short=True) for i in range(len(order))]
                     await keep_order(order, plan)
-                    show, planets = await draw_show(), logic.ajo_planets(active_group, order)
+                    show, theirs = await draw_show(), logic.ajo_planets(active_group, order)
                     try:
-                        await show.agreed(active_group.get("name", "Ajo"), f"{len(order)} members", order, labels, shorts, [planets[m] for m in order])
+                        await show.agreed(active_group.get("name", "Ajo"), f"{len(order)} members", order, labels, shorts, [theirs[m] for m in order])
                     except Exception as ex:
                         remember_problem("Ajo order", ex)
                     await show_result(show, order, labels, shorts, "Agreed on " + datetime.datetime.now().strftime("%d %b %Y").lstrip("0"))
@@ -6736,7 +6774,7 @@ async def build_ui(page: ft.Page):
                             "later": (ft.Icons.EVENT_ROUNDED, "#1E88E5", f"Collects {naira(m['amount'])} in round {m['round']} of {count}" + (f", {label}" if label else "")),
                             "collected": (ft.Icons.EMOJI_EVENTS_ROUNDED, "#2E8B57", f"Collected {naira(m['amount'])} in round {m['round']}" + (f", on {fmt_day(m['date'])}" if fmt_day(m["date"]) else "")),
                             "skipped": (ft.Icons.SKIP_NEXT_ROUNDED, "#EF6C00", f"Round {m['round']} was skipped: has not collected yet")}[m["state"]]
-                    facts = [turn]
+                    facts = [turn] if m["round"] else [(ft.Icons.PERSON_OFF_ROUNDED, "#888888", "Is not in the group any more")]
                     if m["now"] is not None:
                         day = logic.ajo_seen_in_money(active_group, active_group.get("current_round", 1)).get(name)
                         facts.append((ft.Icons.CHECK_CIRCLE_ROUNDED, "#2E8B57", "Has paid for this round" + (f", seen in Money on {fmt_day(day)}" if day else "")) if m["now"]
@@ -6759,7 +6797,7 @@ async def build_ui(page: ft.Page):
                             due_day = logic.ajo_due_date(active_group, number - 1)
                             lines.append(f"{naira(logic.ajo_each(active_group))} for round {number}, {active_group['order'][number - 1]} collects" + (f" (due {due_day.day} {due_day.strftime('%B')})" if due_day else ""))
                         lines += [f"{naira(o['amount'])} for round {o['round']}, to {o['collector']}" for o in logic.ajo_still_owing(active_group) if o["member"] == name]
-                        await send_on_whatsapp(f"Hello {name}, a reminder from the Ajo *{active_group['name']}*:\n" + "\n".join(f"• {x}" for x in lines).replace("\u2009", "") + "\n\nThank you.")
+                        await send_on_whatsapp(f"{sign_of(name)} Hello {name}, a reminder from the Ajo *{active_group['name']}*:\n" + "\n".join(f"• {x}" for x in lines).replace("\u2009", "") + "\n\nThank you.")
 
                     def rename(ev):
                         page.pop_dialog()
@@ -6782,14 +6820,14 @@ async def build_ui(page: ft.Page):
                             actions=[ft.TextButton("Cancel", on_click=lambda ev2: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)), ft.TextButton("Save", on_click=save, style=ft.ButtonStyle(color="#2E8B57"))]))
                         redraw()
 
-                    rows = [choice_row(ft.Icons.IOS_SHARE_ROUNDED, "#8E24AA", "Share this card", "", share)]
+                    rows = [choice_row(ft.Icons.IOS_SHARE_ROUNDED, "#8E24AA", "Share this card", "", share)] if m["round"] else []
                     if m["now"] is False or m["owes"]:
                         rows.append(choice_row(ft.Icons.SEND_ROUNDED, "#2E8B57", "Remind on WhatsApp", "", remind))
-                    if is_admin:
+                    if is_admin and m["round"]:
                         rows.append(choice_row(ft.Icons.EDIT_ROUNDED, "#1E88E5", "Change the name", "", rename))
                     show_dialog(ft.AlertDialog(
                         scrollable=True, modal=True, bgcolor="#FFFFFF",
-                        title=ft.Row([crowned_planet(logic.ajo_planets(active_group).get(name, 0), 64) if m["state"] == "now" else planet_of(name, 64),
+                        title=ft.Row([crowned_planet(planets.get(name, 0), 64) if m["state"] == "now" else planet_of(name, 64),
                                       ft.Text(name, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=22, expand=True, max_lines=3, overflow=ft.TextOverflow.ELLIPSIS)], spacing=14),
                         content=ft.Container(ft.Column([ft.Row([ft.Icon(i, color=c, size=20), ft.Text(t, color=DARK_TEXT, size=14, expand=True)], spacing=10) for i, c, t in facts]
                                                        + [ft.Container(height=2)] + rows, spacing=9, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), width=300),
@@ -6800,6 +6838,12 @@ async def build_ui(page: ft.Page):
             def planet_button(name, size, **more):
                 """A planet with room for a finger around it."""
                 return ft.Container(planet_of(name, size, **more), on_click=member_window(name), border_radius=12, padding=ft.Padding(left=7, right=7, top=8, bottom=8))
+
+            def owes_for(items):
+                """'round 1, to Joy' or 'rounds 1 and 3'."""
+                if len(items) == 1:
+                    return f"round {items[0]['round']}, to {items[0]['collector']}"
+                return f"{len(items)} rounds" if len(items) > 4 else "rounds " + names_in_words([str(i["round"]) for i in items], 4)
 
             def owing_card():
                 """Members who hadn't paid when somebody collected. The admin ticks them when they pay."""
@@ -6845,7 +6889,7 @@ async def build_ui(page: ft.Page):
                 shown = debtors if len(debtors) <= 6 or ajo_now["all_owing"] else debtors[:5]
                 for person in shown:
                     items = person["rounds"]
-                    about = f"round {items[0]['round']}, to {items[0]['collector']}" if len(items) == 1 else f"{len(items)} rounds" if len(items) > 4 else "rounds " + names_in_words([str(i["round"]) for i in items], 4)
+                    about = owes_for(items)
                     rows.append(ft.Row(
                         [planet_button(person["member"], 30),
                          ft.Column([ft.Text(person["member"], color="white", size=14, weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
@@ -6927,7 +6971,8 @@ async def build_ui(page: ft.Page):
 
             def collected_card():
                 """Who has had their turn, and how much they got."""
-                rows = [over_row(h, round_words(h), ft.Text(naira(h.get("amount")), color=GOLD, size=14, weight=ft.FontWeight.BOLD)) for h in collected_rounds]
+                rows = [over_row(h, round_words(h) + (f"  ·  {len(h['unpaid'])} still owe{'s' if len(h['unpaid']) == 1 else ''}" if h.get("unpaid") else ""), ft.Text(naira(h.get("amount")), color=GOLD, size=14, weight=ft.FontWeight.BOLD))
+                        for h in collected_rounds]
                 head = [ft.Text(f"Already collected ({len(rows)})", color="white", weight=ft.FontWeight.BOLD, size=15)]
                 if rows and is_admin:
                     head.append(ft.Text("Tap a name to correct something.", color=SOFT_TEXT, size=12))
@@ -6963,9 +7008,10 @@ async def build_ui(page: ft.Page):
                 async def skipped_collect_now(e):
                     """Everybody whose round was skipped gets one now, one after the other."""
                     def change(group):
-                        while logic.ajo_rounds_over(group)[1]:
-                            if not logic.ajo_collect_later(group, logic.ajo_rounds_over(group)[1][0]["round"]):
-                                break
+                        done = 0
+                        while logic.ajo_rounds_over(group)[1] and logic.ajo_collect_later(group, logic.ajo_rounds_over(group)[1][0]["round"]):
+                            done += 1
+                        return done > 0
                     await change_ajo_group(gid, change, f"The group goes on: {skipped_rounds[0].get('collector', '')} collects next.")
 
                 left_out = names_in_words([h.get("collector", "") for h in skipped_rounds], 4) if skipped_rounds else ""
@@ -7177,6 +7223,7 @@ async def build_ui(page: ft.Page):
                     scrollable=True, modal=True, bgcolor="#FFFFFF",
                     title=ft.Row([planet_of(collector, 44), ft.Text(f"Has {collector} collected?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=20, expand=True, max_lines=3, overflow=ft.TextOverflow.ELLIPSIS)], spacing=12),
                     content=ft.Container(ft.Column([ft.Text(say, color=DARK_TEXT, size=14), *rows, await draw_warm_up()], spacing=9, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), width=300),
+                    content_padding=ft.Padding(left=24, right=24, top=16, bottom=2 if rows else 18),
                     actions=[ft.TextButton("Not yet", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))]
                     + ([] if missing else [ft.ElevatedButton(f"Yes, {'next round' if current_round < len(order) else 'finish'}", on_click=answer(), style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))]),
                     actions_alignment=ft.MainAxisAlignment.END,
@@ -7210,14 +7257,14 @@ async def build_ui(page: ft.Page):
             async def remind_on_whatsapp(e):
                 """One message for the group chat: who still has to pay, how much, and by when."""
                 missing = [m for m in order if m != collector and not payments.get(m)]
-                lines = [f"*{active_group['name']}*, round {current_round} of {len(order)}", f"{collector} collects {fmt_money(contribution * len(order), 0)}."]
+                lines = [f"*{active_group['name']}*, round {current_round} of {len(order)}", f"👑 {collector} collects {fmt_money(contribution * len(order), 0)}."]
                 if due:
                     day = f"{due.strftime('%A')} {due.day} {due.strftime('%B')}"
                     lines.append(f"Payment was due on {day}." if days_left < 0 else ("Payment is due today." if days_left == 0 else f"Payment is due on {day} ({days_left} day{'s' if days_left != 1 else ''} left)."))
-                lines += ["", f"Yet to pay {fmt_money(contribution, 0)}{' each' if len(missing) > 1 else ''}:"] + [f"• {m}" for m in missing]
-                late = logic.ajo_still_owing(active_group)
+                lines += ["", f"Yet to pay {fmt_money(contribution, 0)}{' each' if len(missing) > 1 else ''}:"] + [f"{sign_of(m)} {m}" for m in missing]
+                late = logic.ajo_debtors(active_group)
                 if late:
-                    lines += ["", "Still owing from earlier rounds:"] + [f"• {o['member']}: {fmt_money(o['amount'], 0)} to {o['collector']} (round {o['round']})" for o in late]
+                    lines += ["", "Still owing from earlier rounds:"] + [f"{sign_of(p['member'])} {p['member']}: {fmt_money(p['amount'], 0)} ({owes_for(p['rounds'])})" for p in late]
                 lines += ["", "Please pay on time so everybody collects in full. Thank you."]
                 await send_on_whatsapp("\n".join(lines))
 
@@ -7226,7 +7273,7 @@ async def build_ui(page: ft.Page):
             hero = [
                 ft.Row([ft.Text(f"Round {current_round} of {len(order)}", color=SOFT_TEXT, size=13, expand=True),
                         ft.Text(logic.ajo_round_label(active_group, current_round - 1), color=GOLD, size=13, weight=ft.FontWeight.BOLD)]),
-                ft.Row([ft.Container(crowned_planet(logic.ajo_planets(active_group)[collector], 60), on_click=member_window(collector)),
+                ft.Row([ft.Container(crowned_planet(planets.get(collector, 0), 60), on_click=member_window(collector)),
                         ft.Column([ft.Text(f"{collector} collects", color=GOLD, weight=ft.FontWeight.BOLD, size=17, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
                                    ft.Text(pot_text, color="white", weight=ft.FontWeight.W_800, size=fit_size(pot_text, (page.width or 400) - 2 * side_pad["v"] - 104, 35), max_lines=1)], spacing=0, tight=True, expand=True)],
                        spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER),
@@ -8079,7 +8126,7 @@ async def build_ui(page: ft.Page):
                     line(ft.Icons.ADD_CIRCLE_ROUNDED, "#EF6C00", "Tap + to add income or an expense", "From any page"),
                     line(ft.Icons.GRID_VIEW_ROUNDED, "#1E88E5", "Look in Tools", "Salary, Housing upfront, Backup and Settings are there"),
                     line(ft.Icons.EMOJI_EVENTS_ROUNDED, "#EF6C00", "A new live draw for your Ajo", "Planets, music and a crown. Send the group to WhatsApp and members follow it in their own app. Money from a member ticks the name by itself"),
-                    line(ft.Icons.AUTO_AWESOME_ROUNDED, "#2E8B57", "New for you", "Safe to spend, debts that mark themselves paid, PDF and Office files, search, your year in one picture, weekly Ajo and WhatsApp reminders"),
+                    line(ft.Icons.AUTO_AWESOME_ROUNDED, "#2E8B57", "New for you", "Safe to spend, debts that mark themselves paid, PDF and Office files, search, your year in one picture, weekly Ajo and WhatsApp reminders. Tap your balance to make it move"),
                     *([line(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#C62828", "Reminders ring with the app closed", "Try one in Settings. You can open the app with your fingerprint too")]
                       if alarms["phone"] is not None else []),
                     ft.Text("All your records are still here.", color=DARK_TEXT, size=13, weight=ft.FontWeight.BOLD),
@@ -8789,6 +8836,114 @@ async def build_ui(page: ft.Page):
 
         # -------------------- HOME PAGE --------------------
         home_body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+        moving = moving_amount.MovingAmount(_refresh)   # the big balance
+        home_slide = {"at": 0.0, "down": 0.0}           # when Home was last scrolled, and how far down it is
+
+        def home_slid(e):
+            home_slide["at"], home_slide["down"] = time.monotonic(), float(e.pixels or 0)
+            ft.context.mark_update_called()  # nothing to show: Flet would go through the whole page to find that out
+
+        async def balance_loop():
+            """The balance comes in again and again, while you look at it and the phone has nothing better to do."""
+            shown, due = None, 0.0
+            await asyncio.sleep(1.0)
+            while build_gen["n"] == my_gen:
+                every = 0 if motion["still"] else balance_every()
+                if not (every and moving.text and page_now["name"] == "Home" and app_active["value"] and not lock_state["locked"]
+                        and not ajo_draw_overlay_container.visible and not any(getattr(d, "open", False) for d in open_popups)):
+                    shown = None
+                    await asyncio.sleep(0.4 if every else 1.0)
+                    continue
+                now, looks = time.monotonic(), (moving.text, every, balance["speed"])
+                if looks != shown:
+                    shown, due = looks, now + 0.5    # you have just come here, or the amount is another one
+                if now < due or now - home_slide["at"] < 0.7 or home_slide["down"] > 130:
+                    await asyncio.sleep(0.2)
+                    continue
+                due = now + every
+                try:
+                    await moving.play(moving_amount.SPEEDS[balance["speed"]])
+                except Exception as ex:
+                    remember_problem("Moving balance", ex)
+                    return
+                due = max(due, time.monotonic() + 1.5)  # it has to stand long enough to be read
+
+        async def open_balance_regulator(e=None):
+            """How often the balance comes in again, and how fast. You see it at work while you turn the knob."""
+            hidden = (await prefs.get("hide_amounts")) == "1"
+            text = moving.text if moving.text and not hidden else naira(123456.78)
+            wide = min(page.width or 400, 420) - 2 * 16 - 2 * 16
+            preview = moving_amount.MovingAmount(_refresh)
+            run = {"open": True, "again": True, "kept": 0}
+            words = ft.Text("", size=14, color="white", weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER)
+
+            def say():
+                words.value = ("The phone's own animations are switched off (battery saver, or Accessibility in its settings), so nothing moves." if motion["still"] and balance_every()
+                               else moving_amount.every_words(balance_every()))
+
+            async def keep():
+                run["kept"] += 1
+                mine = run["kept"]
+                await asyncio.sleep(0.4)  # only the place where the knob stops
+                if mine == run["kept"]:
+                    await prefs.set("balance_every", str(balance_every()))
+                    await prefs.set("balance_speed", str(balance["speed"]))
+
+            def changed():
+                say()
+                preview.stand()
+                run["again"] = True
+                _refresh(words)
+                asyncio.create_task(keep())
+
+            def turned(place):
+                balance["every"] = moving_amount.EVERY[place]
+                _on_any_tap()   # every place clicks, like a real one
+                changed()
+
+            def other_speed(ev):
+                balance["speed"] = max(0, min(len(moving_amount.SPEEDS) - 1, round(float(ev.control.value or 0))))
+                changed()
+
+            async def show_it():
+                due = 0.0
+                while run["open"] and build_gen["n"] == my_gen:
+                    every, now = 0 if motion["still"] else balance_every(), time.monotonic()
+                    if run["again"]:
+                        run["again"], due = False, now + 0.45
+                    if every and now >= due and app_active["value"]:
+                        due = now + every
+                        await preview.play(moving_amount.SPEEDS[balance["speed"]])
+                        due = max(due, time.monotonic() + 1.5)
+                    await asyncio.sleep(0.1)
+
+            async def closed(ev=None):
+                run["open"] = False
+                if page_now["name"] == "Settings":
+                    await refresh_open_page()
+
+            regulator = moving_amount.Regulator(moving_amount.EVERY.index(balance_every()), _refresh, turned, draw_stage["letters"])
+            speed = ft.Slider(min=0, max=len(moving_amount.SPEEDS) - 1, divisions=len(moving_amount.SPEEDS) - 1, value=balance["speed"], on_change=other_speed,
+                              active_color=GOLD, thumb_color=GOLD, inactive_color=ft.Colors.with_opacity(0.25, ft.Colors.WHITE), expand=True)
+            say()
+            show_dialog(ft.AlertDialog(
+                scrollable=True, bgcolor="#FFFFFF", on_dismiss=closed,
+                inset_padding=ft.Padding(left=16, right=16, top=20, bottom=20), content_padding=ft.Padding(left=16, right=16, top=10, bottom=4),
+                title=ft.Text("Moving balance", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=20),
+                content=ft.Container(ft.Column([
+                    ft.Container(preview.paint(text, fit_size(text, wide - 24, 32, 16)), alignment=ft.Alignment(0, 0), height=62),
+                    ft.Row([regulator.control], alignment=ft.MainAxisAlignment.CENTER),
+                    words,
+                    ft.Container(ft.Text("How fast the numbers drop in", size=12, color=SOFT_TEXT, text_align=ft.TextAlign.CENTER), margin=ft.Margin(left=0, right=0, top=8, bottom=0)),
+                    ft.Row([ft.Text("Slow", size=12, color=SOFT_TEXT), speed, ft.Text("Fast", size=12, color=SOFT_TEXT)], spacing=0, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                ], spacing=4, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+                    width=wide, padding=ft.Padding(left=12, right=12, top=6, bottom=4), border_radius=20, border=ft.Border.all(1, NIGHT_EDGE),
+                    gradient=ft.LinearGradient(begin=ft.Alignment(0, -1), end=ft.Alignment(0, 1), colors=["#33126B", "#0D0524"])),
+                actions=[ft.TextButton("Done", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))],
+                actions_alignment=ft.MainAxisAlignment.END,
+            ))
+            redraw()
+            asyncio.create_task(show_it())
 
         def card_title(icon, text, color=GOLD, trailing=None):
             items = [ft.Icon(icon, color=color, size=18),
@@ -8847,6 +9002,7 @@ async def build_ui(page: ft.Page):
             todos = [t for t in all_todos if t.get("month") == this_key]
             open_todos = [t for t in todos if not t.get("done")]
             days_in_month = calendar.monthrange(today_d.year, today_d.month)[1]
+            moving.clear()
             hero = [ft.Row(
                 [ft.Text("Left this month", size=13, color=SOFT_TEXT, expand=True),
                  ft.Container(ft.Row([ft.Text(profile_name(), color=GOLD, size=12, weight=ft.FontWeight.BOLD),
@@ -8864,8 +9020,12 @@ async def build_ui(page: ft.Page):
                          ft.Text(f"Nothing recorded in {today_d.strftime('%B')} yet. Tap the + button to add your salary or your first expense.",
                                  color=SOFT_TEXT, size=13)]
             else:
-                hero.append(ft.Text(money(this["net"]), size=38, weight=ft.FontWeight.W_800, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS,
-                                    color="white" if hidden or this["net"] >= 0 else MONEY_RED))
+                left, left_colour = money(this["net"]), "white" if hidden or this["net"] >= 0 else MONEY_RED
+                left_size = fit_size(left, (page.width or 400) - 2 * side_pad["v"] - 28, 38, 18)
+                if hidden:
+                    hero.append(ft.Text(left, size=left_size, weight=ft.FontWeight.W_800, max_lines=1, color=left_colour))
+                else:
+                    hero.append(ft.Row([ft.Container(moving.paint(left, left_size, left_colour), on_click=open_balance_regulator, ink=True, border_radius=10)], spacing=0))
                 if this["income"] > 0:
                     used = this["spent"] / this["income"]
                     gone = today_d.day / days_in_month
@@ -10233,6 +10393,8 @@ async def build_ui(page: ft.Page):
                 fn = settings_actions.get("motion")
                 if fn:
                     await fn(on)
+                    if balance["every"] is None:
+                        await refresh_open_page()  # the balance goes along with it, until you choose a time
 
             async def set_theme(on):
                 if on != dark_mode_state["value"]:
@@ -10267,6 +10429,7 @@ async def build_ui(page: ft.Page):
                     nav_row(ft.Icons.DARK_MODE_ROUNDED, "#B39DDB", "Galaxy mode", "The dark, starry look", trailing=switch(dark_mode_state["value"], set_theme)),
                     nav_row(ft.Icons.AUTO_AWESOME_ROUNDED, "#FFB74D", "Motion effects", "Your phone's own animations are switched off, so nothing moves here either" if motion["still"] and motion["wanted"]
                             else "Moving stars and logo. Turn it off if the phone feels slow", trailing=switch(motion["wanted"], set_motion)),
+                    nav_row(ft.Icons.AV_TIMER_ROUNDED, "#4DD0E1", "Moving balance", moving_amount.every_words(balance_every()), open_balance_regulator),
                     nav_row(ft.Icons.VIBRATION_ROUNDED, "#CE93D8", "Vibrate on tap", trailing=switch(haptic["on"], set_haptic)),
                 ], spacing=8),
                 panel([
@@ -10642,13 +10805,19 @@ async def build_ui(page: ft.Page):
         # -------------------- THE LIVE DRAW OF AN AJO GROUP --------------------
         # The show itself is in draw_show.py. It is loaded when a draw is near.
         draw_stage = {"show": None, "after": None, "letters": 1.0}  # after: what is said when it is closed
+        try:
+            draw_stage["letters"] = max(0.8, min(2.0, float(await prefs.get("letters_seen") or 1.0)))
+        except Exception:
+            pass
 
         def letters_measured(e):
             """Ten zeros that nobody sees tell how much larger than usual the phone shows its letters."""
             size = max(0.8, min(2.0, (e.width or 73) / 73))
-            changed, draw_stage["letters"] = abs(size - draw_stage["letters"]) > 0.03, size
-            if changed and page_now["name"] in ("Ajo Groups", "Money Tracker"):
-                asyncio.create_task(refresh_open_page())
+            if abs(size - draw_stage["letters"]) > 0.03:
+                draw_stage["letters"] = size
+                asyncio.create_task(prefs.set("letters_seen", f"{size:.2f}"))
+                if page_now["name"] in ("Home", "Ajo Groups", "Money Tracker"):
+                    asyncio.create_task(refresh_open_page())
 
         def fit_size(text, room, most, least=12):
             """The largest letters, up to `most`, with which this text stands on one line of this width."""
@@ -11137,7 +11306,9 @@ async def build_ui(page: ft.Page):
                 body.expand = True
                 page_area.content = ft.Column([body], expand=True, spacing=0, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
             else:
-                page_area.content = ft.ListView([body], expand=True, padding=0, spacing=0)
+                home = page_now["name"] == "Home"
+                home_slide["down"] = 0.0
+                page_area.content = ft.ListView([body], expand=True, padding=0, spacing=0, on_scroll=home_slid if home else None, scroll_interval=250)
 
         async def to_page_top():
             try:
@@ -11447,6 +11618,7 @@ async def build_ui(page: ft.Page):
         asyncio.create_task(animate_logo_pulse_loop())
         asyncio.create_task(animate_logo_spin_loop())
         asyncio.create_task(animate_wave_loop())
+        asyncio.create_task(balance_loop())
 
     # ==================================================================
     # STARTUP FLOW

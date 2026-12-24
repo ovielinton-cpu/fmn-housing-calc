@@ -448,6 +448,7 @@ def rounds_still(pkg, name):
     g = a_group(today + datetime.timedelta(days=7), EIGHT)
     seed(pkg, dict(base(), ajo_groups=json.dumps([g]), active_ajo_group_id=g["id"], motion_effects="on", theme_override="dark"))
     start(pkg, f"{name}_rstill_open", (8,)); popup()
+    adb("logcat", "-c"); wait(11); frames(f"{name} Home without animations, nothing touched for 11 seconds")
     tap("Ajo", exact=True, after=2); bring("Advance to the next round")
     filmed(pkg, f"{name}_rstill", lambda: tap("Yes, but 7 still owe", after=0.1), 13)
     tap("Done", exact=True, after=2.5); shot(f"{name}_rstill_done"); notes(pkg, f"{name} rounds still"); logs(f"{name}_rstill")
@@ -468,3 +469,48 @@ def ajo_alert(pkg, name):
     g = the_group(pkg); say("ticked:", [m for m, v in g["payments"]["1"].items() if v], "| seen:", g.get("by_money"))
     say("notifications:", sh("dumpsys notification --noredact | grep -E 'android.title|android.text=' | head -12"))
     tap("Ajo", exact=True, after=2.5); swipe_up(420); shot(f"{name}_alert_ajo"); texts("the group"); notes(pkg, f"{name} ajo alert"); logs(f"{name}_alert")
+
+
+def balance(pkg, name):
+    """The balance on Home comes in number by number; the regulator says how often."""
+    import math
+    section(f"{name}: the moving balance")
+    now = now_on_phone()
+    first = f"{now.year}-{now.month:02d}-01"
+    tx = [{"type": "income", "category": "Salary", "amount": 1017016.11, "charge": 0.0, "note": "Salary", "date": first, "time": "08:10"},
+          {"type": "expense", "category": "Food", "amount": 808570.12, "charge": 0.0, "note": "Market", "date": first, "time": "12:40"}]
+    for motion in ("on", "off"):
+        seed(pkg, dict(base(), money_transactions_1=json.dumps(tx), motion_effects=motion, theme_override="dark", ajo_groups="[]"))
+        start(pkg, f"{name}_bal_{motion}", (8,)); popup(); wait(3)
+        adb("logcat", "-c"); wait(10); frames(f"{name} Home for 10 seconds, motion effects {motion}")
+    seed(pkg, dict(base(), money_transactions_1=json.dumps(tx), motion_effects="on", theme_override="dark", ajo_groups="[]"))
+    film = f"/data/local/tmp/{name}_balance.mp4"
+    start(pkg, f"{name}_bal_open", (8,)); popup()
+    cam = subprocess.Popen(["adb", "shell", f"screenrecord --size 540x1200 --bit-rate 6000000 --time-limit 16 {film}"])
+    wait(18); cam.terminate(); adb("pull", film, f"{OUT}/{name}_balance.mp4", timeout=120)
+    texts("Home")
+    w, h, k = p.size()
+    if not tap("208,445.99", after=3):
+        say("THE BALANCE CANNOT BE TAPPED"); shot(f"{name}_bal_none"); return
+    shot(f"{name}_bal_window", scale=0.8); texts("the regulator")
+    a, b = find("Off", exact=True), find("60", exact=True)
+    if not (a and b):
+        say("NO REGULATOR"); return
+    mx, my = (a[2][0] + a[2][2] + b[2][0] + b[2][2]) / 4, (a[2][1] + a[2][3]) / 2 - 97 * k * abs(math.cos(math.radians(142)))
+    at = lambda place, far: (round(mx + far * k * math.sin(math.radians(-142 + place * 284 / 9))), round(my - far * k * math.cos(math.radians(-142 + place * 284 / 9))))
+    tap("10", exact=True, after=1.5); shot(f"{name}_bal_ten"); say("after 10:", [t for t in _words() if "every" in t or "Off:" in t])
+    (x1, y1), (x2, y2) = at(4, 50), at(6, 50)
+    sh(f"input swipe {x1} {y1} {x2} {y2} 500"); wait(1.5); shot(f"{name}_bal_turned"); say("turned from 10 to 20:", [t for t in _words() if "every" in t or "Off:" in t])
+    x, y = at(0, 97); sh(f"input tap {x} {y}"); wait(2); shot(f"{name}_bal_off"); say("off:", [t for t in _words() if "every" in t or "Off:" in t])
+    say("kept:", saved(pkg, "balance_every"), saved(pkg, "balance_speed"))
+    tap("Done", exact=True, after=2); adb("logcat", "-c"); wait(10); frames(f"{name} Home for 10 seconds, the regulator is off")
+    tap("208,445.99", after=2.5); tap("7", exact=True, after=1.5); tap("Done", exact=True, after=1); shot(f"{name}_bal_seven"); say("kept:", saved(pkg, "balance_every"))
+    tap("Settings", after=2.5); shot(f"{name}_bal_settings"); texts("settings"); tap("Moving balance", after=2.5); shot(f"{name}_bal_from_settings"); back(2)
+    notes(pkg, f"{name} balance"); logs(f"{name}_balance")
+
+
+def _words():
+    out = []
+    for n in p.nodes() if hasattr(p, "nodes") else []:
+        out += [t for t in str(n[0]).split("\n") if t]
+    return out

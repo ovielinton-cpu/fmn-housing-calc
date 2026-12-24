@@ -603,6 +603,7 @@ def rounds_run():
     if pkg == PERSONAL:
         sh(f"pm grant {pkg} android.permission.READ_SMS; cmd notification allow_listener {pkg}/{pkg}.NotificationCaptureService")
     start(pkg, f"{name}_first", (12,))
+    guarded(lambda: v.balance(pkg, name), "balance")
     guarded(lambda: v.rounds(pkg, name), "rounds")
     guarded(lambda: v.next_file(pkg, name), "next_file")
     if pkg == PERSONAL:
