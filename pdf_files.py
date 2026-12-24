@@ -808,11 +808,12 @@ class Look:
 
 class Glyph:
     """One letter on the page (sometimes two or three, such as 'fi')."""
-    __slots__ = ("text", "code", "bytes", "move", "mat", "u", "u2", "v", "size", "show", "look", "n", "twins")
+    __slots__ = ("text", "code", "bytes", "move", "mat", "u", "u2", "v", "size", "show", "look", "n", "twins", "rise")
 
     def __init__(self, text, code, raw, move, mat, u, u2, v, size, show, look):
         self.text, self.code, self.bytes, self.move, self.mat, self.u, self.u2, self.v, self.size, self.show, self.look = text, code, raw, move, mat, u, u2, v, size, show, look
         self.n, self.twins = 0, None  # n: when it is drawn
+        self.rise = 0.0  # small letters above or below the line (24th, m2): how much higher they stand than the line
 
 
 class Show:
@@ -840,7 +841,8 @@ class Line:
     def __init__(self, glyphs, angle, ghost):
         self.glyphs, self.angle, self.ghost = glyphs, angle, ghost
         self.u, self.u2 = glyphs[0].u, max(g.u2 for g in glyphs)
-        self.v, self.size = statistics.median(g.v for g in glyphs), statistics.median(g.size for g in glyphs)
+        main = [g for g in glyphs if not g.rise] or glyphs
+        self.v, self.size = statistics.median(g.v for g in main), statistics.median(g.size for g in main)
         text, spots, before = [], [], None
         for g in glyphs:
             if before is not None and g.text[:1] != " " and text and text[-1] != " " and g.u - before.u2 > _gap(before, g):
@@ -1010,8 +1012,10 @@ class Page:
         if self.found is None:
             self.shows, self.glyphs, self.photo = [], [], 0.0
             data = self.contents()
-            self.root = Node(self.obj, data, self._means(), ONE)
+            self.root, self.hidden = Node(self.obj, data, self._means(), ONE), False
             self._walk(self.root, 0, ())
+            if self.photo < 0.02:  # unseen words with no photo under them: nobody can mean those
+                self.glyphs = [x for x in self.glyphs if not x[1]]
             self.found = self._group()
         return self.found
 
@@ -1023,6 +1027,7 @@ class Page:
         fonts, forms = _get(node.means, "/Font", DictionaryObject) or {}, _get(node.means, "/XObject", DictionaryObject) or {}
         st, stack, data, doc = _State(node.base), [], node.data, self.doc
         tm = tlm = ONE
+        marks, before = [], self.hidden
         for n, (name, args, start, end) in enumerate(node.orders):
             if name in ("Tj", "TJ", "'", '"'):
                 if name in ("'", '"'):
@@ -1075,6 +1080,16 @@ class Page:
                 st.stroke_space = st.stroke = data[start:end]
             elif name == "w":
                 st.line = data[start:end]
+            elif name in ("BDC", "BMC", "EMC"):  # what stands on a layer that is switched off can't be seen
+                if name == "EMC":
+                    marks = marks[:-1]
+                else:
+                    marks.append(name == "BDC" and len(args) > 1 and args[0] == "OC" and isinstance(args[1], Name)
+                                 and not doc.layer_shown(_get(_get(node.means, "/Properties", DictionaryObject), "/" + args[1])))
+                self.hidden = before or any(marks)
+            elif name == "BI":
+                a, b, c, d = st.ctm[:4]
+                self.photo += abs(a * d - b * c) / max(1.0, self.size[0] * self.size[1])
             elif name == "gs" and args:
                 st.gs = data[start:end]
                 ready = _get(_get(node.means, "/ExtGState", DictionaryObject), "/" + str(args[-1]), DictionaryObject)
@@ -1092,10 +1107,11 @@ class Page:
                 if isinstance(form, StreamObject) and str(_get(form, "/Subtype")) == "/Image":
                     a, b, c, d = st.ctm[:4]
                     self.photo += abs(a * d - b * c) / max(1.0, self.size[0] * self.size[1])
-                elif isinstance(form, StreamObject) and str(_get(form, "/Subtype")) == "/Form" and id(form) not in inside:
+                elif isinstance(form, StreamObject) and str(_get(form, "/Subtype")) == "/Form" and id(form) not in inside and doc.layer_shown(_get(form, "/OC")):
                     matrix = _floats(_get(form, "/Matrix", ArrayObject), 6, ONE)
                     kid = Node(form, _stream(form), _get(form, "/Resources", DictionaryObject) or node.means, _mul(matrix, st.ctm), node, n)
                     self._walk(kid, deep + 1, (*inside, id(form)))
+        self.hidden = before
 
     def _letters(self, node, n, name, parts, st, tm, args):
         """The letters of one order. Returns where the pen is afterwards."""
@@ -1132,7 +1148,7 @@ class Page:
                 used.add(code)
                 glyph = Glyph(text, code, raw, move, mat, u, u + abs(w) * long, v, tall, show, look)
                 items.append(glyph)
-                if long > 1e-9 and tall > 0.4 and text and mode != 7 and not font.standing:
+                if long > 1e-9 and tall > 0.4 and text and mode != 7 and not font.standing and not self.hidden:
                     glyph.n = len(glyphs)
                     glyphs.append((near, mode == 3, glyph))
                 x += move
@@ -1157,7 +1173,7 @@ class Page:
                 row.append(g)
             if row:
                 lines += self._cut_row(row, angle, ghost)
-        groups = self._paragraphs(self._columns(lines))
+        groups = self._paragraphs(self._columns(self._raised(lines)))
         for n, w in enumerate(groups):
             w.n = n
         return groups
@@ -1225,6 +1241,44 @@ class Page:
             if glyphs:
                 lines.append(Line(glyphs, angle, ghost))
         return lines
+
+    @staticmethod
+    def _raised(lines):
+        """Puts small raised (or lowered) letters into the line they belong to: 24th, m2, a mark for a footnote.
+        On the page they stand on a line of their own, and would stay behind when the words around them move."""
+        kinds, gone = {}, set()
+        for x in lines:
+            kinds.setdefault((x.angle, x.ghost), []).append(x)
+        for group in kinds.values():
+            small = [x for x in group if len(x.text) <= 12]
+            if len(group) < 2 or not small:
+                continue
+            group.sort(key=lambda x: x.v)
+            heights = [x.v for x in group]
+            for x in small:
+                best = None
+                for line in group[bisect.bisect_left(heights, x.v - 3.2 * x.size):bisect.bisect_right(heights, x.v + 1.2 * x.size)]:
+                    up = x.v - line.v
+                    if line is x or id(line) in gone or x.size > 0.82 * line.size or not (0.12 * line.size < up < 0.66 * line.size or -0.36 * line.size < up < -0.04 * line.size):
+                        continue
+                    main = [g for g in line.glyphs if g.text.strip() and not g.rise]
+                    if not main or not line.u - 0.2 * line.size - (x.u2 - x.u) <= x.u <= line.u2 + 0.16 * line.size:
+                        continue
+                    before = min((abs(x.u - g.u2) for g in main if g.u < x.u), default=9e9)
+                    if before > 0.16 * line.size and not (x.u2 <= main[0].u + 0.05 * line.size and main[0].u - x.u2 < 0.2 * line.size):
+                        continue
+                    if any(min(g.u2, m.u2) - max(g.u, m.u) > 0.3 * min(g.u2 - g.u, m.u2 - m.u) for g in x.glyphs if g.text.strip() for m in main):
+                        continue  # there is no room left for it: it only happens to stand near
+                    if best is None or before < best[0]:
+                        best = (before, line)
+                if best is None:
+                    continue
+                line = best[1]
+                for g in x.glyphs:
+                    g.rise = g.v - line.v or 0.001
+                line.__init__(sorted(line.glyphs + x.glyphs, key=lambda g: g.u), line.angle, line.ghost)
+                gone.add(id(x))
+        return [x for x in lines if id(x) not in gone]
 
     @staticmethod
     def _columns(lines):
@@ -1424,11 +1478,18 @@ class Change:
                     cells.append(_Cell(g.text, g, line, k))
                     k += len(g.text)
         stay(0, a)
-        near = next((spots[k][1] for k in range(a, self.old_end) if spots[k][1] is not None and spots[k][1].text.strip()), None)
-        near = near or next((spots[k][1] for k in range(a - 1, -1, -1) if spots[k][1] is not None and spots[k][1].text.strip()), None)
-        near = near or next(g for _l, g, _k in spots if g is not None)
-        for ch in new[a:len(new) - z]:
-            cells.append(_Cell(ch, None, near))
+        there = [spots[k][1] for k in range(a, self.old_end) if spots[k][1] is not None and spots[k][1].text.strip()]
+        fresh, raised = new[a:len(new) - z], next((g for g in there if g.rise), None)
+        near = next((g for g in there if not g.rise), None)
+        if near is None and raised is not None and 0 < len(fresh) <= 3 and " " not in fresh and "\n" not in fresh:
+            near = raised  # only the small letters are others now: 23th becomes 23rd
+        near = near or next((spots[k][1] for k in range(a - 1, -1, -1) if spots[k][1] is not None and spots[k][1].text.strip() and not spots[k][1].rise), None)
+        near = near or next((g for _l, g, _k in spots if g is not None and not g.rise), None) or next(g for _l, g, _k in spots if g is not None)
+        small = set()
+        if raised is not None and raised.rise > 0:  # another date: its small letters stay small
+            small = {k for m in re.finditer(r"(?<=\d)(?:st|nd|rd|th)\b", new) for k in range(*m.span())}
+        for k, ch in enumerate(fresh, a):
+            cells.append(_Cell(ch, None, raised if k in small else near))
         stay(len(old) - z, len(old))
         self.near = near
         self.lay_out(self.as_words(cells))
@@ -1806,7 +1867,7 @@ class Change:
                 if c.glyph is not None:
                     self.drawn.append((g.look.font, g.code, g, u + push, v + (g.v - self.words.lines[c.like].v) * self.grow, squeeze, True))
                 else:
-                    self.drawn.append((c.font, c.code, g, u + push, v + (g.v - first.v) * self.grow, squeeze * c.narrow, False))
+                    self.drawn.append((c.font, c.code, g, u + push, v + (g.v - first.v + first.rise) * self.grow, squeeze * c.narrow, False))
 
 
 def _hex(raw):
@@ -1849,7 +1910,7 @@ class Pdf:
             raise
         except Exception as ex:
             raise OfficeError("Something in this PDF is broken, so it can't be changed here.") from ex
-        self.fonts, self.own, self.slim, self.history, self.details = {}, {}, {}, [], None
+        self.fonts, self.own, self.slim, self.history, self.details, self.layers = {}, {}, {}, [], None, None
         self.pages = [Page(self, p) for p in pages]
         form = _get(root, "/AcroForm", DictionaryObject)
         self.form = form if form is not None and (_get(form, "/Fields", ArrayObject) or None) else None
@@ -2334,6 +2395,33 @@ class Pdf:
     @property
     def has_notes(self):
         return [bool(_get(p.obj, "/Annots", ArrayObject)) for p in self.pages]
+
+    def layer_shown(self, layer, deep=0):
+        """False for a layer (or a rule about layers) that is switched off in this file."""
+        if layer is None or deep > 6:
+            return True
+
+        def number(x):
+            return getattr(getattr(x, "indirect_reference", None) or x, "idnum", None)
+        if self.layers is None:
+            now = _get(_get(self.writer._root_object, "/OCProperties", DictionaryObject), "/D", DictionaryObject)
+            self.layers = (str(_get(now, "/BaseState")) != "/OFF", {number(x) for x in _get(now, "/ON", ArrayObject) or []}, {number(x) for x in _get(now, "/OFF", ArrayObject) or []})
+        if isinstance(layer, ArrayObject):  # a rule: [/And ...], [/Or ...] or [/Not ...]
+            kind, rest = str(layer[0]) if layer else "", [self.layer_shown(x.get_object(), deep + 1) for x in layer[1:]]
+            return not any(rest) if kind == "/Not" else all(rest) if kind == "/And" else any(rest) if kind == "/Or" else True
+        if not isinstance(layer, DictionaryObject):
+            return True
+        if str(_get(layer, "/Type")) == "/OCMD":
+            rule = _get(layer, "/VE", ArrayObject)
+            if rule is not None:
+                return self.layer_shown(rule, deep + 1)
+            these = _get(layer, "/OCGs")
+            states = [self.layer_shown(x.get_object(), deep + 1) for x in (these if isinstance(these, ArrayObject) else [these]) if x is not None]
+            how = str(_get(layer, "/P") or "/AnyOn")
+            return not states or {"/AllOn": all(states), "/AnyOff": not all(states), "/AllOff": not any(states)}.get(how, any(states))
+        base, on, off = self.layers
+        me = number(layer)
+        return False if me in off else True if me in on else base
 
     def _say_changed(self):
         """Writes in the file's own details that it was changed, when, and with what. Every honest PDF program

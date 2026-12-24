@@ -425,3 +425,60 @@ def pdf(pkg, name):
     if tap("Tenancy Agreement.pdf", after=5):
         ink(f"{name}_pdf_reopened")
     notes(pkg, name + " pdf end")
+
+
+def keys(pkg, name):
+    """Enter from cell to cell: is the box you type in always in view, above the keyboard?"""
+    section(f"{name}: Enter from cell to cell")
+    no_files_app(); sh(f"am force-stop {pkg}"); hand_over(pkg, "Sales December.xlsx"); wait(13)
+    w, h, k = p.size()
+    top = find("Sales December.xlsx")
+    row5 = (top[2][3] / k if top else 60) + 8 + 46 + 28 + 4 * 36 + 18
+
+    def look(label):
+        shot(f"{name}_{label}_now"); wait(1.2); shot(f"{name}_{label}_1s"); wait(2.5); shot(f"{name}_{label}_4s")
+        b = find("Save", exact=True)
+        say(f"KEYS {name} {label}: keyboard open {keyboard_open()}, the gold tick at", b and b[2], "of", h)
+    tap_dp(180, row5, 1.5); tap_dp(180, row5, 2.5); look("opened")
+    typed("Zainab"); key(66, 0.5); look("enter1")
+    typed("Garri"); key(66, 0.5); look("enter2")
+    typed("7"); key(66, 0.2); typed("900"); key(66, 0.2); look("quick")
+    back(1.5); look("closed")
+    tap("Close", exact=True, after=1); tap_dp(180, row5 + 36, 1.5); tap_dp(180, row5 + 36, 0.4); look("again")
+    back(1); wait(2); notes(pkg, name + " keys")
+    section(f"{name}: Enter from box to box in a form")
+    key(3, 1); hand_over(pkg, "Form 160F.pdf"); wait(9); t = page_top()
+    tap_dp(215, t + 63, 2.5)
+    for word in ("Bello", "Tunde", "12", "Allen"):
+        typed(word); key(66, 0.6)
+    look("form"); back(1.5); wait(2)
+    pdf_reads(pkg, f"{name}_keys_form", ["Bello", "Tunde", "12", "Allen"])
+    notes(pkg, name + " form keys")
+
+
+def forgetful(pkg, name):
+    """A phone with little memory closes the app's screen while the phone's file list is in front."""
+    section(f"{name}: the phone closes the screen while the file list is open")
+    no_files_app(); sh("settings put global always_finish_activities 1; am always-finish-activities 1"); say("setting", sh("settings get global always_finish_activities"))
+    sh(f"am force-stop {pkg}"); start(pkg, f"{name}_forget_home", (9,))
+    say("process", sh(f"pidof {pkg}"))
+    tap("Tools", exact=True); tap("Office and PDF", after=2.5) or (swipe_up(300) or tap("Office and PDF", after=2.5))
+    adb("logcat", "-c")
+    tap("Open a file", after=9); shot(f"{name}_forget_picker")
+    for _ in range(5):
+        if find("Sales December"):
+            break
+        swipe_up(300)
+    t0 = time.time(); tap("Sales December", after=0.6)
+    for s in (1, 3, 6, 10, 15):
+        wait(max(0, t0 + s - time.time())); shot(f"{name}_forget_{s}s")
+    say("process", sh(f"pidof {pkg}"), "| on the screen:", front()); texts("after choosing")
+    raw = adb("logcat", "-d", "-v", "time", timeout=60)
+    with open(f"{OUT}/{name}_forget_logcat.txt", "w") as f:
+        f.write("\n".join(l[:400] for l in raw.splitlines() if re.search(r"naira|flutter|flet|python|picker|documentsui|ActivityTaskManager|ActivityManager", l, re.I)))
+    notes(pkg, name + " forget")
+    section(f"{name}: and while saving")
+    if tap("Save or send", after=2) and tap("Save to my phone", after=6):
+        (tap("SAVE", exact=True, after=4) or tap("Save", exact=True, after=4)); shot(f"{name}_forget_saved"); wait(5); shot(f"{name}_forget_saved_5s"); texts("after saving"); say(sh(f"ls -la {D} | grep -i december"))
+    notes(pkg, name + " forget saving")
+    sh("settings put global always_finish_activities 0; am always-finish-activities 0"); no_files_app()

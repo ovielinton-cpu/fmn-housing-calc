@@ -1,1 +1,1 @@
-{"builds": [], "phones": [{"run": "picker", "api": 35, "target": "google_apis", "profile": "pixel_6"}], "apk_run": "51601437036"}
+{"builds": ["new", "play"], "phones": [{"run": "picker", "api": 35, "target": "google_apis", "profile": "pixel_6"}], "apk_run": ""}

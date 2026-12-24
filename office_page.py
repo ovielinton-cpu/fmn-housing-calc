@@ -398,6 +398,7 @@ class OfficePages(PdfPart):
         if self.kind == "pdf" and self.doc is not None and self.doc is not doc:
             asyncio.get_running_loop().run_in_executor(None, self.doc.close)
         self.doc, self.entry, self.kind = doc, entry, doc.kind
+        self.lock = asyncio.Lock()  # a page of the file before, still being drawn, doesn't hold this one up
         self.pics, self.waiting = {}, []
         if self.kind == "pdf":
             self._pdf_start()
@@ -522,6 +523,8 @@ class OfficePages(PdfPart):
             long = True
         self.next_button.visible = self.kind != "pdf" or self.sel[0] == "box"
         self.next_button.content.icon = ft.Icons.KEYBOARD_RETURN_ROUNDED if self.kind == "paper" else ft.Icons.ARROW_FORWARD_ROUNDED
+        if hasattr(ft, "TextInputAction"):  # newer Flet: Enter goes to the next cell and the keyboard stays open
+            self.field.text_input_action = None if long else ft.TextInputAction.UNSPECIFIED
         self.field.multiline, self.field.min_lines, self.field.max_lines = long, 1, (3 if self.low else 7 if self.kind == "paper" else 5 if self.kind == "pdf" else 4) if long else 1
         self.bar.content = self._typing_row()
 
