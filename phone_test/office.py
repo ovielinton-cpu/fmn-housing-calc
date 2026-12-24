@@ -481,10 +481,13 @@ def forgetful(pkg, name, kill=True):
     notes(pkg, name + " forget")
     say("what the chooser kept:", sh(f"cat /data/data/{pkg}/shared_prefs/flutter_file_picker_lost_data.xml")[:600])
     say("start of the notes:", " | ".join(l[:160] for l in app_notes(pkg)[:25]))
+    popup(); shot(f"{name}_forget_after_message")
+    if not find("Save or send"):
+        hand_over(pkg, "Sales December.xlsx"); wait(12)
     section(f"{name}: and while saving")
     if tap("Save or send", after=2) and tap("Save to my phone", after=6):
         if kill:
             say("killed:", sh(f"kill -9 $(pidof {pkg})")); wait(2)
-        (tap("SAVE", exact=True, after=4) or tap("Save", exact=True, after=4)); shot(f"{name}_forget_saved"); wait(5); shot(f"{name}_forget_saved_5s"); texts("after saving"); say(sh(f"ls -la {D} | grep -i december"))
+        (tap("SAVE", exact=True, after=4) or tap("Save", exact=True, after=4)); shot(f"{name}_forget_saved"); wait(8); shot(f"{name}_forget_saved_8s"); texts("after saving"); say(sh(f"ls -la {D} | grep -i december"))
     notes(pkg, name + " forget saving")
     sh("settings put global always_finish_activities 0; am always-finish-activities 0"); no_files_app()

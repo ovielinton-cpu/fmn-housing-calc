@@ -276,8 +276,9 @@ class OfficePages(PdfPart):
         try:
             result = await app.pick_files(dialog_title="Open a file", allow_multiple=False, with_data=bool(app.page.web), **kinds)
         except Exception as ex:
-            app.remember_problem("Office file chooser", ex)
-            app.snack("The phone's file list did not open. Please try again.", color="#C62828")
+            if "closed" not in str(ex).lower():  # the phone closed the screen meanwhile: the new one opens the file
+                app.remember_problem("Office file chooser", ex)
+                app.snack("The phone's file list did not open. Please try again.", color="#C62828")
             return
         files = getattr(result, "files", result)
         if not files:

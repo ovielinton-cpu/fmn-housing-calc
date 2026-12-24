@@ -1174,9 +1174,9 @@ async def build_ui(page: ft.Page):
     # (newer Flet has no page.shared_preferences; the saved data is the same on the phone)
     prefs = _PrefsCache(page.shared_preferences if hasattr(page, "shared_preferences") else ft.SharedPreferences())
 
-    def tell_problem(title, text):
+    def tell_problem(title, text, popup=False):
         """A message at the bottom would be hidden behind an open pop-up, so then it is a pop-up too."""
-        if any(getattr(d, "open", False) for d in open_popups):
+        if popup or any(getattr(d, "open", False) for d in open_popups):
             show_dialog(ft.AlertDialog(
                 modal=True, bgcolor="#FFFFFF", title=ft.Text(title, color="#C62828", weight=ft.FontWeight.BOLD),
                 content=ft.Text(text, color="#222222", size=14),
@@ -3513,21 +3513,51 @@ async def build_ui(page: ft.Page):
         # not treat it as "left the app" and cover the screen the moment you come back.
         external_busy = {"n": 0, "until": 0.0}
 
+        # A phone with little memory can close the app while its own file list or "save" screen is in front.
+        # What was going on is written down, so the app can go on with it, or say that it has to be done again.
+        async def in_chooser_now(what):
+            if on_android(page) and build_gen["n"] == my_gen:
+                try:
+                    await prefs.set("chooser_now", json.dumps({**what, "at": time.time()}) if what else "")
+                except Exception:
+                    pass
+
         async def picker_save_file(**kwargs):
             external_busy["n"] += 1
             try:
+                await in_chooser_now({"saving": kwargs.get("file_name") or "the file"})
                 return await pdf_file_picker.save_file(**kwargs)
             finally:
                 external_busy["n"] -= 1
                 external_busy["until"] = time.time() + 5
+                await in_chooser_now(None)
+
+        async def after_the_chooser(opened):
+            """At the start: was the app closed while you chose a file, or saved one? (opened: that file is on the screen now.)"""
+            try:
+                left = json.loads(await prefs.get("chooser_now") or "{}")
+                if not left:
+                    return
+                await prefs.set("chooser_now", "")
+                if opened or not 0 <= time.time() - left["at"] < 900:
+                    return
+                if left.get("saving"):
+                    tell_problem("Please save it once more", f"Your phone closed the app to free some memory before {left['saving']} was written, "
+                                 "so the file on your phone is empty. Nothing in the app is lost.", popup=True)
+                else:
+                    tell_problem("Please choose the file once more", "Your phone closed the app to free some memory while its file list was open. Nothing is lost.", popup=True)
+            except Exception as ex:
+                remember_problem("After the chooser", ex)
 
         async def picker_pick_files(**kwargs):
             external_busy["n"] += 1
             try:
+                await in_chooser_now({"choosing": kwargs.get("dialog_title") or "a file"})
                 return await pdf_file_picker.pick_files(**kwargs)
             finally:
                 external_busy["n"] -= 1
                 external_busy["until"] = time.time() + 5
+                await in_chooser_now(None)
         page.services.append(pdf_file_picker)
 
         async def export_month_pdf(e):
@@ -10279,9 +10309,53 @@ async def build_ui(page: ft.Page):
                                        spacing=8, alignment=ft.MainAxisAlignment.CENTER),
                                 height=48, border_radius=24, bgcolor=GOLD, on_click=handler, ink=True)
 
+        def kept_by_chooser():
+            """(name, contents) of the file you chose in the phone's own list when the phone had closed the app
+            meanwhile, to free some memory: the chooser keeps it for the app. "wait": it is still being copied."""
+            activity = _android_activity()
+            if activity is None:
+                return None
+            kept = activity.getSharedPreferences("flutter_file_picker_lost_data", 0)
+            raw = kept.getString("lost_result", None)
+            if not raw:
+                return "wait" if kept.contains("pending_request") else None
+            kept.edit().remove("lost_result").apply()
+            files = json.loads(raw).get("files") or []
+            path = files[0].get("path") if files else None
+            if not path or not os.path.exists(path):
+                return None
+            with open(path, "rb") as f:
+                return files[0].get("name") or os.path.basename(path), f.read()
+
+        async def open_chosen_file():
+            """See kept_by_chooser. Returns True when there was a file."""
+            if not on_phone or external_busy["n"]:
+                return False
+            try:
+                for _ in range(12):
+                    found = await asyncio.to_thread(kept_by_chooser)
+                    if found != "wait":
+                        break
+                    await asyncio.sleep(0.7)
+                if not found or found == "wait":
+                    return False
+                name, data = found
+                if name.rsplit(".", 1)[-1].lower() in ("png", "json"):  # a backup or an Ajo group: choose it again (after_the_chooser says so)
+                    return False
+                await (await office()).take_in(data, name)
+                return True
+            except Exception as ex:
+                remember_problem("File from the chooser", ex)
+                return False
+
         async def open_waiting_file():
             """A file that another app handed over ("Open with Naira Finance Hub", see OpenFileActivity.kt).
             Returns True when there was one."""
+            async with waiting_file_lock:  # at the start, and when the app comes back: only one of them takes it
+                return await take_waiting_file()
+        waiting_file_lock = asyncio.Lock()
+
+        async def take_waiting_file():
             base, package = os.getenv("FLET_APP_STORAGE_DATA") or "", current_package_name()
             if package not in base:
                 return False
@@ -10731,7 +10805,8 @@ async def build_ui(page: ft.Page):
                     await asyncio.to_thread(native_vibrate, 0)  # gets ready for the first tap
                 except Exception:
                     pass
-            file_opened = await open_waiting_file()
+            file_opened = await open_waiting_file() or await open_chosen_file()
+            await after_the_chooser(file_opened)
             await asyncio.sleep(1.7)
             if build_gen["n"] != my_gen:
                 return
