@@ -50,10 +50,14 @@ def letters(name):
     return (words[0][:1] + (words[1][:1] if len(words) > 1 else words[0][1:2])).upper()
 
 
+def width_of(text):
+    """About how wide these words are, in letters of size 1."""
+    return 1.06 * sum(0.30 if c in "ilI.,'| " else 0.92 if c in "mwMW" else 0.70 if c.isupper() else 0.58 for c in text)
+
+
 def fits(text, room, most, least=11.0, big=1.0):
     """The size of the letters with which these words fit into this much room."""
-    wide = sum(0.30 if c in "ilI.,'| " else 0.92 if c in "mwMW" else 0.70 if c.isupper() else 0.58 for c in text) or 1
-    return max(least, min(most, room / (wide * 1.06))) / big
+    return max(least, min(most, room / (width_of(text) or 1))) / big
 
 
 def spin_plan(n, steps_to_winner, pace):
@@ -229,7 +233,7 @@ class DrawShow:
                              bgcolor=ft.Colors.with_opacity(0.50, "#0A0616"), border_radius=9, padding=ft.Padding(left=4, right=4, top=0, bottom=1))
         ball = ft.Container(ft.Stack([self.picture(f"draw_planet_{kind:02d}.webp", size), ft.Container(label, width=size, height=size, alignment=ft.Alignment(0, 0))], width=size, height=size),
                             left=g.R, top=0, width=size, height=size, rotate=-angle, animate_rotation=NOW, scale=0, animate_scale=go(0.6, CURVE.EASE_OUT_BACK),
-                            offset=ft.Offset(0, g.R / size), animate_offset=NOW)
+                            offset=ft.Offset(0, g.R / size), animate_offset=NOW, opacity=1, animate_opacity=go(0.3))
         arm = ft.Container(ft.Stack([ball]), left=0, top=0, width=2 * g.R + size, height=2 * g.R + size, rotate=angle, animate_rotation=NOW)
         return SimpleNamespace(name=name, kind=kind, angle=angle, ball=ball, arm=arm)
 
@@ -461,8 +465,21 @@ class DrawShow:
             self.wear_crown()
         else:
             self.crown.scale = 1
+        self.behind_words(True)
         self.show()
         await self.wait(0.35)
+
+    def behind_words(self, words_are_there):
+        """The planets of the ring that would stand right behind the words step back while the words are there."""
+        g, y, lines = self.g, self.words.top, []
+        for text in self.said:
+            size = text.size * self.big
+            if text.value:
+                lines.append((width_of(text.value) * size / 2, y, y + size * 1.2))
+                y += size * 1.2 + 1
+        for p in self.planets:
+            x, down, r = abs(g.R * math.sin(p.angle)), g.cy - g.R * math.cos(p.angle), g.ball / 2 * (p.ball.scale or 1)
+            p.ball.opacity = 0.0 if words_are_there and any(x - r < half and top - r < down < bottom + r for half, top, bottom in lines) else 1
 
     async def take_place(self, planet, place):
         """The planet goes to its place in the order; the others close the gap."""
@@ -479,6 +496,7 @@ class DrawShow:
         self.star.animate_scale, self.star.scale = go(0.36, CURVE.EASE_IN_OUT), g.small / g.big
         self.star.animate_offset, self.star.offset = go(0.36, CURVE.EASE_IN_CUBIC), ft.Offset((x - g.cx) / g.big, (y - g.by) / g.big)
         self.shade.opacity, self.rays.scale, self.words.scale = 0, 0, 0
+        self.behind_words(False)
         if self.still:
             self.burst.opacity = 0
         slot.planet.content, picture = None, slot.planet.content
@@ -594,6 +612,7 @@ class DrawShow:
         self.crown.content.src = "draw_crown.webp"
         self.crown.animate_offset, self.crown.offset, self.crown.scale = go(0.5, CURVE.EASE_IN_OUT_CUBIC), ft.Offset(0, 0), 1
         self.shade.opacity, self.rays.scale, self.words.scale, self.burst.opacity = 0, 0, 0, 0
+        self.behind_words(False)
         self.reel.scale = self.mark.scale = 1
         self.light(now, marks[now])
         self.ask[0].value, self.ask[1].value = asks[1]
@@ -636,6 +655,15 @@ class DrawShow:
         await asyncio.sleep(0.07)
         feet.opacity = 1
         self.show(feet)
+        if self.still:
+            self.later(self._settle())
+
+    async def _settle(self):
+        """Confetti that cannot fall would stay in front of the words."""
+        await asyncio.sleep(1.2)
+        if self.alive:
+            self.burst.opacity = 0
+            self.show(self.burst)
 
     # ---------------------------------------------------------------- the result
     async def result(self, title, line, names, labels, shorts, amount, share=None, again=None, done=None, heading="The order is set", marks=None):
