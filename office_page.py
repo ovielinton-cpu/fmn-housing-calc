@@ -473,10 +473,11 @@ class OfficePages(PdfPart):
 
     def _typing_row(self):
         self.where.expand = not self.low
+        extra = self.pdf_extra() if self.kind == "pdf" else []
         if self.low:
-            return ft.Row([ft.Container(self.where, width=150), self.field, self.next_button, self.ok_button, self.more_button, self.close_button], spacing=6,
+            return ft.Row([*(extra or [ft.Container(self.where, width=150)]), self.field, self.next_button, self.ok_button, self.more_button, self.close_button], spacing=6,
                           vertical_alignment=ft.CrossAxisAlignment.CENTER)
-        return ft.Column([ft.Row([self.where, self.more_button, self.close_button], spacing=2, height=28),
+        return ft.Column([ft.Row([self.where, *extra, self.more_button, self.close_button], spacing=2, height=28),
                           ft.Row([self.field, self.next_button, self.ok_button], spacing=8, vertical_alignment=ft.CrossAxisAlignment.END)], spacing=2, tight=True)
 
     def paint_bar(self):

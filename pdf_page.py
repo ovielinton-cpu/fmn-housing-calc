@@ -232,13 +232,111 @@ def paper_colour(picture, box, scale):
         return 1.0, 1.0, 1.0
 
 
+def _dark_rows(picture, x, y, x2, y2, scale):
+    """(how dark every row of a piece of the picture is, from 0 to 1; the height where it begins, in dots)"""
+    from PIL import Image
+    with Image.open(io.BytesIO(picture)) as im:
+        left, top = max(0, int(x * scale)), max(0, int(y * scale))
+        part = im.crop((left, top, min(im.width, int(x2 * scale)), min(im.height, int(y2 * scale)))).convert("L")
+    dots = sorted(part.resize((max(1, part.width // 4), max(1, part.height // 4))).getdata())
+    white = dots[len(dots) * 3 // 4]
+    rows = part.point(lambda z: 255 if abs(z - white) > 45 else 0).convert("F").resize((1, part.height), Image.BOX).getdata()
+    return [z / 255 for z in rows], top
+
+
+def _runs(rows, least):
+    """[(first, end)] of the rows that are darker than this."""
+    out, start = [], None
+    for k, dark in enumerate([*rows, 0]):
+        if dark > least and start is None:
+            start = k
+        elif dark <= least and start is not None:
+            out.append((start, k))
+            start = None
+    return out
+
+
+def ruled_line(picture, x, y, scale):
+    """The height of a line to write on (________ or ........) close to this place, or None."""
+    try:
+        rows, top = _dark_rows(picture, x - 3, y - 13, x + 45, y + 9, scale)
+        here = y * scale - top
+        room = max(3, int(3 * scale))
+        thin = [(a, b) for a, b in _runs(rows, 0.12) if b - a <= max(2, 2.2 * scale) and max(rows[a:b]) > 0.2 and a > 1
+                and max(rows[max(0, a - room):a - 1] + rows[b + 1:b + room], default=0) < 0.06]  # nothing above or under it: not a letter
+        return (top + min(thin, key=lambda z: abs(z[0] - here))[0]) / scale if thin else None
+    except Exception:
+        return None
+
+
+def print_line(picture, x, y, scale):
+    """(size of the letters, height of the middle) of the printed line at this place of a photo, or None."""
+    try:
+        rows, top = _dark_rows(picture, x - 50, y - 30, x + 90, y + 30, scale)
+        lines = _runs(rows, 0.012)
+        here = y * scale - top
+        good = [(a, b) for a, b in lines if a > 0 and b < len(rows) and 4.5 * scale <= b - a <= 34 * scale]
+        a, b = min(good, key=lambda z: max(z[0] - here, here - z[1], 0))
+        if max(a - here, here - b, 0) > 16 * scale:
+            return None
+        return max(7.0, min(36.0, (b - a) / scale / 0.92)), (top + (a + b) / 2) / scale if a - 3 <= here <= b + 3 else None
+    except Exception:
+        return None
+
+
+def ink_boxes(picture, lines, others, scale, paper, far):
+    """Where the ink of these lines really ends. The unseen words over a photo often stand a little beside the
+    printed ones, so a patch as large as those would leave bits of letters behind. lines: [(box, size of the
+    letters)], others: the boxes of the other words; everything in points, as you see the page. far: how far
+    to look to the left and the right, in letters."""
+    try:
+        from PIL import Image
+        with Image.open(io.BytesIO(picture)) as im:
+            grey = im.convert("L")
+    except Exception:
+        return [None] * len(lines)
+    white, out = (0.299 * paper[0] + 0.587 * paper[1] + 0.114 * paper[2]) * 255, []
+
+    def grow(at, end, step, gap, has):
+        """Goes on from an edge until there is no more ink. Stays when the ink goes on for ever: that is a line, not a letter."""
+        last, empty, k = at, 0, at
+        while k != end:
+            if has(k if step > 0 else k - 1):
+                last, empty = k + step, 0
+            else:
+                empty += 1
+                if empty >= gap:
+                    return last
+            k += step
+        return last if empty else at
+    for (left, top, right, bottom), size in lines:
+        beside = [o for o in others if o[1] < bottom - 0.3 * size and o[3] > top + 0.3 * size]
+        above = [o for o in others if o[0] < right and o[2] > left]
+        limit = (max([left - far * size, 0] + [o[2] for o in beside if o[2] <= left + 0.3 * size]), max([top - 0.4 * size, 0] + [o[3] for o in above if o[3] <= top + 0.3 * size]),
+                 min([right + far * size, grey.width / scale] + [o[0] for o in beside if o[0] >= right - 0.3 * size]), min([bottom + 0.3 * size, grey.height / scale] + [o[1] for o in above if o[1] >= bottom - 0.3 * size]))
+        limit = min(limit[0], left), min(limit[1], top), max(limit[2], right), max(limit[3], bottom)
+        x0, y0, x1, y1 = (int(z * scale) for z in limit)
+        ink = grey.crop((x0, y0, x1, y1)).point(lambda z: 255 if abs(z - white) > 45 else 0)
+        l, t, r, b = max(0, int(left * scale) - x0), max(0, int(top * scale) - y0), min(ink.width, int(right * scale) - x0), min(ink.height, int(bottom * scale) - y0)
+        if r - l < 2 or b - t < 2:
+            out.append(None)
+            continue
+        gap = max(2, round(0.26 * size * scale))
+        r = grow(r, ink.width, 1, gap, lambda k: ink.crop((k, t, k + 1, b)).getbbox())
+        l = grow(l, 0, -1, gap, lambda k: ink.crop((k, t, k + 1, b)).getbbox())
+        t = grow(t, 0, -1, 1, lambda k: ink.crop((l, k, r, k + 1)).getbbox())
+        b = grow(b, ink.height, 1, 1, lambda k: ink.crop((l, k, r, k + 1)).getbbox())
+        out.append(((x0 + l - 1) / scale, (y0 + t - 1) / scale, (x0 + r + 1) / scale, (y0 + b + 1) / scale))
+    return out
+
+
 class PdfPart:
     """What OfficePages does when the open file is a PDF."""
 
     def _pdf_start(self):
         """A PDF was opened."""
         self.zoom, self.offset, self.aside, self.seen_page = 1.0, 0.0, 0.0, 0
-        self.sheets, self.first, self.writing, self.moving = [], 0, False, False
+        self.sheets, self.first, self.writing, self.moving, self.over_print, self.on_rule = [], 0, False, False, None, False
         self.pencil = {"size": None, "fill": BLACK, "bold": False}
         self.pdf_task = None
 
@@ -580,9 +678,21 @@ class PdfPart:
         if not await self.commit():
             return
         page = self.doc.model.pages[i]
-        if self.pencil["size"] is None:
+        sheet = next((s for s in self.sheets if s["n"] == i), None)
+        picture = sheet["picture"] if sheet is not None else None
+        found = print_line(picture, *page.seen(*place), sheet["scale"]) if picture and page.photo > 0.4 else None
+        if found:  # as large as the print there, and on the same line
+            size, middle = found
+            self.pencil["size"] = round(size, 1)
+            if middle is not None:
+                place = page.place(page.seen(*place)[0], middle + 0.33 * size)
+        elif self.pencil["size"] is None:
             near = sorted((abs(w.lines[0].v - place[1]) + 0.1 * abs(w.lines[0].u - place[0]), w.size) for w in page.read() if w.lines[0].angle == 0)
             self.pencil["size"] = max(8.0, min(20.0, near[0][1])) if near else 12.0
+        line = ruled_line(picture, *page.seen(*place), sheet["scale"]) if picture and not (found and found[1]) else None
+        self.on_rule = line is not None
+        if line is not None:  # on the line, not through it
+            place = page.place(page.seen(*place)[0], line - 0.14 * self.pencil["size"])
         self.sel, self.writing = ("new", i, place), False
         self.before = self.field.value = ""
         self._pdf_frames()
@@ -688,7 +798,19 @@ class PdfPart:
             return " · ".join(x for x in (page, "New words") if x)
         if what == "box":
             return thing.name or "Fill in"
+        if thing is self.over_print:
+            return page
         return " · ".join(x for x in (page, "Your changes keep the look") if x)
+
+    def pdf_extra(self):
+        """After writing over the print of a photo: one tap hides the old print."""
+        if self.sel is None or self.sel[0] != "words" or self.sel[2] is not self.over_print:
+            return []
+
+        async def hide(e):
+            await self._pdf_restyle(under=True)
+        return [ft.TextButton(content=ft.Text("Hide the print under it", color=self.app.GOLD, size=13, weight=ft.FontWeight.BOLD), on_click=hide, height=28,
+                              style=ft.ButtonStyle(padding=ft.Padding(left=8, right=8, top=0, bottom=0)))]
 
     def _pdf_move_row(self):
         """Arrows to push the chosen words around."""
@@ -709,14 +831,31 @@ class PdfPart:
                       spacing=4, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
     # ---------------------------------------------------------------- changing
-    def _pdf_paper(self, i, words):
-        """The colour of the paper behind words of a scanned page."""
-        if words is None or not words.lines[0].ghost:
+    def _pdf_paper(self, i, words, under=False):
+        """For words of a scanned page (or words you wrote over it): the colour of the paper behind them, and
+        where the printed letters are."""
+        if words is None or not (words.lines[0].ghost or under):
             return {}
         sheet = next((s for s in self.sheets if s["n"] == i), None)
         if sheet is None or sheet["picture"] is None:
             return {}
-        return {"paper": paper_colour(sheet["picture"], self.doc.model.pages[i].seen_box(words.box()), sheet["scale"])}
+        page = self.doc.model.pages[i]
+        paper = paper_colour(sheet["picture"], page.seen_box(words.box()), sheet["scale"])
+
+        def seen(line, *room):
+            corners = line.corners(*room)
+            return page.seen_box((min(p[0] for p in corners), min(p[1] for p in corners), max(p[0] for p in corners), max(p[1] for p in corners)))
+        straight = [abs((line.angle - page.turn + 180) % 360 - 180) < 1 for line in words.lines]
+        others = [seen(line) for w in page.read() if w is not words for line in w.lines]
+        found = ink_boxes(sheet["picture"], [(seen(line, 0.12, 0.27, 0.86), line.size) for line in words.lines], others, sheet["scale"], paper, 6 if under else 1.4)
+        boxes = []
+        for ok, box in zip(straight, found):
+            if ok and box:
+                (x, y), (x2, y2) = page.place(box[0], box[1]), page.place(box[2], box[3])
+                boxes.append((min(x, x2), min(y, y2), max(x, x2), max(y, y2)))
+            else:
+                boxes.append(None)
+        return {"paper": paper, "boxes": boxes}
 
     async def pdf_commit(self):
         """Puts what was typed on the page. False when it could not be done."""
@@ -746,8 +885,24 @@ class PdfPart:
             self.app.snack("This PDF has a digital signature. After a change it no longer counts.", seconds=5)
         if await self.change(work) is None:
             return False
+        if what == "new" and model.pages[i].photo > 0.4 and out.get("w") is not None and not self.on_rule and self._pdf_over_print(i, out["w"]):
+            self.over_print = out["w"]  # the bar offers to hide the old print
         self._pdf_took(i, what, out.get("w"))
         return True
+
+    def _pdf_over_print(self, i, words):
+        """True when there is print under new words on a photo. (The picture is still the one without them.)"""
+        sheet = next((s for s in self.sheets if s["n"] == i), None)
+        try:
+            from PIL import Image
+            box = self.doc.model.pages[i].seen_box(words.box())
+            paper = paper_colour(sheet["picture"], box, sheet["scale"])
+            with Image.open(io.BytesIO(sheet["picture"])) as im:
+                part = im.crop(tuple(int(z * sheet["scale"]) for z in box)).convert("L")
+            dark = sum(part.point(lambda z: 1 if abs(z - (0.299 * paper[0] + 0.587 * paper[1] + 0.114 * paper[2]) * 255) > 60 else 0).getdata())
+            return dark > 0.02 * part.width * part.height
+        except Exception:
+            return False
 
     def _pdf_took(self, i, what, thing):
         """After a change: the frame around the new words, and the page drawn again."""
@@ -767,7 +922,7 @@ class PdfPart:
             x, y = page.seen(0.0, 0.0)
             a, b = page.place(x + how["move"][0], y + how["move"][1])
             how["move"] = (a, b)
-        paper = self._pdf_paper(i, words)
+        paper = self._pdf_paper(i, words, how.get("under", False))
 
         def work():
             out["w"] = model.change(i, words, words.text, **how, **paper)
@@ -833,6 +988,8 @@ class PdfPart:
             row(ft.Icons.FORMAT_BOLD_ROUNDED, "Not bold" if bold else "Bold", "#8E24AA", style(bold=not bold))
             for text, fill, colour in (("Black", BLACK, "#222222"), ("Blue", BLUE, "#0D47A1"), ("Red", RED, "#C62828")):
                 row(ft.Icons.PALETTE_ROUNDED, text, colour, style(fill=fill))
+            if self.doc.model.pages[i].photo > 0.4 and not thing.lines[0].ghost:
+                row(ft.Icons.LAYERS_CLEAR_ROUNDED, "Hide the print under it", "#2E8B57", style(under=True))
             row(ft.Icons.OPEN_WITH_ROUNDED, "Move", "#2E8B57", move)
             row(ft.Icons.DELETE_OUTLINE_ROUNDED, "Take it out", "#C62828", out)
         elif what == "box" and thing.options:

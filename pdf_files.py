@@ -851,6 +851,12 @@ class Line:
             before = g if before is None or g.u2 > before.u2 - 0.01 * g.size else before
         self.text, self.spots = "".join(text), spots
 
+    def corners(self, aside=0.0, under=0.24, over=0.82):
+        """The four corners around the line on the page."""
+        c, s, z = math.cos(math.radians(self.angle)), math.sin(math.radians(self.angle)), self.size
+        return [(u * c - v * s, u * s + v * c) for u, v in ((self.u - aside * z, self.v - under * z), (self.u2 + aside * z, self.v - under * z),
+                                                            (self.u2 + aside * z, self.v + over * z), (self.u - aside * z, self.v + over * z))]
+
 
 def _gap(a, b):
     """From here on, the room between two letters counts as a space."""
@@ -883,25 +889,20 @@ class Words:
 
     def box(self):
         """(left, bottom, right, top) on the page, in points."""
-        xs, ys = [], []
-        for x in self.lines:
-            c, s = math.cos(math.radians(x.angle)), math.sin(math.radians(x.angle))
-            for u in (x.u, x.u2):
-                for v in (x.v - 0.24 * x.size, x.v + 0.82 * x.size):
-                    xs.append(u * c - v * s)
-                    ys.append(u * s + v * c)
-        return min(xs), min(ys), max(xs), max(ys)
+        corners = [p for x in self.lines for p in x.corners()]
+        return min(p[0] for p in corners), min(p[1] for p in corners), max(p[0] for p in corners), max(p[1] for p in corners)
 
 
 _COLOURS = {"g", "rg", "k", "sc", "scn"}
 
 
 class _State:
-    __slots__ = ("ctm", "tc", "tw", "tz", "tl", "font", "name", "size", "mode", "rise", "space", "fill", "gs", "line", "stroke_space", "stroke")
+    __slots__ = ("ctm", "tc", "tw", "tz", "tl", "font", "name", "size", "mode", "rise", "space", "fill", "gs", "line", "stroke_space", "stroke", "clear")
 
     def __init__(self, ctm):
         self.ctm, self.tc, self.tw, self.tz, self.tl, self.font, self.name, self.size, self.mode, self.rise = ctm, 0.0, 0.0, 1.0, 0.0, None, "", 0.0, 0, 0.0
         self.space = self.fill = self.gs = self.line = self.stroke_space = self.stroke = b""
+        self.clear = False  # see-through ink: some scanning programs hide the words under the photo this way
 
     def copy(self):
         new = _State.__new__(_State)
@@ -920,6 +921,7 @@ class Page:
 
     def __init__(self, doc, obj):
         self.doc, self.obj, self.found, self.shows, self.root = doc, obj, None, None, None
+        self.photo = 0.0  # how much of the page is pictures: 1 for a scanned page
         self.version = 0  # goes up with every change, so the screen knows when to draw it again
 
     # ---- the paper
@@ -1005,7 +1007,7 @@ class Page:
     def read(self):
         """Finds the letters, once."""
         if self.found is None:
-            self.shows, self.glyphs = [], []
+            self.shows, self.glyphs, self.photo = [], [], 0.0
             data = self.contents()
             self.root = Node(self.obj, data, self._means(), ONE)
             self._walk(self.root, 0, ())
@@ -1075,6 +1077,9 @@ class Page:
             elif name == "gs" and args:
                 st.gs = data[start:end]
                 ready = _get(_get(node.means, "/ExtGState", DictionaryObject), "/" + str(args[-1]), DictionaryObject)
+                ink = _get(ready, "/ca") if ready is not None else None
+                if isinstance(ink, (int, float)):
+                    st.clear = ink < 0.02
                 own = _get(ready, "/Font", ArrayObject) if ready is not None else None
                 if own:
                     try:
@@ -1083,7 +1088,10 @@ class Page:
                         pass
             elif name == "Do" and args and deep < 8:
                 form = _get(forms, "/" + str(args[-1]))
-                if isinstance(form, StreamObject) and str(_get(form, "/Subtype")) == "/Form" and id(form) not in inside:
+                if isinstance(form, StreamObject) and str(_get(form, "/Subtype")) == "/Image":
+                    a, b, c, d = st.ctm[:4]
+                    self.photo += abs(a * d - b * c) / max(1.0, self.size[0] * self.size[1])
+                elif isinstance(form, StreamObject) and str(_get(form, "/Subtype")) == "/Form" and id(form) not in inside:
                     matrix = _floats(_get(form, "/Matrix", ArrayObject), 6, ONE)
                     kid = Node(form, _stream(form), _get(form, "/Resources", DictionaryObject) or node.means, _mul(matrix, st.ctm), node, n)
                     self._walk(kid, deep + 1, (*inside, id(form)))
@@ -1091,8 +1099,8 @@ class Page:
     def _letters(self, node, n, name, parts, st, tm, args):
         """The letters of one order. Returns where the pen is afterwards."""
         font, size, tz, tc, tw = st.font, st.size, st.tz, st.tc, st.tw
-        mode, ctm = st.mode, st.ctm
-        look = Look(font, st.name, abs(size), st.fill, mode, (st.gs, st.stroke, st.line), node)
+        mode, ctm = 3 if st.clear and st.mode < 4 else st.mode, st.ctm
+        look = Look(font, st.name, abs(size), st.fill, mode, (b"" if st.clear else st.gs, st.stroke, st.line), node)
         show = Show(node, n, size, (name, st.tw, st.tc) if name == '"' else (name,))
         a, b, c, d, e, f = _mul((tz, 0, 0, 1, 0, st.rise), _mul(tm, ctm))
         back = -1 if size < 0 else 1  # a size below zero turns the letters round
@@ -1377,12 +1385,12 @@ class _Word:
 class Change:
     """New words in the place of old ones."""
 
-    def __init__(self, doc, words, new, move=(0.0, 0.0), grow=1.0, fill=None, bold=None):
-        self.doc, self.words, self.page = doc, words, words.page
+    def __init__(self, doc, words, new, move=(0.0, 0.0), grow=1.0, fill=None, bold=None, under=False):
+        self.doc, self.words, self.page, self.under = doc, words, words.page, under
         self.move, self.grow, self.fill, self.bold = move, grow, fill, bold
         self.first = words.lines[0]
         self.angle = self.first.angle
-        self.whole = move != (0.0, 0.0) or grow != 1.0 or fill is not None or bold is not None or self.first.ghost
+        self.whole = move != (0.0, 0.0) or grow != 1.0 or fill is not None or bold is not None or under or self.first.ghost
         self.gone, self.drawn, self.shrunk = [], [], False
         self.plan(new)
 
@@ -1929,9 +1937,10 @@ class Pdf:
         if self.read_only:
             raise OfficeError(self.read_only)
 
-    def change(self, i, words, new, paper=(1.0, 1.0, 1.0), **how):
-        """New words in the place of old ones; how: move, grow, fill, bold (see Change). paper: the colour
-        around the words, to cover them with when the page is a photo with unseen words over it."""
+    def change(self, i, words, new, paper=(1.0, 1.0, 1.0), boxes=None, **how):
+        """New words in the place of old ones; how: move, grow, fill, bold (see Change), under: hide what is
+        under the words. On a photo the old words are covered: paper is the colour for that, boxes are the
+        places to cover, one for every line (or None)."""
         self._check()
         page = self.pages[i]
         new = new.replace("\r\n", "\n").replace("\r", "\n").replace("\t", " ").strip()
@@ -1941,10 +1950,10 @@ class Pdf:
             raise OfficeError("The letters here can't be read by the app, so they can't be changed. You can take them out and write new ones.")
         if not new:
             gone = [g for line in words.lines for g in line.glyphs]
-            self._apply(page, gone + [t for g in gone for t in g.twins or []], [], words, None, paper)
+            self._apply(page, gone + [t for g in gone for t in g.twins or []], [], words, None, paper, boxes)
             return None
         c = Change(self, words, new, **how)
-        self._apply(page, c.gone, c.drawn, words, c, paper)
+        self._apply(page, c.gone, c.drawn, words, c, paper, boxes)
         return self._again(page, words, new, c)
 
     def _again(self, page, words, new, c):
@@ -1958,7 +1967,7 @@ class Pdf:
         near = sorted(page.read(), key=lambda w: (re.sub(r"\s+", "", w.text) != want, _away(w.box(), x, y)))
         return near[0] if near else None
 
-    def _apply(self, page, gone, drawn, words, c=None, paper=None):
+    def _apply(self, page, gone, drawn, words, c=None, paper=None, boxes=None):
         """Takes letters out of the orders of a page and draws new ones."""
         cuts, before = {}, self._keep(page)
         for g in gone:
@@ -1972,9 +1981,9 @@ class Pdf:
         if drawn:
             home = c.near.look.node
             changes.setdefault(id(home), (home, []))
-        if words.lines[0].ghost:
+        if words.lines[0].ghost or c is not None and c.under:
             home = home or gone[0].look.node
-            cover = self._cover(words, home, paper)
+            cover = self._cover(words, home, paper, boxes)
         made = {}
         for node, cut in changes.values():
             data = node.data
@@ -1991,16 +2000,15 @@ class Pdf:
         self.history.append((page, before))
 
     @staticmethod
-    def _cover(words, node, paper):
+    def _cover(words, node, paper, boxes=None):
         """A patch in the colour of the paper over words that are part of a photo."""
         back, out = _inverse(node.base) or ONE, ["q " + " ".join(_n(z) for z in paper or (1, 1, 1)) + " rg"]
-        for line in words.lines:
-            cos, sin = math.cos(math.radians(line.angle)), math.sin(math.radians(line.angle))
-            corners = []
-            for u, v in ((line.u - 0.12 * line.size, line.v - 0.27 * line.size), (line.u2 + 0.12 * line.size, line.v - 0.27 * line.size),
-                         (line.u2 + 0.12 * line.size, line.v + 0.86 * line.size), (line.u - 0.12 * line.size, line.v + 0.86 * line.size)):
-                x, y = _mul((1, 0, 0, 1, u * cos - v * sin, u * sin + v * cos), back)[4:]
-                corners.append(f"{_n(x)} {_n(y)}")
+        for k, line in enumerate(words.lines):
+            corners = line.corners(0.12, 0.27, 0.86)
+            if boxes and boxes[k]:
+                x, y, x2, y2 = boxes[k]
+                corners = [(x, y), (x2, y), (x2, y2), (x, y2)]
+            corners = [" ".join(_n(z) for z in _mul((1, 0, 0, 1, *p), back)[4:]) for p in corners]
             out.append(corners[0] + " m " + " ".join(x + " l" for x in corners[1:]) + " h f")
         return ("\n".join(out) + " Q\n").encode("ascii")
 
