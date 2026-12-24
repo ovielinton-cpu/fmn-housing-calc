@@ -1612,7 +1612,8 @@ async def build_ui(page: ft.Page):
 
         # Off unless you switch it on: the moving background made buttons stop responding
         # on low-end phones.
-        motion = {"on": await _load_flag("motion_effects", default=False)}
+        motion = {"wanted": await _load_flag("motion_effects", default=False), "still": False}  # still: see look_at_phone_animations
+        motion["on"] = motion["wanted"]
         haptic = {"on": await _load_flag("vibrate_on_tap")}
         haptics = ft.HapticFeedback()
         page.services.append(haptics)
@@ -8793,8 +8794,10 @@ async def build_ui(page: ft.Page):
         # -------------------- SHARE AS A PICTURE --------------------
         share_service = ft.Share()
         link_service = ft.UrlLauncher()
+        access_service = ft.SemanticsService()
         page.services.append(share_service)
         page.services.append(link_service)
+        page.services.append(access_service)
 
         async def open_link(url):
             """Opens a page in the phone's browser (or the Play Store, WhatsApp...). False if it can't."""
@@ -9670,7 +9673,8 @@ async def build_ui(page: ft.Page):
                 ], spacing=8),
                 panel([
                     nav_row(ft.Icons.DARK_MODE_ROUNDED, "#B39DDB", "Galaxy mode", "The dark, starry look", trailing=switch(dark_mode_state["value"], set_theme)),
-                    nav_row(ft.Icons.AUTO_AWESOME_ROUNDED, "#FFB74D", "Motion effects", "Moving stars and logo. Turn it off if the phone feels slow", trailing=switch(motion["on"], set_motion)),
+                    nav_row(ft.Icons.AUTO_AWESOME_ROUNDED, "#FFB74D", "Motion effects", "Your phone's own animations are switched off, so nothing moves here either" if motion["still"] and motion["wanted"]
+                            else "Moving stars and logo. Turn it off if the phone feels slow", trailing=switch(motion["wanted"], set_motion)),
                     nav_row(ft.Icons.VIBRATION_ROUNDED, "#CE93D8", "Vibrate on tap", trailing=switch(haptic["on"], set_haptic)),
                 ], spacing=8),
                 panel([
@@ -10078,7 +10082,7 @@ async def build_ui(page: ft.Page):
             if draw_stage["show"] is None:
                 module = await asyncio.to_thread(__import__, "draw_show")
                 draw_stage["show"] = draw_stage["show"] or module.DrawShow(SimpleNamespace(
-                    page=page, refresh=_refresh, insets=lambda: screen_space()[:2], opened=draw_opened, letter_size=lambda: draw_stage["letters"], motion=lambda: motion["on"], ON_SKY=ON_SKY,
+                    page=page, refresh=_refresh, insets=lambda: screen_space()[:2], opened=draw_opened, letter_size=lambda: draw_stage["letters"], motion=lambda: motion["on"], still=lambda: motion["still"], ON_SKY=ON_SKY,
                     play=play_sound, start_music=start_draw_music, stop_music=stop_draw_music, sound_on=lambda: draw_sound["on"], toggle_sound=toggle_draw_sound, buzz=_on_any_tap,
                     round_button=round_button, gold_button=gold_button), ajo_draw_overlay_container)
             return draw_stage["show"]
@@ -10090,6 +10094,7 @@ async def build_ui(page: ft.Page):
                 if e.width:
                     draw_stage["letters"] = max(0.8, min(2.0, e.width / 73))
             load_draw_sounds()
+            asyncio.create_task(look_at_phone_animations())
             return ft.Row([(await draw_show()).warm_up(), ft.Container(ft.Text("0000000000", size=13, no_wrap=True, color=ft.Colors.TRANSPARENT), on_size_change=measured)], height=1, spacing=0)
 
         # -------------------- OFFICE FILES --------------------
@@ -10583,17 +10588,35 @@ async def build_ui(page: ft.Page):
         background_layer = ft.Container(left=0, top=0, right=0, bottom=0)
         paint_background()
 
-        async def set_motion_effects(on):
-            motion["on"] = bool(on)
-            try:
-                await prefs.set("motion_effects", "on" if on else "off")
-            except Exception:
-                pass
-            if not on:
+        def show_motion():
+            motion["on"] = motion["wanted"] and not motion["still"]
+            if not motion["on"]:
                 logo_container.scale = 1.0
                 wave_hand.rotate = 0
             paint_background()
             redraw()
+
+        async def set_motion_effects(on):
+            motion["wanted"] = bool(on)
+            try:
+                await prefs.set("motion_effects", "on" if on else "off")
+            except Exception:
+                pass
+            show_motion()
+
+        async def look_at_phone_animations():
+            """Are the phone's own animations switched off (under Accessibility, or in the developer options)? Then
+            the phone shows every movement as one quick jump: so nothing moves by itself here, and the live draw
+            of an Ajo goes from planet to planet instead of turning (draw_show.py)."""
+            try:
+                seen = await asyncio.wait_for(access_service.get_accessibility_features(), timeout=3)
+                still = bool(seen.disable_animations)
+            except Exception:
+                return
+            if still != motion["still"]:
+                motion["still"] = still
+                if motion["wanted"]:
+                    show_motion()
 
         settings_actions["motion"] = set_motion_effects
 
@@ -10643,6 +10666,7 @@ async def build_ui(page: ft.Page):
                     pass
             file_opened = await open_waiting_file() or await open_chosen_file()
             await after_the_chooser(file_opened)
+            await look_at_phone_animations()
             await asyncio.sleep(1.7)
             if build_gen["n"] != my_gen:
                 return
@@ -10707,7 +10731,7 @@ async def build_ui(page: ft.Page):
                 except Exception:
                     pass
             await asyncio.sleep(0.8)
-            for step in (check_todo_reminders, apply_recurring_all):
+            for step in (look_at_phone_animations, check_todo_reminders, apply_recurring_all):
                 if not app_active["value"] or build_gen["n"] != my_gen:
                     return  # gone again already
                 try:
