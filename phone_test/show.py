@@ -1,7 +1,7 @@
 """The new things on a real Android: two fingers in a file, the live draw with its music, group files and WhatsApp."""
 import json, os, re, subprocess, sys, time
 import phone as p
-from phone import OUT, adb, back, find, front, logs, now_on_phone, say, saved, section, seed, sh, shot, start, swipe_up, tap, tap_dp, texts, wait
+from phone import OUT, adb, back, find, front, logs, now_on_phone, say, saved, section, seed, sh, shot, start, swipe_up, tap, tap_again, tap_dp, texts, wait
 from office import MIME, D, hand_over, media, notes, popup
 from trouble import base
 sys.path.insert(0, "..")
@@ -164,6 +164,63 @@ def draw(pkg, name, members=8, motion="on", more=""):
         tap("Share the order", after=4); shot(f"{name}_order_card"); tap("Share", exact=True, after=5); shot(f"{name}_order_sheet"); back(2); tap("Close", exact=True)
     back(3); shot(f"{name}_draw{members}_back"); texts("after Back"); players(pkg, "after the draw")
     notes(pkg, f"{name} draw"); logs(f"{name}_draw{members}")
+
+
+def draw_moving(pkg, name):
+    """The draw with the moving stars. Android can't read a screen that always moves, so the taps go where they
+    went in the draw before."""
+    section(f"{name}: the live draw with the moving background")
+    today = str(now_on_phone().date())
+    people = "Maro Tega Ovie Ese Blessing Emeka Chidinma Tunde".split()
+    group = {"id": "1798016726342", "name": "Family Ajo", "members": people, "contribution_amount": 20000.0, "order": [], "current_round": 1, "payments": {}, "history": [], "rules": "", "is_admin": True,
+             "updated_at": f"{today}T07:05:41", "every": "month", "pending_due_date": today}
+    seed(pkg, dict(base(), ajo_groups=json.dumps([group]), active_ajo_group_id=group["id"], motion_effects="on", theme_override="dark"))
+    start(pkg, f"{name}_moving_open", (9,))
+    tap_again("Ajo", 2.5); swipe_up(900); swipe_up(900)
+    tap_again("Draw the order live", 2.5); shot(f"{name}_moving_review")
+    tap_again("Looks good, continue", 2); adb("logcat", "-c")
+    film = f"/data/local/tmp/{name}moving.mp4"
+    cam = subprocess.Popen(["adb", "shell", f"screenrecord --size 540x1200 --bit-rate 3000000 --time-limit 70 {film}"])
+    wait(1); tap_again("I'm ready, start the draw", 0.2)
+    t = time.time()
+    for s in (3, 7, 12, 20, 30, 58):
+        wait(max(0, t + s - time.time())); shot(f"{name}_moving_{s}s"); players(pkg, f"after {s} s")
+    frames(f"{name} draw of 8, moving background on", clear=False)
+    kept = json.loads(saved(pkg, "ajo_groups") or "[{}]")[0]
+    say("order kept:", kept.get("order"), "| everybody is in it once:", sorted(kept.get("order") or []) == sorted(people))
+    wait(max(0, t + 72 - time.time())); cam.terminate(); adb("pull", film, f"{OUT}/{name}_moving.mp4", timeout=120)
+    back(3); shot(f"{name}_moving_back"); notes(pkg, f"{name} moving draw")
+
+
+def months(pkg, name):
+    """Money, Charts: the months slide under the finger, and the page still scrolls up and down."""
+    section(f"{name}: month by month")
+    now = now_on_phone()
+    tx = []
+    for k in range(30):
+        n = now.year * 12 + now.month - 1 - k
+        y, m = n // 12, n % 12 + 1
+        big = 9 if k == 14 else 1
+        tx.append({"type": "income", "category": "Salary", "amount": (285000 + 7000 * k) * big, "charge": 0.0, "note": "Salary", "date": f"{y}-{m:02d}-01", "time": "08:10"})
+        tx.append({"type": "expense", "category": "Food", "amount": (90000 + 31000 * (k % 5)) * big, "charge": 25.0, "note": "Market", "date": f"{y}-{m:02d}-02", "time": "12:40"})
+    seed(pkg, dict(base(), money_transactions_1=json.dumps(tx), theme_override="dark", motion_effects="off"))
+    start(pkg, f"{name}_months_open", (8,)); popup()
+    tap("Money", exact=True, after=2); tap("Charts", exact=True, after=2)
+    swipe_up(330, 1.5); shot(f"{name}_months"); texts("months")
+    h = find("Month by month")
+    if not h:
+        say("NO CHART"); return
+    w, _h, k = p.size()
+    y = round(h[2][3] + 60 * k) if h[2][3] - h[2][1] < 60 * k else round((h[2][1] + h[2][3]) / 2)
+    adb("logcat", "-c")
+    sh(f"input swipe {round(w * .3)} {y} {round(w * .75)} {y} 400"); wait(1.5); shot(f"{name}_months_right"); texts("a slow push")
+    sh(f"input swipe {round(w * .2)} {y} {round(w * .9)} {y} 90"); wait(2.5); shot(f"{name}_months_flung"); texts("a quick push")
+    frames(f"{name} months")
+    sh(f"input tap {round(w * .42)} {y}"); wait(2.5); shot(f"{name}_months_tapped"); texts("a month tapped")
+    sh(f"input swipe {round(w * .5)} {y} {round(w * .5)} {y - round(260 * k)} 300"); wait(1.5); shot(f"{name}_months_page_up")
+    sh(f"input swipe {round(w * .5)} {round(_h * .4)} {round(w * .5)} {round(_h * .75)} 200"); wait(1.5)
+    tap("Home", exact=True, after=2); tap("Money", exact=True, after=2.5); swipe_up(330, 1.5); shot(f"{name}_months_again"); texts("after coming back")
+    notes(pkg, f"{name} months")
 
 
 def still(pkg, name):

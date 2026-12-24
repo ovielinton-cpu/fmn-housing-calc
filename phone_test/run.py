@@ -582,8 +582,10 @@ def show_run():
     if pkg == PERSONAL:
         sh(f"pm grant {pkg} android.permission.READ_SMS; cmd notification allow_listener {pkg}/{pkg}.NotificationCaptureService")
     start(pkg, f"{name}_first", (12,))
+    guarded(lambda: v.months(pkg, name), "months"); logs(f"{name}_months")
     guarded(lambda: v.zoom(pkg, name), "zoom"); logs(f"{name}_zoom")
-    guarded(lambda: v.draw(pkg, name, 8, "on"), "draw8")
+    guarded(lambda: v.draw(pkg, name, 8, "off"), "draw8")
+    guarded(lambda: v.draw_moving(pkg, name), "moving"); logs(f"{name}_moving")
     guarded(lambda: v.draw(pkg, name, 20, "off"), "draw20")
     guarded(lambda: v.agreed(pkg, name), "agreed"); logs(f"{name}_agreed")
     sh("settings put global transition_animation_scale 0")

@@ -163,6 +163,38 @@ MONTH_NAMES = ("January", "February", "March", "April", "May", "June", "July", "
                "October", "November", "December")
 
 
+def months_in_and_out(transactions):
+    """{"2026-12": (money in, money out with the bank charges)} for every month that has entries."""
+    sums = {}
+    for t in transactions or []:
+        try:
+            key, amount = str(t["date"])[:7], float(t.get("amount", 0) or 0)
+            if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", key):
+                continue
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+        both = sums.setdefault(key, [0.0, 0.0])
+        both[0 if t.get("type") == "income" else 1] += amount
+        try:
+            both[1] += float(t.get("charge", 0) or 0)
+        except (TypeError, ValueError):
+            pass
+    return {k: tuple(v) for k, v in sums.items()}
+
+
+def months_to_show(sums, open_month, this_month, least=12, most=120):
+    """The months of the chart, the newest first: from the first entry on (but at least a whole year), until
+    this month, or later when there are entries for later. open_month is always one of them."""
+    def number(y, m):
+        return y * 12 + m - 1
+    here, now = number(*open_month), number(*this_month)
+    known = [number(int(k[:4]), int(k[5:])) for k, v in sums.items() if any(v)]
+    newest = max([now, here] + [n for n in known if n <= now + 24])
+    oldest = min([now - least + 1, here] + [n for n in known if n > now - most])
+    oldest = max(oldest, min(here, newest - most + 1))
+    return [(n // 12, n % 12 + 1) for n in range(newest, oldest - 1, -1)]
+
+
 def year_review(transactions, year):
     """The figures for "My 2026": totals, months, categories and a few highlights."""
     income = [0.0] * 12

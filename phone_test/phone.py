@@ -103,12 +103,21 @@ def tap(label, exact=False, after=1.5, tries=2):
         h = find(label, exact)
         if h:
             say("tap", repr(label), h[1])
+            state.setdefault("spots", {})[label] = h[1]
             sh(f"input tap {h[1][0]} {h[1][1]}")
             time.sleep(after)
             return True
         time.sleep(1.5)
     say("NOT FOUND:", label)
     return False
+
+
+def tap_again(label, after=1.5):
+    """Where this was tapped before. (While something moves on the screen, Android can't say what is on it.)"""
+    x, y = state["spots"][label]
+    say("tap again", repr(label), (x, y))
+    sh(f"input tap {x} {y}")
+    time.sleep(after)
 
 
 def size():

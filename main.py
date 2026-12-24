@@ -4408,8 +4408,161 @@ async def build_ui(page: ft.Page):
                     on_click=show_more))
             return [panel(rows, spacing=6)]
 
+        # Month by month: money in beside money out, for every month there is. The strip slides left and right
+        # under the finger, and a tap opens a month. It is one and the same strip all the time, so it stays where
+        # it was pushed when the figures around it change.
+        month_strip = ft.ListView([], horizontal=True, reverse=True, spacing=0, padding=0, scroll_interval=80)  # (reverse: it begins at the right, with the newest month)
+        month_range = ft.Text("", size=12, color=GOLD, weight=ft.FontWeight.BOLD)
+        month_top = ft.Text("", size=12, color=SOFT_TEXT)
+        month_chart = {"months": [], "figures": (), "made_of": None, "open": None, "spots": {}, "peak": 0, "offset": 0.0, "view": 0.0, "wide": 56.0, "letters": 1.0,
+                       "moved": 0.0, "fitting": False, "panel": None, "look": None}
+
+        def months_in_view(part):
+            """The first and the last month in view, counted from the newest one. A month counts when this part of
+            it can be seen."""
+            most, wide, at = len(month_chart["months"]) - 1, month_chart["wide"], max(0.0, month_chart["offset"])
+            first = max(0, min(most, math.ceil(at / wide - 1 + part - 0.001)))
+            return first, max(first, min(most, math.floor((at + month_chart["view"]) / wide - part + 0.001)))
+
+        def say_month_range():
+            """The months in view, in words. True when they have changed."""
+            first, last = months_in_view(0.5)
+            (y2, m2), (y1, m1) = month_chart["months"][first], month_chart["months"][last]
+            begin, finish = (datetime.date(y, m, 1).strftime("%b") for y, m in ((y1, m1), (y2, m2)))
+            words = f"{begin} to {finish} {y2}" if y1 == y2 else f"{begin} {y1} to {finish} {y2}"
+            changed, month_range.value = words != month_range.value, words
+            return changed
+
+        def fit_bars():
+            """The tallest bar in view fills the height: a very large month long ago must not make all the others
+            tiny. True when something has changed."""
+            first, last = months_in_view(0.3)
+            peak = max(max(a, b) for _y, _m, a, b in month_chart["figures"][first:last + 1])
+            if peak == month_chart["peak"]:
+                return False
+            month_chart["peak"], month_top.value = peak, f"Tallest bar {fmt_compact(peak)}" if peak else ""
+            for y, m, a, b in month_chart["figures"]:
+                money_in, money_out = month_chart["spots"][(y, m)].content.controls[:2]
+                money_in.height, money_out.height = (max(3, min(102, x / max(1, peak) * 96)) for x in (a, b))
+            return True
+
+        async def fit_when_still():
+            """As soon as the strip has come to rest."""
+            try:
+                while time.monotonic() - month_chart["moved"] < 0.2:
+                    await asyncio.sleep(0.1)
+                if fit_bars():
+                    _refresh(month_strip, month_top)
+            finally:
+                month_chart["fitting"] = False
+
+        def months_slid(e):
+            month_chart["offset"], month_chart["view"], month_chart["moved"] = float(e.pixels or 0), float(e.viewport_dimension or month_chart["view"]), time.monotonic()
+            if say_month_range():
+                _refresh(month_range)
+            if not month_chart["fitting"]:
+                month_chart["fitting"] = True
+                asyncio.create_task(fit_when_still())
+
+        month_strip.on_scroll = months_slid
+
+        async def show_open_month(fresh=False):
+            """Brings the open month into view, when it isn't. fresh: the strip was just put on the screen, so it
+            stands at its beginning."""
+            months, wide, view = month_chart["months"], month_chart["wide"], month_chart["view"]
+            if month_chart["open"] not in months:
+                return
+            k, at = months.index(month_chart["open"]), max(0.0, month_chart["offset"])
+            if k * wide < at - 1 or (k + 1) * wide > at + view + 1:
+                at = (k + 0.5) * wide - view / 2
+            elif not fresh:
+                return
+            at = max(0.0, min(at, len(months) * wide - view))
+            if fresh and at < 1:
+                return
+            try:
+                await month_strip.scroll_to(offset=at, duration=0 if fresh else 350)
+                month_chart["offset"] = at
+                say_month_range()
+                if fit_bars():
+                    _refresh(month_strip, month_top)
+                _refresh(month_range)
+            except Exception:
+                pass
+
+        async def months_on_screen(e):
+            """The strip has come on the screen, or the phone was turned."""
+            if not e.width:
+                return
+            other = abs(e.width - month_chart["view"]) > 4
+            month_chart["view"] = float(e.width)
+            if other:
+                await refresh_if_open("Money Tracker")  # as many months as fit side by side now
+            await show_open_month(fresh=True)
+
+        async def month_letters(e):
+            """How large the phone's letters are: the names of the months need that much room."""
+            big = round(max(1.0, min(1.8, (e.height or 0) / 15.5)), 2)
+            if abs(big - month_chart["letters"]) > 0.06:
+                month_chart["letters"] = big
+                await refresh_if_open("Money Tracker")
+
+        month_box = ft.Container(month_strip, height=139, on_size_change=months_on_screen)
+
+        def build_month_chart(transactions, year, month):
+            sums, today_d, ch = logic.months_in_and_out(transactions), datetime.date.today(), month_chart
+            if not any(a > 0 or b > 0 for a, b in sums.values()):
+                return None
+            ch["view"] = ch["view"] or max(240.0, (page.width or 400) - 2 * side_pad["v"] - 30)
+            wide, big = max(46.0, min(74.0, ch["view"] / 6.4)), ch["letters"]
+            months = logic.months_to_show(sums, (year, month), (today_d.year, today_d.month))
+            figures = tuple((y, m) + tuple(round(x) for x in sums.get(f"{y:04d}-{m:02d}", (0, 0))) for y, m in months)
+            if ch["made_of"] != (round(wide, 1), big, figures):
+                names, bars = 4 + 13 * big, 8 + 29 * big
+
+                def pick_month(y, m):
+                    async def go(e):
+                        current_view_date["year"], current_view_date["month"] = y, m
+                        mt_shown["n"] = 30
+                        await refresh_money_ui()
+                    return go
+
+                def spot(y, m):
+                    def bar(colour, left):  # (its height: see fit_bars)
+                        return ft.Container(left=left, bottom=bars, width=14, height=3, bgcolor=colour, border_radius=4, animate=ft.Animation(260, ft.AnimationCurve.EASE_OUT))
+                    drawn = [bar(MONEY_GREEN, wide / 2 - 15.5), bar("#EF5350", wide / 2 + 1.5),
+                             ft.Text(datetime.date(y, m, 1).strftime("%b"), left=0, right=0, bottom=names, size=12, color=SOFT_TEXT, text_align=ft.TextAlign.CENTER)]
+                    if m == 1 or (y, m) == months[-1]:  # where a year begins
+                        drawn.append(ft.Text(str(y), left=0, right=0, bottom=4, size=10, color=GOLD, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER))
+                    return ft.Container(ft.Stack(drawn, width=wide, height=bars + 102), width=wide, border_radius=10, ink=True, on_click=pick_month(y, m))
+
+                ch["spots"] = {(y, m): spot(y, m) for y, m in months}
+                month_strip.controls, month_strip.item_extent, month_box.height = list(ch["spots"].values()), wide, bars + 102
+                ch.update(made_of=(round(wide, 1), big, figures), months=months, figures=figures, wide=wide, open=None, peak=-1)
+            if ch["open"] != (year, month):
+                for key, on in ((ch["open"], False), ((year, month), True)):
+                    if key in ch["spots"]:
+                        name = ch["spots"][key].content.controls[2]
+                        ch["spots"][key].bgcolor = ft.Colors.with_opacity(0.10, ft.Colors.WHITE) if on else None
+                        name.color, name.weight = ("white", ft.FontWeight.BOLD) if on else (SOFT_TEXT, None)
+                ch["open"] = (year, month)
+            say_month_range()
+            fit_bars()
+
+            def key_of(words, colour):
+                return ft.Row([ft.Container(width=10, height=10, border_radius=3, bgcolor=colour), ft.Text(words, size=12, color=SOFT_TEXT)], spacing=6, tight=True)
+            if ch["panel"] is None or ch["look"] != dark_mode_state["value"]:
+                ch["look"] = dark_mode_state["value"]
+                ch["panel"] = panel([
+                    panel_title("Month by month", month_range),
+                    month_box,
+                    ft.Row([ft.Container(key_of("Money in", MONEY_GREEN), on_size_change=month_letters), key_of("Money out", "#EF5350"), month_top],
+                           wrap=True, spacing=14, run_spacing=4, alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                ])
+            return ch["panel"]
+
         def build_charts(transactions, year, month, stats):
-            """Where the money went, compared with last month and with the last six months."""
+            """Where the money went, compared with last month and with all the other months."""
             cards = []
             today_d = datetime.date.today()
             viewing_now = (year, month) == (today_d.year, today_d.month)
@@ -4472,40 +4625,10 @@ async def build_ui(page: ft.Page):
                                             color=MONEY_GREEN if diff < 0 else MONEY_RED, weight=ft.FontWeight.BOLD))
                 cards.append(panel(rows, spacing=10))
 
-            # ---- the last six months, money in beside money out
-            months, y, m = [], year, month
-            for _ in range(6):
-                s = month_stats(transactions, y, m)
-                months.append((y, m, s["income"], s["spent"]))
-                y, m = prev_month(y, m)
-            months.reverse()
-            peak = max([1.0] + [max(a, b) for _y, _m, a, b in months])
-            if peak > 1.0:
-                def bar(amount, colour):
-                    return ft.Container(width=14, height=max(3, amount / peak * 96), bgcolor=colour, border_radius=4)
-
-                def pick_month(y, m):
-                    async def go(e):
-                        current_view_date["year"], current_view_date["month"] = y, m
-                        mt_shown["n"] = 30
-                        await refresh_money_ui()
-                    return go
-                cards.append(panel([
-                    panel_title("Last 6 months"),
-                    ft.Row([
-                        ft.Container(
-                            ft.Column([ft.Container(ft.Row([bar(a, MONEY_GREEN), bar(b, "#EF5350")], spacing=3, alignment=ft.MainAxisAlignment.CENTER,
-                                                           vertical_alignment=ft.CrossAxisAlignment.END), height=100, alignment=ft.Alignment(0, 1)),
-                                       ft.Text(datetime.date(y, m, 1).strftime("%b"), size=12, color="white" if (y, m) == (year, month) else SOFT_TEXT,
-                                               weight=ft.FontWeight.BOLD if (y, m) == (year, month) else None)],
-                                      spacing=6, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
-                            expand=True, border_radius=10, ink=True, on_click=pick_month(y, m), padding=ft.Padding(left=0, right=0, top=4, bottom=4),
-                            bgcolor=ft.Colors.with_opacity(0.08, ft.Colors.WHITE) if (y, m) == (year, month) else None)
-                        for y, m, a, b in months], spacing=2),
-                    ft.Row([ft.Container(width=10, height=10, border_radius=3, bgcolor=MONEY_GREEN), ft.Text("Money in", size=12, color=SOFT_TEXT),
-                            ft.Container(width=8), ft.Container(width=10, height=10, border_radius=3, bgcolor="#EF5350"),
-                            ft.Text("Money out", size=12, color=SOFT_TEXT)], spacing=6, alignment=ft.MainAxisAlignment.CENTER),
-                ]))
+            # ---- month by month, money in beside money out
+            chart = build_month_chart(transactions, year, month)
+            if chart is not None:
+                cards.append(chart)
 
             # ---- every category of the month (tap one to see its entries)
             flows = {}
@@ -4634,6 +4757,8 @@ async def build_ui(page: ft.Page):
                 mt_body.controls = build_entry_list(entries)
             paint_money_tabs()
             redraw()
+            if money_view["tab"] == "charts":
+                asyncio.create_task(show_open_month())
 
         async def money_changed():
             """An entry was added, changed or removed: redraw the page that is open. The other pages
@@ -6341,9 +6466,9 @@ async def build_ui(page: ft.Page):
                 def every_pot(count):
                     return fmt_money((active_group.get("contribution_amount") or 0) * count, 0) if active_group.get("contribution_amount") else ""
 
-                async def show_result(show, order, labels, when, again=None):
+                async def show_result(show, order, labels, shorts, when, again=None):
                     try:
-                        await show.result(active_group.get("name", "Ajo"), when, order, labels, every_pot(len(order)),
+                        await show.result(active_group.get("name", "Ajo"), when, order, labels, shorts, every_pot(len(order)),
                                           share=lambda e: share_ajo_order(active_group, when), again=again, done=close_draw_overlay)
                     except Exception as ex:  # the order is kept already: the Ajo page shows it
                         remember_problem("Result of the draw", ex)
@@ -6368,7 +6493,7 @@ async def build_ui(page: ft.Page):
                     async def again(e):
                         await run_the_draw(due_date)
 
-                    await show_result(show, order, labels, f"Drawn live on {when}", again)
+                    await show_result(show, order, labels, shorts, f"Drawn live on {when}", again)
 
                 async def reveal_manual_order(order, due_date):
                     plan, labels = plan_rounds(due_date, len(order))
@@ -6379,7 +6504,7 @@ async def build_ui(page: ft.Page):
                         await show.agreed(active_group.get("name", "Ajo"), f"{len(order)} members", order, labels, shorts)
                     except Exception as ex:
                         remember_problem("Ajo order", ex)
-                    await show_result(show, order, labels, "Agreed on " + datetime.datetime.now().strftime("%d %b %Y").lstrip("0"))
+                    await show_result(show, order, labels, shorts, "Agreed on " + datetime.datetime.now().strftime("%d %b %Y").lstrip("0"))
 
                 async def discard_setup(e):
                     async def do_discard(ev):
@@ -9015,18 +9140,20 @@ async def build_ui(page: ft.Page):
             )
 
         def share_ajo_order(group, when):
-            """The whole order in one picture, for the group's chat right after the draw."""
-            order = list(group.get("order") or [])
+            """The whole order in one picture, for the group's chat right after the draw. (Its letters are as large
+            for everybody, whatever size the phone uses: there has to be room for the names.)"""
+            order, big = list(group.get("order") or []), draw_stage["letters"]
             labels = [logic.ajo_round_label(group, i) for i in range(len(order))]
             each = float(group.get("contribution_amount") or 0)
             about = f"{len(order)} members" + (f"  ·  {fmt_money(each, 0)} each" if each else "")
             medals = {0: "#FFD54F", 1: "#DDE3EC", 2: "#E6A15C"}
-            rows = [ft.Row([ft.Container(ft.Text(str(i + 1), size=11, color=INK, weight=ft.FontWeight.W_900), width=24, height=24, border_radius=12, alignment=ft.Alignment(0, 0), bgcolor=medals.get(i, "#B79AE0")),
-                            ft.Text(name, color="white", size=14, weight=ft.FontWeight.BOLD, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                            ft.Text(labels[i], color=SOFT_TEXT, size=12)], spacing=8) for i, name in enumerate(order)]
-            children = [brand_header("Ajo order"), ft.Text(group.get("name", "Ajo"), color="white", size=20, weight=ft.FontWeight.BOLD), ft.Text(about, color="#FFD54F", size=12, weight=ft.FontWeight.BOLD)]
+            long_names = any(len(name) > 16 for name in order)
+            rows = [ft.Row([ft.Container(ft.Text(str(i + 1), size=11 / big, color=INK, weight=ft.FontWeight.W_900), width=24, height=24, border_radius=12, alignment=ft.Alignment(0, 0), bgcolor=medals.get(i, "#B79AE0")),
+                            ft.Text(name, color="white", size=14 / big, weight=ft.FontWeight.BOLD, expand=True, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
+                            ft.Text(logic.ajo_round_label(group, i, short=True) if long_names else labels[i], color=SOFT_TEXT, size=12 / big)], spacing=8) for i, name in enumerate(order)]
+            children = [brand_header("Ajo order"), ft.Text(group.get("name", "Ajo"), color="white", size=20 / big, weight=ft.FontWeight.BOLD), ft.Text(about, color="#FFD54F", size=12 / big, weight=ft.FontWeight.BOLD)]
             if each:
-                children.append(ft.Text(f"Each one collects {fmt_money(each * len(order), 0)}", color="white", size=13))
+                children.append(ft.Text(f"Each one collects {fmt_money(each * len(order), 0)}", color="white", size=13 / big))
             children += [ft.Container(ft.Column(rows, spacing=7, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE)),
                          ft.Text(f"{when} · from the Naira Finance Hub app", color=SOFT_TEXT, size=10)]
             plain = [("Naira Finance Hub", "brand"), ("Ajo order", "sub"), ("", "gap"), (group.get("name", "Ajo"), "title"), (about.replace("  ", " "), "gold")]

@@ -527,7 +527,7 @@ class DrawShow:
         await self.wait(0.5)
 
     # ---------------------------------------------------------------- the result
-    async def result(self, title, line, names, labels, amount, share=None, again=None, done=None):
+    async def result(self, title, line, names, labels, shorts, amount, share=None, again=None, done=None):
         """The whole order on one page, with a party around it."""
         if not self.alive:
             return
@@ -540,6 +540,8 @@ class DrawShow:
         top, bottom = app.insets()
         top = max(top, 8.0)
         wide = min(W - 24, 560.0)
+        if self.big > 1.12 or wide < 325:                # large letters or a small phone: the names need the room
+            labels = shorts
         rows = []
         medals = {0: ("#FFD54F", "#4A2B00"), 1: ("#DDE3EC", "#2B3340"), 2: ("#E6A15C", "#3F2204")}
         for k, name in enumerate(names):
@@ -548,8 +550,8 @@ class DrawShow:
             rows.append(ft.Container(ft.Row([
                 ft.Container(ft.Text(str(k + 1), size=14 / self.big, color=ink, weight=ft.FontWeight.W_900), width=32, height=32, border_radius=16, alignment=ft.Alignment(0, 0), bgcolor=disc),
                 self.picture(f"draw_planet_{kind:02d}.webp", 34),
-                ft.Text(name, size=16, color="white", weight=ft.FontWeight.W_800, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                ft.Text(labels[k], size=13, color=GOLD if k == 0 else SOFT, weight=ft.FontWeight.BOLD)], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                ft.Text(name, size=16 * min(1.0, 1.2 / self.big), color="white", weight=ft.FontWeight.W_800, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                ft.Text(labels[k], size=13 * min(1.0, 1.15 / self.big), color=GOLD if k == 0 else SOFT, weight=ft.FontWeight.BOLD)], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
                 height=50, padding=ft.Padding(left=10, right=14, top=0, bottom=0), border_radius=14, bgcolor=ft.Colors.with_opacity(0.16, GOLD) if k == 0 else None,
                 offset=ft.Offset(1.1, 0), animate_offset=go(0.45 + 0.09 * min(k, 11), CURVE.EASE_OUT_CUBIC)))
         buttons = []
