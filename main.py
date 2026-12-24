@@ -4548,15 +4548,16 @@ async def build_ui(page: ft.Page):
                 ch["open"] = (year, month)
             say_month_range()
             fit_bars()
+
+            def key_of(words, colour):
+                return ft.Row([ft.Container(width=10, height=10, border_radius=3, bgcolor=colour), ft.Text(words, size=12, color=SOFT_TEXT)], spacing=6, tight=True)
             if ch["panel"] is None or ch["look"] != dark_mode_state["value"]:
                 ch["look"] = dark_mode_state["value"]
                 ch["panel"] = panel([
                     panel_title("Month by month", month_range),
                     month_box,
-                    ft.Container(
-                        ft.Row([ft.Container(width=10, height=10, border_radius=3, bgcolor=MONEY_GREEN), ft.Text("Money in", size=12, color=SOFT_TEXT),
-                                ft.Container(width=6), ft.Container(width=10, height=10, border_radius=3, bgcolor="#EF5350"),
-                                ft.Text("Money out", size=12, color=SOFT_TEXT, expand=True), month_top], spacing=6), on_size_change=month_letters),
+                    ft.Row([ft.Container(key_of("Money in", MONEY_GREEN), on_size_change=month_letters), key_of("Money out", "#EF5350"), month_top],
+                           wrap=True, spacing=14, run_spacing=4, alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
                 ])
             return ch["panel"]
 
