@@ -37,8 +37,8 @@ DEBIT_WORDS = ("debited", "debit alert", "purchase", "withdrawal", "transfer to"
                "spent", "payment of", "sent")
 GENERIC_AMOUNT_RE = re.compile(r"(?:NGN|N|₦)\s?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)", re.IGNORECASE)
 
-# --- UBA-style: "Txn:DR" / "Txn:CR" as its own field ---
-UBA_TXN_TYPE_RE = re.compile(r"Txn\s*:\s*(DR|CR)\b", re.IGNORECASE)
+# --- UBA-style: "Txn:DR" / "Txn:CR" as its own field (some banks write the whole word: "Txn: Credit") ---
+UBA_TXN_TYPE_RE = re.compile(r"Txn(?:\s*Type)?\s*:\s*(DR|CR|DEBIT|CREDIT)\b", re.IGNORECASE)
 
 # --- FCMB-style: direction attached directly to the amount label ---
 FCMB_TXN_TYPE_RE = re.compile(r"\b(Dr|Cr)\s*Amt\s*:", re.IGNORECASE)
@@ -87,7 +87,7 @@ def _to_float(num_str: str) -> float:
 def _parse_direction(text: str) -> str:
     m = UBA_TXN_TYPE_RE.search(text)
     if m:
-        return "credit" if m.group(1).upper() == "CR" else "debit"
+        return "credit" if m.group(1).upper().startswith("C") else "debit"
 
     m = FCMB_TXN_TYPE_RE.search(text)
     if m:

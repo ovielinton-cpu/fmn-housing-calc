@@ -10,6 +10,7 @@ adds our few files to it. "flet build ... --template FOLDER/build" then uses it.
 its template, the build stops here with a clear message instead of making a broken app.
 """
 import io
+import os
 import re
 import shutil
 import sys
@@ -34,7 +35,28 @@ LISTENER = """        <!-- Bank alerts: reads the notifications of other apps, o
             </intent-filter>
         </service>
 """
-LISTENER_GOES_BEFORE = "        <!-- Don't delete the meta-data below."
+GOES_BEFORE = "        <!-- Don't delete the meta-data below."
+
+# "Open with Naira Finance Hub" for Excel, Word, PowerPoint and .csv files (see OpenFileActivity.kt).
+OFFICE = ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/csv", "text/comma-separated-values")
+OPEN_WITH = """        <!-- "Open with": shows nothing, copies the file into the app's own folder and opens the app. -->
+        <activity
+            android:name=".OpenFileActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+""" + "".join(f'                <data android:scheme="content" android:mimeType="{m}" />\n' for m in OFFICE) + """            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+""" + "".join(f'                <data android:mimeType="{m}" />\n' for m in OFFICE) + """            </intent-filter>
+        </activity>
+"""
 
 PERSONAL_ANDROID = """[tool.flet.android]
 res_dir = "build_tools/personal/android_res"
@@ -77,6 +99,13 @@ def get_template(version, folder):
     return project, main, code
 
 
+def open_with(main, code):
+    """Other apps can hand Office files to this one."""
+    shutil.copy(HERE / "OpenFileActivity.kt", code / "OpenFileActivity.kt")
+    manifest = main / "AndroidManifest.xml"
+    manifest.write_text(swap(read(manifest), GOES_BEFORE, OPEN_WITH + GOES_BEFORE, "AndroidManifest.xml"), encoding="utf-8")
+
+
 def adverts_later(text):
     """The app opens first, the adverts get ready after it (see adverts_later.dart)."""
     text = swap(text, "  for (var ext in extensions) {\n    ext.ensureInitialized();\n  }\n",
@@ -87,8 +116,9 @@ def adverts_later(text):
 
 def play(folder):
     version = re.search(r'"flet==([\d.]+)"', read(APP / "pyproject.toml")).group(1)
-    project, _main, code = get_template(version, folder)
+    project, main, code = get_template(version, folder)
     shutil.copy(HERE / "play" / "MainActivity.kt", code / "MainActivity.kt")
+    open_with(main, code)
     # The purple opening screen (Flet 1.1 has a setting for it: [tool.flet.boot_screen.flet]).
     path = project / "lib" / "main.dart"
     text = read(path)
@@ -100,7 +130,7 @@ def play(folder):
     if n != 1:
         sys.exit("main.dart: no BlankScreen in the template")
     path.write_text(adverts_later(text) + read(HERE / "play" / "opening_screen.dart"), encoding="utf-8")
-    print("Added: the opening screen, adverts after the app, and a clean start after Android closes the app")
+    print("Added: the opening screen, adverts after the app, \"Open with\" for Office files, and a clean start after Android closes the app")
 
 
 def personal(folder):
@@ -110,6 +140,7 @@ def personal(folder):
     project, main, code = get_template(version, folder)
     for name in ("MainActivity.kt", "NotificationCaptureService.kt"):
         shutil.copy(mine / name, code / name)
+    open_with(main, code)
     path = project / "lib" / "main.dart"
     text = swap(read(path), "import 'flet_generated.dart';\n", "import 'flet_generated.dart';\nimport 'package:flet_ads/flet_ads.dart' as flet_ads;\n", "main.dart")
     path.write_text(adverts_later(text), encoding="utf-8")
@@ -123,9 +154,12 @@ def personal(folder):
                 "    _retryTimer ??= _retryPending();\n  }\n", "native_runtime.dart")
     path.write_text(text + read(mine / "courier.dart"), encoding="utf-8")
     manifest = main / "AndroidManifest.xml"
-    manifest.write_text(swap(read(manifest), LISTENER_GOES_BEFORE, LISTENER + LISTENER_GOES_BEFORE, "AndroidManifest.xml"), encoding="utf-8")
+    manifest.write_text(swap(read(manifest), GOES_BEFORE, LISTENER + GOES_BEFORE, "AndroidManifest.xml"), encoding="utf-8")
     # Newer Flet leaves more room around the phone icon, so it needs its own picture.
     shutil.copy(mine / "icon_android.png", APP / "assets" / "icon_android.png")
+    # Settings shows which build it is.
+    path = APP / "main.py"
+    path.write_text(swap(read(path), 'BUILD = ""', f'BUILD = "{os.environ.get("GITHUB_RUN_NUMBER", "")}"', "main.py"), encoding="utf-8")
     # The newer packages, in place of the ones for Google Play.
     path = APP / "pyproject.toml"
     text = read(path)
@@ -136,7 +170,7 @@ def personal(folder):
     text = swap(text, "[tool.flet.android]\n", PERSONAL_ANDROID, "pyproject.toml")
     text = swap(text, "[tool.flet.android.permission]\n", PERSONAL_PERMISSIONS, "pyproject.toml")
     path.write_text(text, encoding="utf-8")
-    print("Added: the bank-alert listener, a helper that hands taps to Python, and adverts after the app. Packages:", ", ".join(wanted))
+    print("Added: the bank-alert listener, a helper that hands taps to Python, \"Open with\" for Office files, and adverts after the app. Packages:", ", ".join(wanted))
 
 
 if __name__ == "__main__":

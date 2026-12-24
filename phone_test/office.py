@@ -1,0 +1,192 @@
+"""Office files on a real Android: handed over by another app, picked from the phone's list, changed, saved and sent.
+And a debt that is paid by a bank alert, and the new night."""
+import json, os, re, time
+import phone as p
+from phone import OUT, adb, back, find, front, key, now_on_phone, say, saved, section, seed, sh, shot, start, swipe_up, tap, tap_dp, texts, wait
+from trouble import app_notes, base, screen_notes, scrolling
+
+D = "/sdcard/Download"
+DOC = "application/vnd.openxmlformats-officedocument."
+MIME = {"xlsx": DOC + "spreadsheetml.sheet", "docx": DOC + "wordprocessingml.document", "pptx": DOC + "presentationml.presentation", "csv": "text/csv"}
+
+
+def put_files():
+    section("test files on the phone")
+    sh(f"mkdir -p {D}")
+    for f in sorted(os.listdir("files")):
+        adb("push", f"files/{f}", f"{D}/{f}")
+    say("scan", sh("content call --method scan_volume --uri content://media --arg external_primary")[:200])
+    wait(3)
+    say(sh(f"ls -la {D}"))
+
+
+def media(name):
+    out = sh("content query --uri content://media/external/file --projection _id:_display_name")
+    m = re.search(r"_id=(\d+), _display_name=" + re.escape(name) + r"\s*$", out, re.M)
+    return f"content://media/external/file/{m[1]}" if m else None
+
+
+def hand_over(pkg, name, action="VIEW"):
+    uri, mime = media(name), MIME[name.rsplit(".", 1)[1]]
+    what = f"-d {uri} -t {mime}" if action == "VIEW" else f"-t {mime} --eu android.intent.extra.STREAM {uri}"
+    say(action, name, uri, "->", sh(f"am start -W -a android.intent.action.{action} {what} -n {pkg}/.OpenFileActivity --grant-read-uri-permission").replace("\n", " ")[:300])
+
+
+def folder(pkg):
+    return sh(f"find /data/data/{pkg} -type d -name office_files | head -1")
+
+
+def kept(pkg, label):
+    """What is in the app's own copies of the files."""
+    f = folder(pkg)
+    say(label, "| copies:", sh(f"ls -la '{f}'").replace("\n", " | ")[-500:] if f else "none")
+    return f
+
+
+def look_in(remote, label):
+    """Reads a file from the phone the way Excel or Word would."""
+    local = f"{OUT}/{p.state['name']}_{label}" + remote[remote.rfind("."):]
+    adb("pull", remote, local)
+    try:
+        if local.endswith("xlsx"):
+            import openpyxl
+            w = openpyxl.load_workbook(local); s = w.worksheets[0]
+            say(f"READ {label}:", {c: s[c].value for c in ("A4", "B5", "C5", "D5", "F5", "A28", "B28", "D28", "F28", "F29")}, "rows", s.max_row)
+        else:
+            import docx
+            say(f"READ {label}:", [x.text for x in docx.Document(local).paragraphs][:4])
+    except Exception as ex:
+        say(f"READ {label} FAILED", ex)
+
+
+def notes(pkg, label):
+    bad = [l[:300] for l in app_notes(pkg) if "NFH-PROBLEM" in l or "Traceback" in l or "NFH-BUSY" in l]
+    say(f"{label}: problems or long work written down: {len(bad)}", *bad[-6:], sep="\n     ")
+
+
+def open_with(pkg, name):
+    section(f"{name}: opened from another app, with ours closed")
+    sh(f"am force-stop {pkg}")
+    t = time.time()
+    hand_over(pkg, "Sales December.xlsx")
+    for s in (4, 7, 10, 14, 20):
+        wait(max(0, t + s - time.time())); shot(f"{name}_with_{s}s")
+    texts("sheet")
+    kept(pkg, "after opening")
+    section(f"{name}: change a cell")
+    w, h, k = p.size()
+    shot(f"{name}_sheet")
+    top = find("Sales December.xlsx")
+    say("title at", top and top[2])
+    y0 = (top[2][3] / k if top else 60)
+    # rows are 36 high; the letters 28; the names of the sheets take 46
+    row5 = y0 + 8 + 46 + 28 + 4 * 36 + 18
+    tap_dp(180, row5, 2); shot(f"{name}_cell"); texts("cell")
+    tap_dp(180, row5, 2); shot(f"{name}_keyboard")
+    sh("input text 'Zainab%sMusa'"); wait(1); shot(f"{name}_typed")
+    key(66, 2); shot(f"{name}_next")
+    tap("Save", exact=True, after=2) or back()
+    back(1.5) if "mInputShown=true" in sh("dumpsys input_method | grep mInputShown") else None
+    shot(f"{name}_after")
+    wait(3)
+    f = kept(pkg, "after the change")
+    if f:
+        for x in sh(f"ls {f}").splitlines():
+            if "_first" not in x and x.endswith("xlsx"):
+                look_in(f"{f}/{x}", f"{name}_changed")
+    section(f"{name}: a new row")
+    if tap("New row", after=2.5) or (tap("Close", exact=True) and tap("New row", after=2.5)):
+        shot(f"{name}_newrow")
+        for word in ("25/12/2026", "Blessing%sUche", "Rice", "3", "80000"):
+            sh(f"input text '{word}'"); wait(0.6); key(66, 1.6)
+        shot(f"{name}_newrow_filled")
+        back(1.5); wait(3)
+        for x in sh(f"ls {f}").splitlines():
+            if "_first" not in x and x.endswith("xlsx"):
+                look_in(f"{f}/{x}", f"{name}_newrow")
+    notes(pkg, name)
+
+
+def in_background(pkg, name):
+    section(f"{name}: a Word file while the app is in the background")
+    key(3, 2)
+    pid = sh(f"pidof {pkg}")
+    t = time.time()
+    hand_over(pkg, "Tenancy Agreement.docx")
+    for s in (2, 4, 8):
+        wait(max(0, t + s - time.time())); shot(f"{name}_word_{s}s")
+    say("same process:", pid, sh(f"pidof {pkg}"), "| on the screen:", front())
+    texts("word")
+    say("tasks:", sh(f"dumpsys activity activities | grep -E 'Task\\{{|Hist ' | grep {pkg.split('.')[2]}").replace("\n", " | ")[:500])
+    section(f"{name}: sent to the app (Share)")
+    key(3, 2)
+    hand_over(pkg, "Ajo meeting.pptx", "SEND"); wait(7); shot(f"{name}_slides"); texts("slides")
+    back(2); shot(f"{name}_slides_back"); say("on the screen after Back:", front())
+    section(f"{name}: does the phone offer the app?")
+    key(3, 1)
+    uri = media("contacts.csv")
+    say(sh(f"am start -a android.intent.action.VIEW -d {uri} -t text/csv --grant-read-uri-permission")[:200]); wait(4); shot(f"{name}_offer"); texts("offer"); key(3, 1)
+    say(sh(f"cmd package query-activities --brief -a android.intent.action.VIEW -t {MIME['docx']} -d content://x/y")[:400])
+
+
+def picker(pkg, name):
+    section(f"{name}: Open a file, from the phone's own list")
+    start(pkg, f"{name}_picker_home", (6,))
+    tap("Tools", exact=True); tap("Office files", after=2.5) or (swipe_up(300) or tap("Office files", after=2.5)); shot(f"{name}_list"); texts("list")
+    if not tap("Open a file", after=5):
+        return
+    shot(f"{name}_picker"); texts("picker")
+    if not find("Long statement"):
+        tap("Show roots") and wait(1) and tap("Downloads", after=2); shot(f"{name}_picker2")
+    t0 = time.time()
+    tap("Long statement", after=3); shot(f"{name}_long_3s"); wait(4); shot(f"{name}_long"); texts("long"); say("shown after", round(time.time() - t0))
+    adb("logcat", "-c"); wait(0.3); t0 = time.time(); scrolling(12); wait(1)
+    r = screen_notes(); say(f"SCROLL {name} a sheet of 1,200 rows: {r['frames'] / (time.time() - t0):.0f} pictures a second, making one {r['build']} ms (90% {r['build90']}, worst {r['worst']}), painting {r['raster']} ms, stood still {r['stalls'][:6]}")
+    shot(f"{name}_long_scrolled")
+    section(f"{name}: Save to my phone")
+    tap("Save or send", after=2); shot(f"{name}_menu")
+    if tap("Save to my phone", after=5):
+        shot(f"{name}_save_dialog"); texts("save")
+        (tap("SAVE", exact=True, after=4) or tap("Save", exact=True, after=4)); shot(f"{name}_saved")
+        say(sh(f"ls -la {D}"))
+    section(f"{name}: Send")
+    tap("Save or send", after=2)
+    if tap("Send (WhatsApp", after=5):
+        shot(f"{name}_send"); texts("send"); say("on the screen:", front()); back(2)
+    shot(f"{name}_after_send")
+    section(f"{name}: on its side")
+    sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); wait(4); shot(f"{name}_side")
+    sh("settings put system user_rotation 0"); wait(4); shot(f"{name}_upright")
+    notes(pkg, name)
+
+
+def debts(pkg, name):
+    section(f"{name}: a debt that a bank alert pays")
+    now = now_on_phone(); day = str(now.date())
+    owed = [{"id": "a1", "kind": "owed_to_me", "person": "Tunde", "amount": 20000, "note": "school fees", "due": "", "created": day, "payments": []},
+            {"id": "a2", "kind": "owed_to_me", "person": "Musa", "amount": 7500, "note": "", "due": "", "created": day, "payments": []}]
+    seed(pkg, base({"debts": json.dumps(owed), "theme_override": "dark", "motion_effects": "on"}))
+    start(pkg, f"{name}_debt_before", (10,))
+    key(3, 2)
+    for a, d in (("20,000", "TRF FRM TUNDE BELLO"), ("7,500", "NIP/OPAY/ABDUL KAREEM")):
+        adb("emu", "sms", "send", "UBA", f"Txn:CR Ac:2XX..26X Amt:NGN {a}.00 Des:{d} Date:" + now_on_phone().strftime("%d-%m-%Y %H:%M") + " Bal:NGN 141,200.00"); wait(2)
+    wait(6)
+    start(pkg, f"{name}_debt_after", (3, 6, 12))
+    for d in json.loads(saved(pkg, "debts") or "[]"):
+        say("debt", d["person"], d["amount"], d["payments"])
+    say("notifications:", sh("dumpsys notification --noredact | grep -E 'android.title|android.text=' | head -12"))
+    tap("Tools", exact=True); tap("Debts", after=2.5); shot(f"{name}_debts"); texts("debts")
+    notes(pkg, name)
+
+
+def night(pkg, name):
+    section(f"{name}: the night")
+    seed(pkg, base({"theme_override": "dark", "motion_effects": "on"})); start(pkg, f"{name}_night", (9,))
+    for i in range(6):
+        wait(1.3); shot(f"{name}_night{i}")
+    for page in ("Home", "Money"):
+        if page != "Home":
+            tap(page, exact=True)
+        adb("logcat", "-c"); wait(0.3); t0 = time.time(); scrolling(14); wait(1)
+        r = screen_notes(); say(f"SCROLL {name} night {page}: {r['frames'] / (time.time() - t0):.0f} pictures a second, making one {r['build']} ms (90% {r['build90']}, worst {r['worst']}), painting {r['raster']} ms (90% {r['raster90']}), stood still {r['stalls'][:6]}")
+    seed(pkg, base({"theme_override": "light", "motion_effects": "on"})); start(pkg, f"{name}_day", (9,)); shot(f"{name}_day_home")

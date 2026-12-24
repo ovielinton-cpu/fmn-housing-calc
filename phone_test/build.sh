@@ -17,10 +17,10 @@ open("main.py", "w", encoding="utf-8").write(s)
 L
   fi
   case $APP in
-    old)  pip install -q flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
-          git clone -q --depth 1 https://github.com/ovielinton-cpu/flet-android-template "$RUNNER_TEMP/template"
-          python "$ROOT/tests/phone_test/frames.py" "$RUNNER_TEMP/template/{{cookiecutter.out_dir}}/lib/main.dart"
-          flet build apk --yes --verbose --arch x86_64 --template "$RUNNER_TEMP/template" \
+    old)  # yesterday's personal app (build 58)
+          pip install -q -r build_tools/personal/requirements.txt && python build_tools/prepare.py personal "$RUNNER_TEMP/template"
+          python "$ROOT/tests/phone_test/frames.py" "$RUNNER_TEMP/template/build/{{cookiecutter.out_dir}}/lib/main.dart"
+          flet build apk --yes --verbose --arch x86_64 --template "$RUNNER_TEMP/template/build" \
             --bundle-id com.linton.naira_finance_hub.personal --product "Naira Hub (Personal)" --build-number 56 "${SIGN[@]}" ;;
     oldplay) pip install -q flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
           flet build apk --yes --verbose --arch x86_64 --build-number 20 "${SIGN[@]}" ;;
