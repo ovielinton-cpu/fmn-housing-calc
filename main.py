@@ -5777,7 +5777,7 @@ async def build_ui(page: ft.Page):
                 prev = old.get(g.get("id"))
                 if prev is None or group_fingerprint(prev) != group_fingerprint(g) or not g.get("updated_at"):
                     g["updated_at"] = now_iso
-            await prefs.set("ajo_groups", json.dumps(groups))
+            return (await prefs.set("ajo_groups", json.dumps(groups))) is not False
 
         async def send_group_file(group_id, any_app=False):
             """Sends the group to its members: WhatsApp opens with the file in its hands. The members tap it there,
@@ -5878,7 +5878,7 @@ async def build_ui(page: ft.Page):
         def new_ajo_id():
             return str(int(datetime.datetime.now().timestamp() * 1000))
 
-        ajo_now = {"name": "", "admin": True, "exists": False}  # the group on screen (for the top bar)
+        ajo_now = {"name": "", "admin": True, "exists": False, "id": None, "all_owing": False}  # the group on screen
         ajo_cards = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
         def wide_button(text, icon, colour, handler, outlined=False, disabled=False, expand=None):
@@ -5966,9 +5966,8 @@ async def build_ui(page: ft.Page):
             if group is None or not group.get("is_admin", True):
                 return False
             before = json.dumps(group)
-            if change(group) is False:
+            if change(group) is False or not await save_ajo_groups(groups):
                 return False
-            await save_ajo_groups(groups)
             await refresh_ajo_ui()
             offer_group_undo(say, gid, before, group_fingerprint(group))
             return True
@@ -5987,7 +5986,8 @@ async def build_ui(page: ft.Page):
                 if at is None:  # a second tap
                     return
                 gone = groups.pop(at)
-                await save_ajo_groups(groups)
+                if not await save_ajo_groups(groups):
+                    return
                 if await load_active_ajo_id() in (gid, None, ""):
                     await save_active_ajo_id(groups[min(at, len(groups) - 1)]["id"] if groups else "")
                 await refresh_ajo_ui()
@@ -6196,6 +6196,8 @@ async def build_ui(page: ft.Page):
                 return
 
             is_admin = active_group.get("is_admin", True)
+            if ajo_now["id"] != active_group["id"]:
+                ajo_now.update(id=active_group["id"], all_owing=False)  # a long list opens with its first five
             ajo_now.update(name=active_group["name"], admin=is_admin, exists=True)
             paint_top_bar()
 
@@ -6747,16 +6749,22 @@ async def build_ui(page: ft.Page):
 
                 total = sum(p["amount"] for p in debtors)
                 rows = [ft.Row([ft.Text("Still owing from earlier rounds", color=MONEY_RED, weight=ft.FontWeight.BOLD, size=15, expand=True), ft.Text(naira(total), color=MONEY_RED, weight=ft.FontWeight.BOLD, size=15)])]
-                for person in debtors:
+                shown = debtors if len(debtors) <= 6 or ajo_now["all_owing"] else debtors[:5]
+                for person in shown:
                     items = person["rounds"]
-                    about = f"Round {items[0]['round']}, to {items[0]['collector']}" if len(items) == 1 else "To " + names_in_words([i["collector"] for i in items], 3, "people")
+                    about = f"round {items[0]['round']}, to {items[0]['collector']}" if len(items) == 1 else f"{len(items)} rounds" if len(items) > 4 else "rounds " + names_in_words([str(i["round"]) for i in items], 4)
                     rows.append(ft.Row(
                         [planet_of(person["member"], 30),
                          ft.Column([ft.Text(person["member"], color="white", size=14, weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                                    ft.Text(f"{naira(person['amount'])}  ·  {about}", color="#DDDDDD", size=12)], spacing=0, tight=True, expand=True)]
+                                    ft.Text(f"{naira(person['amount'])}  ·  {about}", color="#DDDDDD", size=12, max_lines=3, overflow=ft.TextOverflow.ELLIPSIS)], spacing=0, tight=True, expand=True)]
                         + ([ft.OutlinedButton(content=ft.Text("Has paid", color=MONEY_GREEN, weight=ft.FontWeight.BOLD, size=12), on_click=paid_late(items) if len(items) == 1 else ask_which(person),
                                               style=ft.ButtonStyle(side=ft.BorderSide(1, MONEY_GREEN), padding=ft.Padding(left=12, right=12, top=0, bottom=0)))] if is_admin else []),
                         spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER))
+                if len(shown) < len(debtors):
+                    async def show_all(e):
+                        ajo_now["all_owing"] = True
+                        await refresh_ajo_ui()
+                    rows.append(ft.TextButton(content=ft.Text(f"Show all {len(debtors)}", color=GOLD, weight=ft.FontWeight.BOLD, size=13), on_click=show_all))
                 return panel(rows, spacing=10)
 
             def round_window(h):
@@ -7046,11 +7054,11 @@ async def build_ui(page: ft.Page):
                 state = "Collects " + when if idx >= current_round else ("Was skipped" if idx + 1 in out_of_turn else "Collected " + when)
                 return ft.Container(
                     ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED if paid else ft.Icons.RADIO_BUTTON_UNCHECKED, color=MONEY_GREEN if paid else "#DDDDDD", size=26), planet_of(m, 30),
-                            ft.Text(m, color="white", size=15, weight=ft.FontWeight.BOLD, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                            ft.Text(state if when or idx + 1 in out_of_turn else "", color=SOFT_TEXT, size=12)],
+                            ft.Column([ft.Text(m, color="white", size=15, weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)]
+                                      + ([ft.Text(state, color=SOFT_TEXT, size=12)] if when or idx + 1 in out_of_turn else []), spacing=0, tight=True, expand=True)],
                            spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
                     on_click=make_toggle_paid(m) if is_admin else None, ink=is_admin, border_radius=10,
-                    padding=ft.Padding(left=2, right=2, top=7, bottom=7))
+                    padding=ft.Padding(left=2, right=2, top=5, bottom=5))
 
             unpaid_rows = [member_row(m, False) for m in order if m != collector and not payments.get(m)]
             paid_rows = [member_row(m, True) for m in order if m != collector and payments.get(m)]
@@ -7099,7 +7107,8 @@ async def build_ui(page: ft.Page):
                     return  # a second tap: this round was closed already
                 before = json.dumps(group)
                 entry = logic.ajo_close_round(group, datetime.date.today(), skipped, all_paid)
-                await save_ajo_groups(groups_now)
+                if not await save_ajo_groups(groups_now):
+                    return  # (the phone could not read its own list just now: a message says so)
                 say = f"{collector} is skipped." if skipped else f"{collector} has collected."
                 if group["current_round"] <= len(order):
                     say += f" Next: {order[current_round]}."
@@ -7134,8 +7143,8 @@ async def build_ui(page: ft.Page):
                 ft.Row([ft.Text(f"Round {current_round} of {len(order)}", color=SOFT_TEXT, size=13, expand=True),
                         ft.Text(logic.ajo_round_label(active_group, current_round - 1), color=GOLD, size=13, weight=ft.FontWeight.BOLD)]),
                 ft.Row([crowned_planet(logic.ajo_planets(active_group)[collector], 60),
-                        ft.Column([ft.Text(f"{collector} collects", color=GOLD, weight=ft.FontWeight.BOLD, size=17, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                                   ft.Text(pot_text, color="white", weight=ft.FontWeight.W_800, size=34 if len(pot_text) <= 10 else 27, max_lines=1)], spacing=0, tight=True, expand=True)],
+                        ft.Column([ft.Text(f"{collector} collects", color=GOLD, weight=ft.FontWeight.BOLD, size=17, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
+                                   ft.Text(pot_text, color="white", weight=ft.FontWeight.W_800, size=fit_size(pot_text, (page.width or 400) - 2 * side_pad["v"] - 104, 35), max_lines=1)], spacing=0, tight=True, expand=True)],
                        spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER),
                 ui_progress_bar(paid_count / n_pay * 100.0 if n_pay else 0, "#AB47BC"),
                 ft.Row([ft.Text(f"{paid_count} of {n_pay} have paid", color="white", size=13, weight=ft.FontWeight.BOLD, expand=True),
@@ -7179,11 +7188,11 @@ async def build_ui(page: ft.Page):
                     *([wide_button("Remind them on WhatsApp", ft.Icons.SEND_ROUNDED, "#2E8B57", remind_on_whatsapp)] if not everyone_paid else []),
                 ], spacing=4 if unpaid_rows else 8),
                 *([panel([ft.Text(f"Paid ({len(paid_rows)})", color=MONEY_GREEN, weight=ft.FontWeight.BOLD, size=15)] + paid_rows, spacing=4)] if paid_rows else []),
-                *[c for c in (owing_card(),) if c],
                 *([wide_button("Advance to the next round" if current_round < len(order) else "Finish the last round", ft.Icons.SKIP_NEXT_ROUNDED,
                                "#2E8B57" if everyone_paid else "#81C784", advance_round, outlined=not everyone_paid)] if is_admin else []),
                 ft.Row([wide_button("Share picture", ft.Icons.IOS_SHARE_ROUNDED, "#8E24AA", lambda e: share_ajo_round(active_group), expand=True)]
                        + ([wide_button("Edit order", ft.Icons.SWAP_VERT_ROUNDED, "#1E88E5", edit_order_dialog, expand=True)] if is_admin else []), spacing=10),
+                *[c for c in (owing_card(),) if c],
                 panel([group_sync_row(active_group, is_admin)]),
                 *[c for c in (skipped_card(),) if c],
                 collected_card(),
@@ -7232,7 +7241,7 @@ async def build_ui(page: ft.Page):
                 await look_at(group["id"])
                 snack(f"{mine[at].get('name', 'This group')} is your own group, so your copy stays as it is. Your members tap this file to follow it.", color="#2E8B57", seconds=7)
                 return
-            new_t = str(group.get("updated_at") or "")
+            new_t, begun = str(group.get("updated_at") or ""), None
             if at is None:
                 mine.append(group)
                 say = f"You now follow {group['name']}."
@@ -7242,11 +7251,17 @@ async def build_ui(page: ft.Page):
                     await look_at(group["id"])
                     snack(f"You already have a newer copy, from {fmt_stamp(have_t)}. This file is from {fmt_stamp(new_t)}, so nothing was changed.", color="#8E24AA", seconds=7)
                     return
-                mine[at] = group
+                old, mine[at] = mine[at], group
+                if group["history"] and set(group["order"]) == set(old.get("order") or []) and group["current_round"] == group["history"][-1]["round"] + 1 > (old.get("current_round") or 1):
+                    begun = group["history"][-1]
                 say = f"{group['name']} is up to date." if have_t and new_t == have_t else f"{group['name']} is up to date, with the admin's changes from {fmt_stamp(new_t)}." if new_t else f"{group['name']} is up to date."
             await save_ajo_groups(mine)
             await look_at(group["id"])
-            snack(say, color="#2E8B57", seconds=5)
+            if begun and begun.get("collector") == group["order"][begun["round"] - 1]:  # a new round since the last file: the members see it too
+                draw_stage["after"] = lambda: snack(say, color="#2E8B57", seconds=5)
+                await show_round_over(group, begun, cold=True)
+            else:
+                snack(say, color="#2E8B57", seconds=5)
 
         async def create_ajo_group_dialog(e=None):
             name_field = NFTextField(label="Group name", bgcolor="#FFFFFF", color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD), capitalization=ft.TextCapitalization.WORDS, max_length=30)
@@ -10480,6 +10495,18 @@ async def build_ui(page: ft.Page):
         # The show itself is in draw_show.py. It is loaded when a draw is near.
         draw_stage = {"show": None, "after": None, "letters": 1.0}  # after: what is said when it is closed
 
+        def letters_measured(e):
+            """Ten zeros that nobody sees tell how much larger than usual the phone shows its letters."""
+            size = max(0.8, min(2.0, (e.width or 73) / 73))
+            changed, draw_stage["letters"] = abs(size - draw_stage["letters"]) > 0.03, size
+            if changed and page_now["name"] == "Ajo Groups":
+                asyncio.create_task(refresh_open_page())
+
+        def fit_size(text, room, most, least=12):
+            """The largest letters, up to `most`, with which this text stands on one line of this width."""
+            wide = sum(0.30 if c in ",.'| \u2009" else 0.63 for c in text) * draw_stage["letters"]
+            return max(least, min(most, room / max(wide, 0.1)))
+
         def draw_opened():
             """The show covers everything, so the phone doesn't have to paint what is under it."""
             background_layer.visible = top_bar.visible = page_area.visible = False
@@ -10529,8 +10556,9 @@ async def build_ui(page: ft.Page):
                     round_button=round_button, gold_button=gold_button, wide_button=wide_button), ajo_draw_overlay_container)
             return draw_stage["show"]
 
-        async def show_round_over(group, entry):
-            """The step to the next round as a show (see draw_show.py). It is all written down already."""
+        async def show_round_over(group, entry, cold=False):
+            """The step to the next round as a show (see draw_show.py). It is all written down already.
+            cold: there was no window before it in which the phone could get the pictures ready."""
             order, number, who = group["order"], entry["round"], entry["collector"]
             planets, each, today_d = logic.ajo_planets(group), logic.ajo_each(group), datetime.date.today()
             pot = naira(each * len(order))
@@ -10553,9 +10581,12 @@ async def build_ui(page: ft.Page):
                 then = [order[number], f"collects {pot} next", f"due {due.strftime('%a')} {due.day} {due.strftime('%b' if due.year == today_d.year else '%b %Y')}" if due else ""]
                 asks[1:] = [("Who is next?", ""), (f"Round {number + 1} of {len(order)}", logic.ajo_round_label(group, number))]
             show = await draw_show()
+            if cold:
+                await draw_warm_up()
+                await look_at_phone_animations()
             try:
                 await show.next_round(group["name"], f"{len(order)} members, {naira(each)} each", order, [planets[m] for m in order], shorts, marks, number - 1, was, then, asks,
-                                      share=lambda e: share_ajo_round(group), done=close_draw_overlay)
+                                      share=lambda e: share_ajo_round(group), done=close_draw_overlay, wait=1.0 if cold else 0.3)
                 if then is None and show.alive:
                     round_sum = naira(sum(float(h.get("amount") or 0) for h in done))
                     amounts = {h["round"]: naira(h.get("amount")) for h in done}
@@ -10567,14 +10598,10 @@ async def build_ui(page: ft.Page):
                 await close_draw_overlay()
 
         async def draw_warm_up():
-            """Something nobody sees, for the window before the draw: the phone gets the pictures and the sounds
-            ready, and tells how large its letters are."""
-            def measured(e):
-                if e.width:
-                    draw_stage["letters"] = max(0.8, min(2.0, e.width / 73))
+            """Something nobody sees, for the window before the draw: the phone gets the pictures and the sounds ready."""
             load_draw_sounds()
             asyncio.create_task(look_at_phone_animations())
-            return ft.Row([(await draw_show()).warm_up(), ft.Container(ft.Text("0000000000", size=13, no_wrap=True, color=ft.Colors.TRANSPARENT), on_size_change=measured)], height=1, spacing=0)
+            return ft.Row([(await draw_show()).warm_up()], height=1, spacing=0)
 
         # -------------------- OFFICE FILES --------------------
         # Everything about Excel, Word and PowerPoint is in office_page.py and office_files.py. They are
@@ -10735,7 +10762,7 @@ async def build_ui(page: ft.Page):
                                 bgcolor=ft.Colors.with_opacity(0.38, ft.Colors.BLACK), on_click=handler, ink=True, tooltip=tip)
 
         top_title = ft.Text("", size=19, weight=ft.FontWeight.W_800, color="white", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, expand=True, expand_loose=True, style=ON_SKY)
-        top_sub = ft.Text("", size=12, color="#EADFF6", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, style=ON_SKY)
+        top_sub = ft.Text("", size=12, color="#EADFF6", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, expand=True, expand_loose=True, style=ON_SKY)
         top_sub_arrow = ft.Icon(ft.Icons.ARROW_DROP_DOWN, color=GOLD, size=18, visible=False)
         top_text = ft.Container(
             ft.Column([ft.Row([top_sub, top_sub_arrow], spacing=0, tight=True), ft.Row([top_title, wave_hand], spacing=6, tight=True)], spacing=0, tight=True),
@@ -11107,6 +11134,7 @@ async def build_ui(page: ft.Page):
 
         view_container = ft.Stack(
             controls=[
+                ft.Container(ft.Container(ft.Text("0000000000", size=13, no_wrap=True), on_size_change=letters_measured), left=0, top=0, opacity=0),
                 background_layer,
                 main_layer,
                 ajo_draw_overlay_container,

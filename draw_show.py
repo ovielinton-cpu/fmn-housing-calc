@@ -553,7 +553,7 @@ class DrawShow:
         box.bgcolor = ft.Colors.with_opacity(0.34, GOLD) if now else ft.Colors.with_opacity(0.09, ft.Colors.WHITE)
         box.border = ft.Border.all(1.4, GOLD if now else ft.Colors.TRANSPARENT)
 
-    async def next_round(self, title, line, names, kinds, shorts, marks, now, was, then, asks, share=None, done=None):
+    async def next_round(self, title, line, names, kinds, shorts, marks, now, was, then, asks, share=None, done=None, wait=0.3):
         """A round is over. Its planet goes back into the ring, the ring turns, and the crown lands on the next one.
         now: the place of the round that is over; marks: how every round stands (see light); was: the three lines
         about this one; then: the ones about the next, None after the last round; asks: two lines at the top for each."""
@@ -572,7 +572,7 @@ class DrawShow:
         self.ask[0].value, self.ask[1].value = asks[0]
         self.box.visible = True
         self.app.opened()
-        await asyncio.sleep(0.30)
+        await asyncio.sleep(wait)                    # the phone gets the pictures ready
         if self.app.motion() and not self.still:
             self.later(self.fly())
             self.sky.scale, self.sky.rotate = 1.12, 0.03
@@ -608,6 +608,12 @@ class DrawShow:
             return
         if not self.skip:
             await self.spin(next_one, "b")
+        elif then:                                   # in a hurry: one place further, and that's it
+            for p in self.ring:
+                p.angle += 2 * math.pi / g.n
+                p.arm.animate_rotation = p.ball.animate_rotation = go(0.4, CURVE.EASE_IN_OUT_CUBIC)
+                p.arm.rotate, p.ball.rotate = p.angle, -p.angle
+            self.ring = self.ring[1:] + self.ring[:1]
         if not self.alive or not then:
             return
         # the next one
