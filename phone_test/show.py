@@ -212,6 +212,11 @@ def months(pkg, name):
         say("NO CHART"); return
     w, _h, k = p.size()
     y = round(h[2][3] + 60 * k) if h[2][3] - h[2][1] < 60 * k else round((h[2][1] + h[2][3]) / 2)
+    import calendar
+    bar = find(calendar.month_abbr[(now.month - 3) % 12 + 1], exact=True)  # the month before last, as a thing of its own
+    if bar:
+        y = round((bar[2][1] + bar[2][3]) / 2)
+    say("the chart is at", y, "bar", bar and bar[2])
     adb("logcat", "-c")
     sh(f"input swipe {round(w * .3)} {y} {round(w * .75)} {y} 400"); wait(1.5); shot(f"{name}_months_right"); texts("a slow push")
     sh(f"input swipe {round(w * .2)} {y} {round(w * .9)} {y} 90"); wait(2.5); shot(f"{name}_months_flung"); texts("a quick push")
@@ -308,3 +313,129 @@ def whatsapp(pkg, name):
     back(2); back(2)
     start(pkg, f"{name}_wa_back", (5,)); popup(); tap("Ajo", exact=True, after=2); swipe_up(900); swipe_up(900); shot(f"{name}_wa_row"); texts("after WhatsApp")
     notes(pkg, f"{name} whatsapp")
+
+
+# ---- from one round to the next
+def a_group(first, names, each=50000, gid="1790000000001", name="Ovie", every="month", **more):
+    import datetime
+    dates = logic.ajo_round_dates(first, len(names), every)
+    g = {"id": gid, "name": name, "members": sorted(names), "contribution_amount": each, "order": list(names), "every": every, "due_day": first.day, "round_dates": [d.isoformat() for d in dates],
+         "round_months": [f"{d.year}-{d.month:02d}" for d in dates], "current_round": 1, "payments": {}, "history": [], "rules": "", "is_admin": True, "updated_at": f"{datetime.date.today()}T08:00:00"}
+    logic.ajo_start_round(g)
+    g.update(more)
+    return g
+
+
+def bring(label, after=2.5, exact=False, top=True):
+    """Slides the page until this can be seen, and taps it."""
+    w, h, k = p.size()
+    if top:
+        for _ in range(3):
+            sh(f"input swipe {w // 2} {round(h * .3)} {w // 2} {round(h * .3 + 420 * k)} 150"); wait(0.5)
+    for _ in range(9):
+        f = find(label, exact=exact)
+        if f and h * .12 < (f[2][1] + f[2][3]) / 2 < h * .80:
+            return tap(label, exact=exact, after=after)
+        swipe_up(260, 0.9)
+    say("NOT FOUND ON THE PAGE:", label)
+    return False
+
+
+EIGHT = ["Joy", "Maro", "Ayo", "Ese", "Tega", "Linton", "Loveth", "Tony"]
+
+
+def the_group(pkg):
+    g = (json.loads(saved(pkg, "ajo_groups") or "[]") or [{}])[0]
+    say("KEPT:", {"round": g.get("current_round"), "order": g.get("order"), "history": [(h["round"], h["collector"], h["amount"], "skipped" if h.get("skipped") else "", len(h.get("unpaid") or [])) for h in g.get("history") or []], "planets": g.get("planets")})
+    return g
+
+
+def filmed(pkg, label, last_tap, seconds, looks=(1.2, 2.2, 3.6, 5, 7, 9)):
+    """A show from the tap that starts it."""
+    film = f"/data/local/tmp/{label}.mp4"
+    cam = subprocess.Popen(["adb", "shell", f"screenrecord --size 540x1200 --bit-rate 4000000 --time-limit {seconds} {film}"])
+    wait(1); adb("logcat", "-c")
+    ok = last_tap(); t = time.time()
+    for s in looks:
+        wait(max(0, t + s - time.time())); shot(f"{label}_{s}s")
+        if s in (looks[1], looks[-1]):
+            players(pkg, f"after {s} s")
+    frames(label, clear=False)
+    wait(max(0, t + seconds + 1 - time.time())); cam.terminate(); adb("pull", film, f"{OUT}/{label}.mp4", timeout=120)
+    return ok
+
+
+def rounds(pkg, name):
+    import datetime
+    today = now_on_phone().date()
+    section(f"{name}: three rounds went by and nobody had paid")
+    g = a_group(today + datetime.timedelta(days=7), EIGHT)
+    for r in (1, 2, 3):  # as the last version of the app wrote it
+        who = g["order"][r - 1]
+        g["history"].append({"round": r, "collector": who, "amount": 50000.0, "date": str(today), "unpaid": [m for m in EIGHT if m != who]})
+        g["current_round"] = r + 1; logic.ajo_start_round(g)
+    seed(pkg, dict(base(), ajo_groups=json.dumps([g]), active_ajo_group_id=g["id"], motion_effects="off", theme_override="dark"))
+    start(pkg, f"{name}_rounds_open", (8,)); popup()
+    tap("Ajo", exact=True, after=2); shot(f"{name}_rounds_top", scale=0.8); texts("the page")
+    swipe_up(900); swipe_up(900); shot(f"{name}_rounds_end"); texts("its end")
+    bring("Collect later", after=2, top=False); shot(f"{name}_rounds_later"); the_group(pkg)
+    section(f"{name}: the next round")
+    bring("Advance to the next round"); shot(f"{name}_ask", scale=0.8); texts("the question")
+    filmed(pkg, f"{name}_next", lambda: tap("Yes, and everyone has paid", after=0.1), 13)
+    texts("the end of the show"); the_group(pkg)
+    tap("Share picture", after=4); shot(f"{name}_next_share"); tap("Close", exact=True, after=1.5)
+    tap("Done", exact=True, after=1.2); shot(f"{name}_next_done"); tap("Undo", after=3); shot(f"{name}_next_undone"); the_group(pkg)
+    section(f"{name}: skipped, in a hurry, with the back key")
+    bring("Advance to the next round"); tap("No, skip this round", after=0.8)
+    back(0.4); wait(2.5); shot(f"{name}_skip_hurry"); say("on the screen:", front()); back(2.5); shot(f"{name}_skip_back"); texts("after the second Back"); the_group(pkg)
+    section(f"{name}: delete, and Undo")
+    bring("Delete this group", after=2); shot(f"{name}_delete"); tap("Delete", exact=True, after=1.5); shot(f"{name}_deleted")
+    say("groups left:", len(json.loads(saved(pkg, "ajo_groups") or "[]"))); tap("Undo", after=3); shot(f"{name}_delete_undone"); the_group(pkg)
+    notes(pkg, f"{name} rounds"); logs(f"{name}_rounds")
+
+    section(f"{name}: the last round of a cycle")
+    g = a_group(today - datetime.timedelta(days=200), EIGHT[:5], 25000, name="Linton")
+    for r in range(4):
+        logic.ajo_close_round(g, today, all_paid=True)
+    g["payments"]["5"] = {m: True for m in g["payments"]["5"]}
+    seed(pkg, dict(base(), ajo_groups=json.dumps([g]), active_ajo_group_id=g["id"], motion_effects="off", theme_override="light"))
+    start(pkg, f"{name}_last_open", (8,)); popup()
+    tap("Ajo", exact=True, after=2); bring("Finish the last round"); shot(f"{name}_last_ask")
+    filmed(pkg, f"{name}_last", lambda: tap("Yes, finish", after=0.1), 16, (1.5, 3, 5, 7.5, 9, 12))
+    texts("the result"); tap("Share it with the group", after=4); shot(f"{name}_last_share", scale=0.8); tap("Share", exact=True, after=5); shot(f"{name}_last_sheet"); back(2); tap("Close", exact=True, after=1.5)
+    tap("Done", exact=True, after=2.5); shot(f"{name}_last_done"); texts("the page after it"); the_group(pkg); notes(pkg, f"{name} last round"); logs(f"{name}_last")
+
+
+def next_file(pkg, name):
+    """A member taps the new file: the round that began since the last one comes as a show."""
+    import datetime
+    section(f"{name}: a member gets the file with the next round")
+    today = now_on_phone().date()
+    g = a_group(today + datetime.timedelta(days=3), EIGHT[:6], 20000, gid="1790000000778", name="Street Ajo", updated_at=f"{today}T08:00:00")
+    logic.ajo_keep_planets(g)
+    seed(pkg, dict(base(), motion_effects="off", theme_override="dark", ajo_groups="[]")); start(pkg, f"{name}_member_open", (8,)); popup()
+    group_file("Street Ajo - round 1 of 6.ajo", **g); tapped_in_chat(pkg, "Street Ajo - round 1 of 6.ajo", f"{name}_member_first")
+    logic.ajo_close_round(g, today, skipped=False); g["updated_at"] = f"{today}T09:00:00"
+    group_file("Street Ajo - round 2 of 6.ajo", **g)
+    film = f"/data/local/tmp/{name}_member.mp4"
+    cam = subprocess.Popen(["adb", "shell", f"screenrecord --size 540x1200 --bit-rate 4000000 --time-limit 24 {film}"])
+    tapped_in_chat(pkg, "Street Ajo - round 2 of 6.ajo", f"{name}_member_next"); wait(9); shot(f"{name}_member_end"); texts("at its end")
+    cam.terminate(); wait(6); adb("pull", film, f"{OUT}/{name}_member.mp4", timeout=120)
+    tap("Done", exact=True, after=2); shot(f"{name}_member_done"); the_group(pkg)
+    logic.ajo_close_round(g, today, skipped=True); g["updated_at"] = f"{today}T10:00:00"
+    section(f"{name}: the same with the app closed")
+    group_file("Street Ajo - round 3 of 6.ajo", **g); sh(f"am force-stop {pkg}")
+    tapped_in_chat(pkg, "Street Ajo - round 3 of 6.ajo", f"{name}_member_cold"); wait(10); shot(f"{name}_member_cold_end"); texts("at its end"); notes(pkg, f"{name} member"); logs(f"{name}_member")
+
+
+def rounds_still(pkg, name):
+    """The next round on a phone whose animations are switched off."""
+    import datetime
+    section(f"{name}: the next round without animations")
+    today = now_on_phone().date()
+    g = a_group(today + datetime.timedelta(days=7), EIGHT)
+    seed(pkg, dict(base(), ajo_groups=json.dumps([g]), active_ajo_group_id=g["id"], motion_effects="on", theme_override="dark"))
+    start(pkg, f"{name}_rstill_open", (8,)); popup()
+    tap("Ajo", exact=True, after=2); bring("Advance to the next round")
+    filmed(pkg, f"{name}_rstill", lambda: tap("Yes, but 7 still owe", after=0.1), 13)
+    tap("Done", exact=True, after=2.5); shot(f"{name}_rstill_done"); notes(pkg, f"{name} rounds still"); logs(f"{name}_rstill")

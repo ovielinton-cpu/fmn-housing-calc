@@ -1,9 +1,10 @@
-"""The live draw of an Ajo group.
+"""The live draw of an Ajo group, and the step from one round to the next.
 
 Every member is a planet on its way around a galaxy. The ring turns, slows down, and the planet that stops
 under the crown is the next one to collect: its name comes forward, and it takes its place in the order.
+Later, when a round is over, the crown goes from one planet to the next in the same way.
 
-main.py loads this only when a draw is near. The phone makes every movement by itself: Python only says where
+main.py loads this only when a draw or a next round is near. The phone makes every movement by itself: Python only says where
 things go and how long it takes, so it stays smooth on small phones too. What was drawn is decided here, one
 member at a time and by the phone's own random source, before the ring starts to turn.
 
@@ -72,6 +73,7 @@ class DrawShow:
         self.app, self.box = app, box
         self.alive = self.skip = self.fast = self.still = False
         self.over = False                        # the result is on the screen
+        self.brief = False                       # a next round: nothing is lost when somebody is in a hurry
         self.turn = self.strips = 0
         self.tasks = []
 
@@ -105,12 +107,12 @@ class DrawShow:
     @staticmethod
     def warm_up():
         """All the pictures, out of sight: the phone gets them ready while you still read the list of names."""
-        names = ["draw_sky.jpg", "draw_galaxy.webp", "draw_stars.webp", "draw_rays.webp", "draw_burst.webp", "draw_crown.webp"] + [f"draw_planet_{k:02d}.webp" for k in range(PLANETS)]
+        names = ["draw_sky.jpg", "draw_galaxy.webp", "draw_stars.webp", "draw_rays.webp", "draw_burst.webp", "draw_crown.webp", "draw_crown_worn.webp"] + [f"draw_planet_{k:02d}.webp" for k in range(PLANETS)]
         return ft.Container(ft.Stack([ft.Image(src=n, width=1, height=1, left=k % 4, top=0) for k, n in enumerate(names)], width=4, height=1), width=4, height=1, opacity=0.02)
 
     # ---------------------------------------------------------------- where everything stands
-    def measure(self, n):
-        """The places on this screen, for this many members."""
+    def measure(self, n, foot=36):
+        """The places on this screen, for this many members. foot: the room at the bottom for the buttons."""
         page = self.app.page
         W, H = float(page.width or 400), float(page.height or 800)
         top, bottom = self.app.insets()
@@ -129,13 +131,13 @@ class DrawShow:
             g.hx = g.cx + g.R + g.ball / 2 + 26
             g.hw = min(520.0, W - g.hx - 18)
             g.head, g.ask = top + 2, top + 50
-            g.skip = H - bottom - 36
+            g.skip = H - bottom - foot
             g.list_top = g.ask + 58
             g.shown = max(1, min(rows, int((g.skip - 8 - g.list_top - 16) // g.row)))
         else:
             g.hx, g.hw = 18.0, W - 36
             g.head, g.ask = top + 4, top + 58
-            g.skip = H - bottom - 36
+            g.skip = H - bottom - foot
             for shown in range(min(rows, 7), 0, -1):  # fewer rows of the order when the ring would get too small
                 room = (g.skip - 10 - shown * g.row - 16 - 14) - (g.ask + 60) - crown
                 g.R = min(W / 2 - 40, room / 2.40)
@@ -155,6 +157,7 @@ class DrawShow:
         g.name_row = max(28.0, min(52.0, g.disc * 0.44))
         g.big = max(84.0, min(150.0, g.R * 0.96))         # the planet that comes forward
         g.by = g.cy - g.R * 0.24
+        g.foot = foot
         return g
 
     @staticmethod
@@ -162,11 +165,12 @@ class DrawShow:
         return min(62.0, R * 0.42, max(20.0, 2 * math.pi * R / max(n, 1) * 0.86))
 
     # ---------------------------------------------------------------- the stage
-    def build(self, title, line, names, shorts):
+    def build(self, title, line, names, shorts, kinds, start=0, foot=36):
+        """kinds: which planet everybody has; start: who is under the crown when it begins."""
         app = self.app
         self.turn += 1                           # a new key: nothing on the phone goes on from an earlier draw
         self.big = max(0.85, min(1.6, app.letter_size()))
-        g = self.measure(len(names))
+        g = self.measure(len(names), foot)
         self.sky = ft.Container(ft.Image(src="draw_sky.jpg", fit=ft.BoxFit.COVER), left=0, top=0, right=0, bottom=0, scale=1.05, rotate=0,
                                 animate_scale=go(26, CURVE.EASE_IN_OUT), animate_rotation=go(26, CURVE.EASE_IN_OUT))
         far = max(math.hypot(g.cx, g.H - g.cy), math.hypot(g.W - g.cx, g.cy)) * 1.1
@@ -176,11 +180,8 @@ class DrawShow:
         self.turned, self.turning = (0.0, time.monotonic()), 0.0
         ring = 2 * g.R
         self.orbit = self.at(g.cx, g.cy, ring, ring, border=ft.Border.all(1.4, ft.Colors.with_opacity(0.45, GOLD)), border_radius=g.R, scale=0, animate_scale=go(1.2))
-        self.planets = []
-        kinds = random.sample(range(PLANETS), PLANETS)
-        for k, name in enumerate(names):
-            self.planets.append(self._planet(name, kinds[k % PLANETS], -2 * math.pi * k / len(names)))
-        self.ring = list(self.planets)                   # from the crown on, in the order in which they pass it
+        self.planets = [self._planet(name, kinds[k], -2 * math.pi * (k - start) / len(names)) for k, name in enumerate(names)]
+        self.ring = self.planets[start:] + self.planets[:start]  # from the crown on, in the order in which they pass it
         self.arms = ft.Stack([p.arm for p in self.planets], left=g.cx - g.R - g.ball / 2, top=g.cy - g.R - g.ball / 2, width=ring + g.ball, height=ring + g.ball)
         self.disc = self.at(g.cx, g.cy, 2 * g.disc, 2 * g.disc, border_radius=g.disc, scale=0, animate_scale=go(0.5, CURVE.EASE_OUT_BACK),
                             gradient=ft.RadialGradient(colors=["#F20A0616", "#EB0A0616", "#8C0A0616", "#000A0616"], stops=[0, 0.62, 0.86, 1.0], center=ft.Alignment(0, 0), radius=0.5))
@@ -212,7 +213,8 @@ class DrawShow:
                             left=g.hx, top=g.head, width=g.hw)
         ask = ft.Container(ft.Column(self.ask, spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), left=g.hx, top=g.ask, width=g.hw)
         self.skipper = ft.Container(ft.Row([ft.Icon(ft.Icons.FAST_FORWARD_ROUNDED, size=16, color=SOFT), ft.Text("Skip to the result", size=13 / self.big, color=SOFT, weight=ft.FontWeight.BOLD)], spacing=6, alignment=ft.MainAxisAlignment.CENTER),
-                                    left=g.lx + g.lw / 2 - 95, top=g.skip, width=190, height=34, border_radius=17, bgcolor=ft.Colors.with_opacity(0.35, ft.Colors.BLACK), on_click=self.on_skip, ink=True)
+                                    left=g.lx + g.lw / 2 - 95, top=g.skip + (foot - 36) / 2, width=190, height=34, border_radius=17, bgcolor=ft.Colors.with_opacity(0.35, ft.Colors.BLACK), on_click=self.on_skip, ink=True)
+        self.asked = ask
         self.root = ft.Stack([
             self.sky, *self.flying, self.galaxy, self.orbit, self.arms, self.disc, self.reel, self.count, self.mark, self.crown,
             self._list(names, shorts), head, ask, self.shade, self.rays, self.star, self.burst, self.words, self.skipper], expand=True, key=f"draw{self.turn}")
@@ -243,11 +245,12 @@ class DrawShow:
             x, y = 8 + col * (g.cell + 6), 8 + row * g.row
             planet = ft.Container(width=g.small, height=g.small)
             name = ft.Text("", size=(13 if two else 11.5) / self.big, color="white", weight=ft.FontWeight.BOLD, expand=True, max_lines=1, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS)
+            tail = ft.Container(ft.Text(shorts[k], size=10.5 / self.big, color=SOFT, no_wrap=True) if two and shorts[k] else None)
             box = ft.Container(ft.Row([
                 ft.Container(ft.Text(str(k + 1), size=(11 if two else 9.5) / self.big, color=GOLD, weight=ft.FontWeight.W_800), width=badge, height=badge, border_radius=badge / 2, alignment=ft.Alignment(0, 0), border=ft.Border.all(1.2, ft.Colors.with_opacity(0.7, GOLD))),
-                planet, name] + ([ft.Text(shorts[k], size=10.5 / self.big, color=SOFT, no_wrap=True)] if two and shorts[k] else []), spacing=gap),
+                planet, name, tail], spacing=gap),
                 left=x, top=y, width=g.cell, height=g.row - 5, border_radius=10, padding=ft.Padding(left=gap, right=gap + 1, top=0, bottom=0), bgcolor=ft.Colors.with_opacity(0.07, ft.Colors.WHITE), scale=1, animate_scale=go(0.3, CURVE.EASE_OUT_BACK))
-            self.slots.append(SimpleNamespace(box=box, planet=planet, name=name, x=g.lx + x + badge + 2 * gap + g.small / 2, y=y + (g.row - 5) / 2, row=row))
+            self.slots.append(SimpleNamespace(box=box, planet=planet, name=name, tail=tail, x=g.lx + x + badge + 2 * gap + g.small / 2, y=y + (g.row - 5) / 2, row=row))
         high = g.shown * g.row + 11
         rows = math.ceil(len(names) / g.cols)
         self.sheet = ft.Container(ft.Stack([s.box for s in self.slots], width=g.lw, height=rows * g.row + 16), left=0, top=0, width=g.lw, height=rows * g.row + 16, offset=ft.Offset(0, 0), animate_offset=go(0.4))
@@ -295,11 +298,11 @@ class DrawShow:
             self.turn_galaxy(0.075 * 90, 90, CURVE.LINEAR)
 
     # ---------------------------------------------------------------- it begins
-    async def open(self, title, line, names, shorts, count):
+    async def open(self, title, line, names, shorts, kinds, count):
         """The planets come out of the galaxy, 3, 2, 1."""
         self.close_quietly()
-        self.alive, self.skip, self.fast, self.over, self.still = True, False, False, False, self.app.still()
-        self.box.content = self.build(title, line, names, shorts)
+        self.alive, self.skip, self.fast, self.over, self.brief, self.still = True, False, False, False, False, self.app.still()
+        self.box.content = self.build(title, line, names, shorts, kinds)
         self.box.visible = True
         self.app.opened()
         await asyncio.sleep(0.30)
@@ -330,13 +333,13 @@ class DrawShow:
         self.show()
 
     # ---------------------------------------------------------------- the draw
-    async def live(self, title, line, names, labels, shorts, amount):
+    async def live(self, title, line, names, labels, shorts, kinds, amount):
         """Draws the order in front of everybody. Returns the names in their order, or None when it was closed."""
         rng = random.SystemRandom()  # the phone's own source of chance: nobody can know or steer it
         n = len(names)
         pool = list(range(n))        # by number, because two members may have the same name
         order = []
-        await self.open(title, line, names, shorts, True)
+        await self.open(title, line, names, shorts, kinds, True)
         await self.app.start_music("draw_music")
         self.disc.scale, self.reel.scale, self.mark.scale = 1, 1, 1
         self.crown.offset, self.crown.scale = ft.Offset(0, 0), 1
@@ -421,37 +424,45 @@ class DrawShow:
 
     async def come_forward(self, planet, place, label, amount, big, hold):
         """This one it is: the planet comes to the front, with the name, light and confetti."""
-        if self.skip or not self.alive:
-            return
+        if not self.skip and self.alive:
+            await self.forward(planet, [planet.name, f"collects {nth(place + 1)}", label + (f"  ·  {amount}" if amount else "")], "draw_hit_a" if big else "draw_hit_b")
+            await self.wait(hold)
+
+    async def forward(self, planet, words, sound, glory=True, crowned=False, first=False):
+        """A planet comes to the front, out of the ring (first: out of the galaxy). glory: with light and confetti;
+        crowned: the crown lands on it."""
         g = self.g
         size = g.big
         self.drift()
-        self.app.play("draw_hit_a" if big else "draw_hit_b")
+        self.app.play(sound)
         self.app.buzz()
         self.star.content = self.picture(f"draw_planet_{planet.kind:02d}.webp", size)
         self.star.animate_scale = self.star.animate_offset = NOW
-        self.star.scale, self.star.offset = g.ball / size, ft.Offset(0, (g.cy - g.R - g.by) / size)
+        self.star.scale, self.star.offset, self.star.opacity = (0.05, ft.Offset(0, 0), 1) if first else (g.ball / size, ft.Offset(0, (g.cy - g.R - g.by) / size), 1)
         planet.ball.animate_scale, planet.ball.scale = NOW, 0
-        self.crown.scale = 1.35
+        if glory and not crowned:
+            self.crown.scale = 1.35
         self.burst.animate_scale = self.burst.animate_opacity = self.rays.animate_rotation = NOW
-        self.burst.scale, self.burst.opacity, self.rays.rotate = 0.15, 0 if self.still else 1, 0
-        self.said[0].value, self.said[0].size = planet.name, fits(planet.name, (self.words.width or 300) * 0.92, 38, 15, self.big)
-        self.said[1].value = f"collects {nth(place + 1)}"
-        self.said[2].value = label + (f"  ·  {amount}" if amount else "")
+        self.burst.scale, self.burst.opacity, self.rays.rotate = 0.15, 0 if self.still or not glory else 1, 0
+        for text, line, most, least in zip(self.said, words, (38, 17, 14), (15, 11, 10)):
+            text.value, text.size = line, fits(line, (self.words.width or 300) * 0.92, most, least, self.big)
         self.show()
         await asyncio.sleep(0.07)
         self.star.animate_scale, self.star.scale = go(0.45, CURVE.EASE_OUT_BACK), 1
         self.star.animate_offset, self.star.offset = go(0.40), ft.Offset(0, 0)
-        self.shade.opacity, self.rays.scale, self.words.scale, self.reel.scale = 1, 1, 1, 0
+        self.shade.opacity, self.rays.scale, self.words.scale, self.reel.scale = 1, 1 if glory else 0, 1, 0
         if self.still:
-            self.burst.scale, self.burst.opacity = 1, 1
+            self.burst.scale, self.burst.opacity = 1, 1 if glory else 0
         else:
             self.rays.animate_rotation, self.rays.rotate = go(7, CURVE.LINEAR), 1.1
             self.burst.animate_scale, self.burst.scale = go(1.3, CURVE.EASE_OUT_CIRC), 1.15
             self.burst.animate_opacity, self.burst.opacity = go(1.5, CURVE.EASE_IN_CUBIC), 0
-        self.crown.scale = 1
+        if crowned:
+            self.wear_crown()
+        else:
+            self.crown.scale = 1
         self.show()
-        await self.wait(0.35 + hold)
+        await self.wait(0.35)
 
     async def take_place(self, planet, place):
         """The planet goes to its place in the order; the others close the gap."""
@@ -504,9 +515,9 @@ class DrawShow:
         self.mark.scale = larger
         self._names([self.ring[0].name], self.ring[-1].name, self.ring[1 % n].name)
 
-    async def agreed(self, title, line, names, labels, shorts):
+    async def agreed(self, title, line, names, labels, shorts, kinds):
         """The admin typed the order: the planets go to their places one after the other."""
-        await self.open(title, line, names, shorts, False)
+        await self.open(title, line, names, shorts, kinds, False)
         await self.app.start_music("draw_music")
         self.ask[0].value = "The order you agreed"
         quick = min(0.55, 7.0 / max(1, len(names)))
@@ -526,9 +537,108 @@ class DrawShow:
             await self.wait(max(0.0, quick - 0.3))
         await self.wait(0.5)
 
+    # ---------------------------------------------------------------- from one round to the next
+    def wear_crown(self):
+        """The crown comes down from above the ring and lands on the planet that stands in front."""
+        g = self.g
+        self.crown.content.src = "draw_crown_worn.webp"  # without its tip
+        self.crown.animate_offset, self.crown.offset = go(0.8, CURVE.BOUNCE_OUT), ft.Offset(0, ((g.by - 0.459 * g.big) - (g.cy - g.R - g.ball / 2 - 24)) / 47.7)
+        self.crown.scale = 0.56 * g.big / 42
+
+    def light(self, place, mark=None, now=False):
+        """How a round stands in the list: over ("ok"), skipped ("skip"), running now, or still to come."""
+        box, tail = self.slots[place].box, self.slots[place].tail
+        if mark:
+            tail.content = ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED if mark == "ok" else ft.Icons.SKIP_NEXT_ROUNDED, size=15, color="#5DE88C" if mark == "ok" else SOFT)
+        box.bgcolor = ft.Colors.with_opacity(0.34, GOLD) if now else ft.Colors.with_opacity(0.09, ft.Colors.WHITE)
+        box.border = ft.Border.all(1.4, GOLD if now else ft.Colors.TRANSPARENT)
+
+    async def next_round(self, title, line, names, kinds, shorts, marks, now, was, then, asks, share=None, done=None, wait=0.3):
+        """A round is over. Its planet goes back into the ring, the ring turns, and the crown lands on the next one.
+        now: the place of the round that is over; marks: how every round stands (see light); was: the three lines
+        about this one; then: the ones about the next, None after the last round; asks: two lines at the top for each."""
+        self.close_quietly()
+        self.alive, self.skip, self.fast, self.over, self.brief, self.still = True, False, False, False, True, self.app.still()
+        self.box.content = self.build(title, line, names, shorts, kinds, now, foot=56)
+        g, here, root, ok = self.g, self.planets[now], self.root.controls, marks[now] == "ok"
+        for thing in (self.crown, self.asked):  # these two stay in front of the shade
+            root.remove(thing)
+            root.insert(root.index(self.burst), thing)
+        for k, planet in enumerate(self.planets):
+            self._fill(self.slots[k], planet)
+            self.light(k, marks[k], k == now)
+        self.scrolled = max(0, min(now // g.cols, math.ceil(g.n / g.cols) - g.shown))
+        self.sheet.offset = ft.Offset(0, -self.scrolled * g.row / self.sheet.height)
+        self.ask[0].value, self.ask[1].value = asks[0]
+        self.box.visible = True
+        self.app.opened()
+        await asyncio.sleep(wait)                    # the phone gets the pictures ready
+        if self.app.motion() and not self.still:
+            self.later(self.fly())
+            self.sky.scale, self.sky.rotate = 1.12, 0.03
+        self.galaxy.scale, self.orbit.scale, self.disc.scale, self.crown.scale = 1, 1, 1, 1
+        for p in self.planets:
+            p.ball.animate_scale, p.ball.scale = go(0.8, CURVE.EASE_OUT_BACK), 1
+            p.ball.animate_offset, p.ball.offset = go(0.8, CURVE.EASE_OUT_CUBIC), ft.Offset(0, 0)
+        if not ok:
+            self.crown.offset = ft.Offset(0, 0)
+        await self.app.start_music("draw_music")
+        await self.forward(here, was, "draw_hit_b" if ok else "draw_place", glory=ok, crowned=ok, first=True)
+        await self.wait(1.7)
+        if not self.alive:
+            return
+        # back into the ring
+        self.star.animate_scale, self.star.scale = go(0.42, CURVE.EASE_IN_OUT), g.ball / g.big
+        self.star.animate_offset, self.star.offset = go(0.42, CURVE.EASE_IN_OUT_CUBIC), ft.Offset(0, (g.cy - g.R - g.by) / g.big)
+        self.crown.content.src = "draw_crown.webp"
+        self.crown.animate_offset, self.crown.offset, self.crown.scale = go(0.5, CURVE.EASE_IN_OUT_CUBIC), ft.Offset(0, 0), 1
+        self.shade.opacity, self.rays.scale, self.words.scale, self.burst.opacity = 0, 0, 0, 0
+        self.reel.scale = self.mark.scale = 1
+        self.light(now, marks[now])
+        self.ask[0].value, self.ask[1].value = asks[1]
+        next_one = self.ring[1 if then else 0]
+        self._names([here.name], self.ring[-1].name, self.ring[1 % g.n].name)
+        self.show()
+        await self.wait(0.42)
+        here.ball.animate_scale, here.ball.scale = NOW, 1
+        self.star.animate_scale, self.star.scale = NOW, 0
+        self.show(self.arms, self.star)
+        await self.wait(0.12)
+        if not self.alive:
+            return
+        if not self.skip:
+            await self.spin(next_one, "b")
+        elif then:                                   # in a hurry: one place further, and that's it
+            for p in self.ring:
+                p.angle += 2 * math.pi / g.n
+                p.arm.animate_rotation = p.ball.animate_rotation = go(0.4, CURVE.EASE_IN_OUT_CUBIC)
+                p.arm.rotate, p.ball.rotate = p.angle, -p.angle
+            self.ring = self.ring[1:] + self.ring[:1]
+        if not self.alive or not then:
+            return
+        # the next one
+        self.skip = self.fast = False
+        self.ask[0].value, self.ask[1].value = asks[2]
+        self.light(now + 1, None, True)
+        self.mark.scale = 0
+        await self.forward(next_one, then, "draw_hit_a", crowned=True)
+        if not self.alive:
+            return
+        buttons = [(t, i, f, c) for t, i, f, c in (("Share picture", ft.Icons.IOS_SHARE_ROUNDED, share, "#8E24AA"), ("Done", ft.Icons.CHECK_ROUNDED, done, "#2E8B57")) if f]
+        feet = ft.Container(ft.Row([self.app.wide_button(t, i, c, f, expand=True) for t, i, f, c in buttons], spacing=10), left=g.lx, top=g.skip, width=g.lw, height=52, opacity=0, animate_opacity=go(0.4))
+        root[root.index(self.skipper)] = feet
+        self.over = True
+        self.shade.opacity = 0.5                     # the list with all the rounds can be read again
+        if not self.still:
+            self.rays.animate_rotation, self.rays.rotate = go(90, CURVE.LINEAR), 14
+        self.show()
+        await asyncio.sleep(0.07)
+        feet.opacity = 1
+        self.show(feet)
+
     # ---------------------------------------------------------------- the result
-    async def result(self, title, line, names, labels, shorts, amount, share=None, again=None, done=None):
-        """The whole order on one page, with a party around it."""
+    async def result(self, title, line, names, labels, shorts, amount, share=None, again=None, done=None, heading="The order is set", marks=None):
+        """The whole order on one page, with a party around it. marks: how every round stands, when the cycle is over."""
         if not self.alive:
             return
         app, g = self.app, self.g
@@ -547,24 +657,27 @@ class DrawShow:
         for k, name in enumerate(names):
             disc, ink = medals.get(k, ("#33244F", "#E9DDFB"))
             kind = kinds[name].pop(0) if kinds.get(name) else k % PLANETS
+            badge = ft.Container(ft.Text(str(k + 1), size=14 / self.big, color=ink, weight=ft.FontWeight.W_900), width=32, height=32, border_radius=16, alignment=ft.Alignment(0, 0), bgcolor=disc)
+            if marks:
+                badge = ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED, color="#5DE88C", size=30) if marks[k] == "ok" else ft.Icon(ft.Icons.SKIP_NEXT_ROUNDED, color=SOFT, size=30)
             rows.append(ft.Container(ft.Row([
-                ft.Container(ft.Text(str(k + 1), size=14 / self.big, color=ink, weight=ft.FontWeight.W_900), width=32, height=32, border_radius=16, alignment=ft.Alignment(0, 0), bgcolor=disc),
+                badge,
                 self.picture(f"draw_planet_{kind:02d}.webp", 34),
                 ft.Text(name, size=16 * min(1.0, 1.2 / self.big), color="white", weight=ft.FontWeight.W_800, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                ft.Text(labels[k], size=13 * min(1.0, 1.15 / self.big), color=GOLD if k == 0 else SOFT, weight=ft.FontWeight.BOLD)], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-                height=50, padding=ft.Padding(left=10, right=14, top=0, bottom=0), border_radius=14, bgcolor=ft.Colors.with_opacity(0.16, GOLD) if k == 0 else None,
+                ft.Text(labels[k], size=13 * min(1.0, 1.15 / self.big), color=GOLD if (k == 0 if marks is None else marks[k] == "ok") else SOFT, weight=ft.FontWeight.BOLD)], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                height=50, padding=ft.Padding(left=10, right=14, top=0, bottom=0), border_radius=14, bgcolor=ft.Colors.with_opacity(0.16, GOLD) if k == 0 and marks is None else None,
                 offset=ft.Offset(1.1, 0), animate_offset=go(0.45 + 0.09 * min(k, 11), CURVE.EASE_OUT_CUBIC)))
         buttons = []
         if share:
-            buttons.append(app.gold_button("Share the order", ft.Icons.IOS_SHARE_ROUNDED, share))
+            buttons.append(app.gold_button("Share the order" if marks is None else "Share it with the group", ft.Icons.IOS_SHARE_ROUNDED, share))
         quiet = [(t, i, f) for t, i, f in (("Draw again", ft.Icons.REPLAY_ROUNDED, again), ("Done", ft.Icons.CHECK_ROUNDED, done)) if f]
         buttons.append(ft.Row([ft.Container(ft.Row([ft.Icon(i, size=18, color="white"), ft.Text(t, size=14, color="white", weight=ft.FontWeight.BOLD)], spacing=6, alignment=ft.MainAxisAlignment.CENTER),
                                             height=46, border_radius=23, expand=True, on_click=f, ink=True, bgcolor="#2E8B57" if t == "Done" else ft.Colors.with_opacity(0.55, "#5B2A9A"),
                                             border=ft.Border.all(1, ft.Colors.with_opacity(0.45, ft.Colors.WHITE))) for t, i, f in quiet], spacing=10))
-        crown = ft.Container(self.picture("draw_crown.webp", 62, 70.4), scale=0, animate_scale=go(0.9, CURVE.ELASTIC_OUT))
+        crown = ft.Container(self.picture("draw_crown_worn.webp", 62, 70.4), scale=0, animate_scale=go(0.9, CURVE.ELASTIC_OUT))
         rays = self.at(31, 33, 420, 420, self.picture("draw_rays.webp", 420), scale=0, rotate=0, animate_scale=go(0.8), animate_rotation=go(60, CURVE.LINEAR))
-        top_piece = ft.Stack([rays, crown], width=62, height=70.4, clip_behavior=ft.ClipBehavior.NONE)
-        heading = [ft.Text("The order is set", size=27 / self.big, color="white", weight=ft.FontWeight.W_900, text_align=ft.TextAlign.CENTER, style=app.ON_SKY),
+        top_piece = ft.Stack([rays, crown], width=62, height=58, clip_behavior=ft.ClipBehavior.NONE)
+        heading = [ft.Text(heading, size=fits(heading, wide * 0.9, 27, 18, self.big), color="white", weight=ft.FontWeight.W_900, text_align=ft.TextAlign.CENTER, style=app.ON_SKY),
                    ft.Text(title, size=16 / self.big, color=GOLD, weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, style=app.ON_SKY),
                    ft.Text(line + (f"\nEach one collects {amount}" if amount else ""), size=12.5 / self.big, color="#F1EAFB", text_align=ft.TextAlign.CENTER, style=app.ON_SKY)]
         card = ft.Container(ft.ListView(rows, spacing=2, padding=8, expand=True), expand=True, border_radius=20, clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
@@ -620,6 +733,12 @@ class DrawShow:
     # ---------------------------------------------------------------- buttons, and the end
     def on_skip(self, e=None):
         self.skip = True
+
+    def back(self):
+        """The phone's back key. True: the show can be closed. A live draw always goes on to its end."""
+        if self.brief:
+            self.skip = True
+        return self.over
 
     async def toggle_sound(self, e=None):
         on = await self.app.toggle_sound()
