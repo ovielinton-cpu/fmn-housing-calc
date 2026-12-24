@@ -5,6 +5,7 @@ tested on its own.
 """
 import calendar
 import datetime
+import hashlib
 import io
 import json
 import math
@@ -295,17 +296,216 @@ def ajo_round_label(group, index, short=False):
     return ""
 
 
-def ajo_still_owing(group):
-    """Members who had not paid when the admin moved on: [{round, member, collector, amount}]."""
+def ajo_each(group):
+    """What every member pays in a round."""
     try:
-        each = float(group.get("contribution_amount") or 0)
+        return float(group.get("contribution_amount") or 0)
     except (TypeError, ValueError):
-        each = 0.0
-    out = []
+        return 0.0
+
+
+def ajo_skipped(entry, each):
+    """Did this round go by without anybody collecting? What the admin said counts. Where nothing was said (rounds
+    from before the app asked) it was skipped when not one member had paid."""
+    if "skipped" in entry:
+        return bool(entry["skipped"])
+    if entry.get("amount") is None or not entry.get("unpaid") or entry.get("paid_late"):
+        return False
+    try:
+        return float(entry["amount"]) <= each + 0.005  # only what the member would have put in
+    except (TypeError, ValueError):
+        return False
+
+
+def ajo_rounds_over(group):
+    """(rounds in which somebody collected, rounds that were skipped)."""
+    each, done, skipped = ajo_each(group), [], []
     for h in group.get("history") or []:
-        for name in (h.get("unpaid") or []):
-            out.append({"round": h.get("round"), "member": name, "collector": h.get("collector", ""), "amount": each})
+        (skipped if ajo_skipped(h, each) else done).append(h)
+    return done, skipped
+
+
+def ajo_still_owing(group):
+    """Members who had not paid when somebody collected: [{round, member, collector, amount}]."""
+    each = ajo_each(group)
+    return [{"round": h.get("round"), "member": name, "collector": h.get("collector", ""), "amount": each}
+            for h in ajo_rounds_over(group)[0] for name in (h.get("unpaid") or [])]
+
+
+def ajo_debtors(group):
+    """The same, one line for each member: [{member, amount, rounds: [...]}], in the order of the group."""
+    people = {}
+    for o in ajo_still_owing(group):
+        p = people.setdefault(o["member"], {"member": o["member"], "amount": 0.0, "rounds": []})
+        p["amount"] += o["amount"]
+        p["rounds"].append(o)
+    place = {name: i for i, name in enumerate(group.get("order") or [])}
+    return sorted(people.values(), key=lambda p: place.get(p["member"], len(place)))
+
+
+# ---- from round to round. "paid_ahead" remembers who has paid already for a round that comes later: {who collects: [who paid]}
+def ajo_start_round(group):
+    """The list of who has paid, for the round that starts now."""
+    order, number = group.get("order") or [], group.get("current_round", 1)
+    if 1 <= number <= len(order):
+        who, ahead = order[number - 1], group.get("paid_ahead") or {}
+        paid = ahead.pop(who, [])
+        if not ahead:
+            group.pop("paid_ahead", None)
+        group.setdefault("payments", {})[str(number)] = {m: m in paid for m in order if m != who}
+
+
+def ajo_close_round(group, day, skipped=False, all_paid=False):
+    """The running round is over: its member has collected, or it was skipped. Then the next one starts.
+    Whoever hasn't paid stays on the list of those who owe, unless the round was skipped."""
+    order, number = group["order"], group.get("current_round", 1)
+    who = order[number - 1]
+    others = [m for m in order if m != who]
+    ticks = group.setdefault("payments", {}).setdefault(str(number), {})
+    if all_paid:
+        ticks.update({m: True for m in others})
+    missing = [m for m in others if not ticks.get(m)]
+    entry = {"round": number, "collector": who, "amount": ajo_each(group) * (1 + len(others) - len(missing)), "date": day.isoformat(), "skipped": bool(skipped)}
+    if missing:
+        entry["unpaid"] = missing
+    group.setdefault("history", []).append(entry)
+    group["current_round"] = number + 1
+    ajo_start_round(group)
+    return entry
+
+
+def ajo_reopen(group):
+    """Back to the round that was closed last, with everybody's payments. False: there is none."""
+    history, order, now = group.get("history") or [], group.get("order") or [], group.get("current_round", 1)
+    if not history or history[-1].get("round") != now - 1 or not 1 <= now - 1 <= len(order) or history[-1].get("collector") != order[now - 2]:
+        return False
+    entry, payments = history.pop(), group.setdefault("payments", {})
+    begun = payments.pop(str(now), {})
+    paid = [m for m in order if begun.get(m)]
+    if paid and now <= len(order):
+        group.setdefault("paid_ahead", {})[order[now - 1]] = paid
+    missing = entry.get("unpaid") or []
+    payments[str(now - 1)] = {m: m not in missing for m in order if m != entry["collector"]}
+    group["current_round"] = now - 1
+    return True
+
+
+def ajo_round_over(group, number):
+    """What was written down about round number `number`, or None."""
+    return next((h for h in group.get("history") or [] if h.get("round") == number), None)
+
+
+def _ajo_date_after(group):
+    """The day and the month of one more round after the last one ('' where the group has no dates)."""
+    dates, months, every = group.get("round_dates") or [], group.get("round_months") or [], group.get("every") or "month"
+    last = ajo_due_date(group, len(dates) - 1) if dates else None
+    if last and every in ("week", "2weeks"):
+        day = last + datetime.timedelta(days=7 if every == "week" else 14)
+    elif last or months:
+        try:
+            y, m = (last.year, last.month) if last else (int(x) for x in str(months[-1]).split("-")[:2])
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+            if not last:
+                return "", f"{y}-{m:02d}"
+            day = datetime.date(y, m, min(int(group.get("due_day") or last.day), calendar.monthrange(y, m)[1]))
+        except (TypeError, ValueError):
+            return "", ""
+    else:
+        return "", ""
+    return day.isoformat(), f"{day.year}-{day.month:02d}"
+
+
+def _ajo_take_out(group, number):
+    """Takes a round that is over out of the group, with its date. The later ones move up."""
+    k = number - 1
+    group["order"].pop(k)
+    for key in ("round_dates", "round_months"):
+        if len(group.get(key) or []) > k:
+            group[key].pop(k)
+    group["history"] = [h for h in group["history"] if h.get("round") != number]
+    for h in group["history"]:
+        if h.get("round", 0) > number:
+            h["round"] -= 1
+    group["payments"] = {str(int(n) - (int(n) > number)): ticks for n, ticks in (group.get("payments") or {}).items() if str(n).isdigit() and int(n) != number}
+    group["current_round"] = group.get("current_round", 1) - 1
+
+
+def _ajo_skipped_one(group, number):
+    """The member whose round `number` was skipped, or None."""
+    h, order = ajo_round_over(group, number), group.get("order") or []
+    ok = h and 1 <= number <= len(order) and number < group.get("current_round", 1) and order[number - 1] == h.get("collector") and ajo_skipped(h, ajo_each(group))
+    return h if ok else None
+
+
+def ajo_collect_later(group, number):
+    """A member whose round was skipped gets a new one, after everybody else. All the others keep their dates, and
+    whoever had paid for the skipped round has paid for the new one. False: not possible."""
+    entry = _ajo_skipped_one(group, number)
+    if entry is None:
+        return False
+    who, order = entry["collector"], group["order"]
+    day, month = _ajo_date_after(group)
+    paid = [m for m in order if m != who and m not in (entry.get("unpaid") or [])]
+    _ajo_take_out(group, number)
+    order.append(who)
+    if day and group.get("round_dates") is not None:
+        group["round_dates"].append(day)
+    if month and group.get("round_months") is not None:
+        group["round_months"].append(month)
+    if paid:
+        group.setdefault("paid_ahead", {})[who] = paid
+    if group["current_round"] == len(order):  # everybody else is done: this round starts at once
+        ajo_start_round(group)
+    return True
+
+
+def ajo_member_leaves(group, number):
+    """A member whose round was skipped leaves the group. What he or she owes from before stays on the list. False: not possible."""
+    entry = _ajo_skipped_one(group, number)
+    if entry is None or len(group["order"]) <= 2:
+        return False
+    who = entry["collector"]
+    _ajo_take_out(group, number)
+    if who not in group["order"]:
+        group["members"] = [m for m in group.get("members") or [] if m != who]
+        for n, ticks in group["payments"].items():
+            if int(n) >= group["current_round"]:
+                ticks.pop(who, None)
+        ahead = {k: [m for m in names if m != who] for k, names in (group.pop("paid_ahead", None) or {}).items()}
+        if any(ahead.values()):
+            group["paid_ahead"] = {k: names for k, names in ahead.items() if names}
+    return True
+
+
+# ---- the planets: every member has one, in the list of names, in the live draw and in the pictures
+AJO_PLANETS = 12                                # draw_planet_00.webp and so on
+
+
+def ajo_planets(group, names=None):
+    """{name: number of the planet}. Whoever has a planet keeps it. The others get the one that is used least, and
+    always the same one for the same group: so all the phones of a group show the same planets."""
+    names = list((group.get("order") or group.get("members") or []) if names is None else names)
+    given = group.get("planets") if isinstance(group.get("planets"), dict) else {}
+    out, used = {}, [0] * AJO_PLANETS
+    for name in names:
+        k = given.get(name)
+        if name not in out and isinstance(k, int) and not isinstance(k, bool) and 0 <= k < AJO_PLANETS:
+            out[name] = k
+            used[k] += 1
+    mix = sorted(range(AJO_PLANETS), key=lambda k: hashlib.sha256(f"{group.get('id')}/{k}".encode()).digest())
+    for name in names:
+        if name not in out:
+            k = min(mix, key=lambda p: used[p])
+            out[name] = k
+            used[k] += 1
     return out
+
+
+def ajo_keep_planets(group):
+    """Writes the planets into the group. The members of its past cycles keep theirs for the next time."""
+    before = {m for c in group.get("past_cycles") or [] if isinstance(c, dict) for m in c.get("order") or []}
+    given = group.get("planets") if isinstance(group.get("planets"), dict) else {}
+    group["planets"] = {**{m: k for m, k in given.items() if m in before}, **ajo_planets(group)}
 
 
 # ---- the file with a group: the admin sends it, the members tap it in WhatsApp and the app opens it
@@ -363,6 +563,8 @@ def clean_ajo_group(raw):
                 late = [{"member": words(q.get("member")), "date": day(q.get("date"))} for q in listed(h.get("paid_late")) if isinstance(q, dict) and words(q.get("member"))]
                 if late:
                     done["paid_late"] = late
+                if isinstance(h.get("skipped"), bool):
+                    done["skipped"] = h["skipped"]
                 out.append(done)
         return out
 
@@ -374,6 +576,14 @@ def clean_ajo_group(raw):
              "rules": str(raw.get("rules") or "")[:2000] if isinstance(raw.get("rules"), str) else "", "is_admin": False}
     paid = raw.get("payments") if isinstance(raw.get("payments"), dict) else {}
     group["payments"] = {words(k, 6): {words(m): bool(v) for m, v in list(who.items())[:200] if words(m)} for k, who in list(paid.items())[:200] if isinstance(who, dict)}
+    ahead = raw.get("paid_ahead") if isinstance(raw.get("paid_ahead"), dict) else {}
+    ahead = {words(k): names(v) for k, v in list(ahead.items())[:200] if words(k) and names(v)}
+    if ahead:
+        group["paid_ahead"] = ahead
+    given = raw.get("planets") if isinstance(raw.get("planets"), dict) else {}
+    given = {words(k): v for k, v in list(given.items())[:400] if words(k) and isinstance(v, int) and not isinstance(v, bool) and 0 <= v < AJO_PLANETS}
+    if given:
+        group["planets"] = given
     if raw.get("every") in ("week", "2weeks", "month"):
         group["every"] = raw["every"]
     dates = [day(d) for d in listed(raw.get("round_dates"))]
