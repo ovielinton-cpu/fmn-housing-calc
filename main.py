@@ -7800,7 +7800,7 @@ async def build_ui(page: ft.Page):
                     line(ft.Icons.SPACE_DASHBOARD_ROUNDED, "#8E24AA", "The menu is now at the bottom", "Home, Money, Ajo and Tools"),
                     line(ft.Icons.ADD_CIRCLE_ROUNDED, "#EF6C00", "Tap + to add income or an expense", "From any page"),
                     line(ft.Icons.GRID_VIEW_ROUNDED, "#1E88E5", "Look in Tools", "Salary, Housing upfront, Backup and Settings are there"),
-                    line(ft.Icons.AUTO_AWESOME_ROUNDED, "#2E8B57", "New for you", "Safe to spend, debts that mark themselves paid, Office files, search, your year in one picture, weekly Ajo and WhatsApp reminders"),
+                    line(ft.Icons.AUTO_AWESOME_ROUNDED, "#2E8B57", "New for you", "Safe to spend, debts that mark themselves paid, PDF and Office files, search, your year in one picture, weekly Ajo and WhatsApp reminders"),
                     *([line(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#C62828", "Reminders ring with the app closed", "Try one in Settings. You can open the app with your fingerprint too")]
                       if alarms["phone"] is not None else []),
                     ft.Text("All your records are still here.", color=DARK_TEXT, size=13, weight=ft.FontWeight.BOLD),
@@ -9806,7 +9806,7 @@ async def build_ui(page: ft.Page):
                     nav_row(ft.Icons.AUTO_AWESOME_ROUNDED, GOLD, f"My {year}", "Your year in one picture, ready to share", open_this_year),
                     nav_row(ft.Icons.SEARCH_ROUNDED, "#64B5F6", "Search", "Find any entry, in any month", open_search),
                     nav_row(ft.Icons.TABLE_CHART_ROUNDED, "#81C784", "Export to Excel", "Your entries as a file, with totals", export_excel),
-                    nav_row(ft.Icons.FOLDER_OPEN_ROUNDED, "#90CAF9", "Office files", "Read and change Excel, Word and PowerPoint", page_opener("Office")),
+                    nav_row(ft.Icons.FOLDER_OPEN_ROUNDED, "#90CAF9", "Office and PDF files", "Read and change PDF, Word and Excel", page_opener("Office")),
                 ], spacing=8),
                 panel([
                     nav_row(ft.Icons.REPEAT_ROUNDED, "#4DD0E1", "Repeating entries", "Rent, salary and bills, added by themselves", manage_recurring_dialog),
@@ -10266,7 +10266,7 @@ async def build_ui(page: ft.Page):
             if office_ui["it"] is None:
                 office_page = await asyncio.to_thread(__import__, "office_page")
                 office_ui["it"] = office_ui["it"] or office_page.OfficePages(SimpleNamespace(
-                    page=page, prefs=prefs, list_body=office_body, file_body=office_file_body, top_bar=top_bar, is_dark=lambda: dark_mode_state["value"], page_name=lambda: page_now["name"],
+                    page=page, prefs=prefs, list_body=office_body, file_body=office_file_body, top_bar=top_bar, is_dark=lambda: dark_mode_state["value"], page_name=lambda: page_now["name"], pdf_fonts=_asset_path("pdf"),
                     pick_files=picker_pick_files, save_file=picker_save_file, share_file=share_file, copy_to_clipboard=copy_to_clipboard, read_clipboard=read_clipboard,
                     open_page=open_page, refresh_open_page=refresh_open_page, paint_top_bar=paint_top_bar, remember_problem=remember_problem,
                     show_dialog=show_dialog, show_menu_dialog=show_menu_dialog, make_option_row=make_option_row, snack=snack, redraw=redraw, refresh=_refresh,
@@ -10304,7 +10304,7 @@ async def build_ui(page: ft.Page):
                 pages = await office()
                 if name == "failed":
                     remember_problem("File from another app", details=data.decode("utf-8", "replace"))
-                    pages.explain("This file could not be read", "Save it to your phone first, then open it here: Tools, Office files, Open a file.")
+                    pages.explain("This file could not be read", "Save it to your phone first, then open it here: Tools, Office and PDF files, Open a file.")
                 else:
                     await pages.take_in(data, name)
                 return True
@@ -10331,7 +10331,7 @@ async def build_ui(page: ft.Page):
             "Debts": ("Debts", debts_body, refresh_debts_ui),
             "My Year": ("My year", year_body, refresh_year_ui),
             "Search": ("Search", search_tab_content, run_search),
-            "Office": ("Office files", office_body, refresh_office_ui),
+            "Office": ("Office and PDF files", office_body, refresh_office_ui),
             "Office file": ("File", office_file_body, refresh_office_file),
             "Settings": ("Settings", settings_body, refresh_settings_ui),
         }
@@ -10471,16 +10471,17 @@ async def build_ui(page: ft.Page):
         bottom_inner = ft.Container(ft.Column([nav_bar, ad_strip], spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
                                     left=0, right=0, top=0)
         bottom_holder = ft.Container(ft.Stack([bottom_inner], clip_behavior=ft.ClipBehavior.HARD_EDGE), clip_behavior=ft.ClipBehavior.HARD_EDGE)
-        main_layer = ft.Container(
-            ft.Column([top_bar, page_area, bottom_holder], spacing=0, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
-            left=0, top=0, right=0, bottom=0)
-        screen_state = {"typing": False, "sig": None}
+        room_box = ft.Container(ft.Column([top_bar, page_area, bottom_holder], spacing=0, horizontal_alignment=ft.CrossAxisAlignment.STRETCH))
+        main_layer = ft.Container(room_box, left=0, top=0, right=0, bottom=0)
+        screen_state = {"typing": False, "sig": None, "room": None}
 
         def screen_space():
             """(status bar height, height of the phone's own buttons at the bottom, is the keyboard open?)"""
             try:
                 media = page.media
-                return float(media.view_padding.top or 0), float(media.view_padding.bottom or 0), float(media.view_insets.bottom or 0) > 60
+                # The keyboard makes the app's own room smaller than the screen; its height is not told here.
+                covered = (page.height or 0) - screen_state["room"] if screen_state["room"] else 0
+                return float(media.view_padding.top or 0), float(media.view_padding.bottom or 0), max(covered, float(media.view_insets.bottom or 0)) > 120
             except Exception:
                 return (28.0, 0.0, False) if on_phone else (0.0, 0.0, False)
 
@@ -10542,8 +10543,14 @@ async def build_ui(page: ft.Page):
                 sheet_strip["box"].height = 0 if typing else bottom  # the keyboard takes that place
                 _refresh(sheet_strip["box"])
 
+        def on_room_change(e):
+            screen_state["room"] = e.height
+            on_screen_change()
+
         page.on_media_change = on_screen_change
         page.on_resize = on_screen_change
+        # (Not on main_layer itself: its place in the Stack would be lost and the screen stays empty.)
+        room_box.on_size_change, room_box.size_change_interval = on_room_change, 80
 
         def mount_page():
             """Puts the open page on the screen, from its top. (A ListView keeps the finished page and only

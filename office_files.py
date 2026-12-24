@@ -13,16 +13,22 @@ import io
 import math
 import posixpath
 import re
+import time
 import zipfile
 from xml.parsers import expat
 from xml.sax.saxutils import escape
 
 MAX_FILE = 30 * 1024 * 1024      # what a phone can still handle
 MAX_PART = 60 * 1024 * 1024      # one sheet or document, unpacked
+PATIENCE = 12                    # seconds for working out what follows from one change
 
 
 class OfficeError(Exception):
     """The message is meant for the person using the app."""
+
+
+class NeedsPassword(OfficeError):
+    """The file opens only with a password (or the one that was typed is wrong)."""
 
 
 _BAD_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
@@ -1221,12 +1227,23 @@ def _worth(rate, periods, pay, other=0.0, start=0.0, future=True):
     return -(other * grow + paid) if future else -(other + paid) / grow
 
 
+def _find_keys(v, near=False):
+    """What a value is known by in the list of a long column (near: also a last digit up or down)."""
+    if isinstance(v, bool):
+        return (("yes", v),)
+    if isinstance(v, str):
+        return (v.lower(),)
+    return tuple({("number", f"{x:.13e}") for x in ((v * (1 - 2e-15), v * (1 + 2e-15)) if near else (v,))})
+
+
 def _find_row(want, area, kind, down=True, backwards=False):
     """Position (from 0) of want in one row or column. kind: 0 exact, 1 the last one not above it, -1 the first not below."""
     want = _one(want)
     count = area.height() if down else area.width()
     pattern = _wild(want) if kind == 0 and isinstance(want, str) and re.search(r"[*?~]", want) else None
     best = None
+    if kind == 0 and pattern is None and not backwards and count > 24:
+        return area.grid.first_like(want, area, down, count)
     order = range(count - 1, -1, -1) if backwards else range(count)
     for i in order:
         v = area.at(i, 0) if down else area.at(0, i)
@@ -1777,6 +1794,7 @@ class Grid:
         self.protected = self.filtered = False
         self.frozen = (0, 0)        # rows and columns that stay in view
         self.tables = []            # relation ids of tables on this sheet
+        self.finds = {}             # lists for quick look-ups in a column or row, until something changes there
 
     def cell(self, r, c):
         row = self.rows.get(r)
@@ -1792,7 +1810,37 @@ class Grid:
             raise CantWorkOut("waits for another cell")
         return cell.value
 
+    def first_like(self, want, area, down, count):
+        """Where a value stands in a long column or row (from 0): the list of its values is made only once."""
+        line, start = (True, area.c1) if down else (False, area.r1), area.r1 if down else area.c1
+
+        def cell_at(i):
+            return self.cell(start + i, area.c1) if down else self.cell(area.r1, start + i)
+        lists = self.finds.setdefault(line, {})
+        if (start, count) not in lists:
+            places, waits = {}, count
+            for i in range(count):
+                cell = cell_at(i)
+                if cell is None or cell.value is None and not cell.stale or isinstance(cell.value, Err) and not cell.stale:
+                    continue
+                if cell.stale:
+                    waits = min(waits, i)
+                else:
+                    places.setdefault(_find_keys(cell.value)[0], []).append(i)
+            lists[(start, count)] = (places, waits)
+        places, waits = lists[(start, count)]
+        want = 0.0 if want is None else want
+        spots = [next((i for i in places.get(k, ()) if _compare(cell_at(i).value, want) == 0), count) for k in _find_keys(want, True)]
+        if min(spots) > waits:
+            raise CantWorkOut("waits for another cell")
+        if min(spots) == count:
+            raise _Stop("#N/A")
+        return min(spots)
+
     def place(self, r, c, cell):
+        if self.finds:
+            self.finds.pop((True, c), None)
+            self.finds.pop((False, r), None)
         if cell is None:
             if r in self.rows:
                 self.rows[r].pop(c, None)
@@ -1924,6 +1972,8 @@ class _Styles:
                     return None  # 64 and 65: the computer's own text and paper colour
                 rgb = _PALETTE[(n - 8) * 6:(n - 8) * 6 + 6]
             else:
+                return None
+            if not re.fullmatch("[0-9A-Fa-f]{6}", rgb):
                 return None
             tint = float(attrs.get("tint", 0))
             return "#" + (_tinted(rgb, tint) if tint else rgb)
@@ -2353,6 +2403,7 @@ class Table:
             if self.links is None:
                 self._make_links()
             starts, self.unfinished = set(starts) | self.unfinished, set()
+        self.patience = time.monotonic() + PATIENCE
         waiting = self._one_round(set(starts))
         unsure = set(self.links[3])
         for _n in range(4 if changed and unsure else 0):  # INDIRECT and OFFSET can point anywhere: last, and until they rest
@@ -2375,7 +2426,7 @@ class Table:
         ready, waiting = [at for at in seen if not needs.get(at)], 0
         while ready:
             at = ready.pop()
-            waiting += self._answer(at)
+            waiting += self._answer(at, circle=time.monotonic() > self.patience)  # too much for a phone: the rest is left to Excel
             for u in after[at]:
                 needs[u] -= 1
                 if not needs[u]:
@@ -3245,7 +3296,7 @@ class Piece:
 class Para:
     """One paragraph. Its places are bytes in its part of the file."""
     __slots__ = ("part", "n", "start", "inner", "inner_end", "end", "props", "mark", "end_props", "pieces", "style", "num", "level", "align", "bullet",
-                 "pictures", "section", "page_break", "title", "label", "home", "nested", "field")
+                 "pictures", "images", "section", "page_break", "title", "label", "home", "nested", "field")
 
     def __init__(self, part, n, start, inner):
         self.part, self.n, self.start, self.inner = part, n, start, inner
@@ -3253,6 +3304,7 @@ class Para:
         self.props = self.mark = self.end_props = None
         self.pieces, self.style, self.num, self.level, self.align, self.bullet = [], None, None, 0, None, None
         self.pictures, self.section, self.page_break, self.title, self.label = 0, False, False, False, ""
+        self.images = []  # the pictures that can be shown: (part of the file, width, height), in EMU (9,525 to a pixel) or 0
         self.home, self.nested, self.field = None, False, 0  # where it stands, in or around a text box, and open fields (a list of contents...)
 
     @property
@@ -3261,11 +3313,21 @@ class Para:
 
 
 class Block:
-    """What is shown one under the other: 'text' (one paragraph), 'table' (rows of cells of paragraphs) or 'head' (a line of our own)."""
-    __slots__ = ("kind", "para", "rows", "widths", "title")
+    """What is shown one under the other: 'text' (one paragraph), 'table' (rows of cells of paragraphs),
+    'picture' (on a slide) or 'head' (a line of our own)."""
+    __slots__ = ("kind", "para", "rows", "widths", "title", "image")
 
-    def __init__(self, kind, para=None, rows=None, widths=None, title=""):
-        self.kind, self.para, self.rows, self.widths, self.title = kind, para, rows, widths, title
+    def __init__(self, kind, para=None, rows=None, widths=None, title="", image=None):
+        self.kind, self.para, self.rows, self.widths, self.title, self.image = kind, para, rows, widths, title, image
+
+
+def _emu(style):
+    """The size of an old drawing: 'width:120pt;height:1in'."""
+    out = []
+    for side in ("width", "height"):
+        m = re.search(r"(?:^|;)\s*" + side + r":\s*([\d.]+)(pt|in|cm|mm|px)?", style)
+        out.append(int(float(m.group(1)) * {"in": 914400, "cm": 360000, "mm": 36000, "px": 9525}.get(m.group(2), 12700)) if m else 0)
+    return tuple(out)
 
 
 _WORD_SPACE = ("http://schemas.openxmlformats.org/wordprocessingml/2006/main", "http://purl.oclc.org/ooxml/wordprocessingml/main")
@@ -3322,7 +3384,7 @@ class Paper:
         if not self.package.has(self.main):
             raise OfficeError("This doesn't look like a PowerPoint file." if slides else "This doesn't look like a Word file.")
         self.history = []
-        self.parts, self.titles = [], []
+        self.parts, self.titles, self.wide = [], [], 12192000  # how wide a slide is, in EMU
         self._find_parts()
         self.styles, self.defaults, self.lists = {}, Run(), {}
         if not slides:
@@ -3351,6 +3413,8 @@ class Paper:
             def start(tag, attrs):
                 if _local(tag) == "sldId":
                     order.append(next((v for k, v in attrs.items() if _local(k) == "id" and ":" in k), None))
+                elif _local(tag) == "sldSz":
+                    self.wide = int(attrs.get("cx") or 0) or self.wide
             _parse(self.package.read(self.main), start)
             for rid in order:
                 part = links.get(rid, ("", ""))[1]
@@ -3482,7 +3546,7 @@ class Paper:
         self.prefix[i] = pre
         walker = _Walker(data)
         paras, blocks = [], []
-        now = {"para": None, "run": None, "props": 0, "rprops": False, "text": None, "skip": None, "table": [], "title": False, "deep": 0, "body": False}
+        now = {"para": None, "run": None, "props": 0, "rprops": False, "text": None, "skip": None, "table": [], "title": False, "deep": 0, "body": False, "size": (0, 0), "pic": None}
         path = [-1]          # where the elements around us begin
         stack = []           # paragraphs around the present one (text boxes)
         P, slides = pre + "p", self.slides
@@ -3520,11 +3584,23 @@ class Paper:
                 now["title"], now["body"] = attrs.get("type") in ("title", "ctrTitle"), attrs.get("type", "body") in ("body", "obj")
                 return
             if not tag.startswith(pre) and pre:
-                if para is not None and _local(tag) in ("pic", "chart") or tag.endswith(":imagedata"):
-                    if para is not None:
-                        para.pictures += 1
+                name = _local(tag)
+                if name in ("extent", "shape", "rect"):  # how large the next picture is
+                    now["size"] = (int(attrs.get("cx") or 0), int(attrs.get("cy") or 0)) if name == "extent" else _emu(attrs.get("style", ""))
+                elif slides and name == "pic":
+                    now["pic"] = Block("picture")
+                elif para is not None and (name in ("pic", "chart") or tag.endswith(":imagedata")):
+                    para.pictures += 1
+                if para is not None and (name == "blip" or tag.endswith(":imagedata")):
+                    para.images.append((next((v for k, v in attrs.items() if _local(k) in ("embed", "id") and ":" in k), None), *now["size"]))
                 return
             tag = tag[len(pre):]
+            if now["pic"] is not None:
+                if tag == "blip":
+                    now["pic"].image = (next((v for k, v in attrs.items() if _local(k) == "embed"), None), 0, 0)
+                elif tag == "ext" and now["pic"].image and "cx" in attrs:
+                    now["pic"].image = (now["pic"].image[0], int(attrs["cx"] or 0), int(attrs.get("cy") or 0))
+                return
             if tag == "tbl":
                 table = {"rows": [], "widths": []}
                 now["table"].append(table)
@@ -3591,8 +3667,8 @@ class Paper:
                         run.size = int(attrs["sz"]) / 100 if attrs.get("sz", "").isdigit() else None
                 elif now["rprops"]:
                     if slides:
-                        if tag == "srgbClr" and run.ink is None:
-                            run.ink = "#" + attrs.get("val", "000000")
+                        if tag == "srgbClr" and run.ink is None and re.fullmatch("[0-9A-Fa-f]{6}", attrs.get("val", "")):
+                            run.ink = "#" + attrs["val"].upper()
                     else:
                         _run_look(run, tag, {_local(k): v for k, v in attrs.items()})
                 elif tag == "t":
@@ -3617,6 +3693,10 @@ class Paper:
             para, run = now["para"], now["run"]
             if slides and tag.endswith(":sp"):
                 now["title"] = now["body"] = False
+            elif slides and tag.endswith(":pic") and now["pic"] is not None:
+                if now["pic"].image:
+                    blocks.append(now["pic"])
+                now["pic"] = None
             if not tag.startswith(pre):
                 return
             tag = tag[len(pre):]
@@ -3667,6 +3747,17 @@ class Paper:
         walker.run(start, end, text)
         for para in paras:
             para.pieces = [p for p in para.pieces if not p.run.hidden]
+        if any(p.images for p in paras) or any(b.image for b in blocks):
+            links = self.package.relations(self.parts[i])
+
+            def there(image):
+                part = links.get(image[0], ("", ""))[1]
+                return (part, *image[1:]) if self.package.has(part) else None
+            for para in paras:
+                para.images = [x for x in map(there, para.images) if x]
+            for b in blocks:
+                b.image = there(b.image) if b.image else None
+            blocks = [b for b in blocks if b.kind != "picture" or b.image]
         self.paras[i], self.blocks[i] = paras, blocks
         if not slides:
             self._number(i)
@@ -3737,7 +3828,7 @@ class Paper:
         out = []
         for i in range(len(self.parts)):
             blocks = self.blocks[i]
-            if not self.slides and i != self.body and not any(p.text.strip() for p in self.paras[i]):
+            if not self.slides and i != self.body and not any(p.text.strip() or p.images for p in self.paras[i]):
                 continue  # an empty top or bottom line of the page
             if self.titles[i]:
                 out.append(Block("head", title=self.titles[i]))
@@ -3756,6 +3847,10 @@ class Paper:
                     if len(out) >= most:
                         return out
         return out
+
+    def images(self):
+        """The parts of the file with a picture that can be shown."""
+        return {x[0] for i in self.paras for p in self.paras[i] for x in p.images} | {b.image[0] for i in self.blocks for b in self.blocks[i] if b.image}
 
     # ---- changing
     def _check(self):
@@ -3975,7 +4070,7 @@ class Paper:
 # OPENING AND MAKING FILES
 # ---------------------------------------------------------------------------
 KINDS = {"xlsx": "excel", "xlsm": "excel", "xltx": "excel", "xltm": "excel", "csv": "excel", "tsv": "excel", "docx": "word", "docm": "word", "dotx": "word",
-         "pptx": "slides", "pptm": "slides", "ppsx": "slides", "potx": "slides"}
+         "pptx": "slides", "pptm": "slides", "ppsx": "slides", "potx": "slides", "pdf": "pdf"}
 OLD_KINDS = {"xls": ("Excel", ".xlsx"), "doc": ("Word", ".docx"), "ppt": ("PowerPoint", ".pptx"), "pps": ("PowerPoint", ".pptx"), "xlsb": ("Excel", ".xlsx")}
 
 

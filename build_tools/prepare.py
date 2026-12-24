@@ -37,9 +37,9 @@ LISTENER = """        <!-- Bank alerts: reads the notifications of other apps, o
 """
 GOES_BEFORE = "        <!-- Don't delete the meta-data below."
 
-# "Open with Naira Finance Hub" for Excel, Word, PowerPoint and .csv files (see OpenFileActivity.kt).
+# "Open with Naira Finance Hub" for Excel, Word, PowerPoint, PDF and .csv files (see OpenFileActivity.kt).
 OFFICE = ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-          "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/csv", "text/comma-separated-values")
+          "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/csv", "text/comma-separated-values", "application/pdf")
 OPEN_WITH = """        <!-- "Open with": shows nothing, copies the file into the app's own folder and opens the app. -->
         <activity
             android:name=".OpenFileActivity"

@@ -59,3 +59,26 @@ after("            def on_ad_error(e):\n" if s.count("                def on_ad_
 s = s.replace("banner_ad_slot.content = fta.BannerAd(", M.format("advert-wanted") + "; banner_ad_slot.content = fta.BannerAd(", 1)
 s = s.replace("NOTIF_PACKAGE_NAME = ", M.format("packages-loaded") + "\nNOTIF_PACKAGE_NAME = ", 1)
 open(p, "w", encoding="utf-8").write(s)
+
+import os
+q = os.path.join(os.path.dirname(os.path.abspath(p)), "pdf_page.py")
+if os.path.exists(q):  # how long the phone needs for PDF files
+    with open(q, "a", encoding="utf-8") as f:
+        f.write('''
+
+def _nfh_timed(cls, name):
+    import time
+    old = getattr(cls, name)
+
+    def new(self, *a, **k):
+        t0 = time.time()
+        try:
+            return old(self, *a, **k)
+        finally:
+            print("NFH-PDF", name, a[1:] if name == "draw" else "", round((time.time() - t0) * 1000), "ms", flush=True)
+    setattr(cls, name, new)
+
+
+for _c, _n in ((Drawer, "draw"), (Drawer, "sizes"), (PdfFile, "load"), (PdfFile, "save")):
+    _nfh_timed(_c, _n)
+''')

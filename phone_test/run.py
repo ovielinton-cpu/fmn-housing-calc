@@ -544,6 +544,7 @@ def office_run():
         start(pkg, f"{name}_home", (8,))
         guarded(lambda: o.open_with(pkg, name), "open_with"); logs(f"{name}_open")
         guarded(lambda: o.in_background(pkg, name), "in_background"); logs(f"{name}_background")
+        guarded(lambda: o.pdf(pkg, name), "pdf"); logs(f"{name}_pdf")
         guarded(lambda: o.picker(pkg, name), "picker"); logs(f"{name}_picker")
         if pkg == PERSONAL:
             guarded(lambda: o.debts(pkg, name), "debts"); logs(f"{name}_debts")
