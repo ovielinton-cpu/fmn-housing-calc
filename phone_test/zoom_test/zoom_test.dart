@@ -184,6 +184,13 @@ void main() {
     await pinch(t, at + const Offset(-105, -70), at + const Offset(105, 70), at + const Offset(-60, -40), at + const Offset(60, 40));
     expect(zoomOf(t), 1.0);
     expect(under(), before);
+    list(t, Axis.vertical).jumpTo(3000);
+    await t.pump();
+    final far = under();
+    await pinch(t, at + const Offset(-40, -30), at + const Offset(40, 30), at + const Offset(-120, -90), at + const Offset(120, 90));
+    expect(zoomOf(t), closeTo(3, 0.03));
+    expect(under(), far);
+    expect(told!["down"], closeTo(list(t, Axis.vertical).pixels, 0.01));
   });
 
   testWidgets("a scroll that is under way isn't disturbed by a second finger", (t) async {
@@ -203,7 +210,7 @@ void main() {
     await one.up();
     await t.pumpAndSettle();
     expect(zoomOf(t), 1);
-    expect(list(t, Axis.vertical).pixels > 100, isTrue);
+    expect(list(t, Axis.vertical).pixels, inInclusiveRange(90, 160));
     // and afterwards two fingers work again
     await pinch(t, at + const Offset(0, -50), at + const Offset(0, 50), at + const Offset(0, -100), at + const Offset(0, 100));
     expect(zoomOf(t), closeTo(2, 0.02));

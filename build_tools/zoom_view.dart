@@ -114,9 +114,9 @@ class ZoomViewState extends State<ZoomView> {
   double get zoom => _zoom;
 
   @override
-  void didUpdateWidget(ZoomView old) {
-    super.didUpdateWidget(old);
-    if (widget.zoom != old.zoom && (widget.zoom - _zoom).abs() > 0.001) {
+  void didUpdateWidget(ZoomView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.zoom != oldWidget.zoom && (widget.zoom - _zoom).abs() > 0.001) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_busy) _byButton(widget.zoom);
       });
@@ -149,8 +149,16 @@ class ZoomViewState extends State<ZoomView> {
     _places = _find();
     _from = _zoom;
     _start = _now = _size.center(Offset.zero);
-    widget.wraps ? _write(zoom) : _go(zoom);
-    _tell();
+    _set(zoom);
+  }
+
+  void _set(double zoom) {
+    if (widget.wraps) {
+      _write(zoom);
+    } else {
+      _go(zoom);
+      _tell();
+    }
   }
 
   void _begin(ScaleStartDetails d) {
@@ -173,8 +181,7 @@ class ZoomViewState extends State<ZoomView> {
     var zoom = _zoom * _stretch;
     if ((zoom - 1).abs() < 0.06) zoom = 1; // nearly the usual size is the usual size
     _busy = false;
-    widget.wraps ? _write(zoom) : _go(zoom);
-    _tell();
+    _set(zoom);
   }
 
   /// A sheet or a page: what was under the fingers stays under them.
@@ -197,13 +204,34 @@ class ZoomViewState extends State<ZoomView> {
       _zoom = zoom;
       _stretch = 1;
     });
-    if (spot == null || list == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final box = mounted ? _paragraph(spot.$1) : null;
-      if (box == null || !list.hasContentDimensions) return;
-      final to = list.pixels + (_top(box) + box.size.height * _zoom * spot.$2 - y) / _zoom;
-      list.jumpTo(to.clamp(list.minScrollExtent, list.maxScrollExtent).toDouble());
-    });
+    if (spot == null || list == null) {
+      _tell();
+      return;
+    }
+    var tries = 8;
+    void settle(Duration _) {
+      final rows = mounted ? _rows() : null;
+      final first = rows?.firstChild, last = rows?.lastChild;
+      if (first == null || last == null || _busy || !list.hasContentDimensions) return;
+      final box = _paragraph(spot.$1);
+      final double way; // how far the paragraph is from the place it had
+      if (box != null) {
+        way = _top(box) + box.size.height * _zoom * spot.$2 - y;
+      } else if (spot.$1 > rows!.indexOf(last)) {
+        way = math.max(_top(last) + last.size.height * _zoom - y, 1); // not written yet: go on to it
+      } else {
+        way = math.min(_top(first) - y, -1);
+      }
+      list.jumpTo((list.pixels + way / _zoom).clamp(list.minScrollExtent, list.maxScrollExtent).toDouble());
+      if (box == null && --tries > 0) {
+        WidgetsBinding.instance.addPostFrameCallback(settle);
+        WidgetsBinding.instance.scheduleFrame();
+      } else {
+        _tell();
+      }
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback(settle);
   }
 
   RenderSliverMultiBoxAdaptor? _rows() {
@@ -222,17 +250,19 @@ class ZoomViewState extends State<ZoomView> {
   /// (number of the paragraph at this height, how far down in it)
   (int, double)? _paragraphAt(double y) {
     final rows = _rows();
-    for (var box = rows?.firstChild; box != null; box = rows!.childAfter(box)) {
+    if (rows == null) return null;
+    for (var box = rows.firstChild; box != null; box = rows.childAfter(box)) {
       final top = _top(box), high = box.size.height * _zoom;
-      if (y < top + high) return (rows!.indexOf(box), high <= 0 ? 0 : ((y - top) / high).clamp(0.0, 1.0).toDouble());
+      if (y < top + high) return (rows.indexOf(box), high <= 0 ? 0 : ((y - top) / high).clamp(0.0, 1.0).toDouble());
     }
     return null;
   }
 
   RenderBox? _paragraph(int n) {
     final rows = _rows();
-    for (var box = rows?.firstChild; box != null; box = rows!.childAfter(box)) {
-      if (rows!.indexOf(box) == n) return box;
+    if (rows == null) return null;
+    for (var box = rows.firstChild; box != null; box = rows.childAfter(box)) {
+      if (rows.indexOf(box) == n) return box;
     }
     return null;
   }
