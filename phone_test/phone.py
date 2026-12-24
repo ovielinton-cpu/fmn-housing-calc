@@ -184,11 +184,12 @@ def section(title):
     say("=" * 10, title)
 
 
-def guarded(fn):
+def guarded(fn, name=""):
     """One broken step never hides the others."""
     import traceback
+    name = name or re.sub(r"\W", "", fn.__name__)
     try:
         fn()
     except Exception:
-        say("STEP FAILED", fn.__name__, traceback.format_exc()[-1500:])
-        shot("failed_" + fn.__name__)
+        say("STEP FAILED", name, traceback.format_exc()[-1500:])
+        shot("failed_" + name)

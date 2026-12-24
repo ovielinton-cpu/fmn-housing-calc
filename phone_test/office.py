@@ -15,8 +15,11 @@ def put_files():
     sh(f"mkdir -p {D}")
     for f in sorted(os.listdir("files")):
         adb("push", f"files/{f}", f"{D}/{f}")
+        sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{D}/{f}'".replace("%", "%25"))  # Android 10
     say("scan", sh("content call --method scan_volume --uri content://media --arg external_primary")[:200])
-    wait(3)
+    wait(4)
+    for f in sorted(os.listdir("files")):
+        say("known as", f, media(f))
     say(sh(f"ls -la {D}"))
 
 
@@ -28,8 +31,25 @@ def media(name):
 
 def hand_over(pkg, name, action="VIEW"):
     uri, mime = media(name), MIME[name.rsplit(".", 1)[1]]
-    what = f"-d {uri} -t {mime}" if action == "VIEW" else f"-t {mime} --eu android.intent.extra.STREAM {uri}"
-    say(action, name, uri, "->", sh(f"am start -W -a android.intent.action.{action} {what} -n {pkg}/.OpenFileActivity --grant-read-uri-permission").replace("\n", " ")[:300])
+    what = f"-d {uri} -t {mime}" + ("" if action == "VIEW" else f" --eu android.intent.extra.STREAM {uri}")
+    # as the shell: Android never lets root pass a file on
+    say(action, name, uri, "->", sh(f"su shell am start -W -a android.intent.action.{action} {what} -n {pkg}/.OpenFileActivity --grant-read-uri-permission").replace("\n", " ")[:300])
+
+
+def popup(word="OK"):
+    """Closes a message that would hide the rest of the test."""
+    if find(word, exact=True):
+        say("a message was open:"); texts("message"); tap(word, exact=True, after=1.5)
+
+
+def files_app(name, words, label):
+    """The phone's own Files app: what a person does. A tap on a file opens it."""
+    say("Files app", sh("am start -W -a android.intent.action.VIEW_DOWNLOADS").replace("\n", " ")[:200]); wait(4)
+    if not find(words):
+        tap("Show roots") and wait(1) and tap("Downloads", after=3)
+    shot(f"{label}_files_app")
+    ok = tap(words, after=0.5)
+    return ok
 
 
 def folder(pkg):
@@ -61,17 +81,23 @@ def look_in(remote, label):
 
 def notes(pkg, label):
     bad = [l[:300] for l in app_notes(pkg) if "NFH-PROBLEM" in l or "Traceback" in l or "NFH-BUSY" in l]
-    say(f"{label}: problems or long work written down: {len(bad)}", *bad[-6:], sep="\n     ")
+    say(f"{label}: problems or long work written down: {len(bad)}")
+    for l in bad[-8:]:
+        say("    ", l)
 
 
 def open_with(pkg, name):
-    section(f"{name}: opened from another app, with ours closed")
+    section(f"{name}: opened from the phone's Files app, with ours closed")
     sh(f"am force-stop {pkg}")
+    opened = files_app(name, "Sales December", name)
     t = time.time()
-    hand_over(pkg, "Sales December.xlsx")
-    for s in (4, 7, 10, 14, 20):
+    for s in (2, 4, 7, 10, 14):
         wait(max(0, t + s - time.time())); shot(f"{name}_with_{s}s")
+    say("on the screen:", front())
     texts("sheet")
+    if not opened or not find("Sales December.xlsx") or front() != pkg:
+        popup(); section(f"{name}: handed over by hand")
+        sh(f"am force-stop {pkg}"); hand_over(pkg, "Sales December.xlsx"); wait(12); shot(f"{name}_by_hand"); texts("sheet"); popup()
     kept(pkg, "after opening")
     section(f"{name}: change a cell")
     w, h, k = p.size()
@@ -104,6 +130,15 @@ def open_with(pkg, name):
         for x in sh(f"ls {f}").splitlines():
             if "_first" not in x and x.endswith("xlsx"):
                 look_in(f"{f}/{x}", f"{name}_newrow")
+    section(f"{name}: typed, and the phone's home button at once")
+    tap_dp(180, row5 + 72, 2); tap_dp(180, row5 + 72, 2); sh("input text 'KeptWithoutTick'"); wait(0.8); shot(f"{name}_unfinished"); key(3, 3)
+    sh(f"am force-stop {pkg}"); wait(1)
+    for x in sh(f"ls {f}").splitlines():
+        if "_first" not in x and x.endswith("xlsx"):
+            sh(f"cp {f}/{x} /data/local/tmp/kept.xlsx; chmod 666 /data/local/tmp/kept.xlsx"); adb("pull", "/data/local/tmp/kept.xlsx", f"{OUT}/{name}_kept.xlsx")
+            import openpyxl
+            say("typed without the tick is in the file:", any(c.value == "KeptWithoutTick" for r in openpyxl.load_workbook(f"{OUT}/{name}_kept.xlsx").worksheets[0].iter_rows() for c in r))
+    start(pkg, f"{name}_again", (8,))
     notes(pkg, name)
 
 
@@ -116,22 +151,22 @@ def in_background(pkg, name):
     for s in (2, 4, 8):
         wait(max(0, t + s - time.time())); shot(f"{name}_word_{s}s")
     say("same process:", pid, sh(f"pidof {pkg}"), "| on the screen:", front())
-    texts("word")
+    texts("word"); popup()
     say("tasks:", sh(f"dumpsys activity activities | grep -E 'Task\\{{|Hist ' | grep {pkg.split('.')[2]}").replace("\n", " | ")[:500])
     section(f"{name}: sent to the app (Share)")
     key(3, 2)
-    hand_over(pkg, "Ajo meeting.pptx", "SEND"); wait(7); shot(f"{name}_slides"); texts("slides")
+    hand_over(pkg, "Ajo meeting.pptx", "SEND"); wait(7); shot(f"{name}_slides"); texts("slides"); popup()
     back(2); shot(f"{name}_slides_back"); say("on the screen after Back:", front())
     section(f"{name}: does the phone offer the app?")
     key(3, 1)
     uri = media("contacts.csv")
-    say(sh(f"am start -a android.intent.action.VIEW -d {uri} -t text/csv --grant-read-uri-permission")[:200]); wait(4); shot(f"{name}_offer"); texts("offer"); key(3, 1)
+    say(sh(f"su shell am start -a android.intent.action.VIEW -d {uri} -t text/csv --grant-read-uri-permission")[:200]); wait(5); shot(f"{name}_offer"); texts("offer"); popup(); key(3, 1)
     say(sh(f"cmd package query-activities --brief -a android.intent.action.VIEW -t {MIME['docx']} -d content://x/y")[:400])
 
 
 def picker(pkg, name):
     section(f"{name}: Open a file, from the phone's own list")
-    start(pkg, f"{name}_picker_home", (6,))
+    sh(f"am force-stop {pkg}"); start(pkg, f"{name}_picker_home", (9,))
     tap("Tools", exact=True); tap("Office files", after=2.5) or (swipe_up(300) or tap("Office files", after=2.5)); shot(f"{name}_list"); texts("list")
     if not tap("Open a file", after=5):
         return
@@ -177,6 +212,21 @@ def debts(pkg, name):
     say("notifications:", sh("dumpsys notification --noredact | grep -E 'android.title|android.text=' | head -12"))
     tap("Tools", exact=True); tap("Debts", after=2.5); shot(f"{name}_debts"); texts("debts")
     notes(pkg, name)
+
+
+def night_speed(pkg, name):
+    """The same small screen for the version before and this one."""
+    section(f"{name}: how smooth the night is on a small screen")
+    sh("wm size 540x1200; wm density 210"); wait(3)
+    seed(pkg, base({"theme_override": "dark", "motion_effects": "on"})); start(pkg, f"{name}_small_night", (12,))
+    for page in ("Home", "Money", "Tools"):
+        if page != "Home":
+            tap(page, exact=True, after=2.5)
+        for turn in (1, 2):
+            adb("logcat", "-c"); wait(0.3); t0 = time.time(); scrolling(14); wait(1)
+            r = screen_notes(); say(f"NIGHT {name} {page} {turn}: {r['frames'] / (time.time() - t0):.0f} pictures a second, making one {r['build']} ms (90% {r['build90']}, worst {r['worst']}), painting {r['raster']} ms (90% {r['raster90']}), stood still {r['stalls'][:6]}")
+    adb("logcat", "-c"); wait(10); r = screen_notes(); say(f"NIGHT {name}, nothing touched for 10 seconds: {r['frames'] / 10:.0f} pictures a second, painting {r['raster']} ms")
+    sh("wm size reset; wm density reset"); wait(3)
 
 
 def night(pkg, name):

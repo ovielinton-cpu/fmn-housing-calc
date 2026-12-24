@@ -45,18 +45,22 @@ class Package:
     def __init__(self, data):
         try:
             self.zip = zipfile.ZipFile(io.BytesIO(data))
-            self.names = {i.filename: i for i in self.zip.infolist()}
+            self.names = {i.filename.replace("\\", "/"): i for i in self.zip.infolist()}
         except (zipfile.BadZipFile, ValueError, OSError) as ex:
             raise OfficeError("This file is damaged and can't be opened.") from ex
         self.changed = {}
+        self.lower = {n.lower(): n for n in self.names}  # capitals make no difference in these names
+
+    def info(self, name):
+        return self.names.get(name) or self.names.get(self.lower.get(name.lower()))
 
     def has(self, name):
-        return name in self.changed or name in self.names
+        return bool(name) and (name in self.changed or self.info(name) is not None)
 
     def read(self, name):
         if name in self.changed:
             return self.changed[name]
-        info = self.names.get(name)
+        info = self.info(name)
         if info is None:
             raise OfficeError("A part of this file is missing, so it can't be opened.")
         if info.file_size > MAX_PART:
@@ -87,13 +91,12 @@ class Package:
         return next((part for k, part in self.relations(name).values() if k == kind and self.has(part)), None)
 
     def save(self):
-        out = io.BytesIO()
+        out, changed = io.BytesIO(), {n.lower(): data for n, data in self.changed.items()}
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-            for info in self.zip.infolist():
-                name = info.filename
-                if self.changed.get(name, b"") is None:
+            for name, info in self.names.items():
+                data = changed[name.lower()] if name.lower() in changed else self.zip.read(info)
+                if data is None:
                     continue  # taken out
-                data = self.changed[name] if name in self.changed else self.zip.read(info)
                 new = zipfile.ZipInfo(name, date_time=info.date_time)
                 new.compress_type = zipfile.ZIP_STORED if info.compress_type == zipfile.ZIP_STORED else zipfile.ZIP_DEFLATED
                 new.external_attr = info.external_attr
@@ -188,8 +191,8 @@ _BUILTIN = {
 _MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 _DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 _FORMAT_PART = re.compile(
-    r'"([^"]*)"|\\(.)|_(.)|\*(.)|\[\$([^\]-]*)(?:-[^\]]*)?\]|\[(h+|m+|s+)\]|\[([<>=]=?|<>)(-?[\d.]+)\]|\[[^\]]*\]'
-    r'|(AM/PM|am/pm|A/P|a/p)|(General)|([yY]+|[mM]+|[dD]+|[hH]+|[sS]+(?:\.0+)?)|(E[+-]0+|e[+-]0+)|([0#?]+)|(\.)|(,)|(%)|(@)|(/)|(.)', re.S)
+    r'"([^"]*)"|\\(.)|_(.)|\*(.)|\[\$([^\]-]*)(?:-[^\]]*)?\]|\[([hH]+\]|[mM]+\]|[sS]+\](?:\.0+)?)|\[([<>=]=?|<>)\s*(-?[\d.]+)\]|\[[^\]]*\]'
+    r'|(AM/PM|am/pm|A/P|a/p)|(General)|([yY]+|[mM]+|[dD]+|[hH]+|[sS]+(?:\.0+)?)|([eE][+-][0#?]+)|([0#?]+)|(\.)|(,)|(%)|(@)|(/)|(.)', re.S)
 
 
 def _format_sections(code):
@@ -211,7 +214,7 @@ def _format_sections(code):
         elif money is not None:
             now.append(("text", money))
         elif elapsed:
-            now.append(("elapsed", elapsed))
+            now.append(("elapsed", elapsed.lower().replace("]", "")))
         elif cond:
             now.append(("if", (cond, float(cond_n))))
         elif ampm:
@@ -256,21 +259,25 @@ def is_date_format(code):
 
 def serial_to_datetime(serial, date1904=False):
     base = datetime.datetime(1904, 1, 1) if date1904 else (datetime.datetime(1899, 12, 30) if serial >= 60 else datetime.datetime(1899, 12, 31))
-    return base + datetime.timedelta(milliseconds=round(serial * 86_400_000))
+    return base + datetime.timedelta(milliseconds=round(serial * 86_400_000, 1))
 
 
 def date_to_serial(d, date1904=False):
     whole = d if isinstance(d, datetime.datetime) else datetime.datetime(d.year, d.month, d.day)
     delta = whole - (datetime.datetime(1904, 1, 1) if date1904 else datetime.datetime(1899, 12, 30))
-    return delta.days + delta.seconds / 86400
+    days = delta.days + delta.seconds / 86400
+    return days - 1 if not date1904 and days <= 60 else days  # for Excel 1900 was a leap year
 
 
-def general(value):
-    """A number without a format, the way Excel shows it."""
-    if value == int(value) and abs(value) < 1e15:
+def general(value, short=False):
+    """A number without a format. short: exactly as Excel writes it (11 signs at most); otherwise long
+    numbers, such as phone numbers, keep all their digits."""
+    if value == int(value) and abs(value) < (1e11 if short else 1e15):
         return str(int(value))
-    text = f"{value:.10g}"
-    return text.replace("e", "E") if "e" in text else text
+    text = f"{value:.6g}" if short and abs(value) >= 1e11 else f"{value:.10g}"
+    if "e-" in text and abs(value) >= 1e-9:
+        return f"{value:.10f}".rstrip("0") if len(text.split("e")[0].replace(".", "").lstrip("-")) + abs(int(text.split("e")[1])) <= 10 else f"{value:.6g}".replace("e", "E")
+    return (f"{value:.6g}" if short and "e" in text else text).replace("e", "E")
 
 
 def _format_date(parts, serial, date1904):
@@ -278,21 +285,22 @@ def _format_date(parts, serial, date1904):
         when = serial_to_datetime(serial, date1904)
     except (OverflowError, ValueError):
         return general(serial)
-    if not any(k == "date" and v.startswith("s") and "." in v for k, v in parts) and when.microsecond >= 500_000:
-        when += datetime.timedelta(seconds=1)
+    places = max((len(v.partition(".")[2]) for k, v in parts if k in ("date", "elapsed") and v.startswith("s")), default=0)
+    step = 10 ** (6 - min(places, 6))  # the seconds are rounded to what is shown
+    when = when.replace(microsecond=0) + datetime.timedelta(microseconds=(when.microsecond + step // 2) // step * step)
     twelve = any(k == "ampm" for k, _v in parts)
     out, last = [], ""
     dates = [(i, v) for i, (k, v) in enumerate(parts) if k in ("date", "elapsed")]
     for i, (kind, v) in enumerate(parts):
         if kind == "elapsed":
-            total = serial * {"h": 24, "m": 1440, "s": 86400}[v[0]]
-            out.append(f"{int(total + 1e-9):0{len(v)}d}")
+            total, whole, part = serial * {"h": 24, "m": 1440, "s": 86400}[v[0]], v.partition(".")[0], v.partition(".")[2]
+            out.append(f"{total:0{len(whole) + 1 + len(part)}.{len(part)}f}" if part else f"{int(total + 1e-9):0{len(whole)}d}")
             last = v[0]
         elif kind == "date":
             c, n = v[0], len(v)
             if c == "m":
                 following = next((w for j, w in dates if j > i), "")
-                if last == "h" or following.startswith("s"):  # minutes, not months
+                if last in ("h", "s") or following.startswith("s"):  # minutes, not months
                     out.append(f"{when.minute:02d}" if n > 1 else str(when.minute))
                     last = "m"
                     continue
@@ -313,7 +321,7 @@ def _format_date(parts, serial, date1904):
             last = c
         elif kind == "ampm":
             mark = "AM" if when.hour < 12 else "PM"
-            out.append(mark if len(v) > 3 else mark[0])
+            out.append(mark if len(v) > 3 else mark[0].lower() if v.islower() else mark[0])
         elif kind in ("text", "dot", "comma", "slash"):
             out.append(v)
         elif kind == "digits":  # the .000 of seconds, or a stray 0
@@ -443,8 +451,8 @@ def format_value(value, code="General", date1904=False):
             tests = {"<": lambda a, b: a < b, ">": lambda a, b: a > b, "<=": lambda a, b: a <= b, ">=": lambda a, b: a >= b, "=": lambda a, b: a == b, "<>": lambda a, b: a != b}
             pick = next((i for i, c in enumerate(conditions) if c and tests.get(c[0], tests["="])(value, c[1])), None)
             if pick is None:
-                pick = next((i for i, c in enumerate(conditions) if not c), 0)
-            part = sections[pick]
+                pick = next((i for i, c in enumerate(conditions) if not c), None)
+            part = sections[pick] if pick is not None else [("general", "")]
             minus = "-" if value < 0 else ""
         elif value < 0 and len(sections) > 1 and sections[1]:
             part = sections[1]
@@ -454,7 +462,9 @@ def format_value(value, code="General", date1904=False):
             part = sections[0]
             minus = "-" if value < 0 else ""
         if any(k in ("date", "elapsed", "ampm") for k, _v in part):
-            return general(value) if value < 0 else _format_date(part, value, date1904)
+            if value < 0:
+                return "-" + _format_date(part, -value, date1904) if any(k == "elapsed" for k, _v in part) else general(value)
+            return _format_date(part, value, date1904)
         if part and all(k == "at" for k, _v in part):
             return general(value)
         text = _format_plain(part, abs(value))
@@ -919,7 +929,16 @@ def _text_number(text):
 
 
 def _int(v):
-    return int(math.floor(_num(v) + 1e-9))
+    n = _num(v)
+    return int(n + (1e-9 if n >= 0 else -1e-9))
+
+
+def _least(v, least=0):
+    """A count or a place in a text: never less than this."""
+    n = _int(v)
+    if n < least:
+        raise _Stop("#VALUE!")
+    return n
 
 
 def _str(v):
@@ -928,7 +947,7 @@ def _str(v):
         return ""
     if isinstance(v, bool):
         return "TRUE" if v else "FALSE"
-    return v if isinstance(v, str) else general(v)
+    return v if isinstance(v, str) else general(v) if abs(v) < 1e15 else general(v, True)
 
 
 def _yes(v):
@@ -1119,11 +1138,25 @@ def _multiple(x, step, way):
     return (math.ceil(n) if way == "up" else math.floor(n)) * step
 
 
+_CALENDAR = {"1904": False}  # of the file that is being worked out
+
+
 def _day(v):
     n = _num(v)
     if n < 0 or n > 2958465.99999:
         raise _Stop("#NUM!")
-    return serial_to_datetime(n)
+    return serial_to_datetime(n, _CALENDAR["1904"])
+
+
+def _serial(day):
+    return float(date_to_serial(day, _CALENDAR["1904"]))
+
+
+def _part(v, name):
+    """The year, month or day of a date; day 0 counts as 0 January 1900."""
+    if 0 <= _num(v) < 1 and not _CALENDAR["1904"]:
+        return {"year": 1900.0, "month": 1.0, "day": 0.0}[name]
+    return float(getattr(_day(v), name))
 
 
 def _date(y, m, d):
@@ -1131,17 +1164,19 @@ def _date(y, m, d):
     months = y * 12 + _int(m) - 1
     try:
         first = datetime.date(months // 12, months % 12 + 1, 1)
-        return float(date_to_serial(first + datetime.timedelta(days=_int(d) - 1)))
+        return _serial(first + datetime.timedelta(days=_int(d) - 1))
     except (ValueError, OverflowError):
         raise _Stop("#NUM!") from None
 
 
 def _months_on(v, months, end=False):
     d = _day(v)
+    if _num(v) < 1 and not _int(months) and not end:
+        return 0.0
     total = d.year * 12 + d.month - 1 + _int(months)
     y, m = total // 12, total % 12 + 1
     last = (datetime.date(y + (m == 12), m % 12 + 1, 1) - datetime.timedelta(days=1)).day
-    return float(date_to_serial(datetime.date(y, m, last if end else min(d.day, last))))
+    return _serial(datetime.date(y, m, last if end else min(d.day, last)))
 
 
 def _between(a, b, unit):
@@ -1164,7 +1199,7 @@ def _workdays(a, b, off=None):
     a, b = _day(a).date(), _day(b).date()
     sign = 1 if a <= b else -1
     a, b = min(a, b), max(a, b)
-    free = {serial_to_datetime(v).date() for v in _numbers([off])} if off is not None else set()
+    free = {_day(v).date() for v in _numbers([off])} if off is not None else set()
     n = sum(1 for i in range((b - a).days + 1) if (d := a + datetime.timedelta(days=i)).weekday() < 5 and d not in free)
     return float(n * sign)
 
@@ -1335,9 +1370,9 @@ def _grid_of(a):
 def _sum_product(*areas):
     grids = [_grid_of(a) for a in areas]
     shape = {(len(g), len(g[0]) if g else 0) for g in grids}
+    if len({(a.r2 - a.r1, a.c2 - a.c1) if isinstance(a, _Range) else (len(g) - 1, len(g[0]) - 1) for a, g in zip(areas, grids)}) != 1:
+        raise _Stop("#VALUE!")
     if len(shape) != 1:
-        if all(isinstance(a, _Range) for a in areas) and len({(a.r2 - a.r1, a.c2 - a.c1) for a in areas}) != 1:
-            raise _Stop("#VALUE!")
         height = min(len(g) for g in grids)
         grids = [g[:height] for g in grids]
     total = []
@@ -1373,11 +1408,20 @@ def _swap(text, old, new, which=None):
     if which is None:
         return text.replace(old, new)
     i = -1
-    for _n in range(_int(which)):
+    for _n in range(_least(which, 1)):
         i = text.find(old, i + 1)
         if i < 0:
             return text
     return text[:i] + new + text[i + len(old):]
+
+
+def _as_text(v, code):
+    v, code = _one(v), _str(code)
+    if not code:
+        return ""
+    if code.lower() == "general" and type(v) is float:
+        return general(v, True)
+    return format_value(0.0 if v is None else v, code, _CALENDAR["1904"])
 
 
 def _join(between, skip_empty, *parts):
@@ -1486,29 +1530,29 @@ _FUNCTIONS = {
     "SQRT": (_root, 1, 1), "EXP": (lambda x: math.exp(_num(x)), 1, 1), "LN": (lambda x: _log(x, math.e), 1, 1), "LOG": (_log, 1, 2),
     "LOG10": (lambda x: _log(x), 1, 1), "PI": (lambda: math.pi, 0, 0), "SIN": (lambda x: math.sin(_num(x)), 1, 1), "COS": (lambda x: math.cos(_num(x)), 1, 1),
     "TAN": (lambda x: math.tan(_num(x)), 1, 1), "ATAN": (lambda x: math.atan(_num(x)), 1, 1), "RADIANS": (lambda x: math.radians(_num(x)), 1, 1),
-    "DEGREES": (lambda x: math.degrees(_num(x)), 1, 1), "FACT": (lambda x: float(math.factorial(_int(x))), 1, 1), "COMBIN": (lambda n, k: float(math.comb(_int(n), _int(k))), 2, 2),
+    "DEGREES": (lambda x: math.degrees(_num(x)), 1, 1), "FACT": (lambda x: float(math.factorial(_int(x))), 1, 1), "COMBIN": (lambda n, k: float(math.comb(_int(n), _int(k))) if 0 <= _int(k) <= _int(n) else _one(Err("#NUM!")), 2, 2),
     "GCD": (lambda *a: float(math.gcd(*(int(x) for x in _numbers(a)))), 1, 255), "LCM": (lambda *a: float(math.lcm(*(int(x) for x in _numbers(a)))), 1, 255),
-    "CEILING": (lambda x, s=1.0: _multiple(_num(x), _num(s), "up"), 1, 2), "FLOOR": (lambda x, s=1.0: _multiple(_num(x), _num(s), "down"), 1, 2),
+    "CEILING": (lambda x, s=1.0: _multiple(_num(x), _num(s), "up"), 1, 2), "FLOOR": (lambda x, s=1.0: _multiple(_num(x), _num(s), "down") if _num(s) or not _num(x) else _divide(1, 0), 1, 2),
     "MROUND": (lambda x, s: _round(_num(x) / _num(s)) * _num(s) if _num(s) else 0.0, 2, 2),
     "EVEN": (lambda x: math.copysign(math.ceil(abs(_num(x)) / 2) * 2, _num(x)), 1, 1), "ODD": (lambda x: math.copysign(math.ceil((abs(_num(x)) + 1) / 2) * 2 - 1, _num(x) or 1), 1, 1),
     "AND": (lambda *a: all(_truths(a)), 1, 255), "OR": (lambda *a: any(_truths(a)), 1, 255), "XOR": (lambda *a: sum(_truths(a)) % 2 == 1, 1, 255),
     "NOT": (lambda a: not _yes(a), 1, 1), "TRUE": (lambda: True, 0, 0), "FALSE": (lambda: False, 0, 0),
     "VLOOKUP": (_table_look_up, 3, 4), "HLOOKUP": (lambda w, a, n, near=True: _table_look_up(w, a, n, near, False), 3, 4),
     "XLOOKUP": (_xlookup, 3, 6), "INDEX": (_index, 2, 3), "MATCH": (_match, 2, 3),
-    "LEFT": (lambda t, n=1.0: _str(t)[:max(0, _int(n))], 1, 2), "RIGHT": (lambda t, n=1.0: _str(t)[-_int(n):] if _int(n) > 0 else "", 1, 2),
-    "MID": (lambda t, s, n: _str(t)[max(0, _int(s) - 1):max(0, _int(s) - 1) + max(0, _int(n))], 3, 3), "LEN": (lambda t: float(len(_str(t))), 1, 1),
+    "LEFT": (lambda t, n=1.0: _str(t)[:_least(n)], 1, 2), "RIGHT": (lambda t, n=1.0: _str(t)[-_int(n):] if _least(n) else "", 1, 2),
+    "MID": (lambda t, s, n: _str(t)[_least(s, 1) - 1:_int(s) - 1 + _least(n)], 3, 3), "LEN": (lambda t: float(len(_str(t))), 1, 1),
     "TRIM": (lambda t: re.sub(" +", " ", _str(t).strip(" ")), 1, 1), "UPPER": (lambda t: _str(t).upper(), 1, 1), "LOWER": (lambda t: _str(t).lower(), 1, 1),
-    "PROPER": (lambda t: re.sub(r"[^\W\d_]+", lambda m: m.group(0).capitalize(), _str(t)), 1, 1), "REPT": (lambda t, n: _str(t) * max(0, _int(n)), 2, 2),
+    "PROPER": (lambda t: re.sub(r"[^\W\d_]+", lambda m: m.group(0).capitalize(), _str(t)), 1, 1), "REPT": (lambda t, n: _str(t) * _least(n), 2, 2),
     "CONCATENATE": (lambda *a: "".join(_str(v) for v in a), 1, 255), "CONCAT": (lambda *a: "".join(_str(v) for x in a for v in _values(x)), 1, 255),
-    "TEXTJOIN": (_join, 3, 255), "TEXT": (lambda v, f: format_value(_one(v) if _one(v) is not None else 0.0, _str(f)), 2, 2),
+    "TEXTJOIN": (_join, 3, 255), "TEXT": (_as_text, 2, 2),
     "VALUE": (lambda t: _num(t), 1, 1), "EXACT": (lambda a, b: _str(a) == _str(b), 2, 2), "FIND": (_find_text, 2, 3),
     "SEARCH": (lambda w, t, s=1.0: _find_text(w, t, s, False), 2, 3), "SUBSTITUTE": (_swap, 3, 4),
-    "REPLACE": (lambda t, s, n, new: _str(t)[:_int(s) - 1] + _str(new) + _str(t)[_int(s) - 1 + _int(n):], 4, 4),
+    "REPLACE": (lambda t, s, n, new: _str(t)[:_least(s, 1) - 1] + _str(new) + _str(t)[_int(s) - 1 + _least(n):], 4, 4),
     "CHAR": (lambda n: bytes([_int(n)]).decode("cp1252", "replace") if 0 < _int(n) < 256 else _one(Err("#VALUE!")), 1, 1), "T": (lambda v: _one(v) if isinstance(_one(v), str) else "", 1, 1),
     "N": (lambda v: 0.0 if isinstance(_one(v), str) else _num(v), 1, 1),
-    "TODAY": (lambda: float(date_to_serial(datetime.date.today())), 0, 0), "NOW": (lambda: date_to_serial(datetime.datetime.now()), 0, 0),
-    "DATE": (_date, 3, 3), "DATEVALUE": (lambda t: float(math.floor(_num(t))), 1, 1), "YEAR": (lambda d: float(_day(d).year), 1, 1), "MONTH": (lambda d: float(_day(d).month), 1, 1),
-    "DAY": (lambda d: float(_day(d).day), 1, 1), "HOUR": (lambda d: float(_day(d).hour), 1, 1), "MINUTE": (lambda d: float(_day(d).minute), 1, 1),
+    "TODAY": (lambda: _serial(datetime.date.today()), 0, 0), "NOW": (lambda: _serial(datetime.datetime.now()), 0, 0),
+    "DATE": (_date, 3, 3), "DATEVALUE": (lambda t: float(math.floor(_num(t))), 1, 1), "YEAR": (lambda d: _part(d, "year"), 1, 1), "MONTH": (lambda d: _part(d, "month"), 1, 1),
+    "DAY": (lambda d: _part(d, "day"), 1, 1), "HOUR": (lambda d: float(_day(d).hour), 1, 1), "MINUTE": (lambda d: float(_day(d).minute), 1, 1),
     "SECOND": (lambda d: float(_day(d).second), 1, 1), "TIME": (lambda h, m, s: (_num(h) * 3600 + _num(m) * 60 + _num(s)) / 86400 % 1, 3, 3),
     "WEEKDAY": (_weekday, 1, 2), "EDATE": (_months_on, 2, 2), "EOMONTH": (lambda d, m: _months_on(d, m, True), 2, 2),
     "DAYS": (lambda b, a: float(_int(b) - _int(a)), 2, 2), "DATEDIF": (_between, 3, 3), "NETWORKDAYS": (_workdays, 2, 3),
@@ -1559,6 +1603,7 @@ class _Work:
         self.book, self.sheet, self.row, self.col, self.deep = book, sheet, row, col, 0
 
     def answer(self, formula):
+        _CALENDAR["1904"] = self.book.date1904
         try:
             v = self.go(_Parser(formula).whole())
             if _several(v):
@@ -2022,7 +2067,7 @@ class Table:
                 state["skip"] -= 1
 
         def text(t):
-            if state["t"]:
+            if state["t"] and out:
                 out[-1] += t
         _parse(self.package.read(self.strings_part), start, end, text)
         return [_unescape(t) for t in out]
@@ -2068,6 +2113,8 @@ class Table:
                 ref = attrs.get("r")
                 if ref:
                     m = _CELL_NAME.match(ref)
+                    if not m or not 1 <= int(m.group(2)) <= MAX_ROW:
+                        raise OfficeError("This file is damaged and can't be opened.")
                     now["c"], now["r"] = col_number(m.group(1)), int(m.group(2))
                 else:
                     now["c"] += 1
@@ -2166,7 +2213,10 @@ class Table:
                 now["v"] += t
             elif now["where"] == "f":
                 now["f"] += t
-        _parse(self.package.read(self.parts[i][0]), start, end, text)
+        part = self.parts[i][0]
+        _parse(self.package.read(part), start, end, text)
+        if g.tables and not g.filtered:  # a filter on an Excel table is kept with the table
+            g.filtered = any(b"filterColumn" in self.package.read(p) for k, p in self.package.relations(part).values() if k == "table" and self.package.has(p))
         return g
 
     def _read_tables(self):
@@ -3016,16 +3066,14 @@ class Table:
         self.waiting = set()
         if self.new_strings:
             data = self.package.read(self.strings_part)
-            m = re.search(rb"</((?:\w+:)?)sst\s*>\s*$", data)
-            prefix = m.group(1).decode() if m else ""
+            root = re.search(rb"<((?:\w+:)?)sst\b[^>]*>", data)
+            prefix = root.group(1).decode()
             new = "".join(f'<{prefix}si><{prefix}t xml:space="preserve">{_xml_text(t)}</{prefix}t></{prefix}si>' for t in self.new_strings).encode("utf-8")
-            if m:
-                data = data[:m.start()] + new + data[m.start():]
-            else:  # <sst .../> without a single word in it
-                root = re.search(rb"<((?:\w+:)?)sst\b[^>]*/>\s*$", data)
-                prefix = root.group(1)
-                new = new.replace(b"<si>", b"<" + prefix + b"si>") if prefix else new
-                data = data[:root.start()] + re.sub(rb"\s*/>\s*$", b">", root.group(0)) + new + b"</" + prefix + b"sst>"
+            if root.group(0).endswith(b"/>"):  # <sst .../>: not a single word in it yet
+                data = data[:root.start()] + root.group(0)[:-2].rstrip() + b">" + new + f"</{prefix}sst>".encode()
+            else:
+                end = data.rindex(f"</{prefix}sst".encode())
+                data = data[:end] + new + data[end:]
             data = re.sub(rb"(<(?:\w+:)?sst\b[^>]*?)\s+(?:uniqueCount|count)\s*=\s*\"\d*\"", rb"\1", data, count=1)
             data = re.sub(rb"(<(?:\w+:)?sst\b[^>]*?)\s+(?:uniqueCount|count)\s*=\s*\"\d*\"", rb"\1", data, count=1)
             self.package.changed[self.strings_part] = data
@@ -3282,8 +3330,19 @@ class Paper:
         self.paras, self.blocks = {}, {}
         for i in range(len(self.parts)):
             self._read(i)
+        if not slides and not self.paras[self.body]:
+            self._first_line()
 
     # ---- reading
+    def _first_line(self):
+        """A document without a single line gets an empty one, to write on."""
+        part, pre = self.parts[self.body], self.prefix[self.body].encode()
+        data = self.package.read(part)
+        body = re.search(rb"<%sbody\b[^>/]*>" % re.escape(pre), data)
+        if body:
+            self.package.changed[part] = _splice(data, [(body.end(), body.end(), b"<%sp/>" % pre)])
+            self._read(self.body)
+
     def _find_parts(self):
         links = self.package.relations(self.main)
         if self.slides:
@@ -3943,7 +4002,7 @@ def open_file(data, name=""):
         if "mimetype" in names and "content.xml" in names:
             raise OfficeError("This is an OpenDocument file. Save it as an Excel or Word file first, then open it here.")
         for start, kind in (("xl/", Table), ("word/", Paper), ("ppt/", lambda d: Paper(d, slides=True))):
-            if any(n.startswith(start) for n in names):
+            if any(n.lower().startswith(start) for n in names):
                 return kind(data)
         raise OfficeError("This is not an Excel, Word or PowerPoint file.")
     if ext in ("csv", "tsv", "txt") and b"\0" not in data[:2000].replace(b"\xff\xfe", b"") or data[:2] in (b"\xff\xfe", b"\xfe\xff"):

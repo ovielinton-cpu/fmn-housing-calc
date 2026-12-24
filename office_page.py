@@ -164,7 +164,7 @@ class OfficePages:
                         self._quiet_button("New Word file", ft.Icons.DESCRIPTION_ROUNDED, "#64B5F6", self.maker("word"))], spacing=8),
             ], spacing=10),
             app.panel([app.panel_title("Your files")] + (rows or [ft.Text("The files you open are kept here, with your changes.", size=13, color=app.SOFT_TEXT)]), spacing=6),
-            ft.Text("The app works on a copy. Your own file changes only when you save it back to your phone.", size=12, color="#E4DAF2", text_align=ft.TextAlign.CENTER),
+            ft.Text("The app works on a copy. Your own file changes only when you save it back to your phone.", size=12, color="#F1EAFB", text_align=ft.TextAlign.CENTER, style=app.ON_SKY),
             self._probe(),
         ]
 
@@ -220,8 +220,9 @@ class OfficePages:
 
         async def keep(e):
             new = self._clean_name(field.value)
-            if not new:
+            if not new or field.disabled:
                 return
+            field.disabled = True  # Enter and the button at once count as one
             app.page.pop_dialog()
             old = self.path(entry), self.path(entry, True)
             entry["name"] = new + ("." + ext if ext else "")
@@ -232,6 +233,7 @@ class OfficePages:
             await app.refresh_open_page()
             app.paint_top_bar()
             app.redraw()
+        field.on_submit = keep
         app.show_dialog(ft.AlertDialog(modal=True, bgcolor="#FFFFFF", title=ft.Text("Name of the file", color=app.PURPLE_TEXT, weight=ft.FontWeight.BOLD), content=field,
                                        actions=[ft.TextButton("Cancel", on_click=lambda e: app.page.pop_dialog(), style=ft.ButtonStyle(color=app.PURPLE_TEXT)),
                                                 ft.TextButton("Keep", on_click=keep, style=ft.ButtonStyle(color=app.PURPLE_TEXT))]))
@@ -250,12 +252,14 @@ class OfficePages:
 
             async def make(ev):
                 name = self._clean_name(field.value) or (field.hint_text if not field.value else "")
-                if not name:
+                if not name or field.disabled:
                     return
+                field.disabled = True  # Enter and the button at once count as one
                 app.page.pop_dialog()
                 app.redraw()
                 data = office.new_excel() if kind == "excel" else office.new_word()
                 await self.take_in(data, name + (".xlsx" if kind == "excel" else ".docx"), new=True)
+            field.on_submit = make
             app.show_dialog(ft.AlertDialog(modal=True, bgcolor="#FFFFFF", title=ft.Text("New Excel sheet" if kind == "excel" else "New Word file", color=app.PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                                            content=field, actions=[ft.TextButton("Cancel", on_click=lambda ev: app.page.pop_dialog(), style=ft.ButtonStyle(color=app.PURPLE_TEXT)),
                                                                    ft.TextButton("Make it", on_click=make, style=ft.ButtonStyle(color=app.PURPLE_TEXT))]))
@@ -339,10 +343,9 @@ class OfficePages:
             entries.remove(old)
         await self.store(entries)
         await self.open_entry(entry, doc)
-        if new and doc.kind == "table":
-            await self.select(1, 1)
-        elif new:
-            await self.select_para(doc.paras[doc.body][0])
+        if new:  # ready to type
+            await (self.select(1, 1) if doc.kind == "table" else self.select_para(doc.paras[doc.body][0]))
+            await self._focus()
 
     @staticmethod
     def _open(data, name):
@@ -361,7 +364,7 @@ class OfficePages:
                     app.remember_problem("Office file", ex, entry["name"])
                 self.explain("This file can't be opened", str(ex) if isinstance(ex, office.OfficeError) else "The copy in the app could not be read. Open the file from your phone again.")
                 return
-        await self.flush()
+        await self.leave()
         entry["opened"] = datetime.datetime.now().isoformat(timespec="seconds")
         await self.update_entry(entry)
         self.doc, self.entry, self.kind = doc, entry, doc.kind
@@ -601,6 +604,12 @@ class OfficePages:
         if self.saver is None or self.saver.done():
             self.saver = asyncio.create_task(self._save_soon())
         return out if out is not None else ""
+
+    async def leave(self):
+        """Another page is opened, or the app goes out of sight: what was typed is kept, also without the ✓."""
+        if self.doc is not None:
+            await self.commit()
+            await self.flush()
 
     async def _save_soon(self):
         await asyncio.sleep(1.5)
@@ -1129,9 +1138,12 @@ class OfficePages:
     async def select_para(self, para, focus=False):
         key, old = (para.part, para.n), self.sel
         if old != key:
+            count = len(self.doc.paras[key[0]])
             if not await self.commit():
                 return
-            self.sel = key
+            if old and old[0] == key[0] and old[1] < key[1]:
+                key = (key[0], key[1] + len(self.doc.paras[key[0]]) - count)  # new lines were typed above it
+            old, self.sel = self.sel, key
             self.before = self.field.value = self.doc.paras[key[0]][key[1]].text
             self._show_choice(old, key)
             self.paint_bar()
@@ -1221,7 +1233,7 @@ class OfficePages:
             entry["changed"] = ""
             entry["size"] = os.path.getsize(self.path(entry))
             await self.update_entry(entry)
-            self.unsaved = False
+            self.unsaved, self.sel = False, None
             await self.open_entry(entry)
             self._changed_look()
             app.redraw()

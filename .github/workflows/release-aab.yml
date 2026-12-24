@@ -28,7 +28,6 @@ jobs:
       - name: Prepare the Android template
         run: python build_tools/prepare.py play "$RUNNER_TEMP/template"
 
-      # The key is kept outside the folder that is packed into the app.
       - name: Decode keystore from secret
         run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
 

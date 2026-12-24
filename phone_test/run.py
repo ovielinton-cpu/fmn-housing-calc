@@ -529,21 +529,26 @@ def office_run():
     import office as o
     prepare()
     guarded(o.put_files)
-    for name, pkg in (("new", PERSONAL), ("play", PLAY)):
+    for name, pkg in (("old", PERSONAL), ("new", PERSONAL), ("play", PLAY)):
         if not os.path.isdir(f"apks/apk-{name}") or (what == "office_play") != (name == "play"):
             continue
         install(apk(name), pkg)
+        if name == "old":
+            sh(f"pm grant {pkg} android.permission.READ_SMS"); start(pkg, "old_first", (12,))
+            guarded(lambda: o.night_speed(pkg, name), "old_night_speed")
+            continue
         if pkg == PERSONAL:
             sh(f"pm grant {pkg} android.permission.READ_SMS; cmd notification allow_listener {pkg}/{pkg}.NotificationCaptureService")
         start(pkg, f"{name}_first", (12,))
         seed(pkg, o.base())
         start(pkg, f"{name}_home", (8,))
-        guarded(lambda: o.open_with(pkg, name)); logs(f"{name}_open")
-        guarded(lambda: o.in_background(pkg, name)); logs(f"{name}_background")
-        guarded(lambda: o.picker(pkg, name)); logs(f"{name}_picker")
+        guarded(lambda: o.open_with(pkg, name), "open_with"); logs(f"{name}_open")
+        guarded(lambda: o.in_background(pkg, name), "in_background"); logs(f"{name}_background")
+        guarded(lambda: o.picker(pkg, name), "picker"); logs(f"{name}_picker")
         if pkg == PERSONAL:
-            guarded(lambda: o.debts(pkg, name)); logs(f"{name}_debts")
-        guarded(lambda: o.night(pkg, name)); logs(f"{name}_night")
+            guarded(lambda: o.debts(pkg, name), "debts"); logs(f"{name}_debts")
+        guarded(lambda: o.night(pkg, name), "night"); logs(f"{name}_night")
+        guarded(lambda: o.night_speed(pkg, name), "night_speed"); logs(f"{name}_speed")
 
 
 guarded({"update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])

@@ -24,7 +24,7 @@ jobs:
       # Sign every personal build with the SAME key (your upload keystore, already saved as
       # repository secrets for the Play build). Then a new APK installs right over the old one:
       # no uninstall, so notification access, SMS permission, battery settings and all your data
-      # stay. The key is kept outside the folder that is packed into the app.
+      # stay.
       - name: Decode keystore from secret
         run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
 

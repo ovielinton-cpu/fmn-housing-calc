@@ -1007,6 +1007,8 @@ CARD_BG = ft.Colors.with_opacity(0.78, "#190A2C")
 NIGHT_CARD = ft.Colors.with_opacity(0.74, "#05030D")   # at night the cards are black glass with a neon edge
 NIGHT_EDGE = ft.Colors.with_opacity(0.55, "#8E6BFF")
 LINE = ft.Colors.with_opacity(0.13, ft.Colors.WHITE)
+# Words that stand directly on the background picture get a soft dark edge, so a bright cloud never hides them.
+ON_SKY = ft.TextStyle(shadow=[ft.BoxShadow(blur_radius=3, color=ft.Colors.with_opacity(0.9, "#000000")), ft.BoxShadow(blur_radius=9, color=ft.Colors.with_opacity(0.75, "#000000"))])
 SNACK_MARGIN = ft.Margin.only(bottom=150, left=12, right=12)  # floats just above the bottom bar
 
 
@@ -2009,7 +2011,7 @@ async def build_ui(page: ft.Page):
                                       style=ft.ButtonStyle(side=ft.BorderSide(1, ft.Colors.with_opacity(0.4, ft.Colors.WHITE)))),
                 ], spacing=14, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), padding=16, border_radius=20),
                 ft.Text("Some companies pay staff their housing allowance for the year in one go. This works out how much that is. "
-                        "Confirm the rate with your HR.", color=SOFT_TEXT, size=12, text_align=ft.TextAlign.CENTER),
+                        "Confirm the rate with your HR.", color="#F1EAFB", size=12, text_align=ft.TextAlign.CENTER, style=ON_SKY),
             ],
             spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         )
@@ -4874,7 +4876,7 @@ async def build_ui(page: ft.Page):
 
         # -------------------- SEARCH: every month at once --------------------
         search_state = {"words": "", "kind": "", "category": "", "shown": 40, "run": 0}
-        search_summary = ft.Text("", size=13, color=SOFT_TEXT)
+        search_summary = ft.Text("", size=13, color="#F1EAFB", style=ON_SKY)
         search_results = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         search_chips = ft.Row([], spacing=8, scroll=ft.ScrollMode.HIDDEN)
 
@@ -9883,7 +9885,7 @@ async def build_ui(page: ft.Page):
                     nav_row(ft.Icons.STAR_ROUNDED, "#FFD54F", "Rate the app", "It takes a minute and helps a lot", rate_app),
                     nav_row(ft.Icons.PRIVACY_TIP_ROUNDED, "#90A4AE", "Privacy policy", on_click=open_privacy),
                     *([nav_row(ft.Icons.BUG_REPORT_ROUNDED, "#FF8A80", "Copy problem details", "Something failed. Send this to the developer", copy_problems)] if problem_log else []),
-                    ft.Text(f"Naira Finance Hub {APP_VERSION}" + (f" (personal build {BUILD})".replace(" )", ")") if is_personal_build() else ""), size=11, color=SOFT_TEXT, text_align=ft.TextAlign.CENTER),
+                    ft.Text(f"Naira Finance Hub {APP_VERSION}" + (f" (personal build {BUILD})".replace(" )", ")") if is_personal_build() else ""), size=11, color="#F1EAFB", text_align=ft.TextAlign.CENTER, style=ON_SKY),
                 ], spacing=8),
             ]
 
@@ -10269,7 +10271,7 @@ async def build_ui(page: ft.Page):
                     open_page=open_page, refresh_open_page=refresh_open_page, paint_top_bar=paint_top_bar, remember_problem=remember_problem,
                     show_dialog=show_dialog, show_menu_dialog=show_menu_dialog, make_option_row=make_option_row, snack=snack, redraw=redraw, refresh=_refresh,
                     panel=panel, panel_title=panel_title, nav_row=nav_row, round_button=round_button, gold_button=gold_button, dlg_field=dlg_field, page_field=page_field,
-                    card=card, card_colour=card_colour, GOLD=GOLD, INK=INK, SOFT_TEXT=SOFT_TEXT, PURPLE_TEXT=PURPLE_TEXT, DARK_TEXT=DARK_TEXT))
+                    card=card, card_colour=card_colour, GOLD=GOLD, INK=INK, SOFT_TEXT=SOFT_TEXT, PURPLE_TEXT=PURPLE_TEXT, DARK_TEXT=DARK_TEXT, ON_SKY=ON_SKY))
             return office_ui["it"]
 
         def gold_button(text, icon, handler):
@@ -10341,8 +10343,8 @@ async def build_ui(page: ft.Page):
             return ft.Container(ft.Icon(icon, color=colour, size=20), width=40, height=40, border_radius=20, alignment=ft.Alignment(0, 0),
                                 bgcolor=ft.Colors.with_opacity(0.38, ft.Colors.BLACK), on_click=handler, ink=True, tooltip=tip)
 
-        top_title = ft.Text("", size=19, weight=ft.FontWeight.W_800, color="white", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, expand=True, expand_loose=True)
-        top_sub = ft.Text("", size=12, color="#EADFF6", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+        top_title = ft.Text("", size=19, weight=ft.FontWeight.W_800, color="white", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, expand=True, expand_loose=True, style=ON_SKY)
+        top_sub = ft.Text("", size=12, color="#EADFF6", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, style=ON_SKY)
         top_sub_arrow = ft.Icon(ft.Icons.ARROW_DROP_DOWN, color=GOLD, size=18, visible=False)
         top_text = ft.Container(
             ft.Column([ft.Row([top_sub, top_sub_arrow], spacing=0, tight=True), ft.Row([top_title, wave_hand], spacing=6, tight=True)], spacing=0, tight=True),
@@ -10588,6 +10590,8 @@ async def build_ui(page: ft.Page):
             if name == before:
                 await refresh_open_page()
                 return
+            if before == "Office file" and office_ui["it"] is not None:
+                await office_ui["it"].leave()
             if name == "Home":
                 trail.clear()
             elif not going_back:
@@ -10808,7 +10812,7 @@ async def build_ui(page: ft.Page):
                 if lock_state["hidden_at"] is None:
                     lock_state["hidden_at"] = time.time()
                 if office_ui["it"] is not None:
-                    asyncio.create_task(office_ui["it"].flush())
+                    asyncio.create_task(office_ui["it"].leave())
                 if draw_sound["music_playing"]:
                     draw_sound["resume_after"] = True
                     try:
