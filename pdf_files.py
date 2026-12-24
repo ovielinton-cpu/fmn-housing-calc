@@ -7,6 +7,7 @@ same font when it has them. Everything else on the page (pictures, lines, other 
 
 Nothing in here knows about the screen. Pages count from 0; places on a page are in points (72 to an inch)."""
 import bisect
+import datetime
 import io
 import json
 import logging
@@ -1848,7 +1849,7 @@ class Pdf:
             raise
         except Exception as ex:
             raise OfficeError("Something in this PDF is broken, so it can't be changed here.") from ex
-        self.fonts, self.own, self.slim, self.history = {}, {}, {}, []
+        self.fonts, self.own, self.slim, self.history, self.details = {}, {}, {}, [], None
         self.pages = [Page(self, p) for p in pages]
         form = _get(root, "/AcroForm", DictionaryObject)
         self.form = form if form is not None and (_get(form, "/Fields", ArrayObject) or None) else None
@@ -2334,8 +2335,40 @@ class Pdf:
     def has_notes(self):
         return [bool(_get(p.obj, "/Annots", ArrayObject)) for p in self.pages]
 
+    def _say_changed(self):
+        """Writes in the file's own details that it was changed, when, and with what. Every honest PDF program
+        does this: whoever gets the file can see that it is not as its maker left it."""
+        now = datetime.datetime.now().astimezone()
+        zone = now.strftime("%z")
+        writer, root, mark = self.writer, self.writer._root_object, "modified using Naira Finance Hub"
+        try:
+            old = str((writer.metadata or {}).get("/Producer") or "").split("; " + mark)[0].replace(mark, "").strip()
+        except Exception:
+            old = ""
+        maker = f"{old}; {mark}" if old else mark
+        try:
+            writer.add_metadata({"/ModDate": now.strftime("D:%Y%m%d%H%M%S") + (f"{zone[:3]}'{zone[3:5]}'" if zone else ""), "/Producer": maker})
+        except Exception:  # details that can't be read: new ones
+            writer._info = None
+            writer.add_metadata({"/ModDate": now.strftime("D:%Y%m%d%H%M%S"), "/Producer": maker})
+        details = _get(root, "/Metadata")  # the newer kind of details, which many files have as well
+        if isinstance(details, StreamObject):
+            text = _stream(details)
+            new, day = text, now.isoformat(timespec="seconds").encode("ascii")
+            shown = maker.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;").encode("utf-8")
+            for tag, value in ((rb"xmp:ModifyDate", day), (rb"xmp:MetadataDate", day), (rb"pdf:Producer", shown)):
+                new = re.sub(rb"(<" + tag + rb">)[^<]*(</)", lambda m, value=value: m[1] + value + m[2], new)
+                new = re.sub(rb"(\s" + tag + rb"\s*=\s*)(\"[^\"]*\"|'[^']*')", lambda m, value=value: m[1] + b'"' + value + b'"', new)
+            if new != text:
+                if self.details is None:
+                    self.details = DecodedStreamObject()
+                    self.details.update({NameObject("/Type"): NameObject("/Metadata"), NameObject("/Subtype"): NameObject("/XML")})
+                    root[NameObject("/Metadata")] = writer._add_object(self.details)
+                self.details.set_data(new)
+
     def save(self):
         """The whole file. What was taken out is really gone from it."""
+        self._say_changed()
         writer = self.writer
         root = writer._root_object
         tree = _get(root, "/Pages", DictionaryObject)

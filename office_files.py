@@ -98,9 +98,12 @@ class Package:
 
     def save(self):
         out, changed = io.BytesIO(), {n.lower(): data for n, data in self.changed.items()}
+        details = next((n for n in self.names if n.lower() == "docprops/core.xml"), None)
+        if changed and details and details.lower() not in changed:
+            changed[details.lower()] = _changed_now(self._as_it_is(self.names[details]))
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
             for name, info in self.names.items():
-                data = changed[name.lower()] if name.lower() in changed else self.zip.read(info)
+                data = changed[name.lower()] if name.lower() in changed else self._as_it_is(info)
                 if data is None:
                     continue  # taken out
                 new = zipfile.ZipInfo(name, date_time=info.date_time)
@@ -108,6 +111,26 @@ class Package:
                 new.external_attr = info.external_attr
                 z.writestr(new, data)
         return out.getvalue()
+
+    def _as_it_is(self, info):
+        """A part nobody touched. A small damage in it (a picture, say) is no reason to lose the changes in the rest."""
+        try:
+            return self.zip.read(info)
+        except Exception:
+            try:
+                with self.zip.open(info) as f:
+                    f._expected_crc = None  # what the part should add up to: not checked this time
+                    return f.read()
+            except Exception as ex:
+                raise OfficeError("A part of this file is damaged, so it can't be saved again. Your changes are not in it.") from ex
+
+
+def _changed_now(data):
+    """The file's own details, with the time of the last change and the program that made it, as Word and Excel do."""
+    day = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ").encode("ascii")
+    data = re.sub(rb"(<(?:\w+:)?modified\b[^>]*[^>/]>)[^<]*(</)", lambda m: m[1] + day + m[2], data)
+    return re.sub(rb"<((?:\w+:)?)lastModifiedBy\b([^>/]*)(?:/>|>[^<]*</\1lastModifiedBy\s*>)",
+                  lambda m: b"<" + m[1] + b"lastModifiedBy" + m[2] + b">Naira Finance Hub</" + m[1] + b"lastModifiedBy>", data)
 
 
 def _parse(data, start=None, end=None, text=None):
