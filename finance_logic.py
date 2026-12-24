@@ -168,17 +168,16 @@ def months_in_and_out(transactions):
     sums = {}
     for t in transactions or []:
         try:
-            key, amount = str(t["date"])[:7], float(t.get("amount", 0) or 0)
-            if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", key):
-                continue
+            key, amount = t["date"][:7], float(t.get("amount", 0) or 0)
+            both = sums.get(key)
+            if both is None:
+                both = sums[key] = [0.0, 0.0]
+            both[0 if t.get("type") == "income" else 1] += amount
+            if t.get("charge"):
+                both[1] += float(t["charge"])
         except (AttributeError, KeyError, TypeError, ValueError):
             continue
-        both = sums.setdefault(key, [0.0, 0.0])
-        both[0 if t.get("type") == "income" else 1] += amount
-        try:
-            both[1] += float(t.get("charge", 0) or 0)
-        except (TypeError, ValueError):
-            pass
+    sums = {k: v for k, v in sums.items() if re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", k)}
     return {k: tuple(v) for k, v in sums.items()}
 
 
