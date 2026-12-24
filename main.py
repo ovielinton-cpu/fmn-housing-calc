@@ -10916,9 +10916,9 @@ async def build_ui(page: ft.Page):
                 in_chooser = external_busy["n"] > 0 or time.time() < external_busy["until"]
                 if hidden_at is not None and time.time() - hidden_at > 60 and not in_chooser:
                     lock_app()  # away for over a minute: ask for the PIN again (if one is set)
+                asyncio.create_task(open_waiting_file())  # also when the app was in view all the time (two apps side by side)
                 if not app_active["value"]:
                     app_active["value"] = True
-                    asyncio.create_task(open_waiting_file())
                     running = resume_state["task"]
                     if running is None or running.done():
                         resume_state["task"] = asyncio.create_task(_catch_up_after_resume(time.time() - hidden_at if hidden_at else 0))
