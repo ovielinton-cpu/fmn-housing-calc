@@ -466,8 +466,12 @@ def draw(pkg, prefix):
     tap("Looks good, continue", after=1.5)
     tap("I'm ready, start the draw", after=3)
     sounds("during the draw"); shot(f"{prefix}_draw_now")
-    wait(14); shot(f"{prefix}_draw_end"); sounds("at the end")
-    tap("Continue", exact=True, after=2); shot(f"{prefix}_draw_done"); texts("after the draw")
+    for _ in range(12):
+        wait(4)
+        if find("Done", exact=True):
+            break
+    shot(f"{prefix}_draw_end"); sounds("at the end")
+    tap("Done", exact=True, after=2); shot(f"{prefix}_draw_done"); texts("after the draw")
     logs(f"{prefix}_draw")
 
 

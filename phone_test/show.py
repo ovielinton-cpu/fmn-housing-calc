@@ -99,7 +99,8 @@ def zoom(pkg, name):
     tap("Close", exact=True)
     sh(f"input swipe {w // 2} {round(h * .6)} {w // 2} {round(h * .35)} 300"); wait(1.5); shot(f"{name}_sheet_large_scrolled")
     fingers(out[2], out[3], out[0], out[1], label="close"); wait(2); shot(f"{name}_sheet_back"); say("size:", zoom_kept(pkg))
-    fingers((mid[0] - 80, mid[1] - 150), (mid[0] + 80, mid[1] + 150), (mid[0] - 30, mid[1] - 50), (mid[0] + 30, mid[1] + 50), label="close more"); wait(2.5); shot(f"{name}_sheet_small"); say("size:", zoom_kept(pkg))
+    far = min(150, H * 0.15)  # both fingers have to be on the sheet, also on a small phone
+    fingers((mid[0] - 110, mid[1] - far), (mid[0] + 110, mid[1] + far), (mid[0] - 30, mid[1] - 35), (mid[0] + 30, mid[1] + 35), label="close more"); wait(2.5); shot(f"{name}_sheet_small"); say("size:", zoom_kept(pkg))
     fingers((mid[0], mid[1] - 40), (mid[0], mid[1] + 40), (mid[0], mid[1] - 45), (mid[0], mid[1] + 190), steps=26, label="only the lower finger moves"); wait(2.5); shot(f"{name}_sheet_one_moves"); say("size:", zoom_kept(pkg))
     frames(f"{name} sheet")
     section(f"{name}: two fingers in a Word file")
@@ -225,7 +226,8 @@ def whatsapp(pkg, name):
     section(f"{name}: a file that is something else")
     with open("/tmp/strange.bin", "wb") as f:
         f.write(os.urandom(3000))
-    adb("push", "/tmp/strange.bin", f"{D}/strange.bin"); sh("content call --method scan_volume --uri content://media --arg external_primary"); wait(3)
+    adb("push", "/tmp/strange.bin", f"{D}/strange.bin"); sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{D}/strange.bin'")
+    sh("content call --method scan_volume --uri content://media --arg external_primary"); wait(3)
     tapped_in_chat(pkg, "strange.bin", f"{name}_strange"); tap("OK", exact=True)
     if not os.path.exists("apks/whatsapp.apk"):
         say("no WhatsApp to try"); return

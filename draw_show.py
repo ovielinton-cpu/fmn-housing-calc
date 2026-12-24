@@ -69,6 +69,7 @@ class DrawShow:
         self.app, self.box = app, box
         self.alive = self.skip = self.fast = False
         self.over = False                        # the result is on the screen
+        self.turn = 0
         self.tasks = []
 
     # ---------------------------------------------------------------- small helpers
@@ -160,6 +161,7 @@ class DrawShow:
     # ---------------------------------------------------------------- the stage
     def build(self, title, line, names, shorts):
         app = self.app
+        self.turn += 1                           # a new key: nothing on the phone goes on from an earlier draw
         self.big = max(0.85, min(1.6, app.letter_size()))
         g = self.measure(len(names))
         self.sky = ft.Container(ft.Image(src="draw_sky.jpg", fit=ft.BoxFit.COVER), left=0, top=0, right=0, bottom=0, scale=1.05, rotate=0,
@@ -210,7 +212,7 @@ class DrawShow:
                                     left=g.lx + g.lw / 2 - 95, top=g.skip, width=190, height=34, border_radius=17, bgcolor=ft.Colors.with_opacity(0.35, ft.Colors.BLACK), on_click=self.on_skip, ink=True)
         self.root = ft.Stack([
             self.sky, *self.flying, self.galaxy, self.orbit, self.arms, self.disc, self.reel, self.count, self.mark, self.crown,
-            self._list(names, shorts), head, ask, self.shade, self.rays, self.star, self.burst, self.words, self.skipper], expand=True)
+            self._list(names, shorts), head, ask, self.shade, self.rays, self.star, self.burst, self.words, self.skipper], expand=True, key=f"draw{self.turn}")
         return self.root
 
     def _planet(self, name, kind, angle):
@@ -264,7 +266,7 @@ class DrawShow:
                 self.show(layer)
                 await asyncio.sleep(0.06)
                 layer.animate_scale, layer.scale = go(seconds, CURVE.EASE_IN), 2.3
-                layer.animate_opacity, layer.opacity = go(seconds * 0.35), 0.95
+                layer.animate_opacity, layer.opacity = go(seconds * 0.35), 1
                 self.show(layer)
                 k += 1
                 end = time.monotonic() + seconds * 0.55

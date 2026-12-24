@@ -3923,11 +3923,11 @@ async def build_ui(page: ft.Page):
                         return
                     raise
 
+                if isinstance(backup_obj, dict) and "members" in backup_obj and "profiles" not in backup_obj:
+                    await take_in_group(bytes(picked.bytes))  # an Ajo group from its admin, not a backup
+                    return
                 if not isinstance(backup_obj, dict) or not ("profiles" in backup_obj or "money_transactions" in backup_obj):
-                    msg = ("That's an Ajo group file, not a backup. Import it from the Ajo tab instead."
-                           if isinstance(backup_obj, dict) and "members" in backup_obj
-                           else "That doesn't look like a valid backup file.")
-                    show_dialog(ft.SnackBar(ft.Text(msg, color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=5), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                    show_dialog(ft.SnackBar(ft.Text("That doesn't look like a valid backup file.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=5), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
                     redraw()
                     return
 
@@ -4120,7 +4120,7 @@ async def build_ui(page: ft.Page):
                             ft.Text("Sending it on WhatsApp", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
                             ft.Text(
                                 "Send it as a DOCUMENT (📎, then Document), never as a photo. WhatsApp shrinks photos and the records "
-                                "inside are lost. Ajo group files work the same way.",
+                                "inside are lost.",
                                 color=DARK_TEXT, size=12, weight=ft.FontWeight.BOLD
                             ),
                             ft.Text("Copies on this phone", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
@@ -6794,6 +6794,7 @@ async def build_ui(page: ft.Page):
             async def look_at(group_id):
                 await save_active_ajo_id(group_id)
                 await open_page("Ajo Groups")
+                await to_page_top()
 
             try:
                 raw = json.loads(read_branded_file(data).decode("utf-8"))
@@ -7579,6 +7580,7 @@ async def build_ui(page: ft.Page):
                     line(ft.Icons.SPACE_DASHBOARD_ROUNDED, "#8E24AA", "The menu is now at the bottom", "Home, Money, Ajo and Tools"),
                     line(ft.Icons.ADD_CIRCLE_ROUNDED, "#EF6C00", "Tap + to add income or an expense", "From any page"),
                     line(ft.Icons.GRID_VIEW_ROUNDED, "#1E88E5", "Look in Tools", "Salary, Housing upfront, Backup and Settings are there"),
+                    line(ft.Icons.EMOJI_EVENTS_ROUNDED, "#EF6C00", "A new live draw for your Ajo", "Planets, music and a crown. Then send the group to WhatsApp, and members follow it in their own app"),
                     line(ft.Icons.AUTO_AWESOME_ROUNDED, "#2E8B57", "New for you", "Safe to spend, debts that mark themselves paid, PDF and Office files, search, your year in one picture, weekly Ajo and WhatsApp reminders"),
                     *([line(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#C62828", "Reminders ring with the app closed", "Try one in Settings. You can open the app with your fingerprint too")]
                       if alarms["phone"] is not None else []),

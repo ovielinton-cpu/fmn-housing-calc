@@ -30,6 +30,7 @@ class ZoomViewControl extends StatelessWidget {
     return LayoutControl(
       control: control,
       child: ZoomView(
+        key: ValueKey(control.id), // the next file starts with a size and a place of its own
         zoom: control.getDouble("zoom", 1.0)!,
         presses: control.getInt("presses", 0)!,
         least: control.getDouble("least", 0.5)!,
