@@ -378,6 +378,18 @@ def rounds(pkg, name):
     start(pkg, f"{name}_rounds_open", (8,)); popup()
     tap("Ajo", exact=True, after=2); shot(f"{name}_rounds_top", scale=0.8); texts("the page")
     swipe_up(900); swipe_up(900); shot(f"{name}_rounds_end"); texts("its end")
+    f = find("Loveth")
+    if f:  # the planet stands left of the name
+        w, h, k = p.size()
+        if f[2][2] - f[2][0] > 150 * k:
+            sh(f"input tap {round(f[2][0] + 62 * k)} {round((f[2][1] + f[2][3]) / 2)}")
+        else:
+            sh(f"input tap {round(f[2][0] - 24 * k)} {round((f[2][1] + f[2][3]) / 2)}")
+        wait(2); shot(f"{name}_member_card", scale=0.8); texts("a member")
+        if tap("Share this card", after=3.5):
+            shot(f"{name}_member_picture"); tap("Share", exact=True, after=5); shot(f"{name}_member_sheet"); back(2); tap("Close", exact=True, after=1.5)
+        else:
+            tap("Close", exact=True, after=1)
     bring("Collect later", after=2, top=False); shot(f"{name}_rounds_later"); the_group(pkg)
     section(f"{name}: the next round")
     bring("Advance to the next round"); shot(f"{name}_ask", scale=0.8); texts("the question")
