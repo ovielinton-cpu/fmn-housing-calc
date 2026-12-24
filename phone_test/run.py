@@ -12,7 +12,7 @@ def prepare():
     section("the phone")
     adb("wait-for-device", timeout=200)
     say(adb("root")); time.sleep(3); adb("wait-for-device")
-    sh("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 1")
+    sh("settings put global window_animation_scale 0; settings put global transition_animation_scale 1; settings put global animator_duration_scale 1")  # (transition 0 switches Flutter's animations off)
     sh("settings put system screen_off_timeout 1800000; svc power stayon true; input keyevent 82")
     sh("settings put global hide_error_dialogs 1; settings put global auto_time_zone 0; settings put global auto_time 0")
     sh("setprop persist.sys.timezone Africa/Lagos; cmd alarm set-timezone Africa/Lagos")
@@ -586,6 +586,9 @@ def show_run():
     guarded(lambda: v.draw(pkg, name, 8, "on"), "draw8")
     guarded(lambda: v.draw(pkg, name, 20, "off"), "draw20")
     guarded(lambda: v.agreed(pkg, name), "agreed"); logs(f"{name}_agreed")
+    sh("settings put global transition_animation_scale 0")
+    guarded(lambda: v.draw(pkg, name, 5, "on", "still"), "draw5"); guarded(lambda: v.still(pkg, name), "still"); logs(f"{name}_still")
+    sh("settings put global transition_animation_scale 1")
     guarded(lambda: v.whatsapp(pkg, name), "whatsapp"); logs(f"{name}_whatsapp_end")
 
 

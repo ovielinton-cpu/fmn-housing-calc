@@ -6,6 +6,9 @@ under the crown is the next one to collect: its name comes forward, and it takes
 main.py loads this only when a draw is near. The phone makes every movement by itself: Python only says where
 things go and how long it takes, so it stays smooth on small phones too. What was drawn is decided here, one
 member at a time and by the phone's own random source, before the ring starts to turn.
+
+On a phone whose animations are switched off every movement is one quick jump. There ("still") the ring goes from
+planet to planet, in time with the clicks, and nothing else moves.
 """
 import asyncio
 import math
@@ -67,9 +70,9 @@ class DrawShow:
     def __init__(self, app, box):
         """app: the parts of main.py this needs; box: the layer over the whole screen where it happens."""
         self.app, self.box = app, box
-        self.alive = self.skip = self.fast = False
+        self.alive = self.skip = self.fast = self.still = False
         self.over = False                        # the result is on the screen
-        self.turn = 0
+        self.turn = self.strips = 0
         self.tasks = []
 
     # ---------------------------------------------------------------- small helpers
@@ -277,6 +280,8 @@ class DrawShow:
 
     def turn_galaxy(self, more, seconds, curve=CURVE.DECELERATE):
         """Turns it on from where it is now."""
+        if self.still:
+            return
         angle, since = self.turned
         now = time.monotonic()
         angle += self.turning * (now - since)
@@ -293,12 +298,12 @@ class DrawShow:
     async def open(self, title, line, names, shorts, count):
         """The planets come out of the galaxy, 3, 2, 1."""
         self.close_quietly()
-        self.alive, self.skip, self.fast, self.over = True, False, False, False
+        self.alive, self.skip, self.fast, self.over, self.still = True, False, False, False, self.app.still()
         self.box.content = self.build(title, line, names, shorts)
         self.box.visible = True
         self.app.opened()
         await asyncio.sleep(0.30)
-        if self.app.motion():
+        if self.app.motion() and not self.still:
             self.later(self.fly())
             self.sky.scale, self.sky.rotate = 1.12, 0.03
         self.app.play("draw_count" if count else "draw_place")
@@ -364,7 +369,8 @@ class DrawShow:
         strip = ft.Column([ft.Container(ft.Text(name, size=fits(name, wide * 0.88, high * 0.62, 12, self.big), color="white", weight=ft.FontWeight.W_900, max_lines=1, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
                                         width=wide, height=high, alignment=ft.Alignment(0, 0), padding=ft.Padding(left=8, right=8, top=0, bottom=0)) for name in rows], spacing=0)
         start, end = ((-(r * high) + high / 2) / (len(rows) * high) for r in (len(rows) - 2, 1))
-        self.strip = ft.Container(ft.Screenshot(strip), left=0, top=0, width=wide, height=len(rows) * high, offset=ft.Offset(0, start), animate_offset=NOW)
+        self.strips += 1        # a key of its own: otherwise the phone shows it for a moment where the last one stood
+        self.strip = ft.Container(ft.Screenshot(strip), left=0, top=0, width=wide, height=len(rows) * high, offset=ft.Offset(0, start), animate_offset=NOW, key=f"names{self.strips}")
         self.window.controls = [self.strip]
         return end
 
@@ -377,20 +383,41 @@ class DrawShow:
         self.fast = True
         self.show(self.window, *self.ask)
         await asyncio.sleep(0.09)   # the strip has to be there before it can move
-        turn, wheel = 2 * math.pi * passes / n, go(seconds, CURVE.DECELERATE)
-        for p in self.ring:
-            p.angle += turn
-            p.arm.animate_rotation, p.arm.rotate = wheel, p.angle
-            p.ball.animate_rotation, p.ball.rotate = wheel, -p.angle
-        self.strip.animate_offset, self.strip.offset = wheel, ft.Offset(0, end)
-        self.turn_galaxy(4.2, seconds)
         early = seconds - PACE[pace][0]     # the sound is as long as a usual turn; its end has to meet the end of this one
         self.app.play(f"draw_spin_{pace}", wait=max(0.0, early), start=max(0.0, -early))
-        self.show()
-        await self.wait(seconds - 0.45)
+        if self.still:
+            await self.step(passes, seconds, end)
+        else:
+            turn, wheel = 2 * math.pi * passes / n, go(seconds, CURVE.DECELERATE)
+            for p in self.ring:
+                p.angle += turn
+                p.arm.animate_rotation, p.arm.rotate = wheel, p.angle
+                p.ball.animate_rotation, p.ball.rotate = wheel, -p.angle
+            self.strip.animate_offset, self.strip.offset = wheel, ft.Offset(0, end)
+            self.turn_galaxy(4.2, seconds)
+            self.show()
+            await self.wait(seconds - 0.45)
+            self.fast = False
+            await self.wait(0.43)
         self.fast = False
-        await self.wait(0.43)
         self.ring = self.ring[steps:] + self.ring[:steps]
+
+    async def step(self, passes, seconds, end):
+        """The same turn for a phone without animations: one planet further at every click."""
+        n, began, done = len(self.ring), time.monotonic(), 0
+        start, angles = self.strip.offset.y, [p.angle for p in self.ring]
+        while done < passes and self.alive:
+            left = 0.0 if self.skip else max(0.0, 1 - (time.monotonic() - began) / seconds)
+            now = passes if left < 0.004 else int(passes * (1 - left * left) + 1e-6)
+            if now != done:
+                done = now
+                for p, angle in zip(self.ring, angles):
+                    p.angle = angle + 2 * math.pi * done / n
+                    p.arm.animate_rotation = p.ball.animate_rotation = NOW
+                    p.arm.rotate, p.ball.rotate = p.angle, -p.angle
+                self.strip.offset = ft.Offset(0, start + (end - start) * done / passes)
+                self.show(self.arms, self.strip)
+            await asyncio.sleep(0.03)
 
     async def come_forward(self, planet, place, label, amount, big, hold):
         """This one it is: the planet comes to the front, with the name, light and confetti."""
@@ -407,7 +434,7 @@ class DrawShow:
         planet.ball.animate_scale, planet.ball.scale = NOW, 0
         self.crown.scale = 1.35
         self.burst.animate_scale = self.burst.animate_opacity = self.rays.animate_rotation = NOW
-        self.burst.scale, self.burst.opacity, self.rays.rotate = 0.15, 1, 0
+        self.burst.scale, self.burst.opacity, self.rays.rotate = 0.15, 0 if self.still else 1, 0
         self.said[0].value, self.said[0].size = planet.name, fits(planet.name, (self.words.width or 300) * 0.92, 38, 15, self.big)
         self.said[1].value = f"collects {nth(place + 1)}"
         self.said[2].value = label + (f"  ·  {amount}" if amount else "")
@@ -416,9 +443,12 @@ class DrawShow:
         self.star.animate_scale, self.star.scale = go(0.45, CURVE.EASE_OUT_BACK), 1
         self.star.animate_offset, self.star.offset = go(0.40), ft.Offset(0, 0)
         self.shade.opacity, self.rays.scale, self.words.scale, self.reel.scale = 1, 1, 1, 0
-        self.rays.animate_rotation, self.rays.rotate = go(7, CURVE.LINEAR), 1.1
-        self.burst.animate_scale, self.burst.scale = go(1.3, CURVE.EASE_OUT_CIRC), 1.15
-        self.burst.animate_opacity, self.burst.opacity = go(1.5, CURVE.EASE_IN_CUBIC), 0
+        if self.still:
+            self.burst.scale, self.burst.opacity = 1, 1
+        else:
+            self.rays.animate_rotation, self.rays.rotate = go(7, CURVE.LINEAR), 1.1
+            self.burst.animate_scale, self.burst.scale = go(1.3, CURVE.EASE_OUT_CIRC), 1.15
+            self.burst.animate_opacity, self.burst.opacity = go(1.5, CURVE.EASE_IN_CUBIC), 0
         self.crown.scale = 1
         self.show()
         await self.wait(0.35 + hold)
@@ -438,6 +468,8 @@ class DrawShow:
         self.star.animate_scale, self.star.scale = go(0.36, CURVE.EASE_IN_OUT), g.small / g.big
         self.star.animate_offset, self.star.offset = go(0.36, CURVE.EASE_IN_CUBIC), ft.Offset((x - g.cx) / g.big, (y - g.by) / g.big)
         self.shade.opacity, self.rays.scale, self.words.scale = 0, 0, 0
+        if self.still:
+            self.burst.opacity = 0
         slot.planet.content, picture = None, slot.planet.content
         slot.box.scale = 1.06
         if planet in self.ring:
@@ -558,10 +590,13 @@ class DrawShow:
             r.offset = ft.Offset(0, 0)
         crown.scale, rays.scale, rays.rotate = 1, 1, 9
         reach = max(1.0, H / (wide_c * 1194 / 860)) + 0.05
-        for layer, seconds in zip(fall, (6.5, 4.6)):
-            layer.animate_offset, layer.offset = go(seconds, CURVE.LINEAR), ft.Offset(0, reach)
+        if self.still:
+            fall[0].offset = ft.Offset(0, 0)        # confetti that hangs in the air
+        else:
+            for layer, seconds in zip(fall, (6.5, 4.6)):
+                layer.animate_offset, layer.offset = go(seconds, CURVE.LINEAR), ft.Offset(0, reach)
+            self.later(self._party(fall[0], reach))
         self.show()
-        self.later(self._party(fall[0], reach))
         app.buzz()
         await app.start_music("draw_final")
 

@@ -124,8 +124,8 @@ def players(pkg, when):
     say(f"SOUND {when}: tracks (all, playing) {[b for b in busy if b != ('0', '0')]}", [" ".join(r[:6]) for r in rows][:6])
 
 
-def draw(pkg, name, members=8, motion="on"):
-    section(f"{name}: the live draw, {members} members, moving background {motion}")
+def draw(pkg, name, members=8, motion="on", more=""):
+    section(f"{name}: the live draw, {members} members, moving background {motion} {more}")
     today = str(now_on_phone().date())
     people = "Maro Tega Ovie Ese Blessing Emeka Chidinma Tunde Aisha Kunle Efe Ngozi Ibrahim Oghenerukevwe Yetunde Samuel Zainab Obinna Funke Musa".split()[:members]
     group = {"id": "1798016726342", "name": "Family Ajo", "members": people, "contribution_amount": 20000.0, "order": [], "current_round": 1, "payments": {}, "history": [], "rules": "", "is_admin": True,
@@ -157,13 +157,22 @@ def draw(pkg, name, members=8, motion="on"):
     frames(f"{name} draw of {members}, moving background {motion}")
     kept = json.loads(saved(pkg, "ajo_groups") or "[{}]")[0]
     say("order kept:", kept.get("order"), "| everybody is in it once:", sorted(kept.get("order") or []) == sorted(people))
-    cam.terminate(); sh("pkill -2 screenrecord"); wait(3); adb("pull", film, f"{OUT}/{name}_draw{members}.mp4", timeout=120)
+    sh("pkill -2 screenrecord"); wait(4); cam.terminate(); adb("pull", film, f"{OUT}/{name}_draw{members}.mp4", timeout=120)
     if members == 20:  # a member's phone: a file is tapped while the result is still on the screen
         group_file("Street Ajo - round 1 of 4.ajo"); tapped_in_chat(pkg, "Street Ajo - round 1 of 4.ajo", f"{name}_file_over_result")
     if members == 8:
         tap("Share the order", after=4); shot(f"{name}_order_card"); tap("Share", exact=True, after=5); shot(f"{name}_order_sheet"); back(2); tap("Close", exact=True)
     back(3); shot(f"{name}_draw{members}_back"); texts("after Back"); players(pkg, "after the draw")
     notes(pkg, f"{name} draw"); logs(f"{name}_draw{members}")
+
+
+def still(pkg, name):
+    """The phone's own animations are switched off: the background stands still, and Settings says why."""
+    section(f"{name}: a phone without animations")
+    seed(pkg, dict(base(), motion_effects="on", theme_override="dark"))
+    start(pkg, f"{name}_still_home", (8,)); popup()
+    adb("logcat", "-c"); wait(10); frames(f"{name} Home, nothing touched for 10 seconds")
+    tap("Settings", after=2.5); shot(f"{name}_still_settings"); texts("settings")
 
 
 def agreed(pkg, name):
