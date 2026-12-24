@@ -398,6 +398,7 @@ class OfficePages(PdfPart):
         if self.kind == "pdf" and self.doc is not None and self.doc is not doc:
             asyncio.get_running_loop().run_in_executor(None, self.doc.close)
         self.doc, self.entry, self.kind = doc, entry, doc.kind
+        self.lock = asyncio.Lock()  # a page of the file before, still being drawn, doesn't hold this one up
         self.pics, self.waiting = {}, []
         if self.kind == "pdf":
             self._pdf_start()
