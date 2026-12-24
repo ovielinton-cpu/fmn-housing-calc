@@ -197,7 +197,7 @@ class ZoomViewState extends State<ZoomView> {
 
   /// Words that wrap: every line is new now. The paragraph that was under the fingers stays there.
   void _write(double zoom) {
-    final spot = _paragraphAt(_start.dy);
+    final spot = _paragraphAt(_now.dy); // in the stretched picture, as you see it
     final list = _places.where((p) => p.down).map((p) => p.list).firstOrNull;
     final y = _now.dy;
     setState(() {
@@ -252,7 +252,7 @@ class ZoomViewState extends State<ZoomView> {
     final rows = _rows();
     if (rows == null) return null;
     for (var box = rows.firstChild; box != null; box = rows.childAfter(box)) {
-      final top = _top(box), high = box.size.height * _zoom;
+      final top = _top(box), high = box.size.height * _zoom * _stretch;
       if (y < top + high) return (rows.indexOf(box), high <= 0 ? 0 : ((y - top) / high).clamp(0.0, 1.0).toDouble());
     }
     return null;

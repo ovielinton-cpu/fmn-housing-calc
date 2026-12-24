@@ -191,6 +191,11 @@ void main() {
     expect(zoomOf(t), closeTo(3, 0.03));
     expect(under(), far);
     expect(told!["down"], closeTo(list(t, Axis.vertical).pixels, 0.01));
+    const lower = Offset(0, 120);
+    await pinch(t, at + const Offset(-120, -90), at + const Offset(120, 90), at + const Offset(-80, -60) + lower, at + const Offset(80, 60) + lower);
+    expect(zoomOf(t), closeTo(2, 0.03));
+    final moved = t.getRect(find.byKey(ValueKey(far)));
+    expect(moved.inflate(1).contains(at + lower), isTrue, reason: "$moved, fingers at ${at + lower}");
   });
 
   testWidgets("a scroll that is under way isn't disturbed by a second finger", (t) async {
