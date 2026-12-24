@@ -6,6 +6,7 @@ screen at once."""
 import asyncio
 import io
 import os
+import shutil
 import tempfile
 import threading
 
@@ -20,10 +21,16 @@ BLACK, BLUE, RED = b"0 g", b"0.05 0.2 0.65 rg", b"0.8 0.1 0.1 rg"
 
 class Drawer:
     """Draws pages: with Android's own PDF drawing on a phone, with pypdfium2 on a computer (for tests)."""
+    in_use = set()
 
     def __init__(self):
-        base = os.getenv("FLET_APP_STORAGE_TEMP") or tempfile.gettempdir()
+        base = os.getenv("FLET_APP_STORAGE_TEMP") or ""
+        if os.path.isdir(base):  # what is left of files that were open when the phone closed the app
+            for name in os.listdir(base):
+                if name.startswith("pdf_") and os.path.join(base, name) not in self.in_use:
+                    shutil.rmtree(os.path.join(base, name), ignore_errors=True)
         self.folder = tempfile.mkdtemp(prefix="pdf_", dir=base if os.path.isdir(base) else None)
+        self.in_use.add(self.folder)
         self.lock = threading.Lock()  # Android's drawing does one thing at a time
         self.path = self.open = None
 
@@ -60,15 +67,8 @@ class Drawer:
     def close(self):
         with self.lock:
             self._close()
-            for name in os.listdir(self.folder) if os.path.isdir(self.folder) else []:
-                try:
-                    os.remove(os.path.join(self.folder, name))
-                except OSError:
-                    pass
-            try:
-                os.rmdir(self.folder)
-            except OSError:
-                pass
+            shutil.rmtree(self.folder, ignore_errors=True)
+            self.in_use.discard(self.folder)
 
     def write(self, name, data):
         path = os.path.join(self.folder, name)
@@ -112,7 +112,8 @@ class Drawer:
                 scale = min(wide / w, (9_000_000 / (w * h)) ** 0.5)  # never more than a phone's memory can hold
                 Bitmap = autoclass("android.graphics.Bitmap")
                 picture = Bitmap.createBitmap(max(1, round(w * scale)), max(1, round(h * scale)), autoclass("android.graphics.Bitmap$Config").ARGB_8888)
-                picture.eraseColor(-1)  # white paper
+                # White paper. (Not eraseColor: newer phones have it twice, for two kinds of numbers, and the wrong one gets chosen.)
+                autoclass("android.graphics.Canvas")(picture).drawRGB(255, 255, 255)
                 page.render(picture, None, None, 1)
             finally:
                 page.close()
