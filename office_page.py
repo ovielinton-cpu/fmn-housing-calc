@@ -17,7 +17,7 @@ import flet.canvas as cv
 
 import office_files as office
 
-ROW_H, NUM_W, HEAD_H, BLOCK = 36, 38, 28, 10   # heights and widths of the sheet, and rows drawn together
+BLOCK = 10                                     # rows of a sheet that are drawn together
 WINDOW = 60                                    # rows or paragraphs put on the screen at a time
 KEEP = 20                                      # unchanged copies kept in the app
 LOOKS = {"excel": ("Excel", ft.Icons.TABLE_CHART_ROUNDED, "#66BB6A"), "word": ("Word", ft.Icons.DESCRIPTION_ROUNDED, "#64B5F6"),
@@ -77,8 +77,32 @@ class OfficePages:
         self.before = ""                     # what stood there before you typed
         self.first, self.count = 0, WINDOW   # what part of the file is on the screen
         self.blocks, self.views, self.paper = [], {}, None
-        self.opening = ""
+        self.big, self.was_low = 1.0, False   # how large the phone's letters are set (1 is normal); lying on its side
         self._make_bar()
+
+    # ---- the size of the letters on this phone decides how wide and high a cell must be
+    @property
+    def row_h(self):
+        return round(36 * (0.45 + 0.55 * self.big))
+
+    @property
+    def num_w(self):
+        return round(38 * self.big)
+
+    @property
+    def head_h(self):
+        return round(28 * (0.45 + 0.55 * self.big))
+
+    def _probe(self):
+        """Ten digits that nobody sees: their width tells how large the letters are."""
+        def measured(e):
+            big = max(0.8, min(2.2, e.width / 73))
+            if e.width and abs(big - self.big) > 0.04:
+                self.big = big
+                if self.doc is not None and self.kind == "table" and self.app.page_name() == "Office file":
+                    self.build()
+                    self.app.refresh(self.file_body)
+        return ft.Row([ft.Container(ft.Text("0000000000", size=13, no_wrap=True, color=ft.Colors.TRANSPARENT), on_size_change=measured)], height=1)
 
     # ---------------------------------------------------------------- the files kept in the app
     def folder(self):
@@ -140,7 +164,8 @@ class OfficePages:
                         self._quiet_button("New Word file", ft.Icons.DESCRIPTION_ROUNDED, "#64B5F6", self.maker("word"))], spacing=8),
             ], spacing=10),
             app.panel([app.panel_title("Your files")] + (rows or [ft.Text("The files you open are kept here, with your changes.", size=13, color=app.SOFT_TEXT)]), spacing=6),
-            ft.Text("The app works on a copy. Your own file changes only when you save it back to your phone.", size=12, color="#E4DAF2", text_align=ft.TextAlign.CENTER),
+            ft.Text("The app works on a copy. Your own file changes only when you save it back to your phone.", size=12, color="#F1EAFB", text_align=ft.TextAlign.CENTER, style=app.ON_SKY),
+            self._probe(),
         ]
 
     def _quiet_button(self, text, icon, colour, handler):
@@ -195,8 +220,9 @@ class OfficePages:
 
         async def keep(e):
             new = self._clean_name(field.value)
-            if not new:
+            if not new or field.disabled:
                 return
+            field.disabled = True  # Enter and the button at once count as one
             app.page.pop_dialog()
             old = self.path(entry), self.path(entry, True)
             entry["name"] = new + ("." + ext if ext else "")
@@ -207,6 +233,7 @@ class OfficePages:
             await app.refresh_open_page()
             app.paint_top_bar()
             app.redraw()
+        field.on_submit = keep
         app.show_dialog(ft.AlertDialog(modal=True, bgcolor="#FFFFFF", title=ft.Text("Name of the file", color=app.PURPLE_TEXT, weight=ft.FontWeight.BOLD), content=field,
                                        actions=[ft.TextButton("Cancel", on_click=lambda e: app.page.pop_dialog(), style=ft.ButtonStyle(color=app.PURPLE_TEXT)),
                                                 ft.TextButton("Keep", on_click=keep, style=ft.ButtonStyle(color=app.PURPLE_TEXT))]))
@@ -225,12 +252,14 @@ class OfficePages:
 
             async def make(ev):
                 name = self._clean_name(field.value) or (field.hint_text if not field.value else "")
-                if not name:
+                if not name or field.disabled:
                     return
+                field.disabled = True  # Enter and the button at once count as one
                 app.page.pop_dialog()
                 app.redraw()
                 data = office.new_excel() if kind == "excel" else office.new_word()
                 await self.take_in(data, name + (".xlsx" if kind == "excel" else ".docx"), new=True)
+            field.on_submit = make
             app.show_dialog(ft.AlertDialog(modal=True, bgcolor="#FFFFFF", title=ft.Text("New Excel sheet" if kind == "excel" else "New Word file", color=app.PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                                            content=field, actions=[ft.TextButton("Cancel", on_click=lambda ev: app.page.pop_dialog(), style=ft.ButtonStyle(color=app.PURPLE_TEXT)),
                                                                    ft.TextButton("Make it", on_click=make, style=ft.ButtonStyle(color=app.PURPLE_TEXT))]))
@@ -314,10 +343,9 @@ class OfficePages:
             entries.remove(old)
         await self.store(entries)
         await self.open_entry(entry, doc)
-        if new and doc.kind == "table":
-            await self.select(1, 1)
-        elif new:
-            await self.select_para(doc.paras[doc.body][0])
+        if new:  # ready to type
+            await (self.select(1, 1) if doc.kind == "table" else self.select_para(doc.paras[doc.body][0]))
+            await self._focus()
 
     @staticmethod
     def _open(data, name):
@@ -336,7 +364,7 @@ class OfficePages:
                     app.remember_problem("Office file", ex, entry["name"])
                 self.explain("This file can't be opened", str(ex) if isinstance(ex, office.OfficeError) else "The copy in the app could not be read. Open the file from your phone again.")
                 return
-        await self.flush()
+        await self.leave()
         entry["opened"] = datetime.datetime.now().isoformat(timespec="seconds")
         await self.update_entry(entry)
         self.doc, self.entry, self.kind = doc, entry, doc.kind
@@ -357,10 +385,11 @@ class OfficePages:
 
     def build(self):
         """The whole view: the sheets, the paper and the bar for typing."""
+        self.was_low = self.low
         view = self._table_view() if self.kind == "table" else self._paper_view()
         self.paint_bar()
-        tabs = [self.tabs] if self.kind == "table" and len(self.doc.shown) > 1 and self._paint_tabs() else []
-        self.file_body.controls = tabs + [view, self.bar]
+        tabs = [self.tabs] if self.kind == "table" and len(self.doc.shown) > 1 and not self.low and self._paint_tabs() else []
+        self.file_body.controls = tabs + [view, self.bar] + ([self.file_probe] if self.kind == "table" else [])
 
     def paint_top(self, title, sub, actions):
         """The line at the top of the app while a file is open (called by main.py)."""
@@ -390,11 +419,29 @@ class OfficePages:
                                       alignment=ft.Alignment(0, 0), on_click=self.save_here, ink=True, tooltip="Save")
         self.more_button = ft.IconButton(icon=ft.Icons.MORE_HORIZ_ROUNDED, icon_color=app.SOFT_TEXT, icon_size=20, tooltip="More", on_click=self.cell_menu, width=34, height=28, padding=0)
         self.close_button = ft.IconButton(icon=ft.Icons.CLOSE_ROUNDED, icon_color=app.SOFT_TEXT, icon_size=18, tooltip="Close", on_click=self.unselect, width=34, height=28, padding=0)
-        self.typing_row = ft.Column([ft.Row([self.where, self.more_button, self.close_button], spacing=2, height=28),
-                                     ft.Row([self.field, self.next_button, self.ok_button], spacing=8, vertical_alignment=ft.CrossAxisAlignment.END)], spacing=2, tight=True)
         self.quiet_row = ft.Row([], spacing=4, alignment=ft.MainAxisAlignment.SPACE_BETWEEN, height=40)
         self.bar = app.card(self.quiet_row, border_radius=16, padding=ft.Padding(left=10, right=8, top=5, bottom=7))
         self.tabs = ft.Row([], spacing=6, scroll=ft.ScrollMode.HIDDEN, height=38)
+        self.file_probe = self._probe()
+
+    @property
+    def low(self):
+        """The phone lies on its side: little height, so the bar and the names of the sheets share one line."""
+        return (self.app.page.height or 800) < 500
+
+    def on_turn(self):
+        """The phone was turned: lay the page out again for its new shape."""
+        if self.doc is not None and self.low != self.was_low:
+            self.build()
+            self.app.refresh(self.file_body)
+
+    def _typing_row(self):
+        self.where.expand = not self.low
+        if self.low:
+            return ft.Row([ft.Container(self.where, width=150), self.field, self.next_button, self.ok_button, self.more_button, self.close_button], spacing=6,
+                          vertical_alignment=ft.CrossAxisAlignment.CENTER)
+        return ft.Column([ft.Row([self.where, self.more_button, self.close_button], spacing=2, height=28),
+                          ft.Row([self.field, self.next_button, self.ok_button], spacing=8, vertical_alignment=ft.CrossAxisAlignment.END)], spacing=2, tight=True)
 
     def paint_bar(self):
         app, doc = self.app, self.doc
@@ -403,7 +450,10 @@ class OfficePages:
                 return ft.TextButton(content=ft.Row([ft.Icon(icon, color=app.GOLD, size=18), ft.Text(text, color=app.GOLD, size=13, weight=ft.FontWeight.BOLD)], spacing=5, tight=True),
                                      on_click=handler, style=ft.ButtonStyle(padding=ft.Padding(left=8, right=8, top=0, bottom=0)))
             hint = "Tap a cell to read or change it" if self.kind == "table" else "Tap the words you want to change"
-            self.quiet_row.controls = [ft.Text(hint, size=12, color=app.SOFT_TEXT, expand=True, max_lines=2)] + (
+            tabs = self.low and self.kind == "table" and len(doc.shown) > 1
+            if tabs:
+                self._paint_tabs()
+            self.quiet_row.controls = [ft.Container(self.tabs, expand=True) if tabs else ft.Text(hint, size=12, color=app.SOFT_TEXT, expand=True, max_lines=2)] + (
                 [small(ft.Icons.ADD_ROUNDED, "New row", self.new_row)] if self.kind == "table" else []) + [small(ft.Icons.SEARCH_ROUNDED, "Find", self.find)]
             self.bar.content = self.quiet_row
             return
@@ -420,14 +470,13 @@ class OfficePages:
             if cell is not None and cell.formula:
                 words[0] += " = " + (doc.text(r, c) or "nothing")
             self.where.value = "  ·  ".join(words)
-            self.next_button.visible = True
             long = "\n" in self.before or len(self.before) > 34
         else:
-            self.where.value = "Your changes keep the look of the words"
-            self.next_button.visible = False
+            self.where.value = "Enter starts a new line" if not self.before else "Your changes keep the look of the words"
             long = True
-        self.field.multiline, self.field.min_lines, self.field.max_lines = long, 1, (7 if self.kind == "paper" else 4) if long else 1
-        self.bar.content = self.typing_row
+        self.next_button.content.icon = ft.Icons.ARROW_FORWARD_ROUNDED if self.kind == "table" else ft.Icons.KEYBOARD_RETURN_ROUNDED
+        self.field.multiline, self.field.min_lines, self.field.max_lines = long, 1, (3 if self.low else 7 if self.kind == "paper" else 4) if long else 1
+        self.bar.content = self._typing_row()
 
     async def unselect(self, e=None):
         """Closes the box; what was typed is kept."""
@@ -449,6 +498,9 @@ class OfficePages:
     async def save_and_next(self, e=None):
         """Keeps what was typed and goes to the next cell you can fill in: to the right, then to the next row."""
         if self.sel is None or not await self.commit():
+            return
+        if self.kind == "paper":
+            await self.next_line()
             return
         r, c = self.sel
         doc, g = self.doc, self.doc.grid()
@@ -474,6 +526,34 @@ class OfficePages:
         except Exception:
             pass
 
+    async def next_line(self, at=None):
+        """A new line under the words you are at (or an empty one that is there already)."""
+        doc = self.doc
+        part, n = at or self.sel
+        paras, spot = doc.paras[part], {}
+        if n + 1 < len(paras) and not paras[n + 1].text and not paras[n + 1].pictures and paras[n + 1].home == paras[n].home:
+            spot["at"] = paras[n + 1]
+        else:
+            def work():
+                spot["at"] = doc.add_below(doc.paras[part][n], "")
+            if await self.change(work) is None:
+                return
+        self.sel = (spot["at"].part, spot["at"].n)
+        self.before = self.field.value = spot["at"].text
+        self.build()
+        self._changed_look()
+        self.app.redraw()
+        await self._focus()
+
+    async def write_on(self, e=None):
+        """The button under a document: a new line at its end."""
+        if await self.commit():
+            paras = self.doc.paras[self.doc.body]
+            home = paras[0].home if paras else None
+            last = next((p for p in reversed(paras) if not p.nested and p.home == home), None)
+            if last is not None:
+                await self.next_line((last.part, last.n - 1) if not last.text and not last.pictures and last.n else (last.part, last.n))
+
     async def commit(self):
         """Puts what was typed into the file. False when it could not be done."""
         if self.sel is None or (self.field.value or "") == self.before:
@@ -483,15 +563,23 @@ class OfficePages:
             r, c = self.sel
             done = await self.change(lambda: self.doc.put(r, c, text))
         else:
-            part, n = self.sel
-            done = await self.change(lambda: self.doc.put(self.doc.paras[part][n], text))
+            (part, n), count, goes_on = self.sel, len(self.doc.paras[self.sel[0]]), {}
+
+            def write():
+                goes_on["at"] = self.doc.write(self.doc.paras[part][n], text)
+            done = await self.change(write)
         if done is None:
             return False
         if self.kind == "table":
             self.before = self.field.value = self.doc.typed(*self.sel)
             self.repaint({r for s, r, _c in self.doc.log if s == self.doc.current} | {self.sel[0]})
+        elif len(self.doc.paras[part]) != count:  # new lines became paragraphs
+            self.sel = (part, goes_on["at"].n)
+            self.before = self.field.value = goes_on["at"].text
+            self.build()
+            self.app.refresh(self.file_body)
         else:
-            self.before = text
+            self.before = self.field.value = goes_on["at"].text
             self._paint_para(self.sel)
         self._changed_look()
         if done:
@@ -516,6 +604,12 @@ class OfficePages:
         if self.saver is None or self.saver.done():
             self.saver = asyncio.create_task(self._save_soon())
         return out if out is not None else ""
+
+    async def leave(self):
+        """Another page is opened, or the app goes out of sight: what was typed is kept, also without the ✓."""
+        if self.doc is not None:
+            await self.commit()
+            await self.flush()
 
     async def _save_soon(self):
         await asyncio.sleep(1.5)
@@ -612,9 +706,9 @@ class OfficePages:
         self._measure(frozen + rows)
         self.blocks = []
         letters = ft.GestureDetector(ft.Stack(
-            [ft.Container(left=0, top=0, width=self.total, height=HEAD_H, bgcolor=self.sheet["head"])]
-            + [ft.Text(office.col_name(c), left=x, top=6, width=w, text_align=ft.TextAlign.CENTER, size=12, color=self.sheet["head_ink"], weight=ft.FontWeight.BOLD)
-               for c, x, w in zip(self.cols, self.x, self.w)], width=self.total, height=HEAD_H), on_tap_up=self._tap_letter)
+            [ft.Container(left=0, top=0, width=self.total, height=self.head_h, bgcolor=self.sheet["head"])]
+            + [ft.Text(office.col_name(c), left=x, top=(self.head_h - 17 * self.big) / 2, width=w, text_align=ft.TextAlign.CENTER, size=12, color=self.sheet["head_ink"], weight=ft.FontWeight.BOLD)
+               for c, x, w in zip(self.cols, self.x, self.w)], width=self.total, height=self.head_h), on_tap_up=self._tap_letter)
         items = [self._new_block(rows[i:i + BLOCK]) for i in range(0, len(rows), BLOCK)]
         if self.first:
             items.insert(0, self._more_rows("Show the rows above", self._earlier))
@@ -631,7 +725,7 @@ class OfficePages:
                 self.wide = most + 24
                 self.build()
                 app.redraw()
-            top[0] = ft.Row([letters, ft.TextButton(content=ft.Text(f"{more_cols} more", size=12, color=self.sheet["head_ink"]), on_click=wider, height=HEAD_H)], spacing=0, tight=True)
+            top[0] = ft.Row([letters, ft.TextButton(content=ft.Text(f"{more_cols} more", size=12, color=self.sheet["head_ink"]), on_click=wider, height=self.head_h)], spacing=0, tight=True)
         width = self.total + (90 if more_cols > 0 else 0)
         self.sideways = ft.Row([ft.Container(ft.Column(top + [self.rows_list], spacing=0, expand=True), width=width)], scroll=ft.ScrollMode.AUTO, expand=True,
                                vertical_alignment=ft.CrossAxisAlignment.STRETCH, spacing=0)
@@ -658,10 +752,10 @@ class OfficePages:
                 is_text = isinstance(cell.value, str) and not doc.is_number(r, c)
                 if is_text and c in g.widths:
                     continue
-                size = text_width(doc.text(r, c)[:60], doc.look(r, c).bold) + 16
-                need[c] = max(need.get(c, 0), min(size, 170 if is_text else 230))
-        self.w = [round(min(max(g.widths.get(c, 0) * 7 + 6, need.get(c, 0), 58 if c in g.widths or c in need else 72), 250)) for c in self.cols]
-        self.x, at = [], NUM_W
+                size = text_width(doc.text(r, c)[:60], doc.look(r, c).bold) * self.big + 16
+                need[c] = max(need.get(c, 0), min(size, (170 if is_text else 230) * self.big))
+        self.w = [round(min(max((g.widths.get(c, 0) * 7 + 6) * self.big, need.get(c, 0), 58 if c in g.widths or c in need else 72), 250 * self.big)) for c in self.cols]
+        self.x, at = [], self.num_w
         for w in self.w:
             self.x.append(at)
             at += w
@@ -669,7 +763,7 @@ class OfficePages:
 
     def _new_block(self, rows):
         block = {"rows": rows}
-        block["stack"] = ft.Stack(self._draw(rows), width=self.total, height=len(rows) * ROW_H)
+        block["stack"] = ft.Stack(self._draw(rows), width=self.total, height=len(rows) * self.row_h)
 
         async def tapped(e):
             await self._tap(block, e)
@@ -694,20 +788,20 @@ class OfficePages:
     def _draw(self, rows):
         """Everything in a few rows of the sheet: lines, colours, words, and the gold frame."""
         doc, g, look = self.doc, self.grid, self.sheet
-        height, line = len(rows) * ROW_H, ft.Paint(color=look["line"], stroke_width=1, style=ft.PaintingStyle.STROKE)
+        height, line = len(rows) * self.row_h, ft.Paint(color=look["line"], stroke_width=1, style=ft.PaintingStyle.STROKE)
         path = []
         for x, w in zip(self.x, self.w):
             path += [cv.Path.MoveTo(x + w - 0.5, 0), cv.Path.LineTo(x + w - 0.5, height)]
         for k in range(1, len(rows) + 1):
-            path += [cv.Path.MoveTo(NUM_W, k * ROW_H - 0.5), cv.Path.LineTo(self.total, k * ROW_H - 0.5)]
-        kids = [ft.Container(left=0, top=0, width=NUM_W, height=height, bgcolor=look["head"]), cv.Canvas([cv.Path(path, line)], left=0, top=0, width=self.total, height=height)]
+            path += [cv.Path.MoveTo(self.num_w, k * self.row_h - 0.5), cv.Path.LineTo(self.total, k * self.row_h - 0.5)]
+        kids = [ft.Container(left=0, top=0, width=self.num_w, height=height, bgcolor=look["head"]), cv.Canvas([cv.Path(path, line)], left=0, top=0, width=self.total, height=height)]
         done = set()
         for k, r in enumerate(rows):
-            y = k * ROW_H
-            kids.append(ft.Text(str(r), left=0, top=y + 10, width=NUM_W - 6, text_align=ft.TextAlign.RIGHT, size=11, color=look["head_ink"]))
+            y = k * self.row_h
+            kids.append(ft.Text(str(r), left=0, top=y + (self.row_h - 15 * self.big) / 2, width=self.num_w - 6, text_align=ft.TextAlign.RIGHT, size=11, color=look["head_ink"]))
             row = g.rows.get(r, {})
             for j, c in enumerate(self.cols):
-                x, w, tall = self.x[j], self.w[j], ROW_H
+                x, w, tall = self.x[j], self.w[j], self.row_h
                 area = self.merge_at.get((r, c))
                 if area:
                     if area in done:
@@ -715,7 +809,7 @@ class OfficePages:
                     done.add(area)
                     r0, c0 = area[:2]
                     w = sum(self.w[i] for i, cc in enumerate(self.cols) if c <= cc <= area[3])
-                    tall = ROW_H * sum(1 for rr in rows[k:] if rr <= area[2])
+                    tall = self.row_h * sum(1 for rr in rows[k:] if rr <= area[2])
                     cell = g.cell(r0, c0) if r == r0 or k == 0 else None
                     r1, c1 = r0, c0
                 else:
@@ -733,14 +827,14 @@ class OfficePages:
                 number = type(cell.value) is float or doc.is_number(r1, c1)
                 side = style.align if style.align in ("left", "center", "right") else ("right" if number else "center" if isinstance(cell.value, (bool, office.Err)) else "left")
                 if side == "left" and not area and not number:  # long words run on over empty cells, as in Excel
-                    need, i = text_width(words, style.bold) + 14, j + 1
+                    need, i = text_width(words, style.bold) * self.big + 14, j + 1
                     while w < need and i < len(self.cols):
                         beside = row.get(self.cols[i])
                         if (r, self.cols[i]) in self.merge_at or beside is not None and (beside.value is not None or beside.formula or doc.look(r, self.cols[i]).fill):
                             break
                         w += self.w[i]
                         i += 1
-                kids.append(ft.Text(words, left=x + 6, top=y + (tall - ROW_H) / 2 + 9, width=max(10, w - 12), size=13, max_lines=1, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS,
+                kids.append(ft.Text(words, left=x + 6, top=y + (tall - 18 * self.big) / 2, width=max(10, w - 12), size=13, max_lines=1, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS,
                                     weight=ft.FontWeight.BOLD if style.bold else None, italic=style.italic or None,
                                     style=ft.TextStyle(decoration=ft.TextDecoration.LINE_THROUGH) if style.strike else None,
                                     color=readable(style.ink, paper, look["ink"]), text_align={"left": ft.TextAlign.LEFT, "right": ft.TextAlign.RIGHT, "center": ft.TextAlign.CENTER}[side]))
@@ -750,7 +844,7 @@ class OfficePages:
             spots = [k for k, rr in enumerate(rows) if area[0] <= rr <= area[2]]
             sides = [j for j, cc in enumerate(self.cols) if area[1] <= cc <= area[3]]
             if spots and sides:
-                kids.append(ft.Container(left=self.x[sides[0]] - 1, top=spots[0] * ROW_H - 1, width=sum(self.w[j] for j in sides) + 1, height=len(spots) * ROW_H + 1,
+                kids.append(ft.Container(left=self.x[sides[0]] - 1, top=spots[0] * self.row_h - 1, width=sum(self.w[j] for j in sides) + 1, height=len(spots) * self.row_h + 1,
                                          border=ft.Border.all(2.5, "#E0A800" if not self.night else self.app.GOLD), border_radius=3))
         return kids
 
@@ -788,8 +882,8 @@ class OfficePages:
 
     async def _tap(self, block, e):
         x, y = e.local_position.x, e.local_position.y
-        r = block["rows"][max(0, min(int(y // ROW_H), len(block["rows"]) - 1))]
-        if x < NUM_W:
+        r = block["rows"][max(0, min(int(y // self.row_h), len(block["rows"]) - 1))]
+        if x < self.num_w:
             self.row_menu(r)
             return
         c = self._column_at(x)
@@ -842,7 +936,7 @@ class OfficePages:
     async def _scroll_to(self, k, c):
         try:
             await asyncio.sleep(0.05)
-            await self.rows_list.scroll_to(offset=max(0, (k - 2) * ROW_H), duration=0)
+            await self.rows_list.scroll_to(offset=max(0, (k - 2) * self.row_h), duration=0)
             j = self.cols.index(c)
             if self.x[j] + self.w[j] > (self.app.page.width or 400) - 30:
                 await self.sideways.scroll_to(offset=max(0, self.x[j] - 90), duration=0)
@@ -962,6 +1056,8 @@ class OfficePages:
                 items.append(ft.Container(self._block_view(group[0]), bgcolor=self.sheet["paper"],
                                           padding=ft.Padding(left=14, right=14, top=14 if i == 0 else 0, bottom=0)))
         left = len(groups) - self.first - len(part)
+        if left <= 0 and not doc.slides:
+            items.append(self._paper_more("+ New line at the end", self.write_on))
         if left > 0:
             items.append(self._paper_more(f"Show more ({left:,} left)", self._later))
         elif self._left_out():
@@ -1020,7 +1116,7 @@ class OfficePages:
             extra.append(ft.Row([ft.Icon(ft.Icons.IMAGE_OUTLINED, size=16, color=look["head_ink"]),
                                  ft.Text("A picture stands here" if para.pictures == 1 else f"{para.pictures} pictures stand here", size=12, color=look["head_ink"], italic=True)], spacing=6, tight=True))
         side = {"center": ft.TextAlign.CENTER, "right": ft.TextAlign.RIGHT, "end": ft.TextAlign.RIGHT, "both": ft.TextAlign.LEFT}.get(para.align, ft.TextAlign.LEFT)
-        text = ft.Text(spans=spans, size=14.5, color=look["ink"], text_align=side, style=ft.TextStyle(height=1.35)) if spans else (ft.Container(height=0 if extra else 13))
+        text = ft.Text(spans=spans, size=14.5, color=look["ink"], text_align=side, style=ft.TextStyle(height=1.35)) if spans else (ft.Container(height=0 if extra else 18))
         label = para.label or ("•" if para.bullet and spans and not para.title else "")
         depth = int(para.num[1] or 0) if para.label and para.num else para.level if doc.slides else 0
         if label:
@@ -1042,9 +1138,12 @@ class OfficePages:
     async def select_para(self, para, focus=False):
         key, old = (para.part, para.n), self.sel
         if old != key:
+            count = len(self.doc.paras[key[0]])
             if not await self.commit():
                 return
-            self.sel = key
+            if old and old[0] == key[0] and old[1] < key[1]:
+                key = (key[0], key[1] + len(self.doc.paras[key[0]]) - count)  # new lines were typed above it
+            old, self.sel = self.sel, key
             self.before = self.field.value = self.doc.paras[key[0]][key[1]].text
             self._show_choice(old, key)
             self.paint_bar()
@@ -1084,20 +1183,8 @@ class OfficePages:
         para = doc.paras[part][n]
 
         async def below(ev):
-            if not await self.commit():
-                return
-            spot = {}
-
-            def work():
-                spot["p"] = doc.add_below(doc.paras[part][n], "")
-            if await self.change(work) is None:
-                return
-            self.sel = (spot["p"].part, spot["p"].n)
-            self.before = self.field.value = ""
-            self.build()
-            self._changed_look()
-            app.redraw()
-            await self._focus()
+            if await self.commit():
+                await self.next_line()
 
         async def remove(ev):
             self.field.value = self.before
@@ -1146,8 +1233,9 @@ class OfficePages:
             entry["changed"] = ""
             entry["size"] = os.path.getsize(self.path(entry))
             await self.update_entry(entry)
-            self.unsaved = False
+            self.unsaved, self.sel = False, None
             await self.open_entry(entry)
+            self._changed_look()
             app.redraw()
         app.show_dialog(ft.AlertDialog(modal=True, bgcolor="#FFFFFF", title=ft.Text("Undo all your changes?", color=app.PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                                        content=ft.Text("The file goes back to how it was when you opened it for the first time.", color=app.DARK_TEXT),

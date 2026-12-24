@@ -1007,6 +1007,8 @@ CARD_BG = ft.Colors.with_opacity(0.78, "#190A2C")
 NIGHT_CARD = ft.Colors.with_opacity(0.74, "#05030D")   # at night the cards are black glass with a neon edge
 NIGHT_EDGE = ft.Colors.with_opacity(0.55, "#8E6BFF")
 LINE = ft.Colors.with_opacity(0.13, ft.Colors.WHITE)
+# Words that stand directly on the background picture get a soft dark edge, so a bright cloud never hides them.
+ON_SKY = ft.TextStyle(shadow=[ft.BoxShadow(blur_radius=3, color=ft.Colors.with_opacity(0.9, "#000000")), ft.BoxShadow(blur_radius=9, color=ft.Colors.with_opacity(0.75, "#000000"))])
 SNACK_MARGIN = ft.Margin.only(bottom=150, left=12, right=12)  # floats just above the bottom bar
 
 
@@ -2009,7 +2011,7 @@ async def build_ui(page: ft.Page):
                                       style=ft.ButtonStyle(side=ft.BorderSide(1, ft.Colors.with_opacity(0.4, ft.Colors.WHITE)))),
                 ], spacing=14, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), padding=16, border_radius=20),
                 ft.Text("Some companies pay staff their housing allowance for the year in one go. This works out how much that is. "
-                        "Confirm the rate with your HR.", color=SOFT_TEXT, size=12, text_align=ft.TextAlign.CENTER),
+                        "Confirm the rate with your HR.", color="#F1EAFB", size=12, text_align=ft.TextAlign.CENTER, style=ON_SKY),
             ],
             spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         )
@@ -4874,7 +4876,7 @@ async def build_ui(page: ft.Page):
 
         # -------------------- SEARCH: every month at once --------------------
         search_state = {"words": "", "kind": "", "category": "", "shown": 40, "run": 0}
-        search_summary = ft.Text("", size=13, color=SOFT_TEXT)
+        search_summary = ft.Text("", size=13, color="#F1EAFB", style=ON_SKY)
         search_results = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         search_chips = ft.Row([], spacing=8, scroll=ft.ScrollMode.HIDDEN)
 
@@ -7798,7 +7800,7 @@ async def build_ui(page: ft.Page):
                     line(ft.Icons.SPACE_DASHBOARD_ROUNDED, "#8E24AA", "The menu is now at the bottom", "Home, Money, Ajo and Tools"),
                     line(ft.Icons.ADD_CIRCLE_ROUNDED, "#EF6C00", "Tap + to add income or an expense", "From any page"),
                     line(ft.Icons.GRID_VIEW_ROUNDED, "#1E88E5", "Look in Tools", "Salary, Housing upfront, Backup and Settings are there"),
-                    line(ft.Icons.AUTO_AWESOME_ROUNDED, "#2E8B57", "New for you", "Safe to spend, debts, search, Excel files, your year in one picture, weekly Ajo and WhatsApp reminders"),
+                    line(ft.Icons.AUTO_AWESOME_ROUNDED, "#2E8B57", "New for you", "Safe to spend, debts that mark themselves paid, Office files, search, your year in one picture, weekly Ajo and WhatsApp reminders"),
                     *([line(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#C62828", "Reminders ring with the app closed", "Try one in Settings. You can open the app with your fingerprint too")]
                       if alarms["phone"] is not None else []),
                     ft.Text("All your records are still here.", color=DARK_TEXT, size=13, weight=ft.FontWeight.BOLD),
@@ -9883,7 +9885,7 @@ async def build_ui(page: ft.Page):
                     nav_row(ft.Icons.STAR_ROUNDED, "#FFD54F", "Rate the app", "It takes a minute and helps a lot", rate_app),
                     nav_row(ft.Icons.PRIVACY_TIP_ROUNDED, "#90A4AE", "Privacy policy", on_click=open_privacy),
                     *([nav_row(ft.Icons.BUG_REPORT_ROUNDED, "#FF8A80", "Copy problem details", "Something failed. Send this to the developer", copy_problems)] if problem_log else []),
-                    ft.Text(f"Naira Finance Hub {APP_VERSION}" + (f" (personal build {BUILD})".replace(" )", ")") if is_personal_build() else ""), size=11, color=SOFT_TEXT, text_align=ft.TextAlign.CENTER),
+                    ft.Text(f"Naira Finance Hub {APP_VERSION}" + (f" (personal build {BUILD})".replace(" )", ")") if is_personal_build() else ""), size=11, color="#F1EAFB", text_align=ft.TextAlign.CENTER, style=ON_SKY),
                 ], spacing=8),
             ]
 
@@ -10264,18 +10266,51 @@ async def build_ui(page: ft.Page):
             if office_ui["it"] is None:
                 office_page = await asyncio.to_thread(__import__, "office_page")
                 office_ui["it"] = office_ui["it"] or office_page.OfficePages(SimpleNamespace(
-                    page=page, prefs=prefs, list_body=office_body, file_body=office_file_body, top_bar=top_bar, is_dark=lambda: dark_mode_state["value"],
+                    page=page, prefs=prefs, list_body=office_body, file_body=office_file_body, top_bar=top_bar, is_dark=lambda: dark_mode_state["value"], page_name=lambda: page_now["name"],
                     pick_files=picker_pick_files, save_file=picker_save_file, share_file=share_file, copy_to_clipboard=copy_to_clipboard, read_clipboard=read_clipboard,
                     open_page=open_page, refresh_open_page=refresh_open_page, paint_top_bar=paint_top_bar, remember_problem=remember_problem,
                     show_dialog=show_dialog, show_menu_dialog=show_menu_dialog, make_option_row=make_option_row, snack=snack, redraw=redraw, refresh=_refresh,
                     panel=panel, panel_title=panel_title, nav_row=nav_row, round_button=round_button, gold_button=gold_button, dlg_field=dlg_field, page_field=page_field,
-                    card=card, card_colour=card_colour, GOLD=GOLD, INK=INK, SOFT_TEXT=SOFT_TEXT, PURPLE_TEXT=PURPLE_TEXT, DARK_TEXT=DARK_TEXT))
+                    card=card, card_colour=card_colour, GOLD=GOLD, INK=INK, SOFT_TEXT=SOFT_TEXT, PURPLE_TEXT=PURPLE_TEXT, DARK_TEXT=DARK_TEXT, ON_SKY=ON_SKY))
             return office_ui["it"]
 
         def gold_button(text, icon, handler):
             return ft.Container(ft.Row([ft.Icon(icon, color=INK, size=20), ft.Text(text, color=INK, size=15, weight=ft.FontWeight.BOLD)],
                                        spacing=8, alignment=ft.MainAxisAlignment.CENTER),
                                 height=48, border_radius=24, bgcolor=GOLD, on_click=handler, ink=True)
+
+        async def open_waiting_file():
+            """A file that another app handed over ("Open with Naira Finance Hub", see OpenFileActivity.kt).
+            Returns True when there was one."""
+            base, package = os.getenv("FLET_APP_STORAGE_DATA") or "", current_package_name()
+            if package not in base:
+                return False
+            folder = os.path.join(base[:base.index(package) + len(package)], "files", "office_open")
+
+            def take():
+                names = [n for n in os.listdir(folder) if n != "part"] if os.path.isdir(folder) else []
+                if not names:
+                    return None
+                with open(os.path.join(folder, names[0]), "rb") as f:
+                    data = f.read()
+                for n in names:
+                    os.remove(os.path.join(folder, n))
+                return names[0], data
+            try:
+                found = await asyncio.to_thread(take)
+                if not found:
+                    return False
+                name, data = found
+                pages = await office()
+                if name == "failed":
+                    remember_problem("File from another app", details=data.decode("utf-8", "replace"))
+                    pages.explain("This file could not be read", "Save it to your phone first, then open it here: Tools, Office files, Open a file.")
+                else:
+                    await pages.take_in(data, name)
+                return True
+            except Exception as ex:
+                remember_problem("File from another app", ex)
+                return False
 
         async def refresh_office_ui():
             await (await office()).refresh_list()
@@ -10308,8 +10343,8 @@ async def build_ui(page: ft.Page):
             return ft.Container(ft.Icon(icon, color=colour, size=20), width=40, height=40, border_radius=20, alignment=ft.Alignment(0, 0),
                                 bgcolor=ft.Colors.with_opacity(0.38, ft.Colors.BLACK), on_click=handler, ink=True, tooltip=tip)
 
-        top_title = ft.Text("", size=19, weight=ft.FontWeight.W_800, color="white", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
-        top_sub = ft.Text("", size=12, color="#EADFF6", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+        top_title = ft.Text("", size=19, weight=ft.FontWeight.W_800, color="white", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, expand=True, expand_loose=True, style=ON_SKY)
+        top_sub = ft.Text("", size=12, color="#EADFF6", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, style=ON_SKY)
         top_sub_arrow = ft.Icon(ft.Icons.ARROW_DROP_DOWN, color=GOLD, size=18, visible=False)
         top_text = ft.Container(
             ft.Column([ft.Row([top_sub, top_sub_arrow], spacing=0, tight=True), ft.Row([top_title, wave_hand], spacing=6, tight=True)], spacing=0, tight=True),
@@ -10454,7 +10489,8 @@ async def build_ui(page: ft.Page):
             during the Ajo draw. (The advert stays loaded; it is only out of sight.)"""
             _top, phone_buttons, _typing = screen_space()
             ad_strip.height = AD_HEIGHT if ad_state["room"] else 1
-            hide = screen_state["typing"] or lock_state["locked"] or ajo_draw_overlay_container.visible
+            hide = (screen_state["typing"] or lock_state["locked"] or ajo_draw_overlay_container.visible
+                    or page_now["name"] == "Office file" and (page.height or 800) < 500)  # a sheet on a phone that lies on its side
             bottom_holder.height = 0 if hide else NAV_HEIGHT + (AD_HEIGHT if ad_state["room"] else 0) + phone_buttons
             night = dark_mode_state["value"]
             ad_strip.bgcolor = "#020108" if night else "#0B0414"
@@ -10495,6 +10531,8 @@ async def build_ui(page: ft.Page):
             fit_screen()
             if page_now["name"] == "Office file" and office_ui["it"] is not None:
                 office_ui["it"].on_keyboard(opened)
+                if turned:
+                    office_ui["it"].on_turn()
             if galaxy_now["anim"] is not None and abs(galaxy_now["anim"]["size"][0] - (page.width or 0)) > 60:
                 paint_background()  # turned: the stars need the new shape of the screen
                 _refresh(background_layer)
@@ -10552,6 +10590,8 @@ async def build_ui(page: ft.Page):
             if name == before:
                 await refresh_open_page()
                 return
+            if before == "Office file" and office_ui["it"] is not None:
+                await office_ui["it"].leave()
             if name == "Home":
                 trail.clear()
             elif not going_back:
@@ -10570,6 +10610,7 @@ async def build_ui(page: ft.Page):
             if page_now["name"] != name:
                 return  # another page was tapped meanwhile
             mount_page()
+            place_bottom()
             set_back_button()
             redraw()
             retry_ad_if_needed()
@@ -10674,6 +10715,7 @@ async def build_ui(page: ft.Page):
                     await asyncio.to_thread(native_vibrate, 0)  # gets ready for the first tap
                 except Exception:
                     pass
+            file_opened = await open_waiting_file()
             await asyncio.sleep(1.7)
             if build_gen["n"] != my_gen:
                 return
@@ -10686,7 +10728,8 @@ async def build_ui(page: ft.Page):
             asyncio.create_task(todo_reminder_loop())
             if alerts_on:
                 asyncio.create_task(capture_loop())
-            await opening_popups()
+            if not file_opened:
+                await opening_popups()
             try:
                 paid = await settle_debts()  # money that was already in Money, for a debt written down before
                 if paid:
@@ -10769,7 +10812,7 @@ async def build_ui(page: ft.Page):
                 if lock_state["hidden_at"] is None:
                     lock_state["hidden_at"] = time.time()
                 if office_ui["it"] is not None:
-                    asyncio.create_task(office_ui["it"].flush())
+                    asyncio.create_task(office_ui["it"].leave())
                 if draw_sound["music_playing"]:
                     draw_sound["resume_after"] = True
                     try:
@@ -10784,6 +10827,7 @@ async def build_ui(page: ft.Page):
                     lock_app()  # away for over a minute: ask for the PIN again (if one is set)
                 if not app_active["value"]:
                     app_active["value"] = True
+                    asyncio.create_task(open_waiting_file())
                     running = resume_state["task"]
                     if running is None or running.done():
                         resume_state["task"] = asyncio.create_task(_catch_up_after_resume(time.time() - hidden_at if hidden_at else 0))
