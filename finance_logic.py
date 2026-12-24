@@ -502,7 +502,7 @@ def ajo_member(group, name):
             else:
                 out["paid"] += 1
                 out["late"] += any(q.get("member") == name for q in h.get("paid_late") or [])
-    if current <= len(order) and number != current:
+    if number and current <= len(order) and number != current:
         out["now"] = bool((group.get("payments") or {}).get(str(current), {}).get(name))
     return out
 
@@ -852,7 +852,7 @@ def ajo_follow_money(groups, entries, now, details=None, taken=(), me=""):
         return done, changed
     since = min(str(g["round_since"]) for g in mine)
     seen = set(taken) | {r.get("entry") for g in mine for r in g.get("by_money") or []}
-    fresh = [e for e in entries or [] if isinstance(e, dict) and e.get("type") == "income" and _entry_time(e) >= since and entry_key(e) not in seen]
+    fresh = [e for e in entries or [] if isinstance(e, dict) and e.get("type") == "income" and str(e.get("date") or "") >= since[:10] and _entry_time(e) >= since and entry_key(e) not in seen]
     mine_too = _words(me)
 
     def candidates(entry, text, amount):

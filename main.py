@@ -4784,7 +4784,10 @@ async def build_ui(page: ft.Page):
             except Exception as ex:
                 remember_problem("Debts and Money", ex)
                 paid = []
-            ticked = await settle_ajo()
+            try:
+                ticked = await settle_ajo()
+            except Exception:  # (an entry that is added while the app is still being built)
+                ticked = []
             await refresh_open_page()
             if paid:
                 asyncio.create_task(say_paid(paid))
@@ -5982,7 +5985,11 @@ async def build_ui(page: ft.Page):
             if group is None or not group.get("is_admin", True):
                 return False
             before = json.dumps(group)
-            if change(group) is False or not await save_ajo_groups(groups):
+            if change(group) is False:
+                await refresh_ajo_ui()
+                snack("The group has changed in the meantime. Please look again.", color="#8E24AA", seconds=4)
+                return False
+            if not await save_ajo_groups(groups):
                 return False
             await refresh_ajo_ui()
             offer_group_undo(say, gid, before, group_fingerprint(group))
@@ -6217,8 +6224,12 @@ async def build_ui(page: ft.Page):
             ajo_now.update(name=active_group["name"], admin=is_admin, exists=True)
             paint_top_bar()
 
+            planets = logic.ajo_planets(active_group)
+
             def planet_of(name, size=28, **more):
-                return planet_pic(logic.ajo_planets(active_group).get(name, 0), size, **more)
+                if name not in planets:  # somebody was added just now
+                    planets.update(logic.ajo_planets(active_group))
+                return planet_pic(planets.get(name, 0), size, **more)
 
             if not active_group.get("order"):
                 members_col = ft.Column([], spacing=6)
@@ -6644,9 +6655,9 @@ async def build_ui(page: ft.Page):
                     plan, labels = plan_rounds(due_date, len(names))
                     shorts = [logic.ajo_round_label(plan, i, short=True) for i in range(len(names))]
                     when = datetime.datetime.now().strftime("%d %b %Y, %I:%M %p").lstrip("0").replace(", 0", ", ")
-                    show, planets = await draw_show(), logic.ajo_planets(active_group, names)
+                    show, theirs = await draw_show(), logic.ajo_planets(active_group, names)
                     try:
-                        order = await show.live(active_group.get("name", "Ajo"), f"Live draw, {when}", names, labels, shorts, [planets[m] for m in names], every_pot(len(names)))
+                        order = await show.live(active_group.get("name", "Ajo"), f"Live draw, {when}", names, labels, shorts, [theirs[m] for m in names], every_pot(len(names)))
                     except Exception as ex:
                         remember_problem("Ajo draw", ex)
                         order = random.SystemRandom().sample(names, len(names))  # just as fair, without the show
@@ -6663,9 +6674,9 @@ async def build_ui(page: ft.Page):
                     plan, labels = plan_rounds(due_date, len(order))
                     shorts = [logic.ajo_round_label(plan, i, short=True) for i in range(len(order))]
                     await keep_order(order, plan)
-                    show, planets = await draw_show(), logic.ajo_planets(active_group, order)
+                    show, theirs = await draw_show(), logic.ajo_planets(active_group, order)
                     try:
-                        await show.agreed(active_group.get("name", "Ajo"), f"{len(order)} members", order, labels, shorts, [planets[m] for m in order])
+                        await show.agreed(active_group.get("name", "Ajo"), f"{len(order)} members", order, labels, shorts, [theirs[m] for m in order])
                     except Exception as ex:
                         remember_problem("Ajo order", ex)
                     await show_result(show, order, labels, shorts, "Agreed on " + datetime.datetime.now().strftime("%d %b %Y").lstrip("0"))
@@ -6736,7 +6747,7 @@ async def build_ui(page: ft.Page):
                             "later": (ft.Icons.EVENT_ROUNDED, "#1E88E5", f"Collects {naira(m['amount'])} in round {m['round']} of {count}" + (f", {label}" if label else "")),
                             "collected": (ft.Icons.EMOJI_EVENTS_ROUNDED, "#2E8B57", f"Collected {naira(m['amount'])} in round {m['round']}" + (f", on {fmt_day(m['date'])}" if fmt_day(m["date"]) else "")),
                             "skipped": (ft.Icons.SKIP_NEXT_ROUNDED, "#EF6C00", f"Round {m['round']} was skipped: has not collected yet")}[m["state"]]
-                    facts = [turn]
+                    facts = [turn] if m["round"] else [(ft.Icons.PERSON_OFF_ROUNDED, "#888888", "Is not in the group any more")]
                     if m["now"] is not None:
                         day = logic.ajo_seen_in_money(active_group, active_group.get("current_round", 1)).get(name)
                         facts.append((ft.Icons.CHECK_CIRCLE_ROUNDED, "#2E8B57", "Has paid for this round" + (f", seen in Money on {fmt_day(day)}" if day else "")) if m["now"]
@@ -6782,14 +6793,14 @@ async def build_ui(page: ft.Page):
                             actions=[ft.TextButton("Cancel", on_click=lambda ev2: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)), ft.TextButton("Save", on_click=save, style=ft.ButtonStyle(color="#2E8B57"))]))
                         redraw()
 
-                    rows = [choice_row(ft.Icons.IOS_SHARE_ROUNDED, "#8E24AA", "Share this card", "", share)]
+                    rows = [choice_row(ft.Icons.IOS_SHARE_ROUNDED, "#8E24AA", "Share this card", "", share)] if m["round"] else []
                     if m["now"] is False or m["owes"]:
                         rows.append(choice_row(ft.Icons.SEND_ROUNDED, "#2E8B57", "Remind on WhatsApp", "", remind))
-                    if is_admin:
+                    if is_admin and m["round"]:
                         rows.append(choice_row(ft.Icons.EDIT_ROUNDED, "#1E88E5", "Change the name", "", rename))
                     show_dialog(ft.AlertDialog(
                         scrollable=True, modal=True, bgcolor="#FFFFFF",
-                        title=ft.Row([crowned_planet(logic.ajo_planets(active_group).get(name, 0), 64) if m["state"] == "now" else planet_of(name, 64),
+                        title=ft.Row([crowned_planet(planets.get(name, 0), 64) if m["state"] == "now" else planet_of(name, 64),
                                       ft.Text(name, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=22, expand=True, max_lines=3, overflow=ft.TextOverflow.ELLIPSIS)], spacing=14),
                         content=ft.Container(ft.Column([ft.Row([ft.Icon(i, color=c, size=20), ft.Text(t, color=DARK_TEXT, size=14, expand=True)], spacing=10) for i, c, t in facts]
                                                        + [ft.Container(height=2)] + rows, spacing=9, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), width=300),
@@ -6927,7 +6938,8 @@ async def build_ui(page: ft.Page):
 
             def collected_card():
                 """Who has had their turn, and how much they got."""
-                rows = [over_row(h, round_words(h), ft.Text(naira(h.get("amount")), color=GOLD, size=14, weight=ft.FontWeight.BOLD)) for h in collected_rounds]
+                rows = [over_row(h, round_words(h) + (f"  ·  {len(h['unpaid'])} still owe{'s' if len(h['unpaid']) == 1 else ''}" if h.get("unpaid") else ""), ft.Text(naira(h.get("amount")), color=GOLD, size=14, weight=ft.FontWeight.BOLD))
+                        for h in collected_rounds]
                 head = [ft.Text(f"Already collected ({len(rows)})", color="white", weight=ft.FontWeight.BOLD, size=15)]
                 if rows and is_admin:
                     head.append(ft.Text("Tap a name to correct something.", color=SOFT_TEXT, size=12))
@@ -6963,9 +6975,10 @@ async def build_ui(page: ft.Page):
                 async def skipped_collect_now(e):
                     """Everybody whose round was skipped gets one now, one after the other."""
                     def change(group):
-                        while logic.ajo_rounds_over(group)[1]:
-                            if not logic.ajo_collect_later(group, logic.ajo_rounds_over(group)[1][0]["round"]):
-                                break
+                        done = 0
+                        while logic.ajo_rounds_over(group)[1] and logic.ajo_collect_later(group, logic.ajo_rounds_over(group)[1][0]["round"]):
+                            done += 1
+                        return done > 0
                     await change_ajo_group(gid, change, f"The group goes on: {skipped_rounds[0].get('collector', '')} collects next.")
 
                 left_out = names_in_words([h.get("collector", "") for h in skipped_rounds], 4) if skipped_rounds else ""
@@ -7226,7 +7239,7 @@ async def build_ui(page: ft.Page):
             hero = [
                 ft.Row([ft.Text(f"Round {current_round} of {len(order)}", color=SOFT_TEXT, size=13, expand=True),
                         ft.Text(logic.ajo_round_label(active_group, current_round - 1), color=GOLD, size=13, weight=ft.FontWeight.BOLD)]),
-                ft.Row([ft.Container(crowned_planet(logic.ajo_planets(active_group)[collector], 60), on_click=member_window(collector)),
+                ft.Row([ft.Container(crowned_planet(planets.get(collector, 0), 60), on_click=member_window(collector)),
                         ft.Column([ft.Text(f"{collector} collects", color=GOLD, weight=ft.FontWeight.BOLD, size=17, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
                                    ft.Text(pot_text, color="white", weight=ft.FontWeight.W_800, size=fit_size(pot_text, (page.width or 400) - 2 * side_pad["v"] - 104, 35), max_lines=1)], spacing=0, tight=True, expand=True)],
                        spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER),
