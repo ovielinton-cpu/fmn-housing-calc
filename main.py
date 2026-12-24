@@ -996,7 +996,7 @@ def render_card_png(lines):
     return buf.getvalue()
 
 
-_GROUP_META_KEYS = ("updated_at", "last_shared_at", "last_sent_on", "is_admin", "planets")
+_GROUP_META_KEYS = ("updated_at", "last_shared_at", "last_sent_on", "is_admin", "planets", "by_money", "round_since")
 
 
 def group_fingerprint(group):
@@ -4777,9 +4777,12 @@ async def build_ui(page: ft.Page):
             except Exception as ex:
                 remember_problem("Debts and Money", ex)
                 paid = []
+            ticked = await settle_ajo()
             await refresh_open_page()
             if paid:
                 asyncio.create_task(say_paid(paid))
+            if ticked:
+                asyncio.create_task(say_ticked(ticked))
 
         async def step_month(step):
             total = current_view_date["year"] * 12 + current_view_date["month"] - 1 + step
@@ -5774,6 +5777,8 @@ async def build_ui(page: ft.Page):
             for g in give_planets(groups):
                 if not isinstance(g, dict) or not g.get("is_admin", True):
                     continue
+                if g.get("order") and not g.get("round_since"):
+                    g["round_since"] = now_iso[:16]  # a round begins: money from now on counts for it (logic.ajo_follow_money)
                 prev = old.get(g.get("id"))
                 if prev is None or group_fingerprint(prev) != group_fingerprint(g) or not g.get("updated_at"):
                     g["updated_at"] = now_iso
@@ -5950,12 +5955,16 @@ async def build_ui(page: ft.Page):
                 sent = now is not None and groups[now].get("last_shared_at") != old.get("last_shared_at")
                 if now is not None:
                     old.update({k: groups[now][k] for k in ("last_shared_at", "last_sent_on") if k in groups[now]})
+                    known = {r.get("entry") for r in old.get("by_money") or []}  # money that was seen stays seen: it must not tick anybody again
+                    old["by_money"] = (old.get("by_money") or []) + [dict(r, who=[]) for r in groups[now].get("by_money") or [] if r.get("entry") not in known]
                     groups[now] = old
                 if sent:  # the members have the newer state: this one has to count as newer again
                     await save_ajo_groups(groups)
                 else:
                     await prefs.set("ajo_groups", json.dumps(groups))
                 await refresh_ajo_ui()
+                if page_now["name"] != "Ajo Groups":
+                    await refresh_open_page()
                 snack("It is as it was before.", color="#2E8B57")
             undo_snack(say, undo)
 
@@ -6063,7 +6072,6 @@ async def build_ui(page: ft.Page):
             pdf.ln(4)
 
             order = group.get("order", [])
-            due_day = group.get("due_day", "")
 
             if order:
                 pdf.set_font(PF, "B", 12)
@@ -6072,7 +6080,8 @@ async def build_ui(page: ft.Page):
                 for i, name in enumerate(order):
                     safe_name = _san(name)
                     month_str = logic.ajo_round_label(group, i)
-                    due_str = f" (due by the {due_day})" if due_day and group.get("every", "month") == "month" else ""
+                    due = logic.ajo_due_date(group, i) if group.get("every", "month") == "month" else None
+                    due_str = f", due {due.day} {due.strftime('%b')}" if due else ""
                     pdf.cell(0, 6, f"{i + 1}. {safe_name} - {month_str}{due_str}", ln=True)
                 pdf.ln(4)
 
@@ -6603,9 +6612,12 @@ async def build_ui(page: ft.Page):
                     active_group["order"] = order
                     active_group.update(plan)
                     active_group["current_round"] = 1
-                    active_group["payments"] = {"1": {m: False for m in order if m != order[0]}}
                     active_group["history"] = []
                     active_group.pop("pending_due_date", None)
+                    active_group["payments"] = {}
+                    active_group.pop("paid_ahead", None)
+                    logic.ajo_forget_money(active_group)
+                    logic.ajo_start_round(active_group)
                     await save_ajo_groups(groups)
 
                 def every_pot(count):
@@ -6863,20 +6875,7 @@ async def build_ui(page: ft.Page):
 
             if current_round > len(order):
                 async def save_history(e):
-                    active_group.setdefault("past_cycles", []).append({
-                        "history": list(active_group.get("history", [])),
-                        "order": list(active_group.get("order", [])),
-                        "contribution_amount": active_group.get("contribution_amount", 0),
-                    })
-                    active_group["members"] = []
-                    active_group["order"] = []
-                    active_group["round_months"] = []
-                    active_group["current_round"] = 1
-                    active_group["payments"] = {}
-                    active_group["history"] = []
-                    active_group["contribution_amount"] = 0
-                    active_group.pop("due_day", None)
-                    active_group.pop("pending_due_date", None)
+                    logic.ajo_new_cycle(active_group)
                     await save_ajo_groups(groups)
                     await refresh_ajo_ui()
 
@@ -7047,15 +7046,19 @@ async def build_ui(page: ft.Page):
                 return _toggle
 
             out_of_turn = {h.get("round") for h in skipped_rounds}
+            in_money = logic.ajo_seen_in_money(active_group, current_round)
 
             def member_row(m, paid):
                 idx = order.index(m)
                 when = logic.ajo_round_label(active_group, idx, short=True)
                 state = "Collects " + when if idx >= current_round else ("Was skipped" if idx + 1 in out_of_turn else "Collected " + when)
+                if paid and m in in_money:
+                    day = fmt_day(in_money[m])[:-5]
+                    state = f"Paid {day}, seen in Money"
                 return ft.Container(
                     ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED if paid else ft.Icons.RADIO_BUTTON_UNCHECKED, color=MONEY_GREEN if paid else "#DDDDDD", size=26), planet_of(m, 30),
                             ft.Column([ft.Text(m, color="white", size=15, weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)]
-                                      + ([ft.Text(state, color=SOFT_TEXT, size=12)] if when or idx + 1 in out_of_turn else []), spacing=0, tight=True, expand=True)],
+                                      + ([ft.Text(state, color=SOFT_TEXT, size=12)] if when or idx + 1 in out_of_turn or m in in_money else []), spacing=0, tight=True, expand=True)],
                            spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
                     on_click=make_toggle_paid(m) if is_admin else None, ink=is_admin, border_radius=10,
                     padding=ft.Padding(left=2, right=2, top=5, bottom=5))
@@ -7183,7 +7186,7 @@ async def build_ui(page: ft.Page):
                 panel(([view_only_note()] if not is_admin else []) + hero, spacing=8),
                 panel([
                     ft.Row([ft.Text("Everyone has paid!" if everyone_paid else f"Yet to pay ({len(unpaid_rows)})", color=MONEY_GREEN if everyone_paid else MONEY_RED, weight=ft.FontWeight.BOLD, size=15, expand=True)] + tick_all),
-                    *([ft.Text("Tap a name when the money comes in.", color=SOFT_TEXT, size=12)] if is_admin and not everyone_paid else []),
+                    *([ft.Text("Tap a name when the money comes in. A payment in Money with the same name and amount ticks it for you.", color=SOFT_TEXT, size=12)] if is_admin and not everyone_paid else []),
                     *unpaid_rows,
                     *([wide_button("Remind them on WhatsApp", ft.Icons.SEND_ROUNDED, "#2E8B57", remind_on_whatsapp)] if not everyone_paid else []),
                 ], spacing=4 if unpaid_rows else 8),
@@ -7994,7 +7997,7 @@ async def build_ui(page: ft.Page):
                     line(ft.Icons.SPACE_DASHBOARD_ROUNDED, "#8E24AA", "The menu is now at the bottom", "Home, Money, Ajo and Tools"),
                     line(ft.Icons.ADD_CIRCLE_ROUNDED, "#EF6C00", "Tap + to add income or an expense", "From any page"),
                     line(ft.Icons.GRID_VIEW_ROUNDED, "#1E88E5", "Look in Tools", "Salary, Housing upfront, Backup and Settings are there"),
-                    line(ft.Icons.EMOJI_EVENTS_ROUNDED, "#EF6C00", "A new live draw for your Ajo", "Planets, music and a crown. Then send the group to WhatsApp, and members follow it in their own app"),
+                    line(ft.Icons.EMOJI_EVENTS_ROUNDED, "#EF6C00", "A new live draw for your Ajo", "Planets, music and a crown. Send the group to WhatsApp and members follow it in their own app. Money from a member ticks the name by itself"),
                     line(ft.Icons.AUTO_AWESOME_ROUNDED, "#2E8B57", "New for you", "Safe to spend, debts that mark themselves paid, PDF and Office files, search, your year in one picture, weekly Ajo and WhatsApp reminders"),
                     *([line(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#C62828", "Reminders ring with the app closed", "Try one in Settings. You can open the app with your fingerprint too")]
                       if alarms["phone"] is not None else []),
@@ -9572,6 +9575,42 @@ async def build_ui(page: ft.Page):
                 await asyncio.sleep(0.5)
                 snack(paid_words(paid) + f" The debt{'s are' if len(paid) > 1 else ' is'} marked as paid.", color="#2E8B57", seconds=5)
 
+        async def settle_ajo(fresh=None):
+            """Looks in Money for what members paid into the Ajo groups you run, and ticks them. fresh: entries that
+            came in just now, with the full text of their bank alert. Returns what was ticked."""
+            try:
+                if not any(g.get("is_admin", True) and g.get("order") for g in await load_ajo_groups()):
+                    return []
+                entries, debts = await load_transactions(), await load_debts()
+                if txn_read["failed"]:
+                    return []
+                taken = {p.get("entry") for d in debts for p in d.get("payments") or [] if p.get("entry")}
+                groups = await load_ajo_groups()  # only now: a tap on the Ajo page in the meantime must not get lost
+                before = {g["id"]: json.dumps(g) for g in groups}
+                ticked, changed = logic.ajo_follow_money(groups, entries, datetime.datetime.now().isoformat(timespec="minutes"),
+                                                         {logic.entry_key(t): t.get("_desc") or "" for t in fresh or []}, taken, saved_name_state["value"])
+                if changed and not await save_ajo_groups(groups):
+                    return []
+                now = {g["id"]: group_fingerprint(g) for g in groups}
+                for d in ticked:
+                    d["before"], d["after"] = before[d["id"]], now[d["id"]]
+                return ticked
+            except Exception as ex:
+                remember_problem("Ajo and Money", ex)
+                return []
+
+        def ticked_words(ticked):
+            """'Ese paid ₦50,000 into the Ajo “Ovie”.'"""
+            words = [f"{d['member']} paid {naira(d['amount'])} into the Ajo “{d['group']}”.".replace("\u2009", "") for d in ticked[:3]]
+            return " ".join(words) + (f" And {len(ticked) - 3} more." if len(ticked) > 3 else "")
+
+        async def say_ticked(ticked):
+            await asyncio.sleep(0.5)
+            if len({d["id"] for d in ticked}) == 1:
+                offer_group_undo(ticked_words(ticked), ticked[0]["id"], ticked[0]["before"], ticked[0]["after"])
+            else:
+                snack(ticked_words(ticked), color="#2E8B57", seconds=6)
+
         async def _settle_debts_for(fresh):
             """Bank alerts came in: tell which debts they paid."""
             try:
@@ -9579,11 +9618,17 @@ async def build_ui(page: ft.Page):
             except Exception as ex:
                 remember_problem("Debts and bank alerts", ex)
                 return
+            ticked = await settle_ajo(fresh)
             if paid:
                 words = paid_words(paid)
                 native_notify("Debt paid ✓", words, notif_id=zlib.crc32(("debtpaid" + words).encode("utf-8")))
                 await say_paid(paid)
-            await refresh_if_open("Debts", "Home", "Tools")
+            if ticked:
+                words = ticked_words(ticked)
+                native_notify("Ajo payment ✓", words, notif_id=zlib.crc32(("ajopaid" + words).encode("utf-8")))
+            await refresh_if_open("Debts", "Home", "Tools", *(["Ajo Groups"] if any(d["id"] == ajo_now["id"] for d in ticked) else []))
+            if ticked:
+                await say_ticked(ticked)
 
         settings_actions["debts"] = _settle_debts_for
 
@@ -10522,9 +10567,10 @@ async def build_ui(page: ft.Page):
 
         async def close_draw_overlay(e=None):
             """The show is over: back to the page of the group."""
-            if not ajo_draw_overlay_container.visible:
+            if ajo_draw_overlay_container.visible:
+                await end_draw()
+            elif e is not None:
                 return  # a second tap
-            await end_draw()
             await refresh_ajo_ui()
             await to_page_top()
             redraw()
@@ -11190,9 +11236,13 @@ async def build_ui(page: ft.Page):
                 await opening_popups()
             try:
                 paid = await settle_debts()  # money that was already in Money, for a debt written down before
-                if paid:
+                ticked = await settle_ajo()
+                if paid or ticked:
                     await refresh_if_open("Debts", "Home", "Tools")
+                if paid:
                     await say_paid(paid)
+                if ticked:
+                    await say_ticked(ticked)
             except Exception as ex:
                 remember_problem("Debts and Money", ex)
             await asyncio.sleep(1.5)

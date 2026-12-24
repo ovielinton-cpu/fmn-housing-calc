@@ -439,3 +439,20 @@ def rounds_still(pkg, name):
     tap("Ajo", exact=True, after=2); bring("Advance to the next round")
     filmed(pkg, f"{name}_rstill", lambda: tap("Yes, but 7 still owe", after=0.1), 13)
     tap("Done", exact=True, after=2.5); shot(f"{name}_rstill_done"); notes(pkg, f"{name} rounds still"); logs(f"{name}_rstill")
+
+
+def ajo_alert(pkg, name):
+    """A member's money comes in while the app is in the background: the bank's message ticks the name."""
+    import datetime
+    from phone import key
+    section(f"{name}: a bank alert pays a round")
+    today = now_on_phone().date()
+    g = a_group(today + datetime.timedelta(days=7), EIGHT)
+    seed(pkg, dict(base(), ajo_groups=json.dumps([g]), active_ajo_group_id=g["id"], motion_effects="off", theme_override="dark", user_name="Ovie"))
+    start(pkg, f"{name}_alert_before", (10,)); the_group(pkg); key(3, 65)
+    for a, d in (("50,000", "TRF FRM TEGA AKPOVI TO OVIE LINTON"), ("50,000", "NIP/OPAY/LOVE JOHNSON"), ("20,000", "TRF FRM TONY OKEKE")):
+        adb("emu", "sms", "send", "UBA", f"Txn:CR Ac:2XX..26X Amt:NGN {a}.00 Des:{d} Date:" + now_on_phone().strftime("%d-%m-%Y %H:%M") + " Bal:NGN 141,200.00"); wait(2)
+    wait(6); start(pkg, f"{name}_alert_after", (3, 6, 12))
+    g = the_group(pkg); say("ticked:", [m for m, v in g["payments"]["1"].items() if v], "| seen:", g.get("by_money"))
+    say("notifications:", sh("dumpsys notification --noredact | grep -E 'android.title|android.text=' | head -12"))
+    tap("Ajo", exact=True, after=2.5); swipe_up(420); shot(f"{name}_alert_ajo"); texts("the group"); notes(pkg, f"{name} ajo alert"); logs(f"{name}_alert")

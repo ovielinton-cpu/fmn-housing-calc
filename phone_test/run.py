@@ -605,6 +605,8 @@ def rounds_run():
     start(pkg, f"{name}_first", (12,))
     guarded(lambda: v.rounds(pkg, name), "rounds")
     guarded(lambda: v.next_file(pkg, name), "next_file")
+    if pkg == PERSONAL:
+        guarded(lambda: v.ajo_alert(pkg, name), "ajo_alert")
     guarded(lambda: v.draw(pkg, name, 8, "off"), "draw8"); logs(f"{name}_draw8_end")
     sh("settings put global transition_animation_scale 0")
     guarded(lambda: v.rounds_still(pkg, name), "rounds_still")

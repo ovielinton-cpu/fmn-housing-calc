@@ -346,6 +346,7 @@ def ajo_debtors(group):
 # ---- from round to round. "paid_ahead" remembers who has paid already for a round that comes later: {who collects: [who paid]}
 def ajo_start_round(group):
     """The list of who has paid, for the round that starts now."""
+    group.pop("round_since", None)              # money counts from now on: see ajo_follow_money
     order, number = group.get("order") or [], group.get("current_round", 1)
     if 1 <= number <= len(order):
         who, ahead = order[number - 1], group.get("paid_ahead") or {}
@@ -427,6 +428,8 @@ def _ajo_take_out(group, number):
         if h.get("round", 0) > number:
             h["round"] -= 1
     group["payments"] = {str(int(n) - (int(n) > number)): ticks for n, ticks in (group.get("payments") or {}).items() if str(n).isdigit() and int(n) != number}
+    for r in group.get("by_money") or []:
+        r["who"] = [[n - (n > number), m] for n, m in r.get("who") or [] if n != number]
     group["current_round"] = group.get("current_round", 1) - 1
 
 
@@ -477,6 +480,21 @@ def ajo_member_leaves(group, number):
     return True
 
 
+def ajo_new_cycle(group):
+    """The cycle that is over moves to the past ones, and the group is ready for new names and a new order."""
+    group.setdefault("past_cycles", []).append({"history": list(group.get("history") or []), "order": list(group.get("order") or []), "contribution_amount": group.get("contribution_amount", 0)})
+    group.update(members=[], order=[], round_months=[], current_round=1, payments={}, history=[], contribution_amount=0)
+    for key in ("due_day", "pending_due_date", "round_dates", "paid_ahead", "round_since"):
+        group.pop(key, None)
+    ajo_forget_money(group)
+
+
+def ajo_forget_money(group):
+    """New rounds: the entries of the old ones still count as seen, but they belong to no round any more."""
+    for r in group.get("by_money") or []:
+        r["who"] = []
+
+
 # ---- the planets: every member has one, in the list of names, in the live draw and in the pictures
 AJO_PLANETS = 12                                # draw_planet_00.webp and so on
 
@@ -514,7 +532,7 @@ GROUP_MARK = b"NFHAJO1\n"
 
 def pack_ajo_group(group):
     """The group as a small file for its members. Their copy is always one to look at, not to change."""
-    copy = {k: v for k, v in group.items() if k not in ("last_shared_at", "last_sent_on")}
+    copy = {k: v for k, v in group.items() if k not in ("last_shared_at", "last_sent_on", "by_money", "round_since")}
     copy["is_admin"] = False
     return GROUP_MARK + zlib.compress(json.dumps(copy, ensure_ascii=False).encode("utf-8"), 9)
 
@@ -747,6 +765,105 @@ def debts_follow_money(debts, entries, book, today):
         if len(keep) != len(debt.get("payments") or []):
             debt["payments"], changed = keep, changed + 1
     return changed
+
+
+# ---- money from the members of an Ajo group: whoever has paid is ticked by itself
+def _hands(name):
+    """'Maro (2)' is the second hand of Maro: the same person."""
+    return re.sub(r"\s*\(\d+\)$", "", str(name)).strip()
+
+
+def _entry_time(entry):
+    return f"{str(entry.get('date') or '')[:10]}T{str(entry.get('time') or '00:00')[:5]}"
+
+
+def ajo_follow_money(groups, entries, now, details=None, taken=(), me=""):
+    """Looks in Money for what members paid into the groups you run, and ticks them. An entry counts when it came in
+    after the round began, is one contribution (or several, for somebody who owes for more than one), and has the
+    member's name in it. Every entry counts once, and the group remembers which ones: somebody you untick again
+    stays unticked. taken: entries that paid a debt already; me: your own name, which banks often put in as well.
+    now: 'YYYY-MM-DDTHH:MM'. Returns ([{group, id, member, amount, rounds}], did anything change)."""
+    details, done, changed = details or {}, [], False
+    mine = [g for g in groups if g.get("is_admin", True) and g.get("order") and ajo_each(g) >= 1]
+    for g in mine:
+        if not g.get("round_since"):  # a round that began before the app looked at this: only new money counts
+            g["round_since"], changed = now, True
+    if not mine:
+        return done, changed
+    since = min(str(g["round_since"]) for g in mine)
+    seen = set(taken) | {r.get("entry") for g in mine for r in g.get("by_money") or []}
+    fresh = [e for e in entries or [] if isinstance(e, dict) and e.get("type") == "income" and _entry_time(e) >= since and entry_key(e) not in seen]
+    mine_too = _words(me)
+
+    def candidates(entry, text, amount):
+        """[(how well the name fits, how near the day is, group, what is paid with it)], the best one first."""
+        words, out, when = _words(text), [], _entry_time(entry)
+        for g in mine:
+            parts = round(amount / ajo_each(g))
+            if parts < 1 or abs(amount - parts * ajo_each(g)) >= 1 or when < str(g["round_since"]):
+                continue
+            due = ajo_due_date(g, g.get("current_round", 1) - 1)
+            try:
+                away = abs((due - datetime.date.fromisoformat(when[:10])).days) if due else 9999
+            except ValueError:
+                away = 9999
+            for person in dict.fromkeys(_hands(m) for m in g["order"]):
+                name = _words(person)
+                if not name - mine_too:
+                    continue
+                # A short name has to stand there as a word: "Love" is not in "Loveth". Long ones the banks write together at times.
+                score = sum(10 if w in words else 4 if len(w) >= 6 and w in text else 0 for w in name - mine_too)
+                slots = _ajo_open(g, person) if score else []
+                if len(slots) >= parts:
+                    out.append((-score, away, len(out), g, person, slots[:parts]))
+        return sorted(out)
+
+    for entry in sorted(fresh, key=_entry_time):
+        key = entry_key(entry)
+        try:
+            amount = float(entry.get("amount") or 0)
+        except (TypeError, ValueError):
+            continue
+        if key in seen or amount < 1:
+            continue
+        text = f"{entry.get('note') or ''} {entry.get('alert') or ''} {details.get(key, '')}".lower()
+        best = candidates(entry, text, amount)
+        if len(best) > 1 and best[0][0] == best[1][0] and best[0][4] != best[1][4]:  # two names: "from Ese to Linton"
+            best = candidates(entry, re.split(r"\bto\b", text)[0], amount)
+        if not best or len(best) > 1 and best[0][0] == best[1][0] and best[0][4] != best[1][4]:
+            continue
+        *_, g, person, slots = best[0]
+        day = str(entry.get("date") or "")[:10]
+        for number, member in slots:
+            if number == g.get("current_round", 1):
+                g["payments"][str(number)][member] = True
+            else:
+                h = ajo_round_over(g, number)
+                h["unpaid"].remove(member)
+                h["amount"] = float(h.get("amount") or 0) + ajo_each(g)
+                h.setdefault("paid_late", []).append({"member": member, "date": day})
+                if not h["unpaid"]:
+                    h.pop("unpaid")
+        g["by_money"] = ((g.get("by_money") or []) + [{"entry": key, "who": [[n, m] for n, m in slots], "date": day}])[-300:]
+        seen.add(key)
+        done.append({"group": g.get("name", "Ajo"), "id": g.get("id"), "member": person, "amount": amount, "rounds": [n for n, _m in slots]})
+        changed = True
+    return done, changed
+
+
+def _ajo_open(group, person):
+    """What this person still has to pay: [(round, name in the group)]. The running round first, then the oldest."""
+    number, order, out = group.get("current_round", 1), group.get("order") or [], []
+    if 1 <= number <= len(order):
+        ticks = group.setdefault("payments", {}).setdefault(str(number), {m: False for m in order if m != order[number - 1]})
+        out += [(number, m) for m in order if m != order[number - 1] and _hands(m) == person and not ticks.get(m)]
+    owing = [(o["round"], o["member"]) for o in ajo_still_owing(group) if _hands(o["member"]) == person]
+    return out + sorted(owing, key=lambda o: o[0] or 0)
+
+
+def ajo_seen_in_money(group, number):
+    """{member: the day} of the payments for a round that the app found in Money by itself."""
+    return {m: r.get("date") for r in group.get("by_money") or [] for n, m in r.get("who") or [] if n == number}
 
 
 def debt_paid_on(debt):

@@ -570,6 +570,7 @@ class DrawShow:
         self.scrolled = max(0, min(now // g.cols, math.ceil(g.n / g.cols) - g.shown))
         self.sheet.offset = ft.Offset(0, -self.scrolled * g.row / self.sheet.height)
         self.ask[0].value, self.ask[1].value = asks[0]
+        self.skipper.content.controls[1].value = "Skip"
         self.box.visible = True
         self.app.opened()
         await asyncio.sleep(wait)                    # the phone gets the pictures ready
