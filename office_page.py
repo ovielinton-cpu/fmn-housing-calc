@@ -516,12 +516,12 @@ class OfficePages(PdfPart):
             if self.moving:
                 self.bar.content = self._pdf_move_row()
                 return
-            self.where.value, long = self.pdf_where(), True
+            self.where.value, long = self.pdf_where(), not self.pdf_one_line()
         else:
             self.where.value = "Enter starts a new line" if not self.before else "Your changes keep the look of the words"
             long = True
-        self.next_button.visible = self.kind != "pdf"
-        self.next_button.content.icon = ft.Icons.ARROW_FORWARD_ROUNDED if self.kind == "table" else ft.Icons.KEYBOARD_RETURN_ROUNDED
+        self.next_button.visible = self.kind != "pdf" or self.sel[0] == "box"
+        self.next_button.content.icon = ft.Icons.KEYBOARD_RETURN_ROUNDED if self.kind == "paper" else ft.Icons.ARROW_FORWARD_ROUNDED
         self.field.multiline, self.field.min_lines, self.field.max_lines = long, 1, (3 if self.low else 7 if self.kind == "paper" else 5 if self.kind == "pdf" else 4) if long else 1
         self.bar.content = self._typing_row()
 
@@ -535,7 +535,7 @@ class OfficePages(PdfPart):
         self.app.refresh(self.bar)
 
     async def on_enter(self, e):
-        await (self.save_and_next(e) if self.kind == "table" else self.save_here(e))
+        await (self.save_and_next(e) if self.kind == "table" or self.kind == "pdf" and self.pdf_one_line() else self.save_here(e))
 
     async def save_here(self, e=None):
         if await self.commit():
@@ -544,6 +544,9 @@ class OfficePages(PdfPart):
 
     async def save_and_next(self, e=None):
         """Keeps what was typed and goes to the next cell you can fill in: to the right, then to the next row."""
+        if self.kind == "pdf" and self.sel is not None:
+            await self.pdf_next_box()
+            return
         if self.sel is None or not await self.commit():
             return
         if self.kind == "paper":
@@ -973,7 +976,7 @@ class OfficePages(PdfPart):
     async def _focus(self):
         try:
             await self.field.focus()
-            if self.kind == "table" and self.field.value:
+            if (self.kind == "table" or self.kind == "pdf" and self.pdf_one_line()) and self.field.value:
                 self.field.selection = ft.TextSelection(base_offset=0, extent_offset=len(self.field.value))
                 self.app.refresh(self.field)
         except Exception:

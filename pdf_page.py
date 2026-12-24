@@ -146,6 +146,8 @@ class PdfFile:
                     sizes = None
             if not sizes:
                 self.load(password)
+                if self.model is None:
+                    raise OfficeError("This PDF is damaged and can't be opened.")
                 self.data, self.unlocked = self.model.save(), bool(password)
                 self.path = self.drawer.write("all.pdf", self.data)
                 try:
@@ -716,6 +718,31 @@ class PdfPart:
             self._pdf_want()
             return
         await self._pdf_select(("box", i, box), focus=True)
+
+    def pdf_one_line(self):
+        """True for a box of a form that takes one line: Enter goes to the next box there."""
+        return self.sel is not None and self.sel[0] == "box" and not self.sel[2].flags & 4096
+
+    async def pdf_next_box(self):
+        """Keeps what was typed and goes to the next box of the form."""
+        what, i, box = self.sel
+        if not await self.commit():
+            return
+        sheet = next((s for s in self.sheets if s["n"] == i), None)
+        boxes = [b for *_place, b in (sheet or {}).get("boxes") or [] if b.kind != "tick"] if what == "box" else []
+        page = self.doc.model.pages[i]
+        rows = {id(b): page.seen_box(b.rect) for b in boxes}
+        here = page.seen_box(box.rect)
+
+        def after(a):  # the rest of this line, then the lines below
+            same = min(a[3], here[3]) - max(a[1], here[1]) > 0.5 * min(a[3] - a[1], here[3] - here[1])
+            return (0, a[0]) if same and a[0] > here[0] + 1 else (1, round(a[1] / 5), a[0]) if not same and a[1] > here[1] else None
+        coming = sorted(((after(rows[id(b)]), n) for n, b in enumerate(boxes) if after(rows[id(b)])))
+        if not coming:
+            await self.unselect()
+            return
+        await self._pdf_select(("box", i, boxes[coming[0][1]]), focus=True)
+        await self._pdf_bring()
 
     # ---- the gold frame
     def _pdf_frames(self):
