@@ -557,6 +557,7 @@ def ajo_forget_money(group):
 
 # ---- the planets: every member has one, in the list of names, in the live draw and in the pictures
 AJO_PLANETS = 12                                # draw_planet_00.webp and so on
+AJO_SIGNS = "🟡🔵🔴🌍🟣🔥🟢🪐🌸🌏🟠🌀"                # the same planets in a WhatsApp message
 
 
 def ajo_planets(group, names=None):

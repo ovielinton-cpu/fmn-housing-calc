@@ -6231,6 +6231,10 @@ async def build_ui(page: ft.Page):
                     planets.update(logic.ajo_planets(active_group))
                 return planet_pic(planets.get(name, 0), size, **more)
 
+            def sign_of(name):
+                """The planet in a WhatsApp message."""
+                return logic.AJO_SIGNS[planets[name]] if name in planets else "•"
+
             if not active_group.get("order"):
                 members_col = ft.Column([], spacing=6)
                 member_count_text = ft.Text("", color=GOLD, weight=ft.FontWeight.BOLD, size=13)
@@ -6770,7 +6774,7 @@ async def build_ui(page: ft.Page):
                             due_day = logic.ajo_due_date(active_group, number - 1)
                             lines.append(f"{naira(logic.ajo_each(active_group))} for round {number}, {active_group['order'][number - 1]} collects" + (f" (due {due_day.day} {due_day.strftime('%B')})" if due_day else ""))
                         lines += [f"{naira(o['amount'])} for round {o['round']}, to {o['collector']}" for o in logic.ajo_still_owing(active_group) if o["member"] == name]
-                        await send_on_whatsapp(f"Hello {name}, a reminder from the Ajo *{active_group['name']}*:\n" + "\n".join(f"• {x}" for x in lines).replace("\u2009", "") + "\n\nThank you.")
+                        await send_on_whatsapp(f"{sign_of(name)} Hello {name}, a reminder from the Ajo *{active_group['name']}*:\n" + "\n".join(f"• {x}" for x in lines).replace("\u2009", "") + "\n\nThank you.")
 
                     def rename(ev):
                         page.pop_dialog()
@@ -6811,6 +6815,12 @@ async def build_ui(page: ft.Page):
             def planet_button(name, size, **more):
                 """A planet with room for a finger around it."""
                 return ft.Container(planet_of(name, size, **more), on_click=member_window(name), border_radius=12, padding=ft.Padding(left=7, right=7, top=8, bottom=8))
+
+            def owes_for(items):
+                """'round 1, to Joy' or 'rounds 1 and 3'."""
+                if len(items) == 1:
+                    return f"round {items[0]['round']}, to {items[0]['collector']}"
+                return f"{len(items)} rounds" if len(items) > 4 else "rounds " + names_in_words([str(i["round"]) for i in items], 4)
 
             def owing_card():
                 """Members who hadn't paid when somebody collected. The admin ticks them when they pay."""
@@ -6856,7 +6866,7 @@ async def build_ui(page: ft.Page):
                 shown = debtors if len(debtors) <= 6 or ajo_now["all_owing"] else debtors[:5]
                 for person in shown:
                     items = person["rounds"]
-                    about = f"round {items[0]['round']}, to {items[0]['collector']}" if len(items) == 1 else f"{len(items)} rounds" if len(items) > 4 else "rounds " + names_in_words([str(i["round"]) for i in items], 4)
+                    about = owes_for(items)
                     rows.append(ft.Row(
                         [planet_button(person["member"], 30),
                          ft.Column([ft.Text(person["member"], color="white", size=14, weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
@@ -7223,14 +7233,14 @@ async def build_ui(page: ft.Page):
             async def remind_on_whatsapp(e):
                 """One message for the group chat: who still has to pay, how much, and by when."""
                 missing = [m for m in order if m != collector and not payments.get(m)]
-                lines = [f"*{active_group['name']}*, round {current_round} of {len(order)}", f"{collector} collects {fmt_money(contribution * len(order), 0)}."]
+                lines = [f"*{active_group['name']}*, round {current_round} of {len(order)}", f"👑 {collector} collects {fmt_money(contribution * len(order), 0)}."]
                 if due:
                     day = f"{due.strftime('%A')} {due.day} {due.strftime('%B')}"
                     lines.append(f"Payment was due on {day}." if days_left < 0 else ("Payment is due today." if days_left == 0 else f"Payment is due on {day} ({days_left} day{'s' if days_left != 1 else ''} left)."))
-                lines += ["", f"Yet to pay {fmt_money(contribution, 0)}{' each' if len(missing) > 1 else ''}:"] + [f"• {m}" for m in missing]
-                late = logic.ajo_still_owing(active_group)
+                lines += ["", f"Yet to pay {fmt_money(contribution, 0)}{' each' if len(missing) > 1 else ''}:"] + [f"{sign_of(m)} {m}" for m in missing]
+                late = logic.ajo_debtors(active_group)
                 if late:
-                    lines += ["", "Still owing from earlier rounds:"] + [f"• {o['member']}: {fmt_money(o['amount'], 0)} to {o['collector']} (round {o['round']})" for o in late]
+                    lines += ["", "Still owing from earlier rounds:"] + [f"{sign_of(p['member'])} {p['member']}: {fmt_money(p['amount'], 0)} ({owes_for(p['rounds'])})" for p in late]
                 lines += ["", "Please pay on time so everybody collects in full. Thank you."]
                 await send_on_whatsapp("\n".join(lines))
 
