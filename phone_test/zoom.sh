@@ -5,7 +5,7 @@ mkdir -p out; O="$PWD/out/zoom_$2.txt"; HERE="$PWD"
 git clone -q --depth 1 -b $1 https://github.com/flutter/flutter.git $HOME/flutter
 export PATH="$HOME/flutter/bin:$PATH"
 flutter --version 2>&1 | tail -4
-flutter create -q --project-name zoomtest /tmp/zt > /dev/null 2>&1; cd /tmp/zt
+flutter create --project-name zoomtest --platforms=linux /tmp/zt 2>&1 | tail -3; cd /tmp/zt || exit 1
 flutter pub add flet:$2 2>&1 | tail -2
 cp "$HERE/build_tools/zoom_view.dart" lib/zoom_view.dart
 rm -f test/*; cp "$HERE"/phone_test/zoom_test/*.dart test/
