@@ -5710,7 +5710,7 @@ async def build_ui(page: ft.Page):
                 await send_group_file(group["id"])
 
             if fresh:
-                label, button = f"Sent on {fmt_stamp(group.get('last_sent_on') or shared)}. Your members have the latest.", "Send again"
+                label, button = f"Sent on {fmt_stamp(group.get('last_sent_on') or shared)}. Nothing has changed since.", "Send again"
             elif shared:
                 label, button = "You have changes your members haven't received.", "Send update"
             else:
@@ -6090,6 +6090,7 @@ async def build_ui(page: ft.Page):
                     await end_draw()
                     await refresh_ajo_ui()
                     redraw()
+                    asyncio.create_task(open_waiting_file())  # tapped in WhatsApp while the draw was on
 
                 draw_stage["close"] = close_draw_overlay
 
@@ -10181,8 +10182,11 @@ async def build_ui(page: ft.Page):
                 return False
             folder = os.path.join(base[:base.index(package) + len(package)], "files", "office_open")
 
+            def waiting():
+                return [n for n in os.listdir(folder) if n != "part"] if os.path.isdir(folder) else []
+
             def take():
-                names = [n for n in os.listdir(folder) if n != "part"] if os.path.isdir(folder) else []
+                names = waiting()
                 if not names:
                     return None
                 with open(os.path.join(folder, names[0]), "rb") as f:
@@ -10191,6 +10195,10 @@ async def build_ui(page: ft.Page):
                     os.remove(os.path.join(folder, n))
                 return names[0], data
             try:
+                if ajo_draw_overlay_container.visible and await asyncio.to_thread(waiting):
+                    if not draw_stage["show"].over:
+                        return False  # a live draw goes on; the file opens when you close the result (close_draw_overlay)
+                    await draw_stage["close"]()
                 found = await asyncio.to_thread(take)
                 if not found:
                     return False

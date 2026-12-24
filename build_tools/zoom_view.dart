@@ -31,6 +31,7 @@ class ZoomViewControl extends StatelessWidget {
       control: control,
       child: ZoomView(
         zoom: control.getDouble("zoom", 1.0)!,
+        presses: control.getInt("presses", 0)!,
         least: control.getDouble("least", 0.5)!,
         most: control.getDouble("most", 4.0)!,
         wraps: control.getBool("wraps", false)!,
@@ -89,6 +90,10 @@ class _Place {
 class ZoomView extends StatefulWidget {
   final double zoom, least, most;
 
+  /// How often the button was pressed: only then [zoom] is an order. Otherwise it is what Python heard last, and
+  /// the fingers may have moved on since.
+  final int presses;
+
   /// Words that fill the width of the screen: they are written again for the new size, so nobody has
   /// to push them from side to side. Without it (a sheet, a printed page) everything keeps its place.
   final bool wraps;
@@ -96,7 +101,7 @@ class ZoomView extends StatefulWidget {
   final Widget child;
 
   const ZoomView(
-      {super.key, this.zoom = 1, this.least = 0.5, this.most = 4, this.wraps = false, this.onZoom, required this.child});
+      {super.key, this.zoom = 1, this.presses = 0, this.least = 0.5, this.most = 4, this.wraps = false, this.onZoom, required this.child});
 
   @override
   State<ZoomView> createState() => ZoomViewState();
@@ -116,7 +121,7 @@ class ZoomViewState extends State<ZoomView> {
   @override
   void didUpdateWidget(ZoomView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.zoom != oldWidget.zoom && (widget.zoom - _zoom).abs() > 0.001) {
+    if (widget.presses != oldWidget.presses) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_busy) _byButton(widget.zoom);
       });

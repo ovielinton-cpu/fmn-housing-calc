@@ -4,19 +4,30 @@ On a phone the phone does it by itself (build_tools/zoom_view.dart): two fingers
 one finger always scrolls. The view keeps its own measures: at 200% it simply is half as wide and half as high,
 and the phone shows it twice as large. So everything that is drawn or tapped in it works as before.
 """
+from dataclasses import dataclass
 from typing import Optional
 
 import flet as ft
+
+
+@dataclass
+class ZoomEvent(ft.Event["NativeZoom"]):
+    """What the phone tells when the fingers have left the screen."""
+    zoom: float = 1.0       # how large the file is now
+    across: float = 0.0     # how far its lists are scrolled
+    down: float = 0.0
+    tall: float = 0.0       # how much of the file is in view
 
 
 @ft.control("ZoomView")
 class NativeZoom(ft.LayoutControl):
     content: Optional[ft.Control] = None
     zoom: ft.Number = 1.0
+    presses: int = 0        # the button was pressed once more: go to this zoom
     least: ft.Number = 0.5
     most: ft.Number = 4.0
     wraps: bool = False
-    on_zoom: Optional[ft.ControlEventHandler["NativeZoom"]] = None
+    on_zoom: Optional[ft.EventHandler[ZoomEvent]] = None
 
 
 class ZoomView:
@@ -41,7 +52,7 @@ class ZoomView:
         """A button: larger or smaller around the middle of the screen."""
         self.zoom = max(self.least, min(self.most, zoom))
         if self.native:
-            self.control.zoom = self.zoom
+            self.control.zoom, self.control.presses = self.zoom, self.control.presses + 1
             self.control.update()
         else:
             self._lay()
@@ -49,11 +60,9 @@ class ZoomView:
             self._say()
 
     def _seen(self, e):
-        seen = e.data if isinstance(e.data, dict) else {}
-        if seen.get("zoom"):
-            self.zoom = self.control.zoom = float(seen["zoom"])
-            if self.told is not None:
-                self.told(seen)
+        self.zoom = self.control.zoom = float(e.zoom)
+        if self.told is not None:
+            self.told({"zoom": self.zoom, "across": float(e.across), "down": float(e.down), "tall": float(e.tall)})
 
     # ---- the browser
     def _lay(self):
