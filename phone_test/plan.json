@@ -1,1 +1,1 @@
-{"builds": ["fixedplay"], "phones": [{"run": "ads", "api": 35, "target": "google_apis", "profile": "pixel_6"}, {"run": "ads", "api": 30, "target": "google_apis", "profile": "pixel"}], "apk_run": "51824101998", "facts": "", "zoom": []}
+{"builds": [], "phones": [{"run": "tap", "api": 36, "target": "google_apis", "profile": "pixel_6"}, {"run": "tap", "api": 33, "target": "google_apis", "profile": "pixel_6"}], "apk_run": "51844295164", "facts": "", "zoom": []}

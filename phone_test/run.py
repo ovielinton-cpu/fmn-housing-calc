@@ -825,6 +825,65 @@ def ads_run():
         logs(f"{name}_end")
 
 
+def tap_run():
+    """The personal app: a tap on a reminder, with the app closed, in the background and with another app's page on top."""
+    prepare()
+    install(apk("new"), PERSONAL)
+    start(PERSONAL, "first", (12,))
+    now = now_on_phone()
+    seed(PERSONAL, data(now, {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": str(now.date())}))
+    sh(f"cmd appops set {PERSONAL} SCHEDULE_EXACT_ALARM allow")
+
+    def screens():
+        return sh(f"dumpsys activity activities | grep -E 'Hist ' | grep -c '{PERSONAL}/.*MainActivity'")
+
+    def ask():
+        tap("Tools", exact=True, after=2)
+        for _ in range(4):
+            if find("Settings", exact=False):
+                break
+            swipe_up(500)
+        tap("Settings", after=2.5)
+        for _ in range(4):
+            if find("Try a reminder"):
+                break
+            swipe_up(500)
+        ok = tap("Try a reminder", after=2)
+        tap("OK", exact=True)
+        return ok
+
+    def rings_then_tap(name):
+        for _ in range(20):
+            wait(5)
+            if "It works" in sh("dumpsys notification --noredact | grep -E 'android.title='"):
+                break
+        else:
+            say(name, "did not ring"); return
+        shade(f"{name}_shade"); tap("It works", after=9); shot(f"{name}_opened")
+        say(f"{name}: on the screen", front(), "| our screens", screens(), "| process", sh(f"pidof {PERSONAL}")); texts(name)
+        sh("cmd statusbar collapse")
+
+    def closed():
+        start(PERSONAL, "closed", (9,))
+        if ask():
+            key(3, 1); sh(f"am kill {PERSONAL}"); wait(1); say("process:", sh(f"pidof {PERSONAL}") or "gone"); rings_then_tap("closed")
+
+    def background():
+        start(PERSONAL, "background", (9,))
+        if ask():
+            key(3, 1); rings_then_tap("background")
+
+    def list_on_top():
+        import office as o
+        guarded(o.put_files)
+        start(PERSONAL, "ontop", (9,))
+        if ask():
+            tap("Tools", exact=True, after=2); find("Open a file") or tap("Office and PDF", after=2.5); tap("Open a file", after=4); shot("ontop_list"); say("on the screen:", front())
+            rings_then_tap("ontop")
+    for step in (closed, background, list_on_top):
+        section(step.__name__); guarded(step, step.__name__); logs(step.__name__)
+
+
 def store_run():
     """Pictures for Google Play: every page with tidy, invented records, on a phone and on a tablet."""
     import io
@@ -903,5 +962,5 @@ def store_run():
     logs("store_tablet")
 
 
-guarded({"ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
