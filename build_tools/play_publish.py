@@ -82,8 +82,9 @@ def pictures():
 
 
 def look(edit, everything=False):
-    language = ask("GET", f"edits/{edit}/details").get("defaultLanguage", "en-GB")
-    print("main language:", language)
+    details = ask("GET", f"edits/{edit}/details")  # (it also holds an e-mail address: never print it, this log is public)
+    language = details.get("defaultLanguage", "en-GB")
+    print("main language:", language, "| website (AdMob looks for app-ads.txt there):", details.get("contactWebsite") or "NONE")
     for one in ask("GET", f"edits/{edit}/listings").get("listings", []):
         print(f"\n[{one['language']}] {one.get('title')}\n  short: {one.get('shortDescription')}\n  long: {len(one.get('fullDescription', ''))} letters: {one.get('fullDescription', '')[:160]!r}")
         if everything:
