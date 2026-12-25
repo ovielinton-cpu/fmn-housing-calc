@@ -649,6 +649,108 @@ def old_run():
     logs("old_end")
 
 
+def play_alarms():
+    """The Google Play version hands its reminders to the phone: they ring with the app closed."""
+    import datetime
+    prepare()
+    install(apk("play"), PLAY)
+
+    def ring_wait(word, due, seconds, part="text"):
+        end = time.time() + seconds
+        while time.time() < end:
+            if word in sh(f"dumpsys notification --noredact | grep -E 'android.{part}='"):
+                say(f"RANG: {word!r}, {(now_on_phone() - due).total_seconds():.0f} s after its time; process", sh(f"pidof {PLAY}") or "gone")
+                return True
+            wait(4)
+        say(f"DID NOT RING: {word!r} within {seconds} s")
+        return False
+
+    def own_list():
+        import html
+        x = html.unescape(sh(f"cat /data/data/{PLAY}/shared_prefs/nfh_reminders.xml"))
+        found = json.loads(x[x.index("{"):x.rindex("}") + 1]) if "{" in x else {}
+        say("the phone's list:", [(datetime.datetime.fromtimestamp(v["when"] / 1000, datetime.timezone(datetime.timedelta(hours=1))).strftime("%d %b %H:%M"), v["title"], v["body"]) for v in sorted(found.values(), key=lambda v: v["when"])])
+        return found
+
+    def clocks():
+        say("alarm clock:", sh(f"dumpsys alarm | grep -E '^ *(RTC_WAKEUP|RTC).*{PLAY}' | head -14"))
+
+    def with_todos(*rows):
+        now = now_on_phone()
+        d = data(now, {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": str(now.date())})
+        todos, times = json.loads(d["month_todos"]), {}
+        for text, minutes in rows:
+            due = (now + datetime.timedelta(minutes=minutes)).replace(second=0, microsecond=0)
+            times[text] = due
+            todos.append({"id": "t" + str(len(todos)), "text": text, "amount": 12500, "done": False, "month": f"{now:%Y-%m}", "created": f"{now:%Y-%m}-01", "due": due.isoformat(timespec="minutes"), "notified": False})
+        d["month_todos"] = json.dumps(todos)
+        seed(PLAY, d)
+        return times
+
+    def first():
+        section("in the background, and with the app closed")
+        due = with_todos(("DSTV subscription", 5), ("Airtime for Bola", 11), ("Buy diesel", 20))
+        start(PLAY, "al_open", (6, 14))
+        own_list(); clocks()
+        tap("Tools"); tap("Settings", after=2.5); swipe_up(500); shot("al_settings"); texts("settings")
+        if tap("Try a reminder", after=2):
+            t = now_on_phone(); shot("al_try"); tap("OK", exact=True)
+            key(3, 1)
+            ring_wait("It works", t + datetime.timedelta(seconds=20), 200, "title")
+            shade("al_try_shade"); sh("cmd statusbar collapse")
+        key(3, 2)
+        ring_wait("DSTV", due["DSTV subscription"], 700)
+        shade("al_background_shade"); sh("cmd statusbar collapse")
+        sh(f"am kill {PLAY}"); wait(2)
+        say("process after the phone closed it:", sh(f"pidof {PLAY}") or "gone")
+        if ring_wait("Airtime for Bola", due["Airtime for Bola"], 1100):
+            shade("al_closed_shade")
+            tap("Airtime for Bola", after=9); shot("al_tapped")
+            say("on the screen after a tap on it:", front())
+        sh("cmd statusbar collapse"); key(3, 1)
+        own_list(); clocks()
+        say("the screen goes off")
+        sh("svc power stayon false; dumpsys battery unplug"); key(223, 1)
+        ring_wait("Buy diesel", due["Buy diesel"], 1500)
+        sh("dumpsys battery reset; svc power stayon true"); key(224, 1); sh("input keyevent 82"); shade("al_screen_off_shade"); sh("cmd statusbar collapse")
+
+    def second():
+        section("ticked, deleted: no reminder")
+        due = with_todos(("Never mind this one", 4), ("Generator service", 5))
+        start(PLAY, "al2_open", (8,)); own_list()
+        tap("Never mind this one", after=3); shot("al2_ticked")
+        have = own_list()
+        say("the ticked one is off the list:", not any("Never mind" in v["body"] for v in have.values()))
+        key(3, 1)
+        ring_wait("Generator service", due["Generator service"], 700)
+        say("the ticked one stayed silent:", "Never mind this one" not in sh("dumpsys notification --noredact | grep -E 'android.text='"))
+        section("the app is opened after its time: once only")
+        start(PLAY, "al2_again", (9,))
+        shade("al2_shade"); sh("cmd statusbar collapse")
+        say("to-dos:", [(x["text"], x["done"], x.get("notified")) for x in json.loads(saved(PLAY, "month_todos") or "[]")])
+
+    def third():
+        section("after a restart of the phone")
+        due = with_todos(("Pay the landlord", 3), ("Collect the shoes", 12))
+        start(PLAY, "al3_open", (10,)); own_list(); key(3, 1); clocks()
+        adb("reboot"); wait(20); adb("wait-for-device", timeout=240)
+        for _ in range(90):
+            if sh("getprop sys.boot_completed") == "1":
+                break
+            wait(3)
+        adb("root"); wait(3); adb("wait-for-device"); wait(20)
+        sh("input keyevent 82"); say("the phone is on again at", now_on_phone(), "| process", sh(f"pidof {PLAY}") or "none")
+        clocks()
+        ring_wait("Pay the landlord", due["Pay the landlord"], 800)
+        ring_wait("Collect the shoes", due["Collect the shoes"], 1100)
+        shade("al3_shade"); sh("cmd statusbar collapse")
+        start(PLAY, "al3_again", (4, 12)); say("on the screen:", front())
+
+    guarded(first, "first"); logs("alarms1")
+    guarded(second, "second"); logs("alarms2")
+    guarded(third, "third"); logs("alarms3")
+
+
 def store_run():
     """Pictures for Google Play: every page with tidy, invented records, on a phone and on a tablet."""
     import io
@@ -727,5 +829,5 @@ def store_run():
     logs("store_tablet")
 
 
-guarded({"old": old_run, "store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
