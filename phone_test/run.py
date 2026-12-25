@@ -751,6 +751,80 @@ def play_alarms():
     guarded(third, "third"); logs("alarms3")
 
 
+def ads_run():
+    """Adverts: how often the app asks, and what happens when the first one doesn't come."""
+    import re
+    prepare()
+
+    def asked(what):
+        raw = adb("logcat", "-d", "-v", "time", binary=True, timeout=60).decode("utf-8", "replace")
+        lines = [l for l in raw.splitlines() if re.search(r"[IWED]/Ads |BannerAd|FlutterAd|onAdFailed", l)]
+        say(f"{what}: {sum('test device' in l for l in lines)} requests to Google, {sum('failed to load' in l.lower() for l in lines)} failed")
+        for l in lines[:30]:
+            say("   ", l[6:210])
+        adb("logcat", "-c")
+
+    def marks(since):
+        return [(l.split()[1], round(float(l.split()[2]) - since, 1)) for l in sh(f"cat /data/data/{PLAY}/cache/console.log").splitlines()
+                if l.startswith("NFH-MARK advert") and float(l.split()[2]) >= since]
+
+    def net(on):
+        w = "enable" if on else "disable"
+        sh(f"svc wifi {w}; svc data {w}"); wait(3)
+        say("internet:", "on" if on else "off", "|", sh("ping -c 1 -W 2 8.8.8.8 | tail -2 | head -1"))
+
+    for name in ("play", "fixedplay"):
+        if not os.path.isdir(f"apks/apk-{name}"):
+            continue
+        section(f"adverts, {name}")
+        sh(f"pm uninstall {PLAY}"); install(apk(name), PLAY)
+        start(PLAY, f"{name}_first", (4,))
+        now = now_on_phone()
+        seed(PLAY, data(now, {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": str(now.date())}))
+
+        def online():
+            adb("logcat", "-c"); t = phone_clock()
+            start(PLAY, f"{name}_online", (12, 16))
+            for p_ in ("Money", "Ajo", "Tools", "Home"):
+                tap(p_, exact=True, after=1.5)
+            wait(4); say("marks", marks(t)); asked("with internet, four pages")
+
+        def offline_first():
+            sh(f"am force-stop {PLAY}"); net(False)
+            adb("logcat", "-c"); t = phone_clock()
+            start(PLAY, f"{name}_offline", (12, 20)); say("marks", marks(t)); asked("without internet")
+            net(True); t2 = phone_clock()
+            for _ in range(20):
+                wait(6)
+                if any(k == "advert-loaded" for k, _v in marks(t2)):
+                    break
+            say("internet is back, nobody touches the phone; marks", marks(t2)); shot(f"{name}_back_online"); asked("internet back")
+            if not any(k == "advert-loaded" for k, _v in marks(t2)):
+                t3 = phone_clock()
+                for p_ in ("Money", "Home"):
+                    tap(p_, exact=True, after=2)
+                wait(12); say("after opening another page; marks", marks(t3)); shot(f"{name}_other_page"); asked("another page")
+
+        def stays():
+            t = phone_clock(); shot(f"{name}_there"); net(False); wait(230); shot(f"{name}_no_newer"); say("four minutes without internet, with an advert on the screen; marks", marks(t)); asked("no newer advert")
+            net(True); wait(5)
+
+        def background():
+            sh(f"am force-stop {PLAY}"); net(False); start(PLAY, f"{name}_bg", (14,)); key(3, 1); adb("logcat", "-c"); net(True); t = phone_clock(); wait(75)
+            asked("75 s in the background with internet"); say("marks", marks(t))
+            sh(f"am start -n {PLAY}/.MainActivity"); wait(14); say("back in the app; marks", marks(t)); shot(f"{name}_bg_back"); asked("back in the app")
+
+        def held():
+            tap("Tools", exact=True); tap("Settings", after=2.5); swipe_up(900); swipe_up(900); at = find("Naira Finance Hub 2.0")
+            say("version line:", at)
+            if at:
+                x, y = at[1]
+                sh(f"input swipe {x} {y} {x} {y} 900"); wait(1.2); shot(f"{name}_held"); texts("held")
+        for step in (online, offline_first, stays, background, held):
+            guarded(step, step.__name__)
+        logs(f"{name}_end")
+
+
 def store_run():
     """Pictures for Google Play: every page with tidy, invented records, on a phone and on a tablet."""
     import io
@@ -829,5 +903,5 @@ def store_run():
     logs("store_tablet")
 
 
-guarded({"alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
