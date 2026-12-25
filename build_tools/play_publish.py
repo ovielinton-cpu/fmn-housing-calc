@@ -97,6 +97,13 @@ def look(edit, everything=False):
         for r in track.get("releases", []):
             notes = {n["language"]: len(n.get("text", "")) for n in r.get("releaseNotes", [])}
             print(f"track {track['track']}: {r.get('name')} {r.get('versionCodes')} {r.get('status')} {r.get('userFraction', '')} notes {notes}")
+    if everything:
+        try:
+            where = ask("GET", f"edits/{edit}/countryAvailability/production")
+            codes = sorted(c.get("countryCode", "") for c in where.get("countries", []))
+            print(f"countries: {len(codes)}, all others too: {where.get('restOfWorld', False)}:", " ".join(codes))
+        except Refused as ex:
+            print("countries unknown:", ex)
     return language
 
 
