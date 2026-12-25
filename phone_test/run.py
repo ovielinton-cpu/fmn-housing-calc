@@ -631,6 +631,24 @@ def balance_run():
     guarded(lambda: v.balance(pkg, name), "balance")
 
 
+def old_run():
+    """Does the app open at all on an old phone?"""
+    prepare()
+    install(apk("play"), PLAY)
+    adb("logcat", "-c")
+    sh(f"am start -n {PLAY}/.MainActivity")
+    for k in range(8):
+        wait(4); shot(f"old_{k * 4 + 4}s"); say("process", sh(f"pidof {PLAY} || ps | grep {PLAY}"), "| on the screen:", front())
+    guarded(lambda: texts("first"))
+    raw = adb("logcat", "-d", "-v", "time")
+    with open(f"{p.OUT}/old_logcat.txt", "w") as f:
+        f.write("\n".join(l[:500] for l in raw.splitlines() if any(w in l for w in ("naira", "flutter", "flet", "python", "Python", "AndroidRuntime", "FATAL", "DEBUG", "linker", "art", "zygote"))))
+    seed(PLAY, data(now_on_phone(), {"motion_effects": "off"}))
+    sh(f"am force-stop {PLAY}"); sh(f"am start -n {PLAY}/.MainActivity"); wait(12); shot("old_home")
+    guarded(lambda: look_round("old", PLAY))
+    logs("old_end")
+
+
 def store_run():
     """Pictures for Google Play: every page with tidy, invented records, on a phone and on a tablet."""
     import io
@@ -709,5 +727,5 @@ def store_run():
     logs("store_tablet")
 
 
-guarded({"store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"old": old_run, "store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
