@@ -127,6 +127,9 @@ def open_with(main, code):
     shutil.copy(HERE / "OpenFileActivity.kt", code / "OpenFileActivity.kt")
     manifest = main / "AndroidManifest.xml"
     text = swap(read(manifest), GOES_BEFORE, OPEN_WITH + GOES_BEFORE, "AndroidManifest.xml")
+    # Only one screen of the app, ever. With the phone's file list or WhatsApp's page on top of ours, Android could
+    # open a second one; Python runs only once, so that second screen stayed purple until the app was swiped away.
+    text = swap(text, 'android:launchMode="singleTop"', 'android:launchMode="singleTask"', "AndroidManifest.xml")
     manifest.write_text(swap(text, "    <queries>\n", WHATSAPP, "AndroidManifest.xml"), encoding="utf-8")
 
 
