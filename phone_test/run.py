@@ -929,6 +929,45 @@ def newcomer_run():
     say("without a menu:", bad, "of 6")
 
 
+def row_run():
+    """Tools > Update app and Settings > Rate the app. Works without root too (a phone with the real Play Store has none)."""
+    prepare()
+    say("Play Store on this phone:", sh("dumpsys package com.android.vending | grep -m1 versionName") or "none")
+    for name, pkg in (("play", PLAY), ("new", PERSONAL)):
+        if not os.path.isdir(f"apks/apk-{name}"):
+            continue
+        section(f"Update app: {name}")
+        install(apk(name), pkg)
+        sh(f"am start -n {pkg}/.MainActivity"); wait(12)
+        for _ in range(12):
+            if find("I agree", exact=True):
+                break
+            wait(2)
+        tap("I agree", exact=True, after=1.5); tap("Skip", exact=True, after=3); tap("Not now", exact=True, after=2)
+        adb("logcat", "-c")
+
+        def row(page, label, tag):
+            tap("Tools", exact=True, after=2)
+            if page == "Settings":
+                for _ in range(4):
+                    if find("Settings") and find("Settings")[1][1] < p.size()[1] * .8:
+                        break
+                    swipe_up(500)
+                tap("Settings", after=2.5)
+            for _ in range(5):
+                at = find(label)
+                if at and at[1][1] < p.size()[1] * .82:
+                    break
+                swipe_up(500)
+            shot(f"{name}_{tag}_row"); say("the row:", at and at[0].replace("\n", " / "))
+            tap(label, after=7); shot(f"{name}_{tag}_opened"); say(f"{label}: on the screen now", front()); texts("there")
+            back(3); say("after Back:", front()); shot(f"{name}_{tag}_back")
+        guarded(lambda: row("Tools", "Update app", "update"), "update row")
+        guarded(lambda: row("Settings", "Rate the app", "rate"), "rate row")
+        logs(f"{name}_rows")
+        sh(f"am force-stop {pkg}")
+
+
 def store_run():
     """Pictures for Google Play: every page with tidy, invented records, on a phone and on a tablet."""
     import io
@@ -1007,5 +1046,5 @@ def store_run():
     logs("store_tablet")
 
 
-guarded({"newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
