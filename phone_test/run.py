@@ -625,5 +625,65 @@ def balance_run():
     guarded(lambda: v.balance(pkg, name), "balance")
 
 
-guarded({"balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+def store_run():
+    """Pictures for Google Play: every page with tidy, invented records, on a phone and on a tablet."""
+    import io
+    import office as o
+    from PIL import Image
+    from store_seed import store
+    prepare()
+    guarded(o.put_files)
+    pkg = PLAY
+    sh("date 122509302026.00")
+    install(apk("play"), pkg)
+    start(pkg, "store_first", (12,))
+    demo = "am broadcast -a com.android.systemui.demo -e command "
+
+    def tidy_top():  # the top line of a phone nobody is calling
+        sh("settings put global sysui_demo_allowed 1")
+        for c in ("enter", "clock -e hhmm 0930", "battery -e level 100 -e plugged false", "network -e wifi show -e level 4 -e fully true", "network -e mobile show -e level 4 -e datatype none -e fully true", "notifications -e visible false"):
+            sh(demo + c)
+
+    def grab(name):
+        raw = adb("exec-out", "screencap", "-p", binary=True, timeout=40)
+        im = Image.open(io.BytesIO(raw)).convert("RGB"); im.save(f"{p.OUT}/r_{name}.jpg", quality=95, subsampling=0)
+        say("grabbed", name, im.size)
+
+    def opened(tag, night, **more):
+        seed(pkg, dict(store(now_on_phone(), night), balance_every="0", **more))
+        start(pkg, f"store_{tag}", (9,)); o.popup(); wait(1)
+
+    def pages(tag, night, all_of_them=True):
+        opened(tag, night); grab(f"{tag}home")
+        tap("Money", exact=True, after=2.5); tap("Charts", exact=True, after=3); grab(f"{tag}money")
+        swipe_up(170, after=2); grab(f"{tag}money2")
+        tap("Ajo", exact=True, after=3); grab(f"{tag}ajo")
+        tap("Tools", exact=True, after=2); tap("Salary and PAYE", after=3); grab(f"{tag}salary")
+        tap("Tools", exact=True, after=2); tap("Debts", after=3); grab(f"{tag}debts")
+        if all_of_them:
+            tap("Tools", exact=True, after=2); tap("My 2026", after=3); grab(f"{tag}year")
+
+    def file(tag, night):
+        opened(tag, night)
+        o.hand_over(pkg, "Shop sales.xlsx"); wait(8); grab(f"{tag}file")
+        if tap("School uniform", after=2.5):
+            grab(f"{tag}file_cell")
+
+    def draw_show(tag):
+        opened(tag, True, active_ajo_group_id="1790000000022")
+        tap("Ajo", exact=True, after=2.5); swipe_up(600); swipe_up(600)
+        tap("Draw the order live", after=2); tap("Looks good, continue", after=1.5); tap("I'm ready, start the draw", after=4)
+        for k in range(26):
+            grab(f"{tag}draw{k:02d}")
+
+    tidy_top()
+    guarded(lambda: pages("", True), "night"); guarded(lambda: file("", True), "file"); guarded(lambda: draw_show(""), "draw"); guarded(lambda: pages("d", False), "day")
+    logs("store_phone")
+    section("a tablet")
+    sh("wm size 1600x2560; wm density 320"); wait(6); tidy_top()
+    guarded(lambda: pages("t", True, False), "tablet"); guarded(lambda: file("t", True), "tablet_file"); guarded(lambda: draw_show("t"), "tablet_draw"); guarded(lambda: pages("td", False, False), "tablet_day")
+    logs("store_tablet")
+
+
+guarded({"store": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
