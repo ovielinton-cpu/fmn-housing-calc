@@ -1,6 +1,6 @@
 """Sends the app, its texts and its pictures to Google Play.
 
-    python play_publish.py look                   what is on Google Play now; changes nothing
+    python play_publish.py look                   what is on Google Play now, and is Google still reviewing? Changes nothing
     python play_publish.py check AAB              puts everything into a trial, lets Google check it, and throws the trial away
     python play_publish.py send  AAB [--share 0.2]   the same, and sends it to Google for review.
                                                   --share: the part of the phones that get it first (0.2 is one in five)
@@ -99,6 +99,22 @@ def look(edit, everything=False):
     return language
 
 
+STATES = {"IN_REVIEW": "Google is reviewing it", "PUBLISHED": "LIVE, everybody can get it", "DRAFT": "a draft, not sent",
+          "NOT_SENT_FOR_REVIEW": "not sent yet: Play Console, Publishing overview, Send for review",
+          "APPROVED_NOT_PUBLISHED": "approved, one tap is left: Play Console, Publishing overview, Publish",
+          "NOT_APPROVED": "Google did not approve it: the reason is in the Play Console and in an e-mail"}
+
+
+def review():
+    """Is it still with Google, or can people get it already?"""
+    try:
+        for r in ask("GET", "tracks/production/releases").get("releases", []):
+            state = r.get("releaseLifecycleState", "").replace("RELEASE_LIFECYCLE_STATE_", "")
+            print(f"STATE of {r.get('releaseName')} {[a.get('versionCode') for a in r.get('activeArtifacts', [])]}: {STATES.get(state, state or 'unknown')}")
+    except Refused as ex:
+        print("STATE unknown:", ex)
+
+
 def put_listing(edit, language, words):
     now = next((x for x in ask("GET", f"edits/{edit}/listings").get("listings", []) if x["language"] == language), {})
     new = {"language": language, **{k: words[k] or now.get(k, "") for k in ("title", "shortDescription", "fullDescription")}}
@@ -143,6 +159,8 @@ def main():
     if not 0 <= a.share <= 1:
         sys.exit("--share is a part of one: 0.2 is one phone in five")
     words = texts()
+    if a.what == "look":
+        review()
     edit = ask("POST", "edits", {})["id"]
     try:
         language = look(edit, a.what == "look")
@@ -165,6 +183,7 @@ def main():
             ask("POST", f"edits/{edit}:commit?changesNotSentForReview=true")
             print("SAVED. One tap is left: Play Console, Publishing overview, Send for review")
         edit = None
+        review()
     finally:
         if edit:
             try:
