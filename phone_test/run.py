@@ -412,10 +412,24 @@ def play():
         guarded(lambda: other_app("new", PERSONAL))
     guarded(small_phone)
     guarded(share)
+    guarded(version_line)
     guarded(lambda: draw(PLAY, "play"))
     guarded(play_reminder)
     logs("play_end")
     guarded(new_user)
+
+
+def version_line():
+    section("press and hold the version in Settings")
+    start(PLAY, "version_open", (14,))
+    tap("Tools", exact=True, after=2); swipe_up(900); tap("Settings", after=2.5); swipe_up(1400); swipe_up(1400); wait(1)
+    at = find("Privacy policy"); say("privacy row", at and at[1:]); shot("version_line")
+    x, y = (at[1][0], at[2][3]) if at else (540, 1800)
+    for more in (40, 90, 140):
+        sh(f"input swipe 540 {y + more} 540 {y + more} 900"); wait(0.8)
+        if find("Adverts"):
+            break
+    shot("version_held"); say("told:", [t for t in texts("version") if "dvert" in t])
 
 
 def advert(pkg, name, times=4):
