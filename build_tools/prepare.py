@@ -168,8 +168,10 @@ def two_fingers(project, text):
     return swap(text, "  FletDeepLinkingBootstrap.install();\n", "  FletDeepLinkingBootstrap.install();\n  extensions.insert(0, ZoomExtension());\n", "main.dart")
 
 
-def adverts_later(text):
-    """The app opens first, the adverts get ready after it (see adverts_later.dart)."""
+def adverts_later(project, text):
+    """The app opens first, the adverts get ready after it (adverts_later.dart), and one is asked for at a time (one_advert.dart)."""
+    shutil.copy(HERE / "one_advert.dart", project / "lib" / "one_advert.dart")
+    text = swap(text, "import 'package:flutter/foundation.dart';\n", "import 'package:flutter/foundation.dart';\nimport 'one_advert.dart';\n", "main.dart")
     text = swap(text, "  for (var ext in extensions) {\n    ext.ensureInitialized();\n  }\n",
                 "  for (var ext in extensions) {\n    if (ext is! flet_ads.Extension) ext.ensureInitialized();\n  }\n"
                 "  extensions.insert(0, AdvertsLater());\n", "main.dart")
@@ -196,7 +198,7 @@ def play(folder):
         sys.exit("main.dart: no BlankScreen in the template")
     text = swap(text, "import 'package:flutter/foundation.dart';\n", "import 'package:flutter/foundation.dart';\nimport 'package:audioplayers/audioplayers.dart' show AudioContextConfig, AudioContextConfigFocus;\nimport 'package:flet_audio/src/audio.dart' show AudioService;\n", "main.dart")
     text = swap(text, "List<FletExtension> extensions = [\n", "List<FletExtension> extensions = [\nSoundsTogether(),\n", "main.dart")
-    text = two_fingers(project, adverts_later(text))
+    text = two_fingers(project, adverts_later(project, text))
     path.write_text(text + read(HERE / "play" / "opening_screen.dart") + read(HERE / "play" / "sounds_together.dart"), encoding="utf-8")
     print("Added: the opening screen, adverts after the app, zoom with two fingers, music under other sounds, \"Open with\" for Office files and Ajo groups, a clean start after Android closes the app, the start on Android 8 and older, and reminders that ring while it is closed")
 
@@ -211,7 +213,7 @@ def personal(folder):
     open_with(main, code)
     path = project / "lib" / "main.dart"
     text = swap(read(path), "import 'flet_generated.dart';\n", "import 'flet_generated.dart';\nimport 'package:flet_ads/flet_ads.dart' as flet_ads;\n", "main.dart")
-    path.write_text(two_fingers(project, adverts_later(text)), encoding="utf-8")
+    path.write_text(two_fingers(project, adverts_later(project, text)), encoding="utf-8")
     # Taps are handed to Python by a helper, so the screen never waits for it (see courier.dart).
     path = project / "lib" / "native_runtime.dart"
     text = swap(read(path), "import 'dart:io';\n", "import 'dart:ffi' show AllocatorAlloc, Uint8, Uint8Pointer;\nimport 'dart:io';\nimport 'dart:isolate';\n", "native_runtime.dart")

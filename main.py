@@ -1245,6 +1245,7 @@ async def build_ui(page: ft.Page):
     prefs.on_blocked = storage_problem
 
     problem_log = []  # the last few errors, for Settings > Copy problem details
+    advert_note = {"came": 0, "none": 0, "why": "", "at": None}  # what Google answered since the app was opened
 
     def remember_problem(where, ex=None, details=None):
         """Keeps the last few problems, also after the app is closed."""
@@ -10436,6 +10437,18 @@ async def build_ui(page: ft.Page):
                 except Exception:
                     snack("Could not copy it.", color="#C62828")
 
+            async def copy_version(e):
+                """Press and hold the version: for a developer who wants to know why there is no advert."""
+                told = "not asked yet" if advert_note["at"] is None else (
+                    f"{advert_note['came']} came, {advert_note['none']} times none, last answer at {advert_note['at']:%H:%M}"
+                    + (f" ({advert_note['why']})" if advert_note["why"] else ""))
+                text = f"Naira Finance Hub {APP_VERSION} {BUILD}".strip() + f"\nAdverts since the app was opened: {told}"
+                try:
+                    await copy_to_clipboard(text)
+                    snack(f"Copied. Adverts: {told}", color="#2E8B57", seconds=6)
+                except Exception:
+                    snack(f"Adverts: {told}", color="#2E8B57", seconds=6)
+
             settings_body.controls = [
                 panel([
                     nav_row(ft.Icons.PERSON_ROUNDED, GOLD, "Your name", saved_name_state["value"] or "Not set yet", open_name_dialog),
@@ -10462,7 +10475,8 @@ async def build_ui(page: ft.Page):
                     nav_row(ft.Icons.STAR_ROUNDED, "#FFD54F", "Rate the app", "It takes a minute and helps a lot", rate_app),
                     nav_row(ft.Icons.PRIVACY_TIP_ROUNDED, "#90A4AE", "Privacy policy", on_click=open_privacy),
                     *([nav_row(ft.Icons.BUG_REPORT_ROUNDED, "#FF8A80", "Copy problem details", "Something failed. Send this to the developer", copy_problems)] if problem_log else []),
-                    ft.Text(f"Naira Finance Hub {APP_VERSION}" + (f" (personal build {BUILD})".replace(" )", ")") if is_personal_build() else ""), size=11, color="#F1EAFB", text_align=ft.TextAlign.CENTER, style=ON_SKY),
+                    ft.GestureDetector(ft.Text(f"Naira Finance Hub {APP_VERSION}" + (f" (personal build {BUILD})".replace(" )", ")") if is_personal_build() else ""), size=11, color="#F1EAFB", text_align=ft.TextAlign.CENTER, style=ON_SKY),
+                                       on_long_press=copy_version),
                 ], spacing=8),
             ]
 
@@ -11177,35 +11191,35 @@ async def build_ui(page: ft.Page):
         # and nobody taps it by mistake. The space is given back when there is no advert to show.
         on_phone = page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS)
         fake_ad = os.getenv("NFH_FAKE_AD") == "1"  # only used in tests
-        ad_state = {"room": on_phone or fake_ad, "tries": 0, "last": 0.0, "failed": False}
+        ad_state = {"room": on_phone or fake_ad}
         banner_ad_slot = ft.Container(width=320, height=50, alignment=ft.Alignment(0, 0),
                                       content=ft.Text("Advert", size=12, color="#7A6A8C") if fake_ad else None, bgcolor="#EDE7F3" if fake_ad else None)
-        # Without an advert the strip is one pixel high, so a new try can load out of sight and the
+        # Without an advert the strip is one pixel high. The next one is asked for out of sight, and the
         # buttons only move once there is really something to show.
         ad_strip = ft.Container(
             ft.Stack([ft.Container(ft.Row([banner_ad_slot], alignment=ft.MainAxisAlignment.CENTER), left=0, right=0, top=10)], clip_behavior=ft.ClipBehavior.HARD_EDGE),
             bgcolor="#0B0414", height=AD_HEIGHT if ad_state["room"] else 1, visible=on_phone or fake_ad, clip_behavior=ft.ClipBehavior.HARD_EDGE)
 
         def load_banner_ad():
+            """Asks for the first advert. From then on the phone does it by itself: when there is none, it asks
+            again after a pause (build_tools/one_advert.dart)."""
             if not on_phone or build_gen["n"] != my_gen:
                 return
-            ad_state["last"] = time.monotonic()
-            ad_state["tries"] += 1
 
             def on_ad_error(e):
-                # No advert available (offline, none to show...): give the space back to the page
-                # and quietly try again later.
-                ad_state["failed"], ad_state["room"] = True, False
-                banner_ad_slot.content = None
-                place_bottom()
-                redraw()
+                # No advert at the moment (offline, or Google has none to show): the page gets the room.
+                advert_note.update(none=advert_note["none"] + 1, why=str(e.data or ""), at=datetime.datetime.now())
+                if ad_state["room"]:
+                    ad_state["room"] = False
+                    place_bottom()
+                    redraw()
 
             def on_ad_load(e):
-                ad_state["failed"] = False
+                advert_note.update(came=advert_note["came"] + 1, at=datetime.datetime.now())
                 if not ad_state["room"]:
                     ad_state["room"] = True
                     place_bottom()
-                redraw()
+                    redraw()
 
             banner_ad_slot.content = fta.BannerAd(
                 # The personal build shows Google's test ads, so your own phone never counts
@@ -11214,10 +11228,6 @@ async def build_ui(page: ft.Page):
                          else BANNER_AD_UNIT_ID.get(page.platform, BANNER_AD_UNIT_ID[ft.PagePlatform.ANDROID])),
                 width=320, height=50, on_load=on_ad_load, on_error=on_ad_error)
             redraw()
-
-        def retry_ad_if_needed():
-            if ad_state["failed"] and time.monotonic() - ad_state["last"] > 90 * min(ad_state["tries"], 5):
-                load_banner_ad()
 
         # ---- everything is stacked: bar on top, the page in the middle, buttons at the bottom
         page_area = ft.Container(expand=True)
@@ -11384,7 +11394,6 @@ async def build_ui(page: ft.Page):
             place_bottom()
             set_back_button()
             redraw()
-            retry_ad_if_needed()
 
         async def go_back(e=None):
             await open_page(trail.pop() if trail else "Home", going_back=True)
@@ -11595,7 +11604,6 @@ async def build_ui(page: ft.Page):
                     await asyncio.wait_for(refresh_if_open("Home", "Money Tracker", "Tools", "Debts", "Settings"), timeout=10)
             except Exception:
                 pass
-            retry_ad_if_needed()
             if alerts_on and app_active["value"]:
                 await asyncio.sleep(0.7)
                 last_auto_ingest["t"] = time.monotonic()

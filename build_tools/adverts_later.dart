@@ -14,6 +14,6 @@ class AdvertsLater extends FletExtension {
       _timer = Timer(Duration(milliseconds: control.type == "Stack" ? 2500 : 0),
           () => flet_ads.Extension().ensureInitialized());
     }
-    return null;
+    return control.type == "BannerAd" ? OneAdvert(key: ValueKey("advert ${control.id}"), control: control) : null;
   }
 }
