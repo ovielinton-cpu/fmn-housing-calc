@@ -1,0 +1,63 @@
+name: Publish on Google Play
+
+# Sends a signed app (from "Build Signed AAB"), the texts and the pictures in build_tools/store/ to Google Play.
+# No password is kept anywhere: Google gives this workflow a key for one hour, and only on the main branch of this
+# repository (set up once with build_tools/google_play_setup.sh).
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "look: show what is there. check: try everything, change nothing. send: send it for review"
+        type: choice
+        options: [look, check, send]
+        default: look
+      build:
+        description: "The run (the number in its address) of Build Signed AAB. Empty: only texts and pictures"
+        required: false
+      share:
+        description: "Part of the phones that get it first (0.2 is one in five). Empty: everybody"
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+concurrency:
+  group: google-play
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Which Google project
+        id: who
+        run: |
+          read -r number project < build_tools/store/google_project.txt
+          echo "provider=projects/$number/locations/global/workloadIdentityPools/github/providers/naira-hub" >> "$GITHUB_OUTPUT"
+          echo "robot=play-release@$project.iam.gserviceaccount.com" >> "$GITHUB_OUTPUT"
+      - name: Fetch the signed app
+        if: inputs.build != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: app-release-aab
+          path: signed
+          run-id: ${{ inputs.build }}
+          github-token: ${{ github.token }}
+      - name: A key for one hour
+        id: google
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ steps.who.outputs.provider }}
+          service_account: ${{ steps.who.outputs.robot }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Google Play
+        env:
+          PLAY_TOKEN: ${{ steps.google.outputs.access_token }}
+          WHAT: ${{ inputs.what }}
+          SHARE: ${{ inputs.share }}
+        run: |
+          app=$(find signed -name '*.aab' 2>/dev/null | head -1)
+          python build_tools/play_publish.py "$WHAT" ${app:+"$app"} ${SHARE:+--share "$SHARE"} $([ -z "$app" ] && [ "$WHAT" != look ] && echo --only-listing)

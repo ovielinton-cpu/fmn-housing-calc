@@ -337,6 +337,11 @@ def is_home(im, name):
     return hits > 150
 
 
+def phone_clock():
+    """Seconds on the phone's own clock (Android 8 doesn't know the parts of a second)."""
+    return float(sh("date +%s.%N").replace("N", "0"))
+
+
 def speed(pkg=PERSONAL, name="", times=6):
     section(f"how long the app takes to open: {name}")
     import io
@@ -345,7 +350,7 @@ def speed(pkg=PERSONAL, name="", times=6):
     for i in range(times):
         key(3, 1); sh(f"am force-stop {pkg}"); wait(4)  # (the home screen first: another app could look like ours)
         sh(f"rm -f /data/data/{pkg}/cache/console.log")
-        t0 = float(sh("date +%s.%N")); t = time.time()
+        t0 = phone_clock(); t = time.time()
         sh(f"am start -n {pkg}/.MainActivity")
         ready = None
         while time.time() - t < 40:
@@ -419,7 +424,7 @@ def advert(pkg, name, times=4):
     waits = []
     for i in range(times):
         key(3, 1); sh(f"am force-stop {pkg}"); wait(3); sh(f"rm -f /data/data/{pkg}/cache/console.log")
-        t0 = float(sh("date +%s.%N")); t = time.time()
+        t0 = phone_clock(); t = time.time()
         sh(f"am start -n {pkg}/.MainActivity")
         while time.time() - t < 60:
             wait(2)
