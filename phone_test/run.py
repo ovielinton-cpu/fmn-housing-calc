@@ -898,6 +898,37 @@ def tap_run():
         section(step.__name__); guarded(step, step.__name__); logs(step.__name__)
 
 
+def newcomer_run():
+    """A new user types a name: does the menu come back when the keyboard goes?"""
+    prepare()
+    install(apk("play"), PLAY)
+    bad = 0
+    for n, how in enumerate(("Save", "Save", "Not now", "Save", "Save", "Save")):
+        section(f"new user {n + 1}, {how}")
+        sh(f"pm clear {PLAY}"); sh(f"pm grant {PLAY} android.permission.POST_NOTIFICATIONS")
+        sh(f"am start -n {PLAY}/.MainActivity"); wait(9)
+        for _ in range(10):
+            if find("I agree", exact=True):
+                break
+            wait(1.5)
+        tap("I agree", exact=True, after=1.2); tap("Skip", exact=True, after=2.5)
+        if how == "Save":
+            sh("input text 'Ada'"); wait(0.6)
+        tap(how, exact=True, after=0.1)
+        t = time.time(); seen = None
+        while time.time() - t < 14:
+            if find("Tools", exact=True):
+                seen = round(time.time() - t, 1); break
+            wait(0.4)
+        shot(f"new{n + 1}_{seen or 'NO_MENU'}")
+        say("the menu is there after", seen, "s" if seen else "- IT DID NOT COME BACK")
+        bad += seen is None
+        wait(6); shot(f"new{n + 1}_later")
+        if seen is None:
+            texts("what is there"); logs(f"new{n + 1}")
+    say("without a menu:", bad, "of 6")
+
+
 def store_run():
     """Pictures for Google Play: every page with tidy, invented records, on a phone and on a tablet."""
     import io
@@ -976,5 +1007,5 @@ def store_run():
     logs("store_tablet")
 
 
-guarded({"tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
