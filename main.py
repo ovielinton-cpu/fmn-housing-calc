@@ -26,8 +26,9 @@ import zlib
 import finance_logic as logic
 from finance_logic import split_transfer_fee
 import moving_amount
-# Two add-ons that only the newer builds carry: reminders that ring while the app is closed, and
-# unlocking with a fingerprint. Without them the app simply doesn't offer these.
+import phone_alarms
+# Two add-ons that only the newer builds carry: reminders that ring while the app is closed (the Google Play
+# version has its own way for this, phone_alarms.py), and unlocking with a fingerprint.
 try:
     import flet_notifications as ftn
 except Exception:
@@ -8131,7 +8132,7 @@ async def build_ui(page: ft.Page):
                     line(ft.Icons.GRID_VIEW_ROUNDED, "#1E88E5", "Look in Tools", "Salary, Housing upfront, Backup and Settings are there"),
                     line(ft.Icons.EMOJI_EVENTS_ROUNDED, "#EF6C00", "A new live draw for your Ajo", "Planets, music and a crown. Send the group to WhatsApp and members follow it in their own app. Money from a member ticks the name by itself"),
                     line(ft.Icons.AUTO_AWESOME_ROUNDED, "#2E8B57", "New for you", "Safe to spend, debts that mark themselves paid, PDF and Office files, search, your year in one picture, weekly Ajo and WhatsApp reminders. Tap your balance to make it move"),
-                    *([line(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#C62828", "Reminders ring with the app closed", "Try one in Settings. You can open the app with your fingerprint too")]
+                    *([line(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#C62828", "Reminders ring with the app closed", "Try one in Settings." + (" You can open the app with your fingerprint too" if fla is not None else ""))]
                       if alarms["phone"] is not None else []),
                     ft.Text("All your records are still here.", color=DARK_TEXT, size=13, weight=ft.FontWeight.BOLD),
                 ], spacing=14, tight=True), width=300),
@@ -8420,9 +8421,9 @@ async def build_ui(page: ft.Page):
                                 ],
                                 spacing=6, wrap=True, run_spacing=6,
                             ),
-                            ft.Text("Your phone rings at that time, even when the app is closed." if alarms["phone"] is not None
-                                    else "Your phone rings at that time if the app is still open in the background. "
-                                         "If not, you see it when you next open the app.", color="#666666", size=11),
+                            ft.Text("Your phone rings at that time if the app is still open. If not, you see it when you next open the app."
+                                    if alarms["phone"] is None else
+                                    f"Your phone rings at that time{getattr(alarms['phone'], 'late', '')}, even when the app is closed.", color="#666666", size=11),
                             error_text,
                         ],
                         tight=True, spacing=12,
@@ -8557,9 +8558,9 @@ async def build_ui(page: ft.Page):
             ))
 
         # -------------------- REMINDERS THAT RING WHILE THE APP IS CLOSED --------------------
-        # On builds with the notifications add-on the phone itself keeps the alarms: they ring with
-        # the app closed, and also after a restart or an update. On other builds the app looks at the
-        # clock every minute while it is open or in the background.
+        # The phone itself keeps the alarms (with an add-on of Flet, or with phone_alarms.py in the Google Play
+        # version): they ring with the app closed, and also after a restart or an update. Where neither works, the
+        # app looks at the clock every minute while it is open.
         ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "hide_amounts")  # a change here changes the alarms
         alarms = {"phone": None, "known": {}, "task": None, "at": 0.0, "open": ""}
 
@@ -8570,6 +8571,8 @@ async def build_ui(page: ft.Page):
 
         def alarm_parts(reminder):
             """How a reminder looks in the notification shade, and what it carries back when it is tapped."""
+            if ftn is None:
+                return {"title": reminder["title"], "body": reminder["body"]}
             return dict(
                 title=reminder["title"], body=reminder["body"],
                 payload=json.dumps({"page": reminder["page"], "todo": reminder.get("todo", "")}),
@@ -8583,6 +8586,8 @@ async def build_ui(page: ft.Page):
         async def alarm_mode():
             """Rings on the minute when the phone allows it; otherwise it may come up to an hour late."""
             exact = await alarms["phone"].can_schedule_exact_alarms()
+            if ftn is None:
+                return exact  # phone_alarms.py does what the phone allows
             return ftn.AndroidScheduleMode.EXACT_ALLOW_WHILE_IDLE if exact else ftn.AndroidScheduleMode.INEXACT_ALLOW_WHILE_IDLE
 
         async def handed_over():
@@ -8681,11 +8686,16 @@ async def build_ui(page: ft.Page):
                 await toggle_todo(todo, True)
 
         def start_phone_alarms():
-            if ftn is None or not on_android(page):
+            if not on_android(page):
                 return
             try:
-                alarms["phone"] = ftn.Notifications(android_default_icon="ic_stat_nfh", on_tap=on_reminder_tap, on_action=on_reminder_button)
-                page.services.append(alarms["phone"])
+                if ftn is not None:
+                    alarms["phone"] = ftn.Notifications(android_default_icon="ic_stat_nfh", on_tap=on_reminder_tap, on_action=on_reminder_button)
+                    page.services.append(alarms["phone"])
+                else:
+                    alarms["phone"] = phone_alarms.for_this_app(_android_activity, lambda ex: remember_problem("Reminders", ex))
+                    if alarms["phone"] is None:
+                        return
             except Exception as ex:
                 alarms["phone"] = None
                 remember_problem("Reminders", ex)
@@ -8703,6 +8713,7 @@ async def build_ui(page: ft.Page):
                 exact = await asyncio.wait_for(phone.can_schedule_exact_alarms(), timeout=4)
             except Exception:
                 return []
+            at_once = exact or ftn is not None
 
             async def open_phone_settings(e):
                 try:
@@ -8729,18 +8740,19 @@ async def build_ui(page: ft.Page):
                     scrollable=True, modal=True, bgcolor="#FFFFFF",
                     title=ft.Text("Now close the app", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                     content=ft.Container(ft.Column([
-                        ft.Text("Close it fully and wait. A reminder rings in about 20 seconds.", color=DARK_TEXT, size=14),
-                        ft.Text("Nothing within two minutes? Then your phone puts the app to sleep. Open the phone's Settings, Apps, "
+                        ft.Text("Close it fully and wait. A reminder rings in about 20 seconds." if at_once
+                                else "Close it fully and wait, with the screen on. A reminder rings in a minute or two.", color=DARK_TEXT, size=14),
+                        ft.Text(f"Nothing within {'two' if at_once else 'ten'} minutes? Then your phone puts the app to sleep. Open the phone's Settings, Apps, "
                                 "this app, Battery, and choose \"No restrictions\" (or \"Unrestricted\").", color="#666666", size=12),
                     ], tight=True, spacing=10), width=300),
                     actions=[ft.ElevatedButton("OK", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
                     actions_alignment=ft.MainAxisAlignment.END))
             rows = [nav_row(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#81C784", "Reminders", "On. They ring even when the app is closed", open_phone_settings) if allowed
                     else nav_row(ft.Icons.NOTIFICATIONS_OFF_ROUNDED, MONEY_RED, "Reminders are blocked", "Tap here and allow notifications for this app", open_phone_settings)]
-            if not exact:
+            if not exact and getattr(phone, "exact_can_be_allowed", True):
                 rows.append(nav_row(ft.Icons.TIMER_ROUNDED, "#FFB74D", "Ring exactly on time", "Tap and allow it. Until then they can come up to an hour late", allow_exact))
             if allowed:
-                rows.append(nav_row(ft.Icons.PLAY_CIRCLE_ROUNDED, "#64B5F6", "Try a reminder", "Rings in 20 seconds, with the app closed", try_it))
+                rows.append(nav_row(ft.Icons.PLAY_CIRCLE_ROUNDED, "#64B5F6", "Try a reminder", f"Rings in {'20 seconds' if at_once else 'a minute or two'}, with the app closed", try_it))
             return [panel(rows, spacing=8)]
 
         todo_notify_state = {"running": False}
