@@ -66,6 +66,21 @@ WHATSAPP = """    <queries>
         <package android:name="com.whatsapp.w4b" />
 """
 
+# Phones with Android 8 or older: the app closed itself at the start, because the part of Flet that starts Python
+# asks for the app's version in a way those phones don't know. Newer versions of Flet have this corrected; for the
+# version used here it is done just before that part goes into the app.
+OLD_PHONES = """
+subprojects {
+    if (name == "serious_python_android") {
+        val starter = file("src/main/java/com/flet/serious_python_android/AndroidPlugin.java")
+        val before = "long versionCode = info.getLongVersionCode();"
+        val after = "long versionCode = android.os.Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : (long) info.versionCode;"
+        starter.writeText(starter.readText().replace(before, after))
+        check(after in starter.readText()) { "AndroidPlugin.java looks different: is OLD_PHONES in prepare.py still needed?" }
+    }
+}
+"""
+
 PERSONAL_ANDROID = """[tool.flet.android]
 res_dir = "build_tools/personal/android_res"
 extract_packages = ["fpdf"]
@@ -135,6 +150,8 @@ def play(folder):
     project, main, code = get_template(version, folder)
     shutil.copy(HERE / "play" / "MainActivity.kt", code / "MainActivity.kt")
     open_with(main, code)
+    gradle = project / "android" / "build.gradle.kts"
+    gradle.write_text(read(gradle) + OLD_PHONES, encoding="utf-8")
     # The purple opening screen (Flet 1.1 has a setting for it: [tool.flet.boot_screen.flet]).
     path = project / "lib" / "main.dart"
     text = read(path)
@@ -149,7 +166,7 @@ def play(folder):
     text = swap(text, "List<FletExtension> extensions = [\n", "List<FletExtension> extensions = [\nSoundsTogether(),\n", "main.dart")
     text = two_fingers(project, adverts_later(text))
     path.write_text(text + read(HERE / "play" / "opening_screen.dart") + read(HERE / "play" / "sounds_together.dart"), encoding="utf-8")
-    print("Added: the opening screen, adverts after the app, zoom with two fingers, music under other sounds, \"Open with\" for Office files and Ajo groups, and a clean start after Android closes the app")
+    print("Added: the opening screen, adverts after the app, zoom with two fingers, music under other sounds, \"Open with\" for Office files and Ajo groups, a clean start after Android closes the app, and the start on Android 8 and older")
 
 
 def personal(folder):
