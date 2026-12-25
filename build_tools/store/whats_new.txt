@@ -9,4 +9,5 @@ New for you:
 • Ajo: a new live draw, members who collect later, group files on WhatsApp
 • Search every month, and your year in one picture
 
+The app now also opens on Android 8 and older.
 All your records stay as they are.
