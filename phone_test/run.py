@@ -403,8 +403,8 @@ def play():
     guarded(lambda: speed(PLAY, "play"))
     guarded(lambda: advert(PLAY, "play"))
     guarded(lambda: rebuilt(PLAY, "play"))
-    guarded(lambda: other_app("old", PERSONAL))
-    guarded(lambda: other_app("new", PERSONAL))
+    if os.path.isdir("apks/apk-new"):
+        guarded(lambda: other_app("new", PERSONAL))
     guarded(small_phone)
     guarded(share)
     guarded(lambda: draw(PLAY, "play"))

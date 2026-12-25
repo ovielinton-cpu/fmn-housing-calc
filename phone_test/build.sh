@@ -33,7 +33,7 @@ L
     play|fixedplay) pip install -q flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
           python build_tools/prepare.py play "$RUNNER_TEMP/template"
           python "$ROOT/tests/phone_test/frames.py" "$RUNNER_TEMP/template/build/{{cookiecutter.out_dir}}/lib/main.dart"
-          flet build apk --yes --verbose --arch x86_64 --template "$RUNNER_TEMP/template/build" --build-number 21 "${SIGN[@]}" ;;
+          for try in 1 2 3; do flet build apk --yes --verbose --arch x86_64 --template "$RUNNER_TEMP/template/build" --build-number 21 "${SIGN[@]}"; ls build/apk/*.apk && break; echo "AGAIN after try $try"; sleep 20; done ;;
     aab)  # exactly the steps of release-aab.yml, with the throw-away key
           pip install -q flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
           python build_tools/prepare.py play "$RUNNER_TEMP/template"
