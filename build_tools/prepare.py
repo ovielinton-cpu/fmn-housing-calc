@@ -81,6 +81,22 @@ subprojects {
 }
 """
 
+# Reminders that ring while the Google Play app is closed (ReminderReceiver.kt). The system wakes it after a restart
+# of the phone and after an update, because Android forgets the alarms then.
+REMINDERS = """        <!-- Reminders: shows them at their time, without starting the app. -->
+        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+"""
+KEEP_ICON = """<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/ic_stat_nfh" />
+"""
+
 PERSONAL_ANDROID = """[tool.flet.android]
 res_dir = "build_tools/personal/android_res"
 extract_packages = ["fpdf"]
@@ -133,6 +149,18 @@ def open_with(main, code):
     manifest.write_text(swap(text, "    <queries>\n", WHATSAPP, "AndroidManifest.xml"), encoding="utf-8")
 
 
+def reminders(main, code):
+    """The Google Play app's reminders ring while it is closed."""
+    shutil.copy(HERE / "play" / "ReminderReceiver.kt", code / "ReminderReceiver.kt")
+    manifest = main / "AndroidManifest.xml"
+    manifest.write_text(swap(read(manifest), GOES_BEFORE, REMINDERS + GOES_BEFORE, "AndroidManifest.xml"), encoding="utf-8")
+    for folder in (HERE / "personal" / "android_res").iterdir():  # the white shield for the phone's top line
+        (main / "res" / folder.name).mkdir(parents=True, exist_ok=True)
+        shutil.copy(folder / "ic_stat_nfh.png", main / "res" / folder.name / "ic_stat_nfh.png")
+    (main / "res" / "raw").mkdir(parents=True, exist_ok=True)
+    (main / "res" / "raw" / "keep.xml").write_text(KEEP_ICON, encoding="utf-8")
+
+
 def two_fingers(project, text):
     """An open file gets larger and smaller with two fingers (see zoom_view.dart)."""
     shutil.copy(HERE / "zoom_view.dart", project / "lib" / "zoom_view.dart")
@@ -153,6 +181,7 @@ def play(folder):
     project, main, code = get_template(version, folder)
     shutil.copy(HERE / "play" / "MainActivity.kt", code / "MainActivity.kt")
     open_with(main, code)
+    reminders(main, code)
     gradle = project / "android" / "build.gradle.kts"
     gradle.write_text(read(gradle) + OLD_PHONES, encoding="utf-8")
     # The purple opening screen (Flet 1.1 has a setting for it: [tool.flet.boot_screen.flet]).
@@ -169,7 +198,7 @@ def play(folder):
     text = swap(text, "List<FletExtension> extensions = [\n", "List<FletExtension> extensions = [\nSoundsTogether(),\n", "main.dart")
     text = two_fingers(project, adverts_later(text))
     path.write_text(text + read(HERE / "play" / "opening_screen.dart") + read(HERE / "play" / "sounds_together.dart"), encoding="utf-8")
-    print("Added: the opening screen, adverts after the app, zoom with two fingers, music under other sounds, \"Open with\" for Office files and Ajo groups, a clean start after Android closes the app, and the start on Android 8 and older")
+    print("Added: the opening screen, adverts after the app, zoom with two fingers, music under other sounds, \"Open with\" for Office files and Ajo groups, a clean start after Android closes the app, the start on Android 8 and older, and reminders that ring while it is closed")
 
 
 def personal(folder):
