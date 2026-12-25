@@ -682,7 +682,25 @@ def store_run():
         for k in range(26):
             grab(f"{tag}draw{k:02d}")
 
+    def menu(label, after=2.5):  # the button in the menu at the bottom, not the small word at the top of a page
+        spots = [c for t, c, _b in p.nodes() if t == label]
+        x, y = max(spots, key=lambda c: c[1]); sh(f"input tap {x} {y}"); wait(after)
+
+    def second_round():
+        """What the first run missed: Debts, and the charts a little further down."""
+        for tag, night in (("", True), ("d", False)):
+            opened(tag, night)
+            menu("Money"); tap("Charts", exact=True, after=3)
+            for n, dp in enumerate((150, 12, 12, 12)):
+                w, h, k = p.size(); y = round(h * 0.62)
+                sh(f"input swipe {w // 2} {y} {w // 2} {round(y - (dp + 18) * k)} 900"); wait(1.8); grab(f"{tag}money_{n}")
+            menu("Tools"); tap("Debts", after=3); grab(f"{tag}debts")
+            menu("Tools"); tap("My 2026", after=3); grab(f"{tag}year")
+            menu("Tools"); grab(f"{tag}tools")
+
     tidy_top()
+    if what == "store2":
+        guarded(second_round, "second"); logs("store2"); return
     guarded(lambda: pages("", True), "night"); guarded(lambda: file("", True), "file"); guarded(lambda: draw_show(""), "draw"); guarded(lambda: pages("d", False), "day")
     logs("store_phone")
     section("a tablet")
@@ -691,5 +709,5 @@ def store_run():
     logs("store_tablet")
 
 
-guarded({"store": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
