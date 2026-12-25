@@ -45,6 +45,8 @@ except Exception as _parser_ex:  # missing file, or an error inside it
     PARSER_LOAD_ERROR = f"{type(_parser_ex).__name__}: {_parser_ex}"
 
 NOTIF_PACKAGE_NAME = "com.linton.naira_finance_hub"
+PLAY_PAGE = "https://play.google.com/store/apps/details?id=" + NOTIF_PACKAGE_NAME
+PERSONAL_BUILDS = "https://github.com/ovielinton-cpu/fmn-housing-calc/actions/workflows/personal-build.yml"
 
 # ---------------------------------------------------------------------------
 # Local time on Android: embedded Python often can't see the phone's time zone and
@@ -265,6 +267,18 @@ def _android_activity():
     if not host:
         return None
     return autoclass(host).mActivity
+
+
+def show_in_play_store():
+    """This app's own page in the Play Store, where the Update button is. A plain link can end up in the browser, or in
+    another app shop that the phone came with."""
+    from jnius import autoclass
+    activity = _android_activity()
+    intent = autoclass("android.content.Intent")("android.intent.action.VIEW")
+    intent.setData(autoclass("android.net.Uri").parse(PLAY_PAGE))
+    intent.setPackage("com.android.vending")
+    intent.addFlags(0x10000000)  # a page of its own, so Back leads here
+    activity.startActivity(intent)
 
 
 def leave_app():
@@ -5832,7 +5846,7 @@ async def build_ui(page: ft.Page):
             plain_name = re.sub(r"[^\w \-]+", " ", group["name"]).strip() or "Ajo"
             name = f"{plain_name} - {stand}.ajo"
             text = (f"{group['name']}, {stand}. Tap the file to open it in the Naira Finance Hub app. "
-                    f"No app yet? https://play.google.com/store/apps/details?id={NOTIF_PACKAGE_NAME}")
+                    f"No app yet? {PLAY_PAGE}")
 
             async def sent():
                 group["last_shared_at"] = group["updated_at"]
@@ -10361,11 +10375,27 @@ async def build_ui(page: ft.Page):
 
         tools_body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
+        async def open_play_page():
+            try:
+                show_in_play_store()
+            except Exception:  # a phone without the Play Store, or a computer
+                if not await open_link(PLAY_PAGE):
+                    snack("This phone could not open Google Play.", color="#C62828")
+
+        async def update_app(e):
+            """Google Play shows the Update button when there is a newer version. (Your personal app isn't there: its
+            builds are on GitHub, the newest on top.)"""
+            if not is_personal_build():
+                await open_play_page()
+            elif not await open_link(PERSONAL_BUILDS):
+                snack("This phone could not open the page with your builds.", color="#C62828")
+
         async def refresh_tools_ui():
             to_me, i_owe = logic.debt_totals(await load_debts())
             debt_text = ", ".join(x for x in ((f"{naira(to_me)} owed to you" if to_me else ""), (f"you owe {naira(i_owe)}" if i_owe else "")) if x)
             hidden = (await prefs.get("hide_amounts")) == "1"
             year = datetime.date.today().year
+            version_text = f"You have Build {BUILD or '?'}. See your newest builds" if is_personal_build() else f"You have version {RELEASE}. Look for a newer one"
 
             async def open_this_year(e):
                 year_view["year"] = year
@@ -10387,6 +10417,7 @@ async def build_ui(page: ft.Page):
                     *([nav_row(ft.Icons.SYNC_ROUNDED, "#81C784", "Bank alerts", "Read from your SMS and notifications", open_notification_sync_dialog)] if is_personal_build() else []),
                     nav_row(ft.Icons.BACKUP_ROUNDED, "#64B5F6", "Backup & restore", "Keep your records safe", open_backup_dialog),
                     nav_row(ft.Icons.SETTINGS_ROUNDED, "#B0BEC5", "Settings", "Galaxy mode, app lock, your name", page_opener("Settings")),
+                    nav_row(ft.Icons.SYSTEM_UPDATE_ROUNDED, "#AED581", "Update app", version_text, update_app),
                 ], spacing=8),
             ]
 
@@ -10422,11 +10453,10 @@ async def build_ui(page: ft.Page):
                 await prefs.set("hide_amounts", "1" if on else "0")
 
             async def share_app(e):
-                await send_text("I use Naira Finance Hub to track my money, my Ajo and my salary. It's free: "
-                                f"https://play.google.com/store/apps/details?id={NOTIF_PACKAGE_NAME}")
+                await send_text("I use Naira Finance Hub to track my money, my Ajo and my salary. It's free: " + PLAY_PAGE)
 
             async def rate_app(e):
-                await open_link(f"https://play.google.com/store/apps/details?id={NOTIF_PACKAGE_NAME}")
+                await open_play_page()
 
             async def open_privacy(e):
                 await open_link(PRIVACY_URL)
