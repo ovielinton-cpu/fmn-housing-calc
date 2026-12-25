@@ -7752,10 +7752,14 @@ async def build_ui(page: ft.Page):
         # HOME DASHBOARD, SAVINGS GOALS, REMINDERS, REPEATING ENTRIES,
         # SHARE AS PICTURE AND APP LOCK
         # ==================================================================
-        def snack(text, color=PURPLE_TEXT, seconds=3):
+        def snack(text, color=PURPLE_TEXT, seconds=3, up=0):
             show_dialog(ft.SnackBar(ft.Text(text, color="white"), bgcolor=color, duration=ft.Duration(seconds=seconds),
-                                         behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+                                         behavior=ft.SnackBarBehavior.FLOATING, margin=ft.Margin.only(bottom=150 + up, left=12, right=12) if up else SNACK_MARGIN))
             redraw()
+
+        def file_snack(text, **more):
+            """On the page of an open file, a message stands above that page's own bar (Write, Find, New row)."""
+            snack(text, up=68 if page_now["name"] == "Office file" else 0, **more)
 
         def dlg_field(**kwargs):
             """A text box styled for the white pop-ups."""
@@ -10949,7 +10953,7 @@ async def build_ui(page: ft.Page):
                     page=page, prefs=prefs, list_body=office_body, file_body=office_file_body, top_bar=top_bar, is_dark=lambda: dark_mode_state["value"], page_name=lambda: page_now["name"], pdf_fonts=_asset_path("pdf"),
                     pick_files=picker_pick_files, save_file=picker_save_file, share_file=share_file, copy_to_clipboard=copy_to_clipboard, read_clipboard=read_clipboard,
                     open_page=open_page, refresh_open_page=refresh_open_page, paint_top_bar=paint_top_bar, remember_problem=remember_problem,
-                    show_dialog=show_dialog, show_menu_dialog=show_menu_dialog, make_option_row=make_option_row, snack=snack, redraw=redraw, refresh=_refresh,
+                    show_dialog=show_dialog, show_menu_dialog=show_menu_dialog, make_option_row=make_option_row, snack=file_snack, redraw=redraw, refresh=_refresh,
                     panel=panel, panel_title=panel_title, nav_row=nav_row, round_button=round_button, gold_button=gold_button, dlg_field=dlg_field, page_field=page_field,
                     card=card, card_colour=card_colour, GOLD=GOLD, INK=INK, SOFT_TEXT=SOFT_TEXT, PURPLE_TEXT=PURPLE_TEXT, DARK_TEXT=DARK_TEXT, ON_SKY=ON_SKY))
             return office_ui["it"]
