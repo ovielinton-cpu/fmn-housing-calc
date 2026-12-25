@@ -1175,7 +1175,8 @@ BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "s
 BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms",
                        "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed")
 
-APP_VERSION = "2.0"
+APP_VERSION = "2.0"  # decides who still has to see "what's new": only a big update changes it
+RELEASE = "2.0.1"  # what Settings shows; the same as in pyproject.toml
 BUILD = ""  # the number of your personal build, filled in by build_tools/prepare.py
 PRIVACY_URL = "https://ovielinton-cpu.github.io/fmn-housing-calc/privacy.html"
 
@@ -10432,7 +10433,7 @@ async def build_ui(page: ft.Page):
 
             async def copy_problems(e):
                 try:
-                    await copy_to_clipboard(f"Naira Finance Hub {APP_VERSION} {BUILD}\n\n" + "\n\n".join(problem_log))
+                    await copy_to_clipboard(f"Naira Finance Hub {RELEASE} {BUILD}\n\n" + "\n\n".join(problem_log))
                     snack("Copied. Paste it in a message to the developer.", color="#2E8B57", seconds=4)
                 except Exception:
                     snack("Could not copy it.", color="#C62828")
@@ -10442,7 +10443,7 @@ async def build_ui(page: ft.Page):
                 told = "not asked yet" if advert_note["at"] is None else (
                     f"{advert_note['came']} came, {advert_note['none']} times none, last answer at {advert_note['at']:%H:%M}"
                     + (f" ({advert_note['why']})" if advert_note["why"] else ""))
-                text = f"Naira Finance Hub {APP_VERSION} {BUILD}".strip() + f"\nAdverts since the app was opened: {told}"
+                text = f"Naira Finance Hub {RELEASE} {BUILD}".strip() + f"\nAdverts since the app was opened: {told}"
                 try:
                     await copy_to_clipboard(text)
                     snack(f"Copied. Adverts: {told}", color="#2E8B57", seconds=6)
@@ -10475,7 +10476,7 @@ async def build_ui(page: ft.Page):
                     nav_row(ft.Icons.STAR_ROUNDED, "#FFD54F", "Rate the app", "It takes a minute and helps a lot", rate_app),
                     nav_row(ft.Icons.PRIVACY_TIP_ROUNDED, "#90A4AE", "Privacy policy", on_click=open_privacy),
                     *([nav_row(ft.Icons.BUG_REPORT_ROUNDED, "#FF8A80", "Copy problem details", "Something failed. Send this to the developer", copy_problems)] if problem_log else []),
-                    ft.GestureDetector(ft.Text(f"Naira Finance Hub {APP_VERSION}" + (f" (personal build {BUILD})".replace(" )", ")") if is_personal_build() else ""), size=11, color="#F1EAFB", text_align=ft.TextAlign.CENTER, style=ON_SKY),
+                    ft.GestureDetector(ft.Text(f"Naira Finance Hub {RELEASE}" + (f" (personal build {BUILD})".replace(" )", ")") if is_personal_build() else ""), size=11, color="#F1EAFB", text_align=ft.TextAlign.CENTER, style=ON_SKY),
                                        on_long_press=copy_version),
                 ], spacing=8),
             ]

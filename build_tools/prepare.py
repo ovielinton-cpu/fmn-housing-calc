@@ -247,4 +247,7 @@ if __name__ == "__main__":
     kinds = {"play": play, "personal": personal}
     if len(sys.argv) != 3 or sys.argv[1] not in kinds:
         sys.exit(__doc__)
+    named = [re.search(p, read(APP / f), re.M).group(1) for p, f in ((r'^version = "([^"]+)"', "pyproject.toml"), (r'^RELEASE = "([^"]+)"', "main.py"))]
+    if named[0] != named[1]:
+        sys.exit(f"pyproject.toml says version {named[0]}, main.py says {named[1]}")
     kinds[sys.argv[1]](Path(sys.argv[2]).resolve())
