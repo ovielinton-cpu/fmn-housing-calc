@@ -8132,7 +8132,7 @@ async def build_ui(page: ft.Page):
                     line(ft.Icons.GRID_VIEW_ROUNDED, "#1E88E5", "Look in Tools", "Salary, Housing upfront, Backup and Settings are there"),
                     line(ft.Icons.EMOJI_EVENTS_ROUNDED, "#EF6C00", "A new live draw for your Ajo", "Planets, music and a crown. Send the group to WhatsApp and members follow it in their own app. Money from a member ticks the name by itself"),
                     line(ft.Icons.AUTO_AWESOME_ROUNDED, "#2E8B57", "New for you", "Safe to spend, debts that mark themselves paid, PDF and Office files, search, your year in one picture, weekly Ajo and WhatsApp reminders. Tap your balance to make it move"),
-                    *([line(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#C62828", "Reminders ring with the app closed", "Try one in Settings." + (" You can open the app with your fingerprint too" if fla is not None else ""))]
+                    *([line(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#C62828", "Reminders ring with the app closed", "Try one in Settings" + (". You can open the app with your fingerprint too" if fla is not None else ""))]
                       if alarms["phone"] is not None else []),
                     ft.Text("All your records are still here.", color=DARK_TEXT, size=13, weight=ft.FontWeight.BOLD),
                 ], spacing=14, tight=True), width=300),
