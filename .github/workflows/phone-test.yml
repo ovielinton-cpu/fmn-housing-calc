@@ -66,7 +66,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: code
-          ref: ${{ matrix.app == 'old' && '4fc5feb48a5bc87cb946b4d0dd9d8ffe8fe92aa9' || matrix.app == 'oldplay' && '4719b1b75307d2ca688b4eec335ae5560521ab44' || github.sha }}
+          ref: ${{ matrix.app == 'old' && '138ea5cbd972cacf142c0919e11881eebdc9483d' || matrix.app == 'oldplay' && '4719b1b75307d2ca688b4eec335ae5560521ab44' || github.sha }}
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - uses: actions/setup-java@v4

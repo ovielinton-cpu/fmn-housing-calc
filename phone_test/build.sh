@@ -17,7 +17,7 @@ open("main.py", "w", encoding="utf-8").write(s)
 L
   fi
   case $APP in
-    old)  # yesterday's personal app (build 58)
+    old)  # the personal app he has now (build 64)
           pip install -q -r build_tools/personal/requirements.txt && python build_tools/prepare.py personal "$RUNNER_TEMP/template"
           python "$ROOT/tests/phone_test/frames.py" "$RUNNER_TEMP/template/build/{{cookiecutter.out_dir}}/lib/main.dart"
           flet build apk --yes --verbose --arch x86_64 --template "$RUNNER_TEMP/template/build" \
