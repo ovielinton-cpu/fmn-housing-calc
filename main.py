@@ -10429,7 +10429,8 @@ async def build_ui(page: ft.Page):
                     nav_row(ft.Icons.DARK_MODE_ROUNDED, "#B39DDB", "Galaxy mode", "The dark, starry look", trailing=switch(dark_mode_state["value"], set_theme)),
                     nav_row(ft.Icons.AUTO_AWESOME_ROUNDED, "#FFB74D", "Motion effects", "Your phone's own animations are switched off, so nothing moves here either" if motion["still"] and motion["wanted"]
                             else "Moving stars and logo. Turn it off if the phone feels slow", trailing=switch(motion["wanted"], set_motion)),
-                    nav_row(ft.Icons.AV_TIMER_ROUNDED, "#4DD0E1", "Moving balance", moving_amount.every_words(balance_every()), open_balance_regulator),
+                    nav_row(ft.Icons.AV_TIMER_ROUNDED, "#4DD0E1", "Moving balance", "Your phone's own animations are switched off, so it stands still" if motion["still"] and balance_every()
+                            else moving_amount.every_words(balance_every()), open_balance_regulator),
                     nav_row(ft.Icons.VIBRATION_ROUNDED, "#CE93D8", "Vibrate on tap", trailing=switch(haptic["on"], set_haptic)),
                 ], spacing=8),
                 panel([

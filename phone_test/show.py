@@ -71,7 +71,7 @@ def frames(label, clear=True):
         m = re.search(r"NFH-STALL (\d+)", l)
         if m:
             stalls.append(int(m[1]))
-    say(f"SMOOTH {label}: {n / max(seconds, 1):.1f} pictures a second, making one {b / max(n, 1):.1f} ms (worst {worst}), painting {r / max(n, 1):.1f} ms, stood still {stalls[:12]}")
+    say(f"SMOOTH {label}: {n} pictures, {n / max(seconds, 1):.1f} a second, making one {b / max(n, 1):.1f} ms (worst {worst}), painting {r / max(n, 1):.1f} ms, stood still {stalls[:12]}")
     if clear:
         adb("logcat", "-c")
 
@@ -479,17 +479,19 @@ def balance(pkg, name):
     first = f"{now.year}-{now.month:02d}-01"
     tx = [{"type": "income", "category": "Salary", "amount": 1017016.11, "charge": 0.0, "note": "Salary", "date": first, "time": "08:10"},
           {"type": "expense", "category": "Food", "amount": 808570.12, "charge": 0.0, "note": "Market", "date": first, "time": "12:40"}]
-    for motion in ("on", "off"):
-        seed(pkg, dict(base(), money_transactions_1=json.dumps(tx), motion_effects=motion, theme_override="dark", ajo_groups="[]"))
-        start(pkg, f"{name}_bal_{motion}", (8,)); popup(); wait(3)
-        adb("logcat", "-c"); wait(10); frames(f"{name} Home for 10 seconds, motion effects {motion}")
-    seed(pkg, dict(base(), money_transactions_1=json.dumps(tx), motion_effects="on", theme_override="dark", ajo_groups="[]"))
+    for every in ("0", "5"):
+        seed(pkg, dict(base(), money_transactions_1=json.dumps(tx), motion_effects="off", balance_every=every, theme_override="dark", ajo_groups="[]"))
+        start(pkg, f"{name}_bal_{every}", (8,)); popup(); wait(8)
+        adb("logcat", "-c"); wait(10); frames(f"{name} Home for 10 seconds, the balance every {every} seconds")
+        w, h, k = p.size()
+        for _ in range(4):  # up and down, as a person looks through the page
+            sh(f"input swipe {w // 2} {round(h * .7)} {w // 2} {round(h * .3)} 220"); wait(0.5); sh(f"input swipe {w // 2} {round(h * .3)} {w // 2} {round(h * .7)} 220"); wait(0.5)
+        frames(f"{name} scrolling Home, the balance every {every} seconds")
     film = f"/data/local/tmp/{name}_balance.mp4"
     start(pkg, f"{name}_bal_open", (8,)); popup()
     cam = subprocess.Popen(["adb", "shell", f"screenrecord --size 540x1200 --bit-rate 6000000 --time-limit 16 {film}"])
     wait(18); cam.terminate(); adb("pull", film, f"{OUT}/{name}_balance.mp4", timeout=120)
     texts("Home")
-    w, h, k = p.size()
     if not tap("208,445.99", after=3):
         say("THE BALANCE CANNOT BE TAPPED"); shot(f"{name}_bal_none"); return
     shot(f"{name}_bal_window", scale=0.8); texts("the regulator")

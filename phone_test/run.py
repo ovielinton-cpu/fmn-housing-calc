@@ -603,7 +603,6 @@ def rounds_run():
     if pkg == PERSONAL:
         sh(f"pm grant {pkg} android.permission.READ_SMS; cmd notification allow_listener {pkg}/{pkg}.NotificationCaptureService")
     start(pkg, f"{name}_first", (12,))
-    guarded(lambda: v.balance(pkg, name), "balance")
     guarded(lambda: v.rounds(pkg, name), "rounds")
     guarded(lambda: v.next_file(pkg, name), "next_file")
     if pkg == PERSONAL:
@@ -616,5 +615,15 @@ def rounds_run():
         guarded(lambda: v.months(pkg, name), "months"); logs(f"{name}_months")
 
 
-guarded({"rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+def balance_run():
+    """The balance that moves, and its regulator."""
+    import show as v
+    prepare()
+    name, pkg = ("play", PLAY) if what == "balance_play" else ("new", PERSONAL)
+    install(apk(name), pkg)
+    start(pkg, f"{name}_first", (12,))
+    guarded(lambda: v.balance(pkg, name), "balance")
+
+
+guarded({"balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
