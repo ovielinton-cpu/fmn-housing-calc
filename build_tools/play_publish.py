@@ -81,15 +81,17 @@ def pictures():
     return {k: v for k, v in out.items() if v}
 
 
-def look(edit):
+def look(edit, everything=False):
     language = ask("GET", f"edits/{edit}/details").get("defaultLanguage", "en-GB")
     print("main language:", language)
     for one in ask("GET", f"edits/{edit}/listings").get("listings", []):
         print(f"\n[{one['language']}] {one.get('title')}\n  short: {one.get('shortDescription')}\n  long: {len(one.get('fullDescription', ''))} letters: {one.get('fullDescription', '')[:160]!r}")
+        if everything:
+            print("---- the long text ----\n" + one.get("fullDescription", "") + "\n---- end ----")
         for kind in ("icon", "featureGraphic", *PICTURES.values(), "tvScreenshots", "wearScreenshots"):
             have = ask("GET", f"edits/{edit}/listings/{one['language']}/{kind}").get("images", [])
             if have:
-                print(f"  {kind}: {len(have)}")
+                print(f"  {kind}: {len(have)}", *([i.get("url") for i in have] if everything else []))
     for track in ask("GET", f"edits/{edit}/tracks").get("tracks", []):
         for r in track.get("releases", []):
             notes = {n["language"]: len(n.get("text", "")) for n in r.get("releaseNotes", [])}
@@ -143,7 +145,7 @@ def main():
     words = texts()
     edit = ask("POST", "edits", {})["id"]
     try:
-        language = look(edit)
+        language = look(edit, a.what == "look")
         if a.what == "look":
             return
         print()
