@@ -1,1 +1,1 @@
-{"builds": [], "phones": [{"run": "store2", "api": 35, "target": "google_apis", "profile": "pixel_6"}], "apk_run": "51804938215", "facts": "", "zoom": []}
+{"builds": ["play"], "phones": [{"run": "play", "api": 36, "target": "google_apis", "profile": "pixel_6"}, {"run": "office_play", "api": 35, "target": "google_apis", "profile": "pixel_6"}, {"run": "rounds_play", "api": 29, "target": "google_apis", "profile": "pixel"}, {"run": "play", "api": 27, "target": "google_apis", "profile": "pixel"}], "apk_run": "51804938215", "facts": "", "zoom": []}
