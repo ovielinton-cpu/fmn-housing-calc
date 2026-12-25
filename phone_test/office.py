@@ -189,7 +189,7 @@ def picker(pkg, name):
         tap("Show roots") and wait(1) and tap("Downloads", after=2)
     shot(f"{name}_picker2")
     t0 = time.time()
-    tap("Long statement", after=3); shot(f"{name}_long_3s"); wait(4); shot(f"{name}_long"); texts("long"); say("shown after", round(time.time() - t0))
+    tap("Long statement.xlsx", exact=True, after=3) or tap("Long statement", after=3); shot(f"{name}_long_3s"); wait(4); shot(f"{name}_long"); texts("long"); say("shown after", round(time.time() - t0))
     adb("logcat", "-c"); wait(0.3); t0 = time.time(); scrolling(12); wait(1)
     r = screen_notes(); say(f"SCROLL {name} a sheet of 1,200 rows: {r['frames'] / (time.time() - t0):.0f} pictures a second, making one {r['build']} ms (90% {r['build90']}, worst {r['worst']}), painting {r['raster']} ms, stood still {r['stalls'][:6]}")
     shot(f"{name}_long_scrolled")
@@ -207,6 +207,40 @@ def picker(pkg, name):
     section(f"{name}: on its side")
     sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); wait(4); shot(f"{name}_side")
     sh("settings put system user_rotation 0"); wait(4); shot(f"{name}_upright")
+    notes(pkg, name)
+
+
+def in_front(pkg, name):
+    """The phone's file list on top of the app: left with the home button, and its small preview button."""
+    section(f"{name}: the phone's file list on top of the app")
+
+    def screens():
+        return sh(f"dumpsys activity activities | grep -E 'Hist ' | grep -c '{pkg}/.*MainActivity'")
+
+    def list_page():
+        tap("Tools", exact=True, after=2); find("Open a file") or tap("Office and PDF", after=2.5)
+        return tap("Open a file", after=5)
+    no_files_app(); sh(f"am force-stop {pkg}"); start(pkg, f"{name}_front_home", (9,))
+    if list_page():
+        key(3, 2)
+        say(sh(f"monkey -p {pkg} -c android.intent.category.LAUNCHER 1")[-80:]); wait(5)
+        shot(f"{name}_front_by_icon"); texts("back by the icon"); say("on the screen:", front(), "| our screens:", screens(), "| process", sh(f"pidof {pkg}"))
+        for _ in range(3):
+            if find("Tools", exact=True):
+                break
+            back(2)
+        shot(f"{name}_front_after_icon")
+    if list_page():
+        if find("Preview the file Sales December.xlsx"):
+            tap("Preview the file Sales December.xlsx", after=4); shot(f"{name}_front_preview_1"); texts("preview")
+            if find("Just once") or find("Open with"):
+                tap("Naira", after=1.5); find("Just once") and tap("Just once", after=3)
+            wait(6); shot(f"{name}_front_preview_2"); texts("after the preview"); say("on the screen:", front(), "| our screens:", screens())
+        else:
+            say("no preview button here"); texts("the list")
+    # another app hands a file over while the phone's file list is on top of ours
+    if find("Tools", exact=True) and list_page():
+        hand_over(pkg, "Tenancy Agreement.docx"); wait(7); shot(f"{name}_front_handed"); texts("handed over"); say("on the screen:", front(), "| our screens:", screens())
     notes(pkg, name)
 
 

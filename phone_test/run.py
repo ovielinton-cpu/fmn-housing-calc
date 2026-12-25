@@ -555,6 +555,7 @@ def office_run():
         guarded(lambda: o.in_background(pkg, name), "in_background"); logs(f"{name}_background")
         guarded(lambda: o.pdf(pkg, name), "pdf"); logs(f"{name}_pdf")
         guarded(lambda: o.picker(pkg, name), "picker"); logs(f"{name}_picker")
+        guarded(lambda: o.in_front(pkg, name), "in_front"); logs(f"{name}_front")
         if pkg == PERSONAL:
             guarded(lambda: o.debts(pkg, name), "debts"); logs(f"{name}_debts")
         guarded(lambda: o.night(pkg, name), "night"); logs(f"{name}_night")

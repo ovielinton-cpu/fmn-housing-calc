@@ -248,7 +248,7 @@ def agreed(pkg, name):
     tap("Ajo", exact=True, after=2); swipe_up(900); swipe_up(900)
     tap("Set the order myself", after=2.5)
     for n in ("Ovie", "Maro", "Tega"):
-        tap(f"+ {n}", after=1)
+        tap(n, exact=True, after=1)
     shot(f"{name}_agreed_dialog"); tap("Confirm order", after=2.2); shot(f"{name}_agreed_now"); wait(6); shot(f"{name}_agreed_result")
     say("order kept:", json.loads(saved(pkg, "ajo_groups"))[0].get("order"))
     tap("Done", exact=True, after=3); shot(f"{name}_agreed_done"); notes(pkg, f"{name} agreed")
