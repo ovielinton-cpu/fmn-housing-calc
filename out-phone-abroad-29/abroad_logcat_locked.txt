@@ -1,0 +1,378 @@
+12-26 01:23:15.648 D/AndroidRuntime( 9741): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:23:15.650 I/AndroidRuntime( 9741): Using default boot image
+12-26 01:23:15.650 I/AndroidRuntime( 9741): Leaving lock profiling enabled
+12-26 01:23:15.695 D/AndroidRuntime( 9741): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:23:16.284 I/chatty  ( 8729): uid=10146(com.linton.naira_finance_hub) identical 2 lines
+12-26 01:23:17.289 I/flutter ( 8729): NFH-FRAMES 3 build 0.1 0.1 0.1 raster 113.8 160.6 160.6
+12-26 01:23:17.295 D/AndroidRuntime( 9741): Shutting down VM
+12-26 01:23:17.710 I/ActivityManager( 1907): Force stopping com.linton.naira_finance_hub appid=10146 user=0: from pid 9778
+12-26 01:23:17.710 I/ActivityManager( 1907): Killing 8729:com.linton.naira_finance_hub/u0a146 (adj 0): stop com.linton.naira_finance_hub
+12-26 01:23:17.713 W/ActivityTaskManager( 1907): Force removing ActivityRecord{b064e2f u0 com.linton.naira_finance_hub/.MainActivity t9 f}: app died, no saved state
+12-26 01:23:17.724 I/AndroidRuntime( 8795): VM exiting with result code 0, cleanup skipped.
+12-26 01:23:18.160 I/ActivityTaskManager( 1907): START u0 {flg=0x10000000 cmp=com.linton.naira_finance_hub/.MainActivity} from uid 0
+12-26 01:23:18.225 I/ActivityManager( 1907): Start proc 9805:com.linton.naira_finance_hub/u0a146 for activity {com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}
+12-26 01:23:18.478 W/libc    ( 9805): Unable to set property "qemu.gles" to "1": connection failed; errno=13 (Permission denied)
+12-26 01:23:18.410 W/RenderThread( 9805): type=1400 audit(0.0:144): avc: denied { write } for name="property_service" dev="tmpfs" ino=6580 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:property_socket:s0 tclass=sock_file permissive=0 app=com.linton.naira_finance_hub
+12-26 01:23:18.500 W/ira_finance_hub( 9805): type=1400 audit(0.0:145): avc: denied { read } for name="max_map_count" dev="proc" ino=44266 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:proc_max_map_count:s0 tclass=file permissive=0 app=com.linton.naira_finance_hub
+12-26 01:23:18.685 E/flutter ( 9805): [ERROR:flutter/impeller/toolkit/egl/egl.cc(56)] EGL Error: Success (12288) in ../../../flutter/impeller/toolkit/egl/display.cc:161
+12-26 01:23:18.685 E/flutter ( 9805): [ERROR:flutter/impeller/toolkit/egl/egl.cc(56)] EGL Error: Success (12288) in ../../../flutter/impeller/toolkit/egl/display.cc:161
+12-26 01:23:18.863 I/flutter ( 9805): [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(104)] Using the Impeller rendering backend (OpenGLES).
+12-26 01:23:19.408 I/flutter ( 9805): NFH-STALL 611
+12-26 01:23:19.676 I/Python_android( 9805): JNI_OnLoad called
+12-26 01:23:19.692 I/ActivityTaskManager( 1907): Fully drawn com.linton.naira_finance_hub/.MainActivity: +1s531ms
+12-26 01:23:19.913 I/flutter ( 9805): NFH-FRAMES 1 build 0.4 0.4 0.4 raster 265.5 265.5 265.5
+12-26 01:23:19.961 I/flutter ( 9805): [serious_python] dynamicLibPath: libpython3.12.so
+12-26 01:23:19.962 I/flutter ( 9805): [serious_python] programDirPath: /data/user/0/com.linton.naira_finance_hub/files/flet/app
+12-26 01:23:19.962 I/flutter ( 9805): [serious_python] programModuleName: main
+12-26 01:23:19.962 I/flutter ( 9805): [serious_python] CPython loaded
+12-26 01:23:19.980 I/flutter ( 9805): [serious_python] after Py_Initialize()
+12-26 01:23:20.068 I/ActivityTaskManager( 1907): Displayed com.linton.naira_finance_hub/.MainActivity: +1s757ms
+12-26 01:23:20.030 W/DartWorker( 9805): type=1400 audit(0.0:146): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_ctypes.cpython-312.so" dev="vdc" ino=124057 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:23:20.060 W/DartWorker( 9805): type=1400 audit(0.0:147): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_struct.cpython-312.so" dev="vdc" ino=124014 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:23:20.090 W/DartWorker( 9805): type=1400 audit(0.0:148): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_socket.cpython-312.so" dev="vdc" ino=124037 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:23:20.090 W/DartWorker( 9805): type=1400 audit(0.0:149): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/math.cpython-312.so" dev="vdc" ino=124061 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:23:20.090 W/DartWorker( 9805): type=1400 audit(0.0:150): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/select.cpython-312.so" dev="vdc" ino=124043 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:23:20.090 W/DartWorker( 9805): type=1400 audit(0.0:151): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/array.cpython-312.so" dev="vdc" ino=124055 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:23:21.717 I/flutter ( 9805): NFH-FRAMES 21 build 0.7 0.8 6.5 raster 69.8 67.5 475.4
+12-26 01:23:21.510 W/DartWorker( 9805): type=1400 audit(0.0:173): avc: denied { ioctl } for path="/proc/9805/cmdline" dev="proc" ino=97006 ioctlcmd=0x5401 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tclass=file permissive=0 app=com.linton.naira_finance_hub
+12-26 01:23:21.620 W/DartWorker( 9805): type=1400 audit(0.0:174): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_site_packages/jnius/jnius.cpython-312.so" dev="vdc" ino=131300 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:23:23.717 I/flutter ( 9805): NFH-FRAMES 18 build 5.4 33.1 38.6 raster 84.4 111.4 660.7
+12-26 01:23:24.494 D/ProfileInstaller( 9805): Skipping profile installation for com.linton.naira_finance_hub
+12-26 01:23:24.563 I/ActivityManager( 1907): Start proc 9901:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0/u0i3 for  {com.linton.naira_finance_hub/org.chromium.content.app.SandboxedProcessService0}
+12-26 01:23:24.663 W/GooglePlayServicesUtil( 9805): Google Play services out of date for com.linton.naira_finance_hub.  Requires 212800000 but found 202414023
+12-26 01:23:24.674 W/GooglePlayServicesUtil( 9805): Google Play services out of date for com.linton.naira_finance_hub.  Requires 212800000 but found 202414023
+12-26 01:23:24.717 I/flutter ( 9805): NFH-FRAMES 3 build 15.9 23.7 23.7 raster 125.8 131.0 131.0
+12-26 01:23:24.831 I/chatty  ( 9805): uid=10146(com.linton.naira_finance_hub) identical 2 lines
+12-26 01:23:26.102 D/zzbak   ( 9805): File /data/user/0/com.linton.naira_finance_hub/cache/1761777210094.dex not found. No need for deletion
+12-26 01:23:26.204 W/GooglePlayServicesUtil( 9805): Google Play services out of date for com.linton.naira_finance_hub.  Requires 250934000 but found 202414023
+12-26 01:23:27.248 I/chatty  ( 9805): uid=10146(com.linton.naira_finance_hub) identical 2 lines
+12-26 01:23:27.862 I/flutter ( 9805): NFH-STALL 285
+12-26 01:23:27.862 I/flutter ( 9805): NFH-FRAMES 1 build 0.8 0.8 0.8 raster 107.4 107.4 107.4
+12-26 01:23:27.929 I/chatty  ( 9805): uid=10146(com.linton.naira_finance_hub) identical 2 lines
+12-26 01:23:28.736 I/flutter ( 9805): NFH-STALL 765
+12-26 01:23:28.880 D/AndroidRuntime(10042): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:23:28.883 I/AndroidRuntime(10042): Using default boot image
+12-26 01:23:28.883 I/AndroidRuntime(10042): Leaving lock profiling enabled
+12-26 01:23:28.930 D/AndroidRuntime(10042): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:23:29.614 I/chatty  ( 9805): uid=10146(com.linton.naira_finance_hub) identical 7 lines
+12-26 01:23:29.717 I/flutter ( 9805): NFH-FRAMES 5 build 1.4 3.6 3.6 raster 425.8 702.8 702.8
+12-26 01:23:30.180 D/AndroidRuntime(10042): Shutting down VM
+12-26 01:23:30.429 D/AndroidRuntime(10063): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:23:30.430 I/AndroidRuntime(10063): Using default boot image
+12-26 01:23:30.431 I/AndroidRuntime(10063): Leaving lock profiling enabled
+12-26 01:23:30.497 D/AndroidRuntime(10063): Calling main entry com.android.commands.input.Input
+12-26 01:23:30.560 D/AndroidRuntime(10063): Shutting down VM
+12-26 01:23:31.717 I/flutter ( 9805): NFH-FRAMES 7 build 3.6 19.2 19.2 raster 149.4 227.2 227.2
+12-26 01:23:32.717 I/flutter ( 9805): NFH-FRAMES 3 build 1.2 1.4 1.4 raster 117.0 119.7 119.7
+12-26 01:23:33.156 D/AndroidRuntime(10091): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:23:33.158 I/AndroidRuntime(10091): Using default boot image
+12-26 01:23:33.158 I/AndroidRuntime(10091): Leaving lock profiling enabled
+12-26 01:23:33.200 D/AndroidRuntime(10091): Calling main entry com.android.commands.input.Input
+12-26 01:23:33.604 D/AndroidRuntime(10091): Shutting down VM
+12-26 01:23:34.728 D/AndroidRuntime(10103): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:23:34.730 I/AndroidRuntime(10103): Using default boot image
+12-26 01:23:34.730 I/AndroidRuntime(10103): Leaving lock profiling enabled
+12-26 01:23:34.822 D/AndroidRuntime(10103): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:23:35.450 I/chatty  ( 9805): uid=10146(com.linton.naira_finance_hub) identical 2 lines
+12-26 01:23:35.717 I/flutter ( 9805): NFH-FRAMES 9 build 0.7 3.6 3.6 raster 200.9 754.3 754.3
+12-26 01:23:36.471 D/AndroidRuntime(10103): Shutting down VM
+12-26 01:23:36.687 D/AndroidRuntime(10121): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:23:36.689 I/AndroidRuntime(10121): Using default boot image
+12-26 01:23:36.689 I/AndroidRuntime(10121): Leaving lock profiling enabled
+12-26 01:23:36.720 I/flutter ( 9805): NFH-FRAMES 3 build 0.3 0.6 0.6 raster 92.4 111.2 111.2
+12-26 01:23:36.764 D/AndroidRuntime(10121): Calling main entry com.android.commands.input.Input
+12-26 01:23:36.772 D/AndroidRuntime(10121): Shutting down VM
+12-26 01:23:38.717 I/flutter ( 9805): NFH-FRAMES 8 build 4.7 22.6 22.6 raster 166.3 337.2 337.2
+12-26 01:23:40.216 D/AndroidRuntime(10137): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:23:40.218 I/AndroidRuntime(10137): Using default boot image
+12-26 01:23:40.218 I/AndroidRuntime(10137): Leaving lock profiling enabled
+12-26 01:23:40.259 D/AndroidRuntime(10137): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:23:40.833 I/chatty  ( 9805): uid=10146(com.linton.naira_finance_hub) identical 2 lines
+12-26 01:23:41.717 I/flutter ( 9805): NFH-FRAMES 3 build 0.2 0.2 0.2 raster 138.8 184.7 184.7
+12-26 01:23:41.847 D/AndroidRuntime(10137): Shutting down VM
+12-26 01:23:42.018 D/AndroidRuntime(10163): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:23:42.019 I/AndroidRuntime(10163): Using default boot image
+12-26 01:23:42.020 I/AndroidRuntime(10163): Leaving lock profiling enabled
+12-26 01:23:42.084 D/AndroidRuntime(10163): Calling main entry com.android.commands.input.Input
+12-26 01:23:42.090 D/AndroidRuntime(10163): Shutting down VM
+12-26 01:23:43.093 W/libc    (10180): Unable to set property "qemu.gles" to "1": error code: 0x18
+12-26 01:23:47.720 I/flutter ( 9805): NFH-FRAMES 7 build 1.2 3.8 3.8 raster 815.7 3854.4 3854.4
+12-26 01:23:48.162 D/AndroidRuntime(10236): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:23:48.163 I/AndroidRuntime(10236): Using default boot image
+12-26 01:23:48.163 I/AndroidRuntime(10236): Leaving lock profiling enabled
+12-26 01:23:48.206 D/AndroidRuntime(10236): Calling main entry com.android.commands.input.Input
+12-26 01:23:48.213 D/AndroidRuntime(10236): Shutting down VM
+12-26 01:23:49.717 I/flutter ( 9805): NFH-FRAMES 2 build 5.8 9.7 9.7 raster 434.7 462.3 462.3
+12-26 01:23:49.874 D/AndroidRuntime(10252): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:23:49.875 I/AndroidRuntime(10252): Using default boot image
+12-26 01:23:49.875 I/AndroidRuntime(10252): Leaving lock profiling enabled
+12-26 01:23:49.916 D/AndroidRuntime(10252): Calling main entry com.android.commands.input.Input
+12-26 01:23:49.922 D/AndroidRuntime(10252): Shutting down VM
+12-26 01:23:51.524 D/AndroidRuntime(10271): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:23:51.525 I/AndroidRuntime(10271): Using default boot image
+12-26 01:23:51.525 I/AndroidRuntime(10271): Leaving lock profiling enabled
+12-26 01:23:51.566 D/AndroidRuntime(10271): Calling main entry com.android.commands.input.Input
+12-26 01:23:51.571 D/AndroidRuntime(10271): Shutting down VM
+12-26 01:23:51.717 I/flutter ( 9805): NFH-FRAMES 3 build 2.5 6.3 6.3 raster 172.3 234.2 234.2
+12-26 01:23:52.366 E/Layer   ( 1715): [Surface(name=AppWindowToken{6fac6c4 token=Token{d81fdd7 ActivityRecord{7242956 u0 com.linton.naira_finance_hub/.MainActivity t10}}})/@0x3b06190 - animation-leash#0] No local sync point found
+12-26 01:23:54.205 I/flutter ( 9805): NFH-STALL 1888
+12-26 01:23:55.718 I/flutter ( 9805): NFH-FRAMES 2 build 2.5 3.7 3.7 raster 1252.7 2331.4 2331.4
+12-26 01:26:04.710 D/AndroidRuntime(10420): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:26:04.711 I/AndroidRuntime(10420): Using default boot image
+12-26 01:26:04.711 I/AndroidRuntime(10420): Leaving lock profiling enabled
+12-26 01:26:04.756 D/AndroidRuntime(10420): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:26:05.819 D/AndroidRuntime(10420): Shutting down VM
+12-26 01:26:06.200 I/ActivityManager( 1907): Force stopping com.linton.naira_finance_hub appid=10146 user=0: from pid 10446
+12-26 01:26:06.201 I/ActivityManager( 1907): Killing 9805:com.linton.naira_finance_hub/u0a146 (adj 700): stop com.linton.naira_finance_hub
+12-26 01:26:06.203 W/ActivityTaskManager( 1907): Force removing ActivityRecord{7242956 u0 com.linton.naira_finance_hub/.MainActivity t10 f}: app died, no saved state
+12-26 01:26:06.218 I/AndroidRuntime( 9901): VM exiting with result code 0, cleanup skipped.
+12-26 01:26:06.621 I/ActivityTaskManager( 1907): START u0 {flg=0x10000000 cmp=com.linton.naira_finance_hub/.MainActivity} from uid 0
+12-26 01:26:06.725 I/ActivityManager( 1907): Start proc 10473:com.linton.naira_finance_hub/u0a146 for activity {com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}
+12-26 01:26:06.899 W/libc    (10473): Unable to set property "qemu.gles" to "1": connection failed; errno=13 (Permission denied)
+12-26 01:26:06.890 W/RenderThread(10473): type=1400 audit(0.0:176): avc: denied { write } for name="property_service" dev="tmpfs" ino=6580 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:property_socket:s0 tclass=sock_file permissive=0 app=com.linton.naira_finance_hub
+12-26 01:26:07.040 W/ira_finance_hub(10473): type=1400 audit(0.0:177): avc: denied { read } for name="max_map_count" dev="proc" ino=44266 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:proc_max_map_count:s0 tclass=file permissive=0 app=com.linton.naira_finance_hub
+12-26 01:26:07.253 E/flutter (10473): [ERROR:flutter/impeller/toolkit/egl/egl.cc(56)] EGL Error: Success (12288) in ../../../flutter/impeller/toolkit/egl/display.cc:161
+12-26 01:26:07.253 E/flutter (10473): [ERROR:flutter/impeller/toolkit/egl/egl.cc(56)] EGL Error: Success (12288) in ../../../flutter/impeller/toolkit/egl/display.cc:161
+12-26 01:26:07.285 I/flutter (10473): [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(104)] Using the Impeller rendering backend (OpenGLES).
+12-26 01:26:07.646 I/flutter (10473): NFH-STALL 425
+12-26 01:26:07.713 I/Python_android(10473): JNI_OnLoad called
+12-26 01:26:07.762 I/flutter (10473): [serious_python] dynamicLibPath: libpython3.12.so
+12-26 01:26:07.762 I/flutter (10473): [serious_python] programDirPath: /data/user/0/com.linton.naira_finance_hub/files/flet/app
+12-26 01:26:07.762 I/flutter (10473): [serious_python] programModuleName: main
+12-26 01:26:07.763 I/flutter (10473): [serious_python] CPython loaded
+12-26 01:26:07.778 I/flutter (10473): [serious_python] after Py_Initialize()
+12-26 01:26:07.933 I/ActivityTaskManager( 1907): Fully drawn com.linton.naira_finance_hub/.MainActivity: +1s312ms
+12-26 01:26:08.229 I/flutter (10473): NFH-FRAMES 1 build 0.4 0.4 0.4 raster 271.7 271.7 271.7
+12-26 01:26:08.326 I/ActivityTaskManager( 1907): Displayed com.linton.naira_finance_hub/.MainActivity: +1s439ms
+12-26 01:26:07.790 W/DartWorker(10473): type=1400 audit(0.0:178): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_ctypes.cpython-312.so" dev="vdc" ino=124057 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:26:07.800 W/DartWorker(10473): type=1400 audit(0.0:179): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_struct.cpython-312.so" dev="vdc" ino=124014 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:26:07.800 W/DartWorker(10473): type=1400 audit(0.0:180): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_socket.cpython-312.so" dev="vdc" ino=124037 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:26:07.800 W/DartWorker(10473): type=1400 audit(0.0:181): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/math.cpython-312.so" dev="vdc" ino=124061 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:26:07.800 W/DartWorker(10473): type=1400 audit(0.0:182): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/select.cpython-312.so" dev="vdc" ino=124043 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:26:09.060 W/DartWorker(10473): type=1400 audit(0.0:205): avc: denied { ioctl } for path="/proc/10473/cmdline" dev="proc" ino=102025 ioctlcmd=0x5401 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tclass=file permissive=0 app=com.linton.naira_finance_hub
+12-26 01:26:09.160 W/DartWorker(10473): type=1400 audit(0.0:206): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_site_packages/jnius/jnius.cpython-312.so" dev="vdc" ino=131300 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:26:10.222 I/flutter (10473): NFH-FRAMES 20 build 2.0 5.7 8.3 raster 75.5 196.8 483.9
+12-26 01:26:11.222 I/flutter (10473): NFH-FRAMES 8 build 14.5 50.4 50.4 raster 71.4 189.5 189.5
+12-26 01:26:12.122 I/ActivityManager( 1907): Start proc 10533:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0/u0i4 for  {com.linton.naira_finance_hub/org.chromium.content.app.SandboxedProcessService0}
+12-26 01:26:12.205 W/GooglePlayServicesUtil(10473): Google Play services out of date for com.linton.naira_finance_hub.  Requires 212800000 but found 202414023
+12-26 01:26:12.210 W/GooglePlayServicesUtil(10473): Google Play services out of date for com.linton.naira_finance_hub.  Requires 212800000 but found 202414023
+12-26 01:26:12.364 I/chatty  (10473): uid=10146(com.linton.naira_finance_hub) Chrome_InProcGp identical 2 lines
+12-26 01:26:12.421 D/ProfileInstaller(10473): Skipping profile installation for com.linton.naira_finance_hub
+12-26 01:26:13.653 D/zzbak   (10473): File /data/user/0/com.linton.naira_finance_hub/cache/1761777210094.dex not found. No need for deletion
+12-26 01:26:13.740 W/GooglePlayServicesUtil(10473): Google Play services out of date for com.linton.naira_finance_hub.  Requires 250934000 but found 202414023
+12-26 01:26:14.690 I/chatty  (10473): uid=10146(com.linton.naira_finance_hub) Chrome_InProcGp identical 2 lines
+12-26 01:26:15.222 I/flutter (10473): NFH-FRAMES 1 build 0.5 0.5 0.5 raster 39.2 39.2 39.2
+12-26 01:26:15.784 D/AndroidRuntime(10666): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:26:15.785 I/AndroidRuntime(10666): Using default boot image
+12-26 01:26:15.785 I/AndroidRuntime(10666): Leaving lock profiling enabled
+12-26 01:26:15.833 D/AndroidRuntime(10666): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:26:16.222 I/flutter (10473): NFH-FRAMES 3 build 0.3 0.6 0.6 raster 92.1 107.1 107.1
+12-26 01:26:16.926 D/AndroidRuntime(10666): Shutting down VM
+12-26 01:26:17.097 D/AndroidRuntime(10683): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:26:17.098 I/AndroidRuntime(10683): Using default boot image
+12-26 01:26:17.098 I/AndroidRuntime(10683): Leaving lock profiling enabled
+12-26 01:26:17.140 D/AndroidRuntime(10683): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:26:18.210 D/AndroidRuntime(10683): Shutting down VM
+12-26 01:26:18.234 I/flutter (10473): NFH-FRAMES 2 build 0.2 0.2 0.2 raster 97.5 99.6 99.6
+12-26 01:26:18.418 D/AndroidRuntime(10702): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:26:18.420 I/AndroidRuntime(10702): Using default boot image
+12-26 01:26:18.420 I/AndroidRuntime(10702): Leaving lock profiling enabled
+12-26 01:26:18.465 D/AndroidRuntime(10702): Calling main entry com.android.commands.input.Input
+12-26 01:26:18.470 D/AndroidRuntime(10702): Shutting down VM
+12-26 01:26:19.154 D/AndroidRuntime(10714): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:26:19.156 I/AndroidRuntime(10714): Using default boot image
+12-26 01:26:19.156 I/AndroidRuntime(10714): Leaving lock profiling enabled
+12-26 01:26:19.270 D/AndroidRuntime(10714): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:26:20.222 I/flutter (10473): NFH-FRAMES 12 build 2.1 3.9 14.6 raster 94.5 133.1 181.3
+12-26 01:26:20.363 D/AndroidRuntime(10714): Shutting down VM
+12-26 01:26:20.530 D/AndroidRuntime(10732): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:26:20.531 I/AndroidRuntime(10732): Using default boot image
+12-26 01:26:20.531 I/AndroidRuntime(10732): Leaving lock profiling enabled
+12-26 01:26:20.574 D/AndroidRuntime(10732): Calling main entry com.android.commands.input.Input
+12-26 01:26:20.582 D/AndroidRuntime(10732): Shutting down VM
+12-26 01:26:20.584 I/AndroidRuntime(10732): NOTE: attach of thread 'Binder:10732_2' failed
+12-26 01:26:21.239 I/flutter (10473): NFH-FRAMES 2 build 0.1 0.2 0.2 raster 82.5 91.9 91.9
+12-26 01:26:21.278 D/AndroidRuntime(10744): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:26:21.280 I/AndroidRuntime(10744): Using default boot image
+12-26 01:26:21.280 I/AndroidRuntime(10744): Leaving lock profiling enabled
+12-26 01:26:21.369 D/AndroidRuntime(10744): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:26:22.222 I/flutter (10473): NFH-FRAMES 13 build 1.8 2.6 14.5 raster 72.3 78.2 117.7
+12-26 01:26:22.516 D/AndroidRuntime(10744): Shutting down VM
+12-26 01:26:22.688 D/AndroidRuntime(10761): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:26:22.689 I/AndroidRuntime(10761): Using default boot image
+12-26 01:26:22.689 I/AndroidRuntime(10761): Leaving lock profiling enabled
+12-26 01:26:22.735 D/AndroidRuntime(10761): Calling main entry com.android.commands.input.Input
+12-26 01:26:22.739 D/AndroidRuntime(10761): Shutting down VM
+12-26 01:26:23.460 D/AndroidRuntime(10773): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:26:23.463 I/AndroidRuntime(10773): Using default boot image
+12-26 01:26:23.463 I/AndroidRuntime(10773): Leaving lock profiling enabled
+12-26 01:26:23.566 D/AndroidRuntime(10773): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:26:24.222 I/flutter (10473): NFH-FRAMES 12 build 1.0 1.6 4.3 raster 74.3 86.3 98.8
+12-26 01:26:24.638 D/AndroidRuntime(10773): Shutting down VM
+12-26 01:26:24.858 D/AndroidRuntime(10790): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:26:24.859 I/AndroidRuntime(10790): Using default boot image
+12-26 01:26:24.859 I/AndroidRuntime(10790): Leaving lock profiling enabled
+12-26 01:26:24.903 D/AndroidRuntime(10790): Calling main entry com.android.commands.input.Input
+12-26 01:26:24.918 D/AndroidRuntime(10790): Shutting down VM
+12-26 01:26:25.026 I/chatty  (10473): uid=10146(com.linton.naira_finance_hub) Chrome_InProcGp identical 2 lines
+12-26 01:26:25.424 I/flutter (10473): NFH-STALL 494
+12-26 01:26:25.424 I/flutter (10473): NFH-FRAMES 3 build 2.7 7.5 7.5 raster 90.1 111.0 111.0
+12-26 01:26:26.278 I/flutter (10473): NFH-STALL 854
+12-26 01:26:27.222 I/flutter (10473): NFH-FRAMES 3 build 7.6 19.5 19.5 raster 618.6 1618.4 1618.4
+12-26 01:26:28.222 I/flutter (10473): NFH-FRAMES 1 build 0.1 0.1 0.1 raster 86.8 86.8 86.8
+12-26 01:26:29.137 D/AndroidRuntime(10811): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:26:29.138 I/AndroidRuntime(10811): Using default boot image
+12-26 01:26:29.138 I/AndroidRuntime(10811): Leaving lock profiling enabled
+12-26 01:26:29.183 D/AndroidRuntime(10811): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:26:30.278 D/AndroidRuntime(10811): Shutting down VM
+12-26 01:26:30.510 D/AndroidRuntime(10829): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:26:30.511 I/AndroidRuntime(10829): Using default boot image
+12-26 01:26:30.511 I/AndroidRuntime(10829): Leaving lock profiling enabled
+12-26 01:26:30.585 D/AndroidRuntime(10829): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:26:31.224 I/flutter (10473): NFH-FRAMES 3 build 9.6 28.0 28.0 raster 155.0 209.4 209.4
+12-26 01:26:32.206 D/AndroidRuntime(10829): Shutting down VM
+12-26 01:26:32.263 I/flutter (10473): NFH-FRAMES 2 build 0.1 0.1 0.1 raster 106.9 128.7 128.7
+12-26 01:26:32.385 D/AndroidRuntime(10847): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:26:32.387 I/AndroidRuntime(10847): Using default boot image
+12-26 01:26:32.387 I/AndroidRuntime(10847): Leaving lock profiling enabled
+12-26 01:26:32.443 D/AndroidRuntime(10847): Calling main entry com.android.commands.input.Input
+12-26 01:26:32.452 D/AndroidRuntime(10847): Shutting down VM
+12-26 01:26:34.222 I/flutter (10473): NFH-FRAMES 8 build 6.0 36.5 36.5 raster 140.2 218.6 218.6
+12-26 01:26:34.570 D/AndroidRuntime(10869): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:26:34.571 I/AndroidRuntime(10869): Using default boot image
+12-26 01:26:34.571 I/AndroidRuntime(10869): Leaving lock profiling enabled
+12-26 01:26:34.615 D/AndroidRuntime(10869): Calling main entry com.android.commands.input.Input
+12-26 01:26:35.025 D/AndroidRuntime(10869): Shutting down VM
+12-26 01:26:36.222 I/flutter (10473): NFH-FRAMES 10 build 0.6 3.5 3.5 raster 101.7 127.4 127.4
+12-26 01:26:36.756 D/AndroidRuntime(10889): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:26:36.757 I/AndroidRuntime(10889): Using default boot image
+12-26 01:26:36.758 I/AndroidRuntime(10889): Leaving lock profiling enabled
+12-26 01:26:36.799 D/AndroidRuntime(10889): Calling main entry com.android.commands.input.Input
+12-26 01:26:36.802 D/AndroidRuntime(10889): Shutting down VM
+12-26 01:26:37.635 E/Layer   ( 1715): [Surface(name=AppWindowToken{17e7eb token=Token{a9ddf3a ActivityRecord{594f665 u0 com.linton.naira_finance_hub/.MainActivity t11}}})/@0x8606bb6 - animation-leash#0] No local sync point found
+12-26 01:26:39.037 I/flutter (10473): NFH-STALL 1500
+12-26 01:26:40.222 I/flutter (10473): NFH-FRAMES 1 build 0.1 0.1 0.1 raster 2046.1 2046.1 2046.1
+12-26 01:27:42.871 I/ActivityTaskManager( 1907): START u0 {flg=0x10000000 cmp=com.linton.naira_finance_hub/.MainActivity} from uid 0
+12-26 01:27:43.526 I/flutter (10473): NFH-STALL 304
+12-26 01:27:44.611 I/chatty  (10473): uid=10146(com.linton.naira_finance_hub) RenderThread identical 3 lines
+12-26 01:27:44.885 I/chatty  (10473): uid=10146(com.linton.naira_finance_hub) RenderThread identical 9 lines
+12-26 01:27:45.222 I/flutter (10473): NFH-FRAMES 5 build 5.9 14.5 14.5 raster 194.4 600.3 600.3
+12-26 01:27:46.122 D/AndroidRuntime(10964): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:27:46.123 I/AndroidRuntime(10964): Using default boot image
+12-26 01:27:46.123 I/AndroidRuntime(10964): Leaving lock profiling enabled
+12-26 01:27:46.167 D/AndroidRuntime(10964): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:27:46.222 I/flutter (10473): NFH-FRAMES 4 build 0.1 0.2 0.2 raster 118.4 178.3 178.3
+12-26 01:27:46.733 I/chatty  (10473): uid=10146(com.linton.naira_finance_hub) RenderThread identical 2 lines
+12-26 01:27:47.734 D/AndroidRuntime(10964): Shutting down VM
+12-26 01:27:47.910 D/AndroidRuntime(10981): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:27:47.911 I/AndroidRuntime(10981): Using default boot image
+12-26 01:27:47.911 I/AndroidRuntime(10981): Leaving lock profiling enabled
+12-26 01:27:47.953 D/AndroidRuntime(10981): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:27:48.222 I/flutter (10473): NFH-FRAMES 3 build 0.1 0.1 0.1 raster 83.3 133.4 133.4
+12-26 01:27:49.222 I/flutter (10473): NFH-FRAMES 3 build 0.1 0.1 0.1 raster 79.0 92.3 92.3
+12-26 01:27:49.540 D/AndroidRuntime(10981): Shutting down VM
+12-26 01:27:49.785 D/AndroidRuntime(11005): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:27:49.786 I/AndroidRuntime(11005): Using default boot image
+12-26 01:27:49.786 I/AndroidRuntime(11005): Leaving lock profiling enabled
+12-26 01:27:49.829 D/AndroidRuntime(11005): Calling main entry com.android.commands.input.Input
+12-26 01:27:49.858 D/AndroidRuntime(11005): Shutting down VM
+12-26 01:27:50.540 D/AndroidRuntime(11017): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:27:50.541 I/AndroidRuntime(11017): Using default boot image
+12-26 01:27:50.541 I/AndroidRuntime(11017): Leaving lock profiling enabled
+12-26 01:27:50.628 D/AndroidRuntime(11017): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:27:51.217 I/chatty  (10473): uid=10146(com.linton.naira_finance_hub) RenderThread identical 2 lines
+12-26 01:27:51.224 I/flutter (10473): NFH-FRAMES 13 build 0.8 0.9 2.5 raster 77.0 84.6 130.2
+12-26 01:27:52.249 I/flutter (10473): NFH-FRAMES 3 build 0.1 0.2 0.2 raster 89.9 133.5 133.5
+12-26 01:27:52.261 D/AndroidRuntime(11017): Shutting down VM
+12-26 01:27:52.437 D/AndroidRuntime(11037): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:27:52.438 I/AndroidRuntime(11037): Using default boot image
+12-26 01:27:52.438 I/AndroidRuntime(11037): Leaving lock profiling enabled
+12-26 01:27:52.484 D/AndroidRuntime(11037): Calling main entry com.android.commands.input.Input
+12-26 01:27:52.488 D/AndroidRuntime(11037): Shutting down VM
+12-26 01:27:53.220 D/AndroidRuntime(11049): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:27:53.221 I/AndroidRuntime(11049): Using default boot image
+12-26 01:27:53.221 I/AndroidRuntime(11049): Leaving lock profiling enabled
+12-26 01:27:53.319 D/AndroidRuntime(11049): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:27:54.222 I/flutter (10473): NFH-FRAMES 12 build 2.0 5.5 6.1 raster 76.3 79.0 136.9
+12-26 01:27:55.012 D/AndroidRuntime(11049): Shutting down VM
+12-26 01:27:55.210 D/AndroidRuntime(11074): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:27:55.211 I/AndroidRuntime(11074): Using default boot image
+12-26 01:27:55.211 I/AndroidRuntime(11074): Leaving lock profiling enabled
+12-26 01:27:55.222 I/flutter (10473): NFH-FRAMES 3 build 0.1 0.1 0.1 raster 83.9 126.7 126.7
+12-26 01:27:55.255 D/AndroidRuntime(11074): Calling main entry com.android.commands.input.Input
+12-26 01:27:55.259 D/AndroidRuntime(11074): Shutting down VM
+12-26 01:27:55.929 D/AndroidRuntime(11086): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:27:55.930 I/AndroidRuntime(11086): Using default boot image
+12-26 01:27:55.930 I/AndroidRuntime(11086): Leaving lock profiling enabled
+12-26 01:27:56.031 D/AndroidRuntime(11086): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:27:56.223 I/flutter (10473): NFH-FRAMES 14 build 2.5 8.4 10.4 raster 77.1 107.1 147.4
+12-26 01:27:57.631 D/AndroidRuntime(11086): Shutting down VM
+12-26 01:27:57.825 D/AndroidRuntime(11104): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:27:57.826 I/AndroidRuntime(11104): Using default boot image
+12-26 01:27:57.826 I/AndroidRuntime(11104): Leaving lock profiling enabled
+12-26 01:27:57.868 D/AndroidRuntime(11104): Calling main entry com.android.commands.input.Input
+12-26 01:27:57.873 D/AndroidRuntime(11104): Shutting down VM
+12-26 01:27:58.226 I/flutter (10473): NFH-FRAMES 2 build 3.5 6.9 6.9 raster 55.9 57.8 57.8
+12-26 01:27:59.222 I/flutter (10473): NFH-FRAMES 5 build 2.5 11.4 11.4 raster 110.6 128.4 128.4
+12-26 01:28:01.170 D/AndroidRuntime(11121): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:28:01.172 I/AndroidRuntime(11121): Using default boot image
+12-26 01:28:01.172 I/AndroidRuntime(11121): Leaving lock profiling enabled
+12-26 01:28:01.216 D/AndroidRuntime(11121): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:28:01.834 I/chatty  (10473): uid=10146(com.linton.naira_finance_hub) RenderThread identical 2 lines
+12-26 01:28:02.882 D/AndroidRuntime(11121): Shutting down VM
+12-26 01:28:03.100 D/AndroidRuntime(11142): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:28:03.103 I/AndroidRuntime(11142): Using default boot image
+12-26 01:28:03.103 I/AndroidRuntime(11142): Leaving lock profiling enabled
+12-26 01:28:03.151 D/AndroidRuntime(11142): Calling main entry com.android.commands.input.Input
+12-26 01:28:03.162 D/AndroidRuntime(11142): Shutting down VM
+12-26 01:28:03.222 I/flutter (10473): NFH-FRAMES 3 build 0.1 0.1 0.1 raster 116.3 164.8 164.8
+12-26 01:28:04.222 I/flutter (10473): NFH-FRAMES 10 build 2.0 7.6 7.6 raster 122.2 152.9 152.9
+12-26 01:28:05.280 D/AndroidRuntime(11165): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:28:05.282 I/AndroidRuntime(11165): Using default boot image
+12-26 01:28:05.282 I/AndroidRuntime(11165): Leaving lock profiling enabled
+12-26 01:28:05.325 D/AndroidRuntime(11165): Calling main entry com.android.commands.input.Input
+12-26 01:28:05.732 D/AndroidRuntime(11165): Shutting down VM
+12-26 01:28:06.796 D/AndroidRuntime(11182): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:28:06.797 I/AndroidRuntime(11182): Using default boot image
+12-26 01:28:06.797 I/AndroidRuntime(11182): Leaving lock profiling enabled
+12-26 01:28:06.844 D/AndroidRuntime(11182): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:28:07.222 I/flutter (10473): NFH-FRAMES 6 build 1.0 4.3 4.3 raster 206.9 512.3 512.3
+12-26 01:28:08.222 I/flutter (10473): NFH-FRAMES 4 build 0.1 0.2 0.2 raster 104.3 130.9 130.9
+12-26 01:28:08.482 D/AndroidRuntime(11182): Shutting down VM
+12-26 01:28:08.720 D/AndroidRuntime(11208): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:28:08.723 I/AndroidRuntime(11208): Using default boot image
+12-26 01:28:08.725 I/AndroidRuntime(11208): Leaving lock profiling enabled
+12-26 01:28:08.774 D/AndroidRuntime(11208): Calling main entry com.android.commands.input.Input
+12-26 01:28:08.795 D/AndroidRuntime(11208): Shutting down VM
+12-26 01:28:10.222 I/flutter (10473): NFH-FRAMES 6 build 4.5 24.6 24.6 raster 118.1 154.0 154.0
+12-26 01:28:11.376 D/AndroidRuntime(11221): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:28:11.377 I/AndroidRuntime(11221): Using default boot image
+12-26 01:28:11.377 I/AndroidRuntime(11221): Leaving lock profiling enabled
+12-26 01:28:11.420 D/AndroidRuntime(11221): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:28:13.023 D/AndroidRuntime(11221): Shutting down VM
+12-26 01:28:13.222 I/flutter (10473): NFH-FRAMES 3 build 0.1 0.1 0.1 raster 110.7 153.3 153.3
+12-26 01:28:13.282 D/AndroidRuntime(11246): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:28:13.284 I/AndroidRuntime(11246): Using default boot image
+12-26 01:28:13.284 I/AndroidRuntime(11246): Leaving lock profiling enabled
+12-26 01:28:13.328 D/AndroidRuntime(11246): Calling main entry com.android.commands.input.Input
+12-26 01:28:13.342 D/AndroidRuntime(11246): Shutting down VM
+12-26 01:28:14.222 I/flutter (10473): NFH-FRAMES 11 build 6.9 17.0 41.2 raster 96.3 161.7 166.9
+12-26 01:28:16.183 D/AndroidRuntime(11264): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:28:16.184 I/AndroidRuntime(11264): Using default boot image
+12-26 01:28:16.184 I/AndroidRuntime(11264): Leaving lock profiling enabled
+12-26 01:28:16.227 D/AndroidRuntime(11264): Calling main entry com.android.commands.input.Input
+12-26 01:28:16.245 D/AndroidRuntime(11264): Shutting down VM
+12-26 01:28:16.911 E/Layer   ( 1715): [Surface(name=AppWindowToken{17e7eb token=Token{a9ddf3a ActivityRecord{594f665 u0 com.linton.naira_finance_hub/.MainActivity t11}}})/@0x8606bb6 - animation-leash#0] No local sync point found
+12-26 01:28:17.020 E/Layer   ( 1715): [Surface(name=AppWindowToken{17e7eb token=Token{a9ddf3a ActivityRecord{594f665 u0 com.linton.naira_finance_hub/.MainActivity t11}}})/@0x8606bb6 - animation-leash#0] No local sync point found
+12-26 01:28:17.070 E/Layer   ( 1715): [Surface(name=AppWindowToken{17e7eb token=Token{a9ddf3a ActivityRecord{594f665 u0 com.linton.naira_finance_hub/.MainActivity t11}}})/@0x8606bb6 - animation-leash#0] No local sync point found
+12-26 01:28:17.279 I/flutter (10473): NFH-STALL 356
+12-26 01:28:19.222 I/flutter (10473): NFH-FRAMES 1 build 0.1 0.1 0.1 raster 959.6 959.6 959.6
+12-26 01:29:22.683 I/ActivityTaskManager( 1907): START u0 {flg=0x10000000 cmp=com.linton.naira_finance_hub/.MainActivity} from uid 0
+12-26 01:29:24.222 I/flutter (10473): NFH-FRAMES 8 build 6.2 19.5 19.5 raster 128.4 536.0 536.0
+12-26 01:29:26.999 W/GooglePlayServicesUtil(10473): Google Play services out of date for com.linton.naira_finance_hub.  Requires 250934000 but found 202414023
+12-26 01:29:28.222 I/flutter (10473): NFH-FRAMES 3 build 0.6 1.2 1.2 raster 71.7 93.7 93.7
+12-26 01:29:29.940 D/AndroidRuntime(11375): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:29:29.942 I/AndroidRuntime(11375): Using default boot image
+12-26 01:29:29.942 I/AndroidRuntime(11375): Leaving lock profiling enabled
+12-26 01:29:29.988 D/AndroidRuntime(11375): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:29:31.053 D/AndroidRuntime(11375): Shutting down VM

@@ -1,0 +1,302 @@
+12-26 01:16:32.195 I/libc    (  454): malloc_limit: Allocation limit enabled, max size 134217728 bytes
+12-26 01:16:53.137 I/AndroidRuntime(  962): VM exiting with result code 0, cleanup skipped.
+12-26 01:17:04.516 D/AndroidRuntime( 2616): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:17:04.547 I/AndroidRuntime( 2616): Using default boot image
+12-26 01:17:04.547 I/AndroidRuntime( 2616): Leaving lock profiling enabled
+12-26 01:17:04.924 D/AndroidRuntime( 2616): Calling main entry com.android.commands.svc.Svc
+12-26 01:17:04.936 D/AndroidRuntime( 2616): Shutting down VM
+12-26 01:17:04.958 I/AndroidRuntime( 2616): NOTE: attach of thread 'binder:2616_1' failed
+12-26 01:17:21.315 W/libc    ( 1459): Access denied finding property "ro.hardware.chipname"
+12-26 01:17:23.338 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:17:23.338 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:17:24.421 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:24.507 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:24.545 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:24.591 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:24.752 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:24.753 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:24.753 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:24.990 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:17:25.008 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:17:25.448 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:17:25.448 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:17:28.630 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:17:28.666 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:17:30.926 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:17:30.940 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:17:32.175 W/libc    ( 1459): Access denied finding property "ro.hardware.chipname"
+12-26 01:17:33.039 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:17:33.040 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:17:33.943 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:17:33.947 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:17:35.513 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:17:35.513 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:17:36.289 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:17:36.289 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:17:37.418 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:17:37.431 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:17:38.365 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:38.391 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:38.412 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:42.793 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:17:42.793 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:17:53.850 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:53.920 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:53.920 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:54.214 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:54.214 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:54.243 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:54.458 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:54.511 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:54.511 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:54.671 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:54.671 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:54.689 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:54.712 W/libc    ( 1056): Access denied finding property "ro.vendor.aware_available"
+12-26 01:17:59.362 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:17:59.365 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:18:02.704 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:18:02.705 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:18:10.066 W/libc    ( 5277): Access denied finding property "ro.hardware.chipname"
+12-26 01:18:10.841 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:18:10.846 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:18:13.609 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:18:13.618 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:18:13.829 W/libc    ( 5277): Access denied finding property "ro.hardware.chipname"
+12-26 01:18:15.356 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:18:15.361 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:19:09.836 W/ziparchive( 5810): Unable to open '/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/base.dm': No such file or directory
+12-26 01:19:09.836 W/ziparchive( 5810): Unable to open '/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/base.dm': No such file or directory
+12-26 01:19:09.844 I/artd    ( 5810): Running dex2oat: /apex/com.android.art/bin/art_exec --drop-capabilities --set-task-profile=Dex2OatBootComplete --set-priority=background --keep-fds=7:8:9:10:11:12 -- /apex/com.android.art/bin/dex2oat64 --zip-fd=7 --zip-location=/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/base.apk --oat-fd=8 --oat-location=/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/oat/x86_64/base.odex --output-vdex-fd=9 --swap-fd=10 --class-loader-context-fds=11:12 --class-loader-context=PCL[]{PCL[/system_ext/framework/androidx.window.extensions.jar]#PCL[/system_ext/framework/androidx.window.sidecar.jar]} --classpath-dir=/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA== --instruction-set=x86_64 --instruction-set-features=default --instruction-set-variant=x86_64 --compiler-filter=verify --compilation-reason=install --compact-dex-level=none --max-image-block-size=524288 --resolve-startup-const-strings=true --generate-mini-debug-info --runtime-arg -Xtarget-sdk-version:36 --runtime-arg -Xhidden-api-policy:enabled --runtime-arg -Xms64m --runtime-arg -Xmx512m --comments=app-version-name:2.1.0,app-version-code:57,art-version:340818082
+12-26 01:19:09.844 I/artd    ( 5810): Opened FDs: 7:/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/base.apk 8:/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/oat/x86_64/base.odex.dV8ytg.tmp 9:/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/oat/x86_64/base.vdex.zHN0qt.tmp 10:/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/oat/x86_64/base.odex.swap.RtxVt2.tmp 11:/system_ext/framework/androidx.window.sidecar.jar 12:/system_ext/framework/androidx.window.extensions.jar 
+12-26 01:19:09.880 W/dex2oat64( 5813): /apex/com.android.art/bin/dex2oat64 --zip-fd=7 --zip-location=/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/base.apk --oat-fd=8 --oat-location=/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/oat/x86_64/base.odex --output-vdex-fd=9 --swap-fd=10 --class-loader-context-fds=11:12 --class-loader-context=PCL[]{PCL[/system_ext/framework/androidx.window.extensions.jar]#PCL[/system_ext/framework/androidx.window.sidecar.jar]} --classpath-dir=/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA== --instruction-set=x86_64 --instruction-set-features=default --instruction-set-variant=x86_64 --compiler-filter=verify --compilation-reason=install --compact-dex-level=none --max-image-block-size=524288 --resolve-startup-const-strings=true --generate-mini-debug-info --runtime-arg -Xtarget-sdk-version:36 --runtime-arg -Xhidden-api-policy:enabled --runtime-arg -Xms64m --runtime-arg -Xmx512m --comments=app-version-name:2.1.0,app-version-code:57,art-version:340818082
+12-26 01:19:09.880 I/dex2oat64( 5813): /apex/com.android.art/bin/dex2oat64 --output-vdex-fd=9 --class-loader-context-fds=11:12 --class-loader-context=PCL[]{PCL[/system_ext/framework/androidx.window.extensions.jar]#PCL[/system_ext/framework/androidx.window.sidecar.jar]} --classpath-dir=/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA== --compiler-filter=verify --compilation-reason=install --compact-dex-level=none --max-image-block-size=524288 --resolve-startup-const-strings=true --generate-mini-debug-info --comments=app-version-name:2.1.0,app-version-code:57,art-version:340818082
+12-26 01:19:10.532 W/libc    ( 5277): Access denied finding property "ro.hardware.chipname"
+12-26 01:19:10.663 I/ArtService(  520): Dexopt result: [packageName = com.linton.naira_finance_hub.personal] DexContainerFileDexoptResult{dexContainerFile=/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/base.apk, primaryAbi=true, abi=x86_64, actualCompilerFilter=verify, status=PERFORMED, dex2oatWallTimeMillis=824, dex2oatCpuTimeMillis=710, sizeBytes=9589024, sizeBeforeBytes=0}
+12-26 01:19:10.665 V/BackupManagerService(  520): [UserID:0] restoreAtInstall pkg=com.linton.naira_finance_hub.personal token=1 restoreSet=0
+12-26 01:19:10.700 D/CarrierSvcBindHelper( 1053): onPackageAdded: com.linton.naira_finance_hub.personal
+12-26 01:19:10.703 D/ImsResolver( 1053): maybeAddedImsService, packageName: com.linton.naira_finance_hub.personal
+12-26 01:19:10.718 I/SdkSandboxManager(  520): No SDKs used. Skipping SDK data reconcilation for CallingInfo{mUid=10192, mPackageName='com.linton.naira_finance_hub.personal, mAppProcessToken='null'}
+12-26 01:19:10.744 I/SafetyLabelChangedBroadcastReceiver(  855): received broadcast packageName: com.linton.naira_finance_hub.personal, current user: UserHandle{0}, packageChangeEvent: NEW_INSTALL, intent user: UserHandle{0}
+12-26 01:19:10.783 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:19:10.783 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:19:10.792 I/AiAiEcho( 1644): AppFetcherImplV2 updateApps package:[com.linton.naira_finance_hub.personal], userId:[0], reason:[package is added.].
+12-26 01:19:10.867 D/CarrierSvcBindHelper( 1053): onPackageModified: com.linton.naira_finance_hub.personal
+12-26 01:19:10.894 I/ActivityManager(  520): Force stopping com.linton.naira_finance_hub.personal appid=10192 user=0: clear data
+12-26 01:19:10.919 I/ActivityManager(  520): Force stopping com.linton.naira_finance_hub.personal appid=10192 user=-1: clearApplicationUserData
+12-26 01:19:11.049 D/ImsResolver( 1053): maybeAddedImsService, packageName: com.linton.naira_finance_hub.personal
+12-26 01:19:11.069 D/CarrierSvcBindHelper( 1053): onHandleForceStop: [com.linton.naira_finance_hub.personal]
+12-26 01:19:11.449 V/WindowManagerShell(  843): Transition requested: android.os.BinderProxy@c0b28c2 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.linton.naira_finance_hub.personal/.MainActivity } baseActivity=ComponentInfo{com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity} topActivity=ComponentInfo{com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity} origActivity=null realActivity=ComponentInfo{com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity} numActivities=1 lastActiveTime=171449 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@f37a6d3} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{9b88210 com.linton.naira_finance_hub.personal.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-26 01:19:11.549 D/MediaProvider( 1650): Deleted 0 Android/media items belonging to com.linton.naira_finance_hub.personal on /data/user/0/com.google.android.providers.media.module/databases/external.db
+12-26 01:19:11.557 I/ActivityTaskManager(  520): START u0 {flg=0x10000000 cmp=com.linton.naira_finance_hub.personal/.MainActivity} with LAUNCH_SINGLE_TASK from uid 0 (BAL_ALLOW_ALLOWLISTED_UID) result code=0
+12-26 01:19:11.629 D/MediaGrants( 1650): Removed 0 media_grants for 0 user for com.linton.naira_finance_hub.personal. Reason: Package orphaned
+12-26 01:19:11.639 I/ActivityManager(  520): Start proc 5922:com.linton.naira_finance_hub.personal/u0a192 for next-top-activity {com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity}
+12-26 01:19:11.998 I/BlockstoreStorage( 5277): Clearing Blockstore Data for package com.linton.naira_finance_hub.personal [CONTEXT service_id=258 ]
+12-26 01:19:12.004 I/ProximityAuth( 5220): [RecentAppsMediator] Package added: (user=UserHandle{0}) com.linton.naira_finance_hub.personal
+12-26 01:19:12.095 V/WindowManager(  520): Sent Transition #8 createdAt=12-26 01:19:11.269 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.linton.naira_finance_hub.personal/.MainActivity } baseActivity=ComponentInfo{com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity} topActivity=ComponentInfo{com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity} origActivity=null realActivity=ComponentInfo{com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity} numActivities=1 lastActiveTime=171449 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{b1a23bf Task{5890d53 #8 type=standard I=com.linton.naira_finance_hub.personal/.MainActivity}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{5bf9a8c com.linton.naira_finance_hub.personal.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-26 01:19:12.095 V/WindowManager(  520):     info={id=8 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{b1a23bf Task{5890d53 #8 type=standard I=com.linton.naira_finance_hub.personal/.MainActivity}}} m=OPEN f=NONE leash=Surface(name=Task=8)/@0x699f8cd sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{RemoteToken{7f3a5d5 Task{a792e6 #1 type=home}}} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x425eed4 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0}]}
+12-26 01:19:12.098 I/Icing   ( 5277): doRemovePackageData com.linton.naira_finance_hub.personal
+12-26 01:19:12.185 I/AiAiEcho( 1644): AppFetcherImpl onPackageChanged com.linton.naira_finance_hub.personal.
+12-26 01:19:12.257 I/AiAiEcho( 1644): AppIndexer Package:[com.linton.naira_finance_hub.personal] UserProfile:[0] Enabled:[true].
+12-26 01:19:12.257 I/AiAiEcho( 1644): AppFetcherImplV2 updateApps package:[com.linton.naira_finance_hub.personal], userId:[0], reason:[package is updated.].
+12-26 01:19:12.268 D/PersistedStoragePackageUninstalledReceiver(  855): Received android.intent.action.PACKAGE_DATA_CLEARED for com.linton.naira_finance_hub.personal for u0
+12-26 01:19:12.334 D/nativeloader( 5922): Configuring clns-6 for other apk /data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/lib/x86_64:/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.linton.naira_finance_hub.personal
+12-26 01:19:12.341 V/GraphicsEnvironment( 5922): ANGLE GameManagerService for com.linton.naira_finance_hub.personal: false
+12-26 01:19:12.341 V/GraphicsEnvironment( 5922): com.linton.naira_finance_hub.personal is not listed in per-application setting
+12-26 01:19:12.893 I/flutter ( 5922): [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(104)] Using the Impeller rendering backend (OpenGLES).
+12-26 01:19:12.865 W/ce_hub.personal( 5922): type=1400 audit(0.0:42): avc:  denied  { read } for  name="max_map_count" dev="proc" ino=64075 scontext=u:r:untrusted_app:s0:c192,c256,c512,c768 tcontext=u:object_r:proc_max_map_count:s0 tclass=file permissive=0 app=com.linton.naira_finance_hub.personal
+12-26 01:19:13.099 D/CoreBackPreview(  520): Window{a06d9a9 u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@b7d5980, mPriority=-1, mIsAnimationCallback=false}
+12-26 01:19:13.369 D/CarrierSvcBindHelper( 1053): onPackageModified: com.linton.naira_finance_hub.personal
+12-26 01:19:13.407 D/ImsResolver( 1053): maybeAddedImsService, packageName: com.linton.naira_finance_hub.personal
+12-26 01:19:13.705 I/AiAiEcho( 1644): AppFetcherImpl onPackageChanged com.linton.naira_finance_hub.personal.
+12-26 01:19:13.705 I/AiAiEcho( 1644): AppIndexer Package:[com.linton.naira_finance_hub.personal] UserProfile:[0] Enabled:[true].
+12-26 01:19:13.705 I/AiAiEcho( 1644): AppFetcherImplV2 updateApps package:[com.linton.naira_finance_hub.personal], userId:[0], reason:[package is updated.].
+12-26 01:19:14.023 I/flutter ( 5922): NFH-STALL 964
+12-26 01:19:14.506 I/flutter ( 5922): NFH-STALL 295
+12-26 01:19:14.581 I/ActivityTaskManager(  520): Displayed com.linton.naira_finance_hub.personal/.MainActivity for user 0: +3s307ms
+12-26 01:19:14.636 I/ImeTracker(  520): com.linton.naira_finance_hub.personal:d4ce6e3a: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-26 01:19:14.640 I/ImeTracker(  520): com.linton.naira_finance_hub.personal:d4ce6e3a: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 01:19:14.659 I/GoogleInputMethodService( 1548): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.linton.naira_finance_hub.personal fieldId=0 fieldName=null extras=null}, false)
+12-26 01:19:15.064 I/flutter ( 5922): NFH-FRAMES 1 build 0.7 0.7 0.7 raster 209.5 209.5 209.5
+12-26 01:19:15.714 W/InputManager-JNI(  520): Input channel object 'b73d9b Splash Screen com.linton.naira_finance_hub.personal (client)' was disposed without first being removed with the input manager!
+12-26 01:19:16.060 I/flutter ( 5922): NFH-FRAMES 10 build 0.7 4.3 4.3 raster 132.5 281.0 281.0
+12-26 01:19:16.865 W/ce_hub.personal( 5922): type=1400 audit(0.0:43): avc:  denied  { read } for  name="overcommit_memory" dev="proc" ino=64874 scontext=u:r:untrusted_app:s0:c192,c256,c512,c768 tcontext=u:object_r:proc_overcommit_memory:s0 tclass=file permissive=0 app=com.linton.naira_finance_hub.personal
+12-26 01:19:17.256 I/flutter ( 5922): NFH-STALL 347
+12-26 01:19:17.259 I/Python_android( 5922): JNI_OnLoad called
+12-26 01:19:18.062 I/flutter ( 5922): NFH-FRAMES 14 build 0.3 0.3 0.4 raster 89.3 143.7 184.1
+12-26 01:19:18.398 I/flet.python( 5922): NFH-MARK python-reads-main 1798244358.3984957
+12-26 01:19:18.791 D/ProfileInstaller( 5922): Installing profile for com.linton.naira_finance_hub.personal
+12-26 01:19:19.064 I/flutter ( 5922): NFH-FRAMES 14 build 14.9 8.6 188.0 raster 74.8 90.6 226.6
+12-26 01:19:20.075 I/flutter ( 5922): NFH-FRAMES 17 build 0.4 0.6 0.8 raster 69.8 91.9 113.7
+12-26 01:19:20.081 I/flet.python( 5922): NFH-MARK packages-loaded 1798244360.0817695
+12-26 01:19:21.067 I/flutter ( 5922): NFH-FRAMES 17 build 0.5 0.4 2.2 raster 69.4 112.1 135.1
+12-26 01:19:21.870 I/flet.python( 5922): NFH-MARK main-starts 1798244361.8703845
+12-26 01:19:21.907 I/flet.python( 5922): NFH-MARK saved-data-read 1798244361.9072974
+12-26 01:19:22.110 I/flutter ( 5922): NFH-FRAMES 16 build 0.5 0.6 2.8 raster 67.3 96.6 99.1
+12-26 01:19:24.059 I/flutter ( 5922): NFH-FRAMES 6 build 32.1 99.8 99.8 raster 231.0 665.4 665.4
+12-26 01:19:24.294 D/AndroidRuntime( 6096): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:19:24.303 I/AndroidRuntime( 6096): Using default boot image
+12-26 01:19:24.305 I/AndroidRuntime( 6096): Leaving lock profiling enabled
+12-26 01:19:24.604 D/AndroidRuntime( 6096): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:19:25.059 I/flutter ( 5922): NFH-FRAMES 4 build 6.7 24.1 24.1 raster 77.7 96.0 96.0
+12-26 01:19:25.795 D/AndroidRuntime( 6096): Shutting down VM
+12-26 01:19:26.062 I/flutter ( 5922): NFH-FRAMES 2 build 0.3 0.5 0.5 raster 84.0 128.3 128.3
+12-26 01:19:26.727 D/AndroidRuntime( 6126): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:19:26.731 I/AndroidRuntime( 6126): Using default boot image
+12-26 01:19:26.731 I/AndroidRuntime( 6126): Leaving lock profiling enabled
+12-26 01:19:26.820 D/AndroidRuntime( 6126): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:19:27.060 I/flutter ( 5922): NFH-FRAMES 2 build 0.2 0.3 0.3 raster 75.0 79.9 79.9
+12-26 01:19:27.882 D/AndroidRuntime( 6126): Shutting down VM
+12-26 01:19:29.057 E/flet.python( 5922): /tmp/serious_python_tempIHBZBG/main.py:1458: DeprecationWarning: TextField.border_radius property is deprecated since version 1.0.0 and will be removed in version 1.3.0. Use border=OutlineInputBorder(border_radius=...) instead.
+12-26 01:19:29.057 E/flet.python( 5922): /tmp/serious_python_tempIHBZBG/main.py:1458: DeprecationWarning: TextField.border_color property is deprecated since version 1.0.0 and will be removed in version 1.3.0. Use border=OutlineInputBorder(side=BorderSide(color=...)) instead.
+12-26 01:19:29.057 E/flet.python( 5922): /tmp/serious_python_tempIHBZBG/main.py:1458: DeprecationWarning: TextField.focused_border_color property is deprecated since version 1.0.0 and will be removed in version 1.3.0. Use border={ControlState.FOCUSED: OutlineInputBorder(...)} instead.
+12-26 01:19:29.197 I/flet.python( 5922): NFH-BUSY 1798244369.1941705 398 ms [('autoclass:322 < phone_country:315 < country_known:1754 < check_name:1772 < close_terms:1434 < _trigger_event:529', 1), ('autoclass:245 < phone_country:316 < country_known:1754 < check_name:1772 < close_terms:1434 < _trigger_event:529', 1)]
+12-26 01:19:30.059 I/flutter ( 5922): NFH-FRAMES 5 build 0.4 0.6 0.6 raster 112.3 165.8 165.8
+12-26 01:19:31.059 I/flutter ( 5922): NFH-FRAMES 4 build 13.5 52.3 52.3 raster 117.0 243.5 243.5
+12-26 01:19:31.740 D/AndroidRuntime( 6157): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:19:31.745 I/AndroidRuntime( 6157): Using default boot image
+12-26 01:19:31.745 I/AndroidRuntime( 6157): Leaving lock profiling enabled
+12-26 01:19:31.838 D/AndroidRuntime( 6157): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:19:32.978 D/AndroidRuntime( 6157): Shutting down VM
+12-26 01:19:33.068 I/flutter ( 5922): NFH-FRAMES 1 build 0.1 0.1 0.1 raster 67.6 67.6 67.6
+12-26 01:19:34.089 I/flutter ( 5922): NFH-FRAMES 4 build 1.4 2.5 2.5 raster 60.6 75.5 75.5
+12-26 01:19:36.108 I/flutter ( 5922): NFH-FRAMES 4 build 15.4 28.5 28.5 raster 85.2 97.7 97.7
+12-26 01:19:37.059 I/flutter ( 5922): NFH-FRAMES 13 build 4.8 10.5 15.0 raster 74.6 96.5 110.3
+12-26 01:19:38.059 I/flutter ( 5922): NFH-FRAMES 6 build 2.7 6.6 6.6 raster 69.1 97.3 97.3
+12-26 01:19:39.067 I/flutter ( 5922): NFH-FRAMES 2 build 6.1 6.9 6.9 raster 56.6 63.4 63.4
+12-26 01:19:40.059 I/flutter ( 5922): NFH-FRAMES 6 build 3.3 5.6 5.6 raster 66.9 84.1 84.1
+12-26 01:19:41.758 I/flet.python( 5922): NFH-BUSY 1798244381.7586682 324 ms [('debug:1503 < _compare_values:1423 < _compare_dataclasses:1301 < _compare_lists:941 < _compare_values:1446 < _compare_dataclasses:1291', 1), ('select:452 < _run_once:2032 < run_forever:684 < run_until_complete:713 < run:128 < run:205', 1)]
+12-26 01:19:42.059 I/flutter ( 5922): NFH-FRAMES 15 build 5.2 12.7 21.1 raster 75.8 112.9 129.7
+12-26 01:19:42.138 D/AndroidRuntime( 6266): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:19:42.142 I/AndroidRuntime( 6266): Using default boot image
+12-26 01:19:42.142 I/AndroidRuntime( 6266): Leaving lock profiling enabled
+12-26 01:19:42.234 D/AndroidRuntime( 6266): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:19:43.059 I/flutter ( 5922): NFH-FRAMES 2 build 6.8 13.4 13.4 raster 76.2 86.0 86.0
+12-26 01:19:43.303 D/AndroidRuntime( 6266): Shutting down VM
+12-26 01:19:45.059 I/flutter ( 5922): NFH-FRAMES 2 build 0.5 0.5 0.5 raster 75.8 120.9 120.9
+12-26 01:19:45.722 D/AndroidRuntime( 6286): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:19:45.726 I/AndroidRuntime( 6286): Using default boot image
+12-26 01:19:45.726 I/AndroidRuntime( 6286): Leaving lock profiling enabled
+12-26 01:19:45.816 D/AndroidRuntime( 6286): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:19:46.856 D/AndroidRuntime( 6286): Shutting down VM
+12-26 01:19:47.059 I/flutter ( 5922): NFH-FRAMES 3 build 0.3 0.4 0.4 raster 93.6 104.5 104.5
+12-26 01:19:49.610 I/GoogleInputMethodService( 1548): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.linton.naira_finance_hub.personal fieldId=0 fieldName=null extras=null}, false)
+12-26 01:19:51.576 D/AndroidRuntime( 6320): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:19:51.581 I/AndroidRuntime( 6320): Using default boot image
+12-26 01:19:51.581 I/AndroidRuntime( 6320): Leaving lock profiling enabled
+12-26 01:19:51.683 D/AndroidRuntime( 6320): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:19:52.806 D/AndroidRuntime( 6320): Shutting down VM
+12-26 01:19:53.059 I/flutter ( 5922): NFH-FRAMES 2 build 0.2 0.2 0.2 raster 91.9 103.4 103.4
+12-26 01:19:53.700 V/WindowManagerShell(  843): Transition requested: android.os.BinderProxy@91cdd59 TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=false baseIntent=Intent { flg=0x10000000 cmp=com.linton.naira_finance_hub.personal/.MainActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity} numActivities=0 lastActiveTime=172276 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@8918d1e} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=null topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=true isVisibleRequested=true isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-26 01:19:54.001 I/flutter ( 5922): NFH-STALL 288
+12-26 01:19:54.125 V/WindowManager(  520): Sent Transition #9 createdAt=12-26 01:19:53.700 via request=TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=false baseIntent=Intent { flg=0x10000000 cmp=com.linton.naira_finance_hub.personal/.MainActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity} numActivities=0 lastActiveTime=172276 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{b1a23bf Task{5890d53 #8 type=standard I=com.linton.naira_finance_hub.personal/.MainActivity}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=null topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=true isVisibleRequested=true isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-26 01:19:54.125 V/WindowManager(  520):     info={id=9 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{7f3a5d5 Task{a792e6 #1 type=home}}} m=TO_FRONT f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x425eed4 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{RemoteToken{b1a23bf Task{5890d53 #8 type=standard I=com.linton.naira_finance_hub.personal/.MainActivity}}} m=CLOSE f=NONE leash=Surface(name=Task=8)/@0x699f8cd sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{null m=TO_FRONT f=IS_WALLPAPER leash=Surface(name=WallpaperWindowToken{74dd8d7 token=android.os.Binder@99a9056})/@0xeb18791 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0}]}
+12-26 01:19:55.591 D/AndroidRuntime( 6351): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:19:55.597 I/AndroidRuntime( 6351): Using default boot image
+12-26 01:19:55.597 I/AndroidRuntime( 6351): Leaving lock profiling enabled
+12-26 01:19:55.750 I/flutter ( 5922): NFH-STALL 488
+12-26 01:19:56.039 D/CoreBackPreview(  520): Window{a06d9a9 u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity}: Setting back callback null
+12-26 01:19:56.101 D/AndroidRuntime( 6351): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:19:56.196 I/ActivityManager(  520): Process com.linton.naira_finance_hub.personal (pid 5922) has died: cch CRE 
+12-26 01:19:56.197 I/WindowManager(  520): WIN DEATH: Window{a06d9a9 u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity}
+12-26 01:19:56.197 W/InputManager-JNI(  520): Input channel object 'a06d9a9 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity (client)' was disposed without first being removed with the input manager!
+12-26 01:19:57.213 D/AndroidRuntime( 6351): Shutting down VM
+12-26 01:19:59.658 D/AndroidRuntime( 6372): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:19:59.661 I/AndroidRuntime( 6372): Using default boot image
+12-26 01:19:59.661 I/AndroidRuntime( 6372): Leaving lock profiling enabled
+12-26 01:19:59.742 D/AndroidRuntime( 6372): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:20:00.759 D/AndroidRuntime( 6372): Shutting down VM
+12-26 01:20:04.171 D/AndroidRuntime( 6397): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:20:04.175 I/AndroidRuntime( 6397): Using default boot image
+12-26 01:20:04.175 I/AndroidRuntime( 6397): Leaving lock profiling enabled
+12-26 01:20:04.260 D/AndroidRuntime( 6397): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:20:05.280 D/AndroidRuntime( 6397): Shutting down VM
+12-26 01:20:06.885 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:20:06.886 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:20:07.698 D/AndroidRuntime( 6427): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:20:07.701 I/AndroidRuntime( 6427): Using default boot image
+12-26 01:20:07.701 I/AndroidRuntime( 6427): Leaving lock profiling enabled
+12-26 01:20:07.784 D/AndroidRuntime( 6427): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:20:08.800 D/AndroidRuntime( 6427): Shutting down VM
+12-26 01:20:11.247 D/AndroidRuntime( 6449): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:20:11.251 I/AndroidRuntime( 6449): Using default boot image
+12-26 01:20:11.251 I/AndroidRuntime( 6449): Leaving lock profiling enabled
+12-26 01:20:11.345 D/AndroidRuntime( 6449): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:20:11.791 W/libc    ( 3345): Access denied finding property "persist.adb.tls_server.enable"
+12-26 01:20:11.792 W/libc    ( 3345): Access denied finding property "service.adb.tls.port"
+12-26 01:20:12.374 D/AndroidRuntime( 6449): Shutting down VM
+12-26 01:20:14.782 D/AndroidRuntime( 6472): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:20:14.786 I/AndroidRuntime( 6472): Using default boot image
+12-26 01:20:14.786 I/AndroidRuntime( 6472): Leaving lock profiling enabled
+12-26 01:20:14.863 D/AndroidRuntime( 6472): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:20:15.914 D/AndroidRuntime( 6472): Shutting down VM
+12-26 01:20:18.327 D/AndroidRuntime( 6492): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:20:18.330 I/AndroidRuntime( 6492): Using default boot image
+12-26 01:20:18.330 I/AndroidRuntime( 6492): Leaving lock profiling enabled
+12-26 01:20:18.416 D/AndroidRuntime( 6492): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:20:19.443 D/AndroidRuntime( 6492): Shutting down VM
+12-26 01:20:21.854 D/AndroidRuntime( 6521): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:20:21.857 I/AndroidRuntime( 6521): Using default boot image
+12-26 01:20:21.857 I/AndroidRuntime( 6521): Leaving lock profiling enabled
+12-26 01:20:21.942 D/AndroidRuntime( 6521): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:20:22.962 D/AndroidRuntime( 6521): Shutting down VM
+12-26 01:20:25.374 D/AndroidRuntime( 6540): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:20:25.377 I/AndroidRuntime( 6540): Using default boot image
+12-26 01:20:25.377 I/AndroidRuntime( 6540): Leaving lock profiling enabled
+12-26 01:20:25.464 D/AndroidRuntime( 6540): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:20:26.489 D/AndroidRuntime( 6540): Shutting down VM
+12-26 01:20:28.893 D/AndroidRuntime( 6559): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:20:28.897 I/AndroidRuntime( 6559): Using default boot image
+12-26 01:20:28.897 I/AndroidRuntime( 6559): Leaving lock profiling enabled
+12-26 01:20:28.978 D/AndroidRuntime( 6559): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:20:30.016 D/AndroidRuntime( 6559): Shutting down VM
+12-26 01:20:33.470 D/AndroidRuntime( 6581): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:20:33.473 I/AndroidRuntime( 6581): Using default boot image
+12-26 01:20:33.474 I/AndroidRuntime( 6581): Leaving lock profiling enabled
+12-26 01:20:33.559 D/AndroidRuntime( 6581): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:20:34.591 D/AndroidRuntime( 6581): Shutting down VM
+12-26 01:20:36.997 D/AndroidRuntime( 6601): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:20:37.000 I/AndroidRuntime( 6601): Using default boot image
+12-26 01:20:37.001 I/AndroidRuntime( 6601): Leaving lock profiling enabled
+12-26 01:20:37.082 D/AndroidRuntime( 6601): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:20:38.101 D/AndroidRuntime( 6601): Shutting down VM
+12-26 01:20:41.538 D/AndroidRuntime( 6625): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:20:41.542 I/AndroidRuntime( 6625): Using default boot image
+12-26 01:20:41.542 I/AndroidRuntime( 6625): Leaving lock profiling enabled
+12-26 01:20:41.632 D/AndroidRuntime( 6625): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:20:42.670 D/AndroidRuntime( 6625): Shutting down VM
+12-26 01:20:45.077 D/AndroidRuntime( 6644): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:20:45.081 I/AndroidRuntime( 6644): Using default boot image
+12-26 01:20:45.081 I/AndroidRuntime( 6644): Leaving lock profiling enabled
+12-26 01:20:45.162 D/AndroidRuntime( 6644): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:20:46.185 D/AndroidRuntime( 6644): Shutting down VM
+12-26 01:20:49.607 D/AndroidRuntime( 6667): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:20:49.614 I/AndroidRuntime( 6667): Using default boot image
+12-26 01:20:49.614 I/AndroidRuntime( 6667): Leaving lock profiling enabled
+12-26 01:20:49.704 D/AndroidRuntime( 6667): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:20:50.724 D/AndroidRuntime( 6667): Shutting down VM
+12-26 01:21:14.522 D/AndroidRuntime( 6723): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:21:14.525 I/AndroidRuntime( 6723): Using default boot image
+12-26 01:21:14.525 I/AndroidRuntime( 6723): Leaving lock profiling enabled
+12-26 01:21:14.611 D/AndroidRuntime( 6723): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:21:15.661 D/AndroidRuntime( 6723): Shutting down VM
+12-26 01:21:18.069 D/AndroidRuntime( 6748): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:21:18.073 I/AndroidRuntime( 6748): Using default boot image
+12-26 01:21:18.073 I/AndroidRuntime( 6748): Leaving lock profiling enabled
+12-26 01:21:18.155 D/AndroidRuntime( 6748): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:21:19.184 D/AndroidRuntime( 6748): Shutting down VM
+12-26 01:21:22.613 D/AndroidRuntime( 6784): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:21:22.616 I/AndroidRuntime( 6784): Using default boot image
+12-26 01:21:22.616 I/AndroidRuntime( 6784): Leaving lock profiling enabled
+12-26 01:21:22.706 D/AndroidRuntime( 6784): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:21:23.721 D/AndroidRuntime( 6784): Shutting down VM
+12-26 01:21:24.632 D/AndroidRuntime( 6805): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:21:24.636 I/AndroidRuntime( 6805): Using default boot image
+12-26 01:21:24.636 I/AndroidRuntime( 6805): Leaving lock profiling enabled
+12-26 01:21:24.718 D/AndroidRuntime( 6805): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:21:25.734 D/AndroidRuntime( 6805): Shutting down VM
+12-26 01:21:28.139 D/AndroidRuntime( 6823): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:21:28.143 I/AndroidRuntime( 6823): Using default boot image
+12-26 01:21:28.143 I/AndroidRuntime( 6823): Leaving lock profiling enabled
+12-26 01:21:28.227 D/AndroidRuntime( 6823): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:21:29.295 D/AndroidRuntime( 6823): Shutting down VM

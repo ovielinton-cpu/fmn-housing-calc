@@ -1,0 +1,352 @@
+Sat Dec 26 00:05:49 UTC 2026
+Template of Flet 1.1.4: /home/runner/work/_temp/template/build
+Added: the bank-alert listener, a helper that hands taps to Python, zoom with two fingers, "Open with" for Office files and Ajo groups, and adverts after the app. Packages: flet==1.1.4, flet-ads==1.1.4, flet-audio==1.1.4, flet-notifications==1.1.4, flet-local-auth==1.1.4, fpdf2, pypdf==7.4.2
+[project]
+name = "naira-finance-hub"
+version = "2.1.0"
+description = "Track your money, run your Ajo, see your pay after tax and keep count of debts, in your own money. Everything stays on your phone."
+# The app's Python packages. (Listed here because the Android-only package below
+# makes "flet build" read this list instead of requirements.txt.)
+dependencies = [
+  "flet==1.1.4",
+  "flet-ads==1.1.4",
+  "flet-audio==1.1.4",
+  "flet-notifications==1.1.4",
+  "flet-local-auth==1.1.4",
+  "fpdf2",
+  "pypdf==7.4.2",
+]
+
+[tool.flet]
+product = "Naira Finance Hub"
+org = "com.linton"
+
+# Only the app's own files go inside the app: these are for the repository and the builds.
+[tool.flet.app]
+exclude = [
+  ".git", ".github", ".gitignore", "__pycache__", "build_tools", "upload-keystore.jks",
+  "flet.yaml", "requirements.txt", "privacy.html", "generator.html",
+  "Screenshot_20261029_232828_com_android_chrome_ChromeTabbedActivity.jpg",
+  "assets/icon.png", "assets/icon_android.png", "assets/splash_android.png", "assets/background.png", "assets/logo.png",
+]
+
+# Ready-made Python files, so the phone doesn't have to translate the whole program (and every package)
+# each time the app opens.
+[tool.flet.compile]
+app = true
+packages = true
+
+# The opening picture: the shield (assets/splash_android.png) on the app's purple, in light and dark mode.
+[tool.flet.splash]
+color = "#4B0082"
+dark_color = "#4B0082"
+
+# Then purple with a gold ring until the first page is there, instead of a white page. (Only newer
+# versions of Flet know this setting. For the Google Play build, build_tools/prepare.py does the same.)
+[tool.flet.boot_screen.flet]
+theme_mode = "dark"
+bgcolor_light = "#4B0082"
+bgcolor_dark = "#4B0082"
+spinner_color_light = "#FFD700"
+spinner_color_dark = "#FFD700"
+spinner_size = 24
+
+# Android only: pyjnius lets the app use the phone's vibrator directly
+# ("Vibrate on tap" now works on low-end phones too).
+[tool.flet.android]
+res_dir = "build_tools/personal/android_res"
+extract_packages = ["fpdf"]
+adaptive_icon_background = "#5B1372"
+dependencies = [
+  "pyjnius",
+]
+
+# Allows the short buzz on tap. A normal permission: no pop-up, nothing to declare on Play.
+[tool.flet.android.permission]
+"android.permission.READ_SMS" = true
+"android.permission.SCHEDULE_EXACT_ALARM" = true
+"android.permission.VIBRATE" = true
+# Lets the app show to-do reminders in the notification shade (Android 13+ asks the user once).
+"android.permission.POST_NOTIFICATIONS" = true
+# After a restart of the phone the reminders are set again (Android forgets them). A normal permission, too.
+"android.permission.RECEIVE_BOOT_COMPLETED" = true
+
+# Required by Google AdMob (flet-ads). Without it the app closes as soon as it opens.
+[tool.flet.android.meta_data]
+"com.google.android.gms.ads.APPLICATION_ID" = "ca-app-pub-1457775538229669~1648166698"
+frame counter added to /home/runner/work/_temp/template/build/{{cookiecutter.out_dir}}/lib/main.dart
+Installing flet-cli 1.1.4 package...OK
+Installing Flutter 3.47.9...
+Downloading Flutter 3.47.9 from https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.47.9-stable.tar.xz...
+Extracting Flutter to /home/runner/flutter/3.47.9...
+Flutter 3.47.9 installed at /home/runner/flutter/3.47.9.
+Ensure Flutter has desktop support enabled
+Run subprocess: ['/home/runner/flutter/3.47.9/bin/flutter', 'config', '--no-version-check', '--suppress-analytics', '--enable-linux-desktop']
+Setting "enable-linux-desktop" value to "true".
+
+You may need to restart any open editors for them to read new settings.
+Flutter 3.47.9 installed OK
+Flutter executable: /home/runner/flutter/3.47.9/bin/flutter
+Dart executable: /home/runner/flutter/3.47.9/bin/dart
+Installing JDK...
+Configuring Flutter's path to JDK
+Run subprocess: ['/home/runner/flutter/3.47.9/bin/flutter', 'config', '--no-version-check', '--suppress-analytics', '--jdk-dir=/opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64']
+Setting "jdk-dir" value to "/opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64".
+
+You may need to restart any open editors for them to read new settings.
+JDK installed OK
+Installing Android SDK...
+Android SDK installation found at /usr/local/lib/android/sdk
+Android SDK package "platform-tools" is already installed
+Android SDK package "platforms;android-35" is already installed
+Android SDK package "build-tools;34.0.0" is already installed
+Android SDK installed OK
+Creating app shell...
+Template: /home/runner/work/_temp/template/build with ref "1.1.4"
+Created app shell OK
+Packaging Python app...
+App package exclude list: ['build', '.git', '.github', '.gitignore', '__pycache__', 'build_tools', 'upload-keystore.jks', 'flet.yaml', 'requirements.txt', 'privacy.html', 'generator.html', 'Screenshot_20261029_232828_com_android_chrome_ChromeTabbedActivity.jpg', 'assets/icon.png', 'assets/icon_android.png', 'assets/splash_android.png', 'assets/background.png', 'assets/logo.png']
+Compile app: True, cleanup app: False, cleanup packages: True (cleanup removes serious_python's default junk globs plus any --cleanup-app-files/--cleanup-package-files)
+Run subprocess: ['/home/runner/flutter/3.47.9/bin/dart', 'run', '--suppress-analytics', 'serious_python:main', 'package', '/home/runner/work/fmn-housing-calc/fmn-housing-calc/code', '--platform', 'Android', '--python-version', '3.14', '--arch', 'x86_64', '-r', 'flet-ads==1.1.4', '-r', 'flet-audio==1.1.4', '-r', 'flet-local-auth==1.1.4', '-r', 'flet-notifications==1.1.4', '-r', 'flet==1.1.4', '-r', 'fpdf2', '-r', 'pypdf==7.4.2', '-r', 'pyjnius', '--exclude', 'build', '--exclude', '.git', '--exclude', '.github', '--exclude', '.gitignore', '--exclude', '__pycache__', '--exclude', 'build_tools', '--exclude', 'upload-keystore.jks', '--exclude', 'flet.yaml', '--exclude', 'requirements.txt', '--exclude', 'privacy.html', '--exclude', 'generator.html', '--exclude', 'Screenshot_20261029_232828_com_android_chrome_ChromeTabbedActivity.jpg', '--exclude', 'assets/icon.png', '--exclude', 'assets/icon_android.png', '--exclude', 'assets/splash_android.png', '--exclude', 'assets/background.png', '--exclude', 'assets/logo.png', '--compile-app', '--compile-packages', '--cleanup-packages']
+Running build hooks...Running build hooks...Running package command
+Python 3.14 (CPython 3.14.10, Pyodide 314.0.7)
+Extra PyPi indexes: [https://pypi.flet.dev]
+Created temp directory: /tmp/serious_python_tempIHBZBG
+Copying Python app from /home/runner/work/fmn-housing-calc/fmn-housing-calc/code to a temp directory
+Compiling Python sources in a temp directory
+Downloading Python distributive from https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz to /home/runner/.flet/cache/python-build-standalone/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
+Extracting Python distributive
+Python distributive extracted to /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/flutter/build/build_python_3.14.10
+Running: /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/flutter/build/build_python_3.14.10/python/bin/python3 -m compileall -b /tmp/serious_python_tempIHBZBG
+Configured Android/x86_64 platform with sitecustomize.py
+Installing [flet-ads==1.1.4, flet-audio==1.1.4, flet-local-auth==1.1.4, flet-notifications==1.1.4, flet==1.1.4, fpdf2, pypdf==7.4.2, pyjnius] with pip command to /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/site-packages/x86_64
+Running: /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/flutter/build/build_python_3.14.10/python/bin/python3 -m pip install --upgrade --disable-pip-version-check --timeout 30 --retries 3 --no-input --only-binary :all: --extra-index-url https://pypi.flet.dev --target /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/site-packages/x86_64 flet-ads==1.1.4 flet-audio==1.1.4 flet-local-auth==1.1.4 flet-notifications==1.1.4 flet==1.1.4 fpdf2 pypdf==7.4.2 pyjnius
+Copying Flutter packages to /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/flutter-packages-temp
+Compiling app packages at /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/site-packages/x86_64
+Running: /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/flutter/build/build_python_3.14.10/python/bin/python3 -m compileall -b /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/site-packages/x86_64
+Cleanup installed packages
+Staging unpacked app to /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/python-app
+Deleting temp directory
+Packaged Python app OK
+Registering app user extensions...
+Found app user extension at /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/flutter-packages/flet_ads
+Found app user extension at /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/flutter-packages/flet_local_auth
+Found app user extension at /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/flutter-packages/flet_notifications
+Found app user extension at /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/flutter-packages/flet_audio
+Registered app user extensions OK
+Applied build settings from flet-notifications 1.1.4: android.gradle_dependencies, android.compile_options.isCoreLibraryDesugaringEnabled
+Generating app icons...
+Found "icon_android" image at /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/assets/icon_android.png
+Generated app icons OK
+Generating splash screens...
+Found "splash_android" image at /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/assets/splash_android.png
+Generated splash screens OK
+Copying Android resources...
+Building .apk for Android...
+Run subprocess: ['/home/runner/flutter/3.47.9/bin/flutter', 'build', 'apk', '--target-platform', 'android-x64', '--build-number', '57', '--build-name', '2.1.0', '--no-version-check', '--suppress-analytics']
+Resolving dependencies...
+Downloading packages...
++ audioplayers 6.8.1
++ audioplayers_android 5.3.0
++ audioplayers_darwin 6.5.0
++ audioplayers_linux 4.3.0
++ audioplayers_platform_interface 7.2.0
++ audioplayers_web 5.3.0
++ audioplayers_windows 4.4.1
+  connectivity_plus 7.3.1 (7.3.2 available)
+  cross_file 0.3.5+5 (0.4.1 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  cupertino_ui 1.1.2 (1.1.8 available)
+  dbus 0.7.15 (0.8.1 available)
+  equatable 2.1.0 (3.0.0 available)
+! flet 1.1.4 (overridden) (1.2.0 available)
++ flet_ads 0.1.0 from path /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/flutter-packages/flet_ads
++ flet_audio 0.1.0 from path /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/flutter-packages/flet_audio
++ flet_local_auth 0.1.0 from path /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/flutter-packages/flet_local_auth
++ flet_notifications 0.1.0 from path /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/flutter-packages/flet_notifications
+  flutter_lints 2.0.3 (6.0.0 available)
++ flutter_local_notifications 22.3.3 (23.2.0 available)
++ flutter_local_notifications_linux 8.0.2 (9.0.0 available)
++ flutter_local_notifications_platform_interface 12.2.0 (13.0.0 available)
++ flutter_local_notifications_web 1.0.0 (2.1.1 available)
++ flutter_local_notifications_windows 3.1.1 (4.1.0 available)
++ flutter_plugin_android_lifecycle 2.0.35
++ flutter_timezone 5.1.1
++ google_mobile_ads 9.3.0
+  lints 2.1.1 (6.1.0 available)
++ local_auth 3.0.2 (3.0.4 available)
++ local_auth_android 2.0.9 (2.4.0 available)
++ local_auth_darwin 2.0.3 (2.2.0 available)
++ local_auth_platform_interface 1.1.0
++ local_auth_windows 2.0.1 (2.0.2 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  material_ui 1.6.0 (1.14.0 available)
+  nm 0.5.0 (0.6.0 available)
+  package_config 2.2.0 (3.0.0 available)
+  pasteboard 0.5.0 (0.6.2 available)
+  petitparser 7.1.0 (7.4.0 available)
+  screen_retriever 0.2.2 (0.4.2 available)
+  serious_python 6.1.3 (6.2.0 available)
++ synchronized 3.6.1+3
++ timezone 0.11.2
+  upower 0.7.0 (0.8.0 available)
+  wakelock_plus 1.8.0 (1.8.2 available)
++ webview_flutter 4.14.1
++ webview_flutter_android 4.14.1
++ webview_flutter_platform_interface 2.15.1
++ webview_flutter_wkwebview 3.27.2
+  window_manager 0.5.2 (0.7.2 available)
+  xml 7.1.0 (7.4.0 available)
+Changed 30 dependencies!
+30 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+Upgrading gradle.properties
+Upgrading gradle.properties
+Running Gradle task 'assembleRelease'...
+Warning: Flutter support for your project's Android Gradle Plugin version (Android Gradle Plugin version 8.13.2) will soon be dropped. Please upgrade your Android Gradle Plugin version to a version of at least Android Gradle Plugin version 9.0.1 soon.
+Alternatively, use the flag "--android-skip-build-dependency-validation" to bypass this check.
+
+Potential fix: Your project's AGP version is typically defined in the plugins block of the `settings.gradle` file (/home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/flutter/android/settings.gradle), by a plugin with the id of com.android.application.
+If you don't see a plugins block, your project was likely created with an older template version. In this case it is most likely defined in the top-level build.gradle file (/home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/flutter/android/build.gradle) by the following line in the dependencies block of the buildscript: "classpath 'com.android.tools.build:gradle:<version>'".
+
+Gradle build config:
+  minSdkVersion: 24
+  targetSdkVersion: 36
+  versionCode: 57
+  versionName: 2.1.0
+Loading package information...
+Loading local repository...
+[                                       ] 3% Loading local repository...
+[                                       ] 3% Fetch remote repository...
+[=                                      ] 3% Fetch remote repository...
+[=                                      ] 4% Fetch remote repository...
+[=                                      ] 5% Fetch remote repository...
+[==                                     ] 5% Fetch remote repository...
+[==                                     ] 6% Fetch remote repository...
+[==                                     ] 7% Fetch remote repository...
+[==                                     ] 7% Computing updates...
+[===                                    ] 8% Computing updates...
+[===                                    ] 10% Computing updates...
+[===                                    ] 10% Installing NDK (Side by side) 28.2
+[===                                    ] 10% Downloading android-ndk-r28c-linux
+[====                                   ] 10% Downloading android-ndk-r28c-linux
+[====                                   ] 11% Downloading android-ndk-r28c-linux
+[====                                   ] 12% Downloading android-ndk-r28c-linux
+[=====                                  ] 13% Downloading android-ndk-r28c-linux
+[=====                                  ] 14% Downloading android-ndk-r28c-linux
+[=====                                  ] 15% Downloading android-ndk-r28c-linux
+[======                                 ] 15% Downloading android-ndk-r28c-linux
+[======                                 ] 16% Downloading android-ndk-r28c-linux
+[======                                 ] 17% Downloading android-ndk-r28c-linux
+[=======                                ] 18% Downloading android-ndk-r28c-linux
+[=======                                ] 19% Downloading android-ndk-r28c-linux
+[=======                                ] 20% Downloading android-ndk-r28c-linux
+[========                               ] 20% Downloading android-ndk-r28c-linux
+[========                               ] 21% Downloading android-ndk-r28c-linux
+[========                               ] 22% Downloading android-ndk-r28c-linux
+[=========                              ] 23% Downloading android-ndk-r28c-linux
+[=========                              ] 24% Downloading android-ndk-r28c-linux
+[=========                              ] 25% Downloading android-ndk-r28c-linux
+[==========                             ] 25% Downloading android-ndk-r28c-linux
+[==========                             ] 26% Downloading android-ndk-r28c-linux
+[==========                             ] 27% Downloading android-ndk-r28c-linux
+[===========                            ] 28% Downloading android-ndk-r28c-linux
+[===========                            ] 29% Downloading android-ndk-r28c-linux
+[===========                            ] 30% Downloading android-ndk-r28c-linux
+[============                           ] 30% Downloading android-ndk-r28c-linux
+[============                           ] 31% Downloading android-ndk-r28c-linux
+[============                           ] 32% Downloading android-ndk-r28c-linux
+[============                           ] 33% Downloading android-ndk-r28c-linux
+[============                           ] 33% Unzipping...
+[============                           ] 33% Unzipping... android-ndk-r28c/
+[============                           ] 33% Unzipping... android-ndk-r28c/READ
+[=============                          ] 33% Unzipping... android-ndk-r28c/READ
+[=============                          ] 33% Unzipping... android-ndk-r28c/meta
+[=============                          ] 33% Unzipping... android-ndk-r28c/shad
+[=============                          ] 33% Unzipping... android-ndk-r28c/ndk-
+[=============                          ] 33% Unzipping... android-ndk-r28c/wrap
+[=============                          ] 33% Unzipping... android-ndk-r28c/ndk-
+[=============                          ] 33% Unzipping... android-ndk-r28c/tool
+[=============                          ] 34% Unzipping... android-ndk-r28c/tool
+[=============                          ] 35% Unzipping... android-ndk-r28c/tool
+[==============                         ] 35% Unzipping... android-ndk-r28c/tool
+[==============                         ] 36% Unzipping... android-ndk-r28c/tool
+[==============                         ] 37% Unzipping... android-ndk-r28c/tool
+[===============                        ] 38% Unzipping... android-ndk-r28c/tool
+[===============                        ] 39% Unzipping... android-ndk-r28c/tool
+[===============                        ] 40% Unzipping... android-ndk-r28c/tool
+[================                       ] 40% Unzipping... android-ndk-r28c/tool
+[================                       ] 41% Unzipping... android-ndk-r28c/tool
+[================                       ] 42% Unzipping... android-ndk-r28c/tool
+[=================                      ] 43% Unzipping... android-ndk-r28c/tool
+[=================                      ] 44% Unzipping... android-ndk-r28c/tool
+[=================                      ] 45% Unzipping... android-ndk-r28c/tool
+[==================                     ] 45% Unzipping... android-ndk-r28c/tool
+[==================                     ] 46% Unzipping... android-ndk-r28c/tool
+[==================                     ] 47% Unzipping... android-ndk-r28c/tool
+[===================                    ] 48% Unzipping... android-ndk-r28c/tool
+[===================                    ] 49% Unzipping... android-ndk-r28c/tool
+[===================                    ] 50% Unzipping... android-ndk-r28c/tool
+[====================                   ] 50% Unzipping... android-ndk-r28c/tool
+[====================                   ] 51% Unzipping... android-ndk-r28c/tool
+[====================                   ] 52% Unzipping... android-ndk-r28c/tool
+[=====================                  ] 53% Unzipping... android-ndk-r28c/tool
+[=====================                  ] 54% Unzipping... android-ndk-r28c/tool
+[=====================                  ] 54% Unzipping... android-ndk-r28c/buil
+[=====================                  ] 54% Unzipping... android-ndk-r28c/sour
+[=====================                  ] 54% Unzipping... android-ndk-r28c/NOTI
+[=====================                  ] 54% Unzipping... android-ndk-r28c/ndk-
+[=====================                  ] 54% Unzipping... android-ndk-r28c/NOTI
+[=====================                  ] 54% Unzipping... android-ndk-r28c/pyth
+[=====================                  ] 54% Unzipping... android-ndk-r28c/preb
+[=====================                  ] 54% Unzipping... android-ndk-r28c/ndk-
+[=====================                  ] 54% Unzipping... android-ndk-r28c/sour
+[=====================                  ] 54% Unzipping... android-ndk-r28c/simp
+[=====================                  ] 55% Unzipping... android-ndk-r28c/simp
+[=====================                  ] 55% Unzipping... android-ndk-r28c/CHAN
+[=======================================] 100% Unzipping... android-ndk-r28c/CHA
+
+Font asset "CupertinoIcons.ttf" was tree-shaken, reducing it from 257628 to 209160 bytes (18.8% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
+Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 1261080 bytes (23.3% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
+Checking the license for package CMake 3.22.1 in /usr/local/lib/android/sdk/licenses
+License for package CMake 3.22.1 accepted.
+Preparing "Install CMake 3.22.1 v.3.22.1".
+"Install CMake 3.22.1 v.3.22.1" ready.
+Installing CMake 3.22.1 in /usr/local/lib/android/sdk/cmake/3.22.1
+"Install CMake 3.22.1 v.3.22.1" complete.
+"Install CMake 3.22.1 v.3.22.1" finished.
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: /home/runner/.pub-cache/hosted/pub.dev/serious_python_android-6.2.0/android/src/main/java/com/flet/serious_python_android/AndroidPlugin.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Running Gradle task 'assembleRelease'...                          452.1s
+✓ Built build/app/outputs/flutter-apk/app-release.apk (79.0MB)
+Built .apk for Android OK
+Preparing build output...
+Output directory: build/apk
+Copying build output from: /home/runner/work/fmn-housing-calc/fmn-housing-calc/code/build/flutter/build/app/outputs/flutter-apk/*
+Renamed build output from app-release.apk.sha1 to naira-finance-hub.apk.sha1.
+Renamed build output from app-release.apk to naira-finance-hub.apk.
+Copied build OK
+exit code 0
+Sat Dec 26 00:14:57 UTC 2026
+total 77188
+drwxr-xr-x 2 runner runner     4096 Dec 26 00:14 .
+drwxr-xr-x 8 runner runner     4096 Dec 26 00:14 ..
+-rw-r--r-- 1 runner runner 79027960 Dec 26 00:14 naira-finance-hub.apk
+-rw-r--r-- 1 runner runner       40 Dec 26 00:14 naira-finance-hub.apk.sha1
+build/apk/naira-finance-hub.apk 741 files
+   17299499 assets/sitepackages.zip
+   16581512 lib/x86_64/libapp.so
+   13074608 lib/x86_64/libflutter.so
+   10843768 assets/stdlib.zip
+   8824004 classes.dex
+   8215760 assets/app.zip
+   5802864 lib/x86_64/libpython3.14.so
+   4643072 lib/x86_64/libcrypto_python.so
+   2264784 lib/x86_64/lib_zstd.so
+   1966462 assets/extract.zip
+   1261080 assets/flutter_assets/fonts/MaterialIcons-Regular.otf
+   1213568 lib/x86_64/libturbojpeg.so
+assets/app.zip holds 104 files: ['pdf_files.pyc', 'bank_notification_parser.pyc', 'moving_amount.pyc', 'main.pyc', 'countries.pyc', 'zoom_view.pyc', 'phone_alarms.pyc', 'assets/draw_planet_05.webp', 'assets/sparkle_gold.png', 'assets/draw_spin_a.ogg', 'assets/shooting_star_cyan.png', 'assets/draw_confetti_near.webp', 'assets/draw_music.ogg', 'assets/draw_hit_b.ogg', 'assets/shooting_star_pink.png', 'assets/draw_crown.webp', 'assets/sparkle_pink.png', 'assets/draw_stars.webp', 'assets/draw_final.ogg', 'assets/notify_icon.png', 'assets/draw_planet_09.webp', 'assets/draw_galaxy.webp', 'assets/draw_place.ogg', 'assets/night_sky.jpg', 'assets/nova.png', 'assets/sparkle_cyan.png', 'assets/draw_planet_02.webp', 'assets/draw_planet_01.webp', 'assets/DejaVuSans.ttf', 'assets/draw_planet_10.webp', 'assets/draw_planet_11.webp', 'assets/draw_crown_worn.webp', 'assets/draw_rays.webp', 'assets/.keep', 'assets/DejaVuSans-Bold.ttf', 'assets/shooting_star.png', 'assets/logo_small.jpg', 'assets/backup_card.png', 'assets/draw_sky.jpg', 'assets/draw_confetti_far.webp', 'assets/draw_hit_a.ogg', 'assets/draw_planet_08.webp', 'assets/draw_planet_06.webp', 'assets/draw_spin_c.ogg', 'assets/draw_music_credits.txt', 'assets/draw_count.ogg', 'assets/draw_planet_00.webp', 'assets/draw_planet_04.webp', 'assets/sparkle.png', 'assets/draw_burst.webp', 'assets/draw_spin_b.ogg', 'assets/background.jpg', 'assets/draw_planet_07.webp', 'assets/draw_planet_03.webp', 'phone_test/store_seed.pyc', 'phone_test/marks.pyc', 'phone_test/test.jks', 'phone_test/facts.sh', 'phone_test/frames.pyc', 'phone_test/plan.json', 'phone_test/office.pyc', 'phone_test/run.pyc', 'phone_test/whatsapp.sh', 'phone_test/show.pyc', 'phone_test/phone.pyc', 'phone_test/build.sh', 'phone_test/seed.pyc', 'phone_test/zoom.sh', 'phone_test/trouble.pyc', 'office_page.pyc', 'pyproject.toml', 'office_files.pyc', 'finance_logic.pyc', 'draw_show.pyc', 'pdf_page.pyc']
+   keys inside: ['phone_test/test.jks'] | .git files: 0

@@ -1,0 +1,297 @@
+12-26 01:16:38.990 I/libc    ( 1764): malloc_limit: Allocation limit enabled, max size 826560500 bytes
+12-26 01:16:39.016 D/AndroidRuntime( 1662): >>>>>> START com.android.internal.os.ZygoteInit uid 0 <<<<<<
+12-26 01:16:39.116 I/AndroidRuntime( 1662): Using default boot image
+12-26 01:16:39.116 I/AndroidRuntime( 1662): Leaving lock profiling enabled
+12-26 01:16:39.140 D/AndroidRuntime( 1663): >>>>>> START com.android.internal.os.ZygoteInit uid 0 <<<<<<
+12-26 01:16:39.199 I/AndroidRuntime( 1663): Using default boot image
+12-26 01:16:39.199 I/AndroidRuntime( 1663): Leaving lock profiling enabled
+12-26 01:16:39.267 I/libc    ( 1711): malloc_limit: Allocation limit enabled, max size 536870912 bytes
+12-26 01:16:42.766 W/libc    ( 1701): Unable to set property "vendor.wlan.firmware.version" to "1.0": error code: 0x18
+12-26 01:16:42.778 W/libc    ( 1701): Unable to set property "vendor.wlan.driver.version" to "1.0": error code: 0x18
+12-26 01:16:43.441 W/libc    ( 1701): Unable to set property "vendor.wlan.firmware.version" to "1.0": error code: 0x18
+12-26 01:16:43.456 W/libc    ( 1701): Unable to set property "vendor.wlan.driver.version" to "1.0": error code: 0x18
+12-26 01:16:43.957 I/AndroidRuntime( 2220): VM exiting with result code 0, cleanup skipped.
+12-26 01:16:44.056 I/AndroidRuntime( 2227): VM exiting with result code 0, cleanup skipped.
+12-26 01:16:44.498 E/libc    ( 2075): Access denied finding property "ro.vendor.aware_available"
+12-26 01:16:44.627 W/libc    ( 2075): Unable to set property "qemu.gles" to "1": error code: 0x18
+12-26 01:16:44.812 W/libc    ( 2409): Unable to set property "qemu.gles" to "1": error code: 0x18
+12-26 01:16:44.941 W/libc    ( 2436): Unable to set property "qemu.gles" to "1": connection failed; errno=13 (Permission denied)
+12-26 01:16:45.312 W/libc    ( 2492): Unable to set property "qemu.gles" to "1": error code: 0x18
+12-26 01:16:47.279 D/AndroidRuntime( 2599): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 01:16:47.288 E/libc    ( 2599): Access denied finding property "persist.device_config.runtime_native_boot.enable_apex_image"
+12-26 01:16:47.289 I/AndroidRuntime( 2599): Using default boot image
+12-26 01:16:47.289 E/libc    ( 2599): Access denied finding property "persist.device_config.runtime_native_boot.disable_lock_profiling"
+12-26 01:16:47.289 I/AndroidRuntime( 2599): Leaving lock profiling enabled
+12-26 01:16:47.290 E/libc    ( 2599): Access denied finding property "persist.device_config.runtime_native_boot.enable_generational_cc"
+12-26 01:16:47.457 D/AndroidRuntime( 2599): Calling main entry com.android.commands.input.Input
+12-26 01:16:47.715 D/AndroidRuntime( 2599): Shutting down VM
+12-26 01:16:50.499 W/libc    ( 2869): Unable to set property "qemu.gles" to "1": error code: 0x18
+12-26 01:16:54.832 W/libc    ( 2918): Unable to set property "qemu.gles" to "1": connection failed; errno=13 (Permission denied)
+12-26 01:16:55.571 D/AndroidRuntime( 3344): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:16:55.592 I/AndroidRuntime( 3344): Using default boot image
+12-26 01:16:55.592 I/AndroidRuntime( 3344): Leaving lock profiling enabled
+12-26 01:16:55.697 D/AndroidRuntime( 3344): Calling main entry com.android.commands.svc.Svc
+12-26 01:16:55.702 D/AndroidRuntime( 3344): Shutting down VM
+12-26 01:16:55.714 I/AndroidRuntime( 3344): NOTE: attach of thread 'Binder:3344_2' failed
+12-26 01:16:55.797 D/AndroidRuntime( 3421): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:16:55.798 I/AndroidRuntime( 3421): Using default boot image
+12-26 01:16:55.798 I/AndroidRuntime( 3421): Leaving lock profiling enabled
+12-26 01:16:55.845 D/AndroidRuntime( 3421): Calling main entry com.android.commands.input.Input
+12-26 01:16:55.858 D/AndroidRuntime( 3421): Shutting down VM
+12-26 01:16:58.797 E/libc    ( 2392): Access denied finding property "net.radio0.dns1"
+12-26 01:16:58.798 E/libc    ( 2392): Access denied finding property "net.radio0.dns2"
+12-26 01:17:04.958 I/PackageManager.DexOptimizer( 1907): Running dexopt (dexoptNeeded=1) on: /data/app/com.linton.naira_finance_hub-q5WPjv6PRc5KopR_--YaSA==/base.apk pkg=com.linton.naira_finance_hub isa=x86_64 dexoptFlags=boot_complete,profile_guided,public,enable_hidden_api_checks targetFilter=speed-profile oatDir=/data/app/com.linton.naira_finance_hub-q5WPjv6PRc5KopR_--YaSA==/oat classLoaderContext=PCL[]
+12-26 01:17:04.959 V/installd( 1759): DexInv: --- BEGIN '/data/app/com.linton.naira_finance_hub-q5WPjv6PRc5KopR_--YaSA==/base.apk' ---
+12-26 01:17:05.074 I/dex2oat ( 4141): /apex/com.android.runtime/bin/dex2oat --input-vdex-fd=-1 --output-vdex-fd=10 --resolve-startup-const-strings=true --max-image-block-size=524288 --compiler-filter=speed-profile --classpath-dir=/data/app/com.linton.naira_finance_hub-q5WPjv6PRc5KopR_--YaSA== --class-loader-context=PCL[] --generate-mini-debug-info --compact-dex-level=none --compilation-reason=install
+12-26 01:17:06.310 W/libc    ( 2276): Unable to set property "qemu.gles" to "1": connection failed; errno=13 (Permission denied)
+12-26 01:17:09.234 W/libc    ( 4337): Unable to set property "qemu.gles" to "1": connection failed; errno=13 (Permission denied)
+12-26 01:17:10.743 W/libc    ( 4673): Unable to set property "qemu.gles" to "1": connection failed; errno=13 (Permission denied)
+12-26 01:17:20.143 W/libc    ( 5580): Unable to set property "qemu.gles" to "1": connection failed; errno=13 (Permission denied)
+12-26 01:17:27.959 V/installd( 1759): DexInv: --- END '/data/app/com.linton.naira_finance_hub-q5WPjv6PRc5KopR_--YaSA==/base.apk' (success) ---
+12-26 01:17:27.963 V/BackupManagerService( 1907): restoreAtInstall pkg=com.linton.naira_finance_hub token=1 restoreSet=0
+12-26 01:17:28.630 I/ActivityManager( 1907): Force stopping com.linton.naira_finance_hub appid=10146 user=0: clear data
+12-26 01:17:28.646 I/ConditionProviders( 1907): Disallowing condition provider com.linton.naira_finance_hub
+12-26 01:17:28.873 I/ActivityManager( 1907): Force stopping com.linton.naira_finance_hub appid=10146 user=-1: clearApplicationUserData
+12-26 01:17:29.100 I/ActivityTaskManager( 1907): START u0 {flg=0x10000000 cmp=com.linton.naira_finance_hub/.MainActivity} from uid 0
+12-26 01:17:29.311 I/ActivityManager( 1907): Start proc 5866:com.linton.naira_finance_hub/u0a146 for activity {com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}
+12-26 01:17:29.487 I/GeofencerStateMachine( 2056): removeGeofences: removeRequest=RemoveGeofencingRequest[REMOVE_ALL packageName=com.linton.naira_finance_hub]
+12-26 01:17:29.679 W/libc    ( 5866): Unable to set property "qemu.gles" to "1": connection failed; errno=13 (Permission denied)
+12-26 01:17:30.000 E/flutter ( 5866): [ERROR:flutter/impeller/toolkit/egl/egl.cc(56)] EGL Error: Success (12288) in ../../../flutter/impeller/toolkit/egl/display.cc:161
+12-26 01:17:30.000 E/flutter ( 5866): [ERROR:flutter/impeller/toolkit/egl/egl.cc(56)] EGL Error: Success (12288) in ../../../flutter/impeller/toolkit/egl/display.cc:161
+12-26 01:17:30.019 I/flutter ( 5866): [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(104)] Using the Impeller rendering backend (OpenGLES).
+12-26 01:17:30.892 I/flutter ( 5866): NFH-STALL 804
+12-26 01:17:29.670 W/RenderThread( 5866): type=1400 audit(0.0:19): avc: denied { write } for name="property_service" dev="tmpfs" ino=6580 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:property_socket:s0 tclass=sock_file permissive=0 app=com.linton.naira_finance_hub
+12-26 01:17:29.950 W/ira_finance_hub( 5866): type=1400 audit(0.0:20): avc: denied { read } for name="max_map_count" dev="proc" ino=44266 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:proc_max_map_count:s0 tclass=file permissive=0 app=com.linton.naira_finance_hub
+12-26 01:17:31.708 I/Python_android( 5866): JNI_OnLoad called
+12-26 01:17:32.008 I/flutter ( 5866): NFH-STALL 301
+12-26 01:17:32.477 I/flutter ( 5866): NFH-STALL 469
+12-26 01:17:32.477 I/flutter ( 5866): NFH-FRAMES 1 build 0.3 0.3 0.3 raster 311.4 311.4 311.4
+12-26 01:17:32.567 I/flutter ( 5866): [serious_python] dynamicLibPath: libpython3.12.so
+12-26 01:17:32.567 I/flutter ( 5866): [serious_python] programDirPath: /data/user/0/com.linton.naira_finance_hub/files/flet/app
+12-26 01:17:32.567 I/flutter ( 5866): [serious_python] programModuleName: main
+12-26 01:17:32.567 I/flutter ( 5866): [serious_python] CPython loaded
+12-26 01:17:32.581 I/flutter ( 5866): [serious_python] after Py_Initialize()
+12-26 01:17:33.092 I/flutter ( 5866): NFH-FRAMES 5 build 1.3 5.3 5.3 raster 123.4 321.0 321.0
+12-26 01:17:33.173 W/GCM     ( 2056): Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.linton.naira_finance_hub flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-26 01:17:33.178 W/GCM     ( 2056): Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.linton.naira_finance_hub flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-26 01:17:33.626 I/ChromeSync( 2276): [Sync,SyncIntentOperation] Handling the intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.linton.naira_finance_hub flg=0x4000010 cmp=com.google.android.gms/.chimera.GmsIntentOperationService (has extras) }.
+12-26 01:17:34.089 I/flutter ( 5866): NFH-FRAMES 15 build 0.4 0.5 0.5 raster 69.5 129.3 171.9
+12-26 01:17:32.610 W/DartWorker( 5866): type=1400 audit(0.0:21): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_ctypes.cpython-312.so" dev="vdc" ino=124057 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:17:34.381 I/ChromeSync( 2276): [Persistence,AffiliationManager] One of affiliation or grouping data for android://pAmQGlTtmv7QUXIBjx-MKgnbiIukZnSx7ZvPFXKWV8061hc40dWB9pEXIp_wJiZes2-F6sEFlhBZQdjdxjxM-A==@com.linton.naira_finance_hub/ was not found. Marking affiliation data as stale...
+12-26 01:17:32.610 W/DartWorker( 5866): type=1400 audit(0.0:22): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_struct.cpython-312.so" dev="vdc" ino=124014 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:17:32.650 W/DartWorker( 5866): type=1400 audit(0.0:23): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_socket.cpython-312.so" dev="vdc" ino=124037 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:17:32.650 W/DartWorker( 5866): type=1400 audit(0.0:24): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/math.cpython-312.so" dev="vdc" ino=124061 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:17:32.650 W/DartWorker( 5866): type=1400 audit(0.0:25): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/select.cpython-312.so" dev="vdc" ino=124043 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:17:32.660 W/DartWorker( 5866): type=1400 audit(0.0:26): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/array.cpython-312.so" dev="vdc" ino=124055 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:17:35.089 I/flutter ( 5866): NFH-FRAMES 11 build 5.6 19.2 25.0 raster 81.2 94.8 224.1
+12-26 01:17:35.398 D/ProfileInstaller( 5866): Installing profile for com.linton.naira_finance_hub
+12-26 01:17:35.849 I/ActivityTaskManager( 1907): Fully drawn com.linton.naira_finance_hub/.MainActivity: +2s174ms
+12-26 01:17:35.852 I/ActivityTaskManager( 1907): Displayed com.linton.naira_finance_hub/.MainActivity: +2s426ms
+12-26 01:17:39.544 I/Fitness ( 2056): OnPackageChangedOperation got intent: Intent { act=android.intent.action.PACKAGE_CHANGED dat=package:com.linton.naira_finance_hub flg=0x45000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) } [CONTEXT service_id=17 ]
+12-26 01:17:42.118 D/AndroidRuntime( 6142): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:17:42.122 I/AndroidRuntime( 6142): Using default boot image
+12-26 01:17:42.122 I/AndroidRuntime( 6142): Leaving lock profiling enabled
+12-26 01:17:42.306 D/AndroidRuntime( 6142): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:17:43.455 D/AndroidRuntime( 6142): Shutting down VM
+12-26 01:17:43.683 D/AndroidRuntime( 6166): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:17:43.684 I/AndroidRuntime( 6166): Using default boot image
+12-26 01:17:43.684 I/AndroidRuntime( 6166): Leaving lock profiling enabled
+12-26 01:17:43.726 D/AndroidRuntime( 6166): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:17:44.089 I/flutter ( 5866): NFH-FRAMES 3 build 0.3 0.5 0.5 raster 111.2 155.2 155.2
+12-26 01:17:44.805 D/AndroidRuntime( 6166): Shutting down VM
+12-26 01:17:45.034 D/AndroidRuntime( 6222): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:17:45.039 I/AndroidRuntime( 6222): Using default boot image
+12-26 01:17:45.039 I/AndroidRuntime( 6222): Leaving lock profiling enabled
+12-26 01:17:45.089 I/flutter ( 5866): NFH-FRAMES 3 build 0.3 0.4 0.4 raster 97.0 129.9 129.9
+12-26 01:17:45.107 D/AndroidRuntime( 6222): Calling main entry com.android.commands.input.Input
+12-26 01:17:45.121 W/BroadcastQueue( 1907): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.linton.naira_finance_hub flg=0x4000010 (has extras) } to com.google.android.packageinstaller/com.android.packageinstaller.PackageInstalledReceiver
+12-26 01:17:45.122 W/BroadcastQueue( 1907): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.linton.naira_finance_hub flg=0x4000010 (has extras) } to com.android.musicfx/.Compatibility$Receiver
+12-26 01:17:45.122 W/BroadcastQueue( 1907): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.linton.naira_finance_hub flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+12-26 01:17:45.122 W/BroadcastQueue( 1907): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.linton.naira_finance_hub flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+12-26 01:17:45.122 W/BroadcastQueue( 1907): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.linton.naira_finance_hub flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+12-26 01:17:45.122 W/BroadcastQueue( 1907): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.linton.naira_finance_hub flg=0x4000010 (has extras) } to com.google.android.googlequicksearchbox/com.google.android.apps.gsa.googlequicksearchbox.GelStubAppWatcher
+12-26 01:17:45.122 W/BroadcastQueue( 1907): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.linton.naira_finance_hub flg=0x4000010 (has extras) } to com.google.android.ims/.receivers.RcsAutoStartReceiver
+12-26 01:17:45.153 D/AndroidRuntime( 6222): Shutting down VM
+12-26 01:17:45.150 W/DartWorker( 5866): type=1400 audit(0.0:49): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_site_packages/jnius/jnius.cpython-312.so" dev="vdc" ino=131300 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c146,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+12-26 01:17:45.849 I/MediaProvider( 2842): Begin Intent { act=android.intent.action.PACKAGE_DATA_CLEARED dat=package:com.linton.naira_finance_hub flg=0x1000010 cmp=com.android.providers.media/.MediaService (has extras) }
+12-26 01:17:45.853 I/MediaProvider( 2842): End Intent { act=android.intent.action.PACKAGE_DATA_CLEARED dat=package:com.linton.naira_finance_hub flg=0x1000010 cmp=com.android.providers.media/.MediaService (has extras) }
+12-26 01:17:45.963 I/Icing   ( 2276): doRemovePackageData com.linton.naira_finance_hub
+12-26 01:17:47.089 I/flutter ( 5866): NFH-FRAMES 4 build 10.5 40.3 40.3 raster 162.0 256.4 256.4
+12-26 01:17:47.972 D/AndroidRuntime( 6424): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:17:47.973 I/AndroidRuntime( 6424): Using default boot image
+12-26 01:17:47.973 I/AndroidRuntime( 6424): Leaving lock profiling enabled
+12-26 01:17:48.020 D/AndroidRuntime( 6424): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:17:49.190 D/AndroidRuntime( 6424): Shutting down VM
+12-26 01:17:49.652 D/AndroidRuntime( 6495): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:17:49.655 I/AndroidRuntime( 6495): Using default boot image
+12-26 01:17:49.655 I/AndroidRuntime( 6495): Leaving lock profiling enabled
+12-26 01:17:49.754 D/AndroidRuntime( 6495): Calling main entry com.android.commands.input.Input
+12-26 01:17:50.089 I/flutter ( 5866): NFH-FRAMES 2 build 2.5 4.6 4.6 raster 105.7 142.5 142.5
+12-26 01:17:50.159 D/AndroidRuntime( 6495): Shutting down VM
+12-26 01:17:51.089 I/flutter ( 5866): NFH-FRAMES 7 build 4.6 17.7 17.7 raster 88.0 128.7 128.7
+12-26 01:17:51.578 D/AndroidRuntime( 6532): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:17:51.590 I/AndroidRuntime( 6532): Using default boot image
+12-26 01:17:51.590 I/AndroidRuntime( 6532): Leaving lock profiling enabled
+12-26 01:17:51.665 D/AndroidRuntime( 6532): Calling main entry com.android.commands.input.Input
+12-26 01:17:52.083 D/AndroidRuntime( 6532): Shutting down VM
+12-26 01:17:52.090 I/flutter ( 5866): NFH-FRAMES 10 build 5.1 19.8 19.8 raster 94.8 191.5 191.5
+12-26 01:17:53.089 I/flutter ( 5866): NFH-FRAMES 12 build 7.5 12.5 27.4 raster 98.4 128.4 152.3
+12-26 01:17:53.682 D/AndroidRuntime( 6589): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:17:53.684 I/AndroidRuntime( 6589): Using default boot image
+12-26 01:17:53.684 I/AndroidRuntime( 6589): Leaving lock profiling enabled
+12-26 01:17:53.731 D/AndroidRuntime( 6589): Calling main entry com.android.commands.input.Input
+12-26 01:17:54.132 D/AndroidRuntime( 6589): Shutting down VM
+12-26 01:17:55.090 I/flutter ( 5866): NFH-FRAMES 7 build 1.3 2.9 2.9 raster 83.3 105.5 105.5
+12-26 01:17:55.254 D/AndroidRuntime( 6617): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:17:55.255 I/AndroidRuntime( 6617): Using default boot image
+12-26 01:17:55.255 I/AndroidRuntime( 6617): Leaving lock profiling enabled
+12-26 01:17:55.296 D/AndroidRuntime( 6617): Calling main entry com.android.commands.input.Input
+12-26 01:17:55.698 D/AndroidRuntime( 6617): Shutting down VM
+12-26 01:17:56.089 I/flutter ( 5866): NFH-FRAMES 15 build 6.3 19.9 29.0 raster 65.5 73.7 76.0
+12-26 01:17:56.810 D/AndroidRuntime( 6639): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:17:56.812 I/AndroidRuntime( 6639): Using default boot image
+12-26 01:17:56.812 I/AndroidRuntime( 6639): Leaving lock profiling enabled
+12-26 01:17:56.854 D/AndroidRuntime( 6639): Calling main entry com.android.commands.input.Input
+12-26 01:17:57.089 I/flutter ( 5866): NFH-FRAMES 18 build 3.3 10.1 10.2 raster 61.6 70.4 70.5
+12-26 01:17:57.255 D/AndroidRuntime( 6639): Shutting down VM
+12-26 01:17:58.090 I/flutter ( 5866): NFH-FRAMES 14 build 2.7 6.8 8.6 raster 66.1 85.1 87.0
+12-26 01:17:58.567 D/AndroidRuntime( 6655): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:17:58.568 I/AndroidRuntime( 6655): Using default boot image
+12-26 01:17:58.568 I/AndroidRuntime( 6655): Leaving lock profiling enabled
+12-26 01:17:58.613 D/AndroidRuntime( 6655): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:17:59.089 I/flutter ( 5866): NFH-FRAMES 12 build 2.9 5.0 18.5 raster 57.1 62.7 65.3
+12-26 01:17:59.676 D/AndroidRuntime( 6655): Shutting down VM
+12-26 01:18:00.089 I/flutter ( 5866): NFH-FRAMES 3 build 0.3 0.4 0.4 raster 93.7 121.4 121.4
+12-26 01:18:01.325 D/AndroidRuntime( 6687): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:01.326 I/AndroidRuntime( 6687): Using default boot image
+12-26 01:18:01.326 I/AndroidRuntime( 6687): Leaving lock profiling enabled
+12-26 01:18:01.370 D/AndroidRuntime( 6687): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:02.417 D/AndroidRuntime( 6687): Shutting down VM
+12-26 01:18:03.089 I/flutter ( 5866): NFH-FRAMES 3 build 0.3 0.5 0.5 raster 82.3 135.7 135.7
+12-26 01:18:04.305 D/AndroidRuntime( 6714): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:04.306 I/AndroidRuntime( 6714): Using default boot image
+12-26 01:18:04.306 I/AndroidRuntime( 6714): Leaving lock profiling enabled
+12-26 01:18:04.348 D/AndroidRuntime( 6714): Calling main entry com.android.commands.input.Input
+12-26 01:18:04.394 D/AndroidRuntime( 6714): Shutting down VM
+12-26 01:18:06.090 I/flutter ( 5866): NFH-FRAMES 1 build 0.7 0.7 0.7 raster 179.1 179.1 179.1
+12-26 01:18:06.190 D/AndroidRuntime( 6729): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:06.191 I/AndroidRuntime( 6729): Using default boot image
+12-26 01:18:06.191 I/AndroidRuntime( 6729): Leaving lock profiling enabled
+12-26 01:18:06.232 D/AndroidRuntime( 6729): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:07.289 D/AndroidRuntime( 6729): Shutting down VM
+12-26 01:18:07.486 D/AndroidRuntime( 6747): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:07.488 I/AndroidRuntime( 6747): Using default boot image
+12-26 01:18:07.488 I/AndroidRuntime( 6747): Leaving lock profiling enabled
+12-26 01:18:07.532 D/AndroidRuntime( 6747): Calling main entry com.android.commands.input.Input
+12-26 01:18:07.542 D/AndroidRuntime( 6747): Shutting down VM
+12-26 01:18:07.577 E/ClipboardService( 1907): Denying clipboard access to com.linton.naira_finance_hub, application is not in focus neither is a system service for user 0
+12-26 01:18:08.108 I/flutter ( 5866): NFH-FRAMES 3 build 0.3 0.4 0.4 raster 81.7 103.1 103.1
+12-26 01:18:08.676 E/Layer   ( 1715): [Surface(name=AppWindowToken{ba32342 token=Token{be4258d ActivityRecord{4d7e624 u0 com.linton.naira_finance_hub/.MainActivity t6}}})/@0x40b0d61 - animation-leash#0] No local sync point found
+12-26 01:18:08.733 E/Layer   ( 1715): [Surface(name=AppWindowToken{ba32342 token=Token{be4258d ActivityRecord{4d7e624 u0 com.linton.naira_finance_hub/.MainActivity t6}}})/@0x40b0d61 - animation-leash#0] No local sync point found
+12-26 01:18:09.015 W/libc    ( 1907): Unable to set property "qemu.gles" to "1": error code: 0x18
+12-26 01:18:09.714 D/AndroidRuntime( 6765): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:09.719 I/AndroidRuntime( 6765): Using default boot image
+12-26 01:18:09.720 I/AndroidRuntime( 6765): Leaving lock profiling enabled
+12-26 01:18:09.897 I/flutter ( 5866): NFH-STALL 1252
+12-26 01:18:10.207 D/AndroidRuntime( 6765): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:10.241 W/InputDispatcher( 1907): channel '7cf05bf com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity (server)' ~ Consumer closed input channel or an error occurred.  events=0x9
+12-26 01:18:10.245 E/InputDispatcher( 1907): channel '7cf05bf com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity (server)' ~ Channel is unrecoverably broken and will be disposed!
+12-26 01:18:10.295 I/ActivityManager( 1907): Process com.linton.naira_finance_hub (pid 5866) has died: cch CRE 
+12-26 01:18:10.296 I/WindowManager( 1907): WIN DEATH: Window{7cf05bf u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}
+12-26 01:18:10.296 W/InputDispatcher( 1907): Attempted to unregister already unregistered input channel '7cf05bf com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity (server)'
+12-26 01:18:12.999 D/AndroidRuntime( 6765): Shutting down VM
+12-26 01:18:14.663 D/AndroidRuntime( 6871): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:14.665 I/AndroidRuntime( 6871): Using default boot image
+12-26 01:18:14.665 I/AndroidRuntime( 6871): Leaving lock profiling enabled
+12-26 01:18:14.711 D/AndroidRuntime( 6871): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:17.411 D/AndroidRuntime( 6871): Shutting down VM
+12-26 01:18:19.449 D/AndroidRuntime( 6892): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:19.450 I/AndroidRuntime( 6892): Using default boot image
+12-26 01:18:19.450 I/AndroidRuntime( 6892): Leaving lock profiling enabled
+12-26 01:18:19.497 D/AndroidRuntime( 6892): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:22.427 D/AndroidRuntime( 6892): Shutting down VM
+12-26 01:18:24.276 D/AndroidRuntime( 6918): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:24.277 I/AndroidRuntime( 6918): Using default boot image
+12-26 01:18:24.277 I/AndroidRuntime( 6918): Leaving lock profiling enabled
+12-26 01:18:24.426 D/AndroidRuntime( 6918): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:26.663 D/AndroidRuntime( 6918): Shutting down VM
+12-26 01:18:28.315 D/AndroidRuntime( 7056): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:28.317 I/AndroidRuntime( 7056): Using default boot image
+12-26 01:18:28.317 I/AndroidRuntime( 7056): Leaving lock profiling enabled
+12-26 01:18:28.355 D/AndroidRuntime( 7056): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:29.378 D/AndroidRuntime( 7056): Shutting down VM
+12-26 01:18:30.994 D/AndroidRuntime( 7074): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:30.995 I/AndroidRuntime( 7074): Using default boot image
+12-26 01:18:30.995 I/AndroidRuntime( 7074): Leaving lock profiling enabled
+12-26 01:18:31.037 D/AndroidRuntime( 7074): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:32.064 D/AndroidRuntime( 7074): Shutting down VM
+12-26 01:18:33.714 D/AndroidRuntime( 7094): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:33.717 I/AndroidRuntime( 7094): Using default boot image
+12-26 01:18:33.717 I/AndroidRuntime( 7094): Leaving lock profiling enabled
+12-26 01:18:33.762 D/AndroidRuntime( 7094): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:34.790 D/AndroidRuntime( 7094): Shutting down VM
+12-26 01:18:36.451 D/AndroidRuntime( 7115): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:36.454 I/AndroidRuntime( 7115): Using default boot image
+12-26 01:18:36.454 I/AndroidRuntime( 7115): Leaving lock profiling enabled
+12-26 01:18:36.514 D/AndroidRuntime( 7115): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:37.539 D/AndroidRuntime( 7115): Shutting down VM
+12-26 01:18:39.176 D/AndroidRuntime( 7133): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:39.177 I/AndroidRuntime( 7133): Using default boot image
+12-26 01:18:39.177 I/AndroidRuntime( 7133): Leaving lock profiling enabled
+12-26 01:18:39.219 D/AndroidRuntime( 7133): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:40.242 D/AndroidRuntime( 7133): Shutting down VM
+12-26 01:18:41.895 D/AndroidRuntime( 7151): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:41.896 I/AndroidRuntime( 7151): Using default boot image
+12-26 01:18:41.896 I/AndroidRuntime( 7151): Leaving lock profiling enabled
+12-26 01:18:41.938 D/AndroidRuntime( 7151): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:42.974 D/AndroidRuntime( 7151): Shutting down VM
+12-26 01:18:45.028 D/AndroidRuntime( 7174): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:45.029 I/AndroidRuntime( 7174): Using default boot image
+12-26 01:18:45.029 I/AndroidRuntime( 7174): Leaving lock profiling enabled
+12-26 01:18:45.079 D/AndroidRuntime( 7174): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:46.110 D/AndroidRuntime( 7174): Shutting down VM
+12-26 01:18:47.772 D/AndroidRuntime( 7192): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:47.773 I/AndroidRuntime( 7192): Using default boot image
+12-26 01:18:47.773 I/AndroidRuntime( 7192): Leaving lock profiling enabled
+12-26 01:18:47.815 D/AndroidRuntime( 7192): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:48.842 D/AndroidRuntime( 7192): Shutting down VM
+12-26 01:18:50.892 D/AndroidRuntime( 7214): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:50.893 I/AndroidRuntime( 7214): Using default boot image
+12-26 01:18:50.893 I/AndroidRuntime( 7214): Leaving lock profiling enabled
+12-26 01:18:50.941 D/AndroidRuntime( 7214): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:51.981 D/AndroidRuntime( 7214): Shutting down VM
+12-26 01:18:53.636 D/AndroidRuntime( 7240): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:53.637 I/AndroidRuntime( 7240): Using default boot image
+12-26 01:18:53.637 I/AndroidRuntime( 7240): Leaving lock profiling enabled
+12-26 01:18:53.681 D/AndroidRuntime( 7240): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:54.705 D/AndroidRuntime( 7240): Shutting down VM
+12-26 01:18:56.746 D/AndroidRuntime( 7261): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:18:56.747 I/AndroidRuntime( 7261): Using default boot image
+12-26 01:18:56.747 I/AndroidRuntime( 7261): Leaving lock profiling enabled
+12-26 01:18:56.796 D/AndroidRuntime( 7261): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:18:57.821 D/AndroidRuntime( 7261): Shutting down VM
+12-26 01:19:18.417 D/AndroidRuntime( 7320): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:19:18.419 I/AndroidRuntime( 7320): Using default boot image
+12-26 01:19:18.419 I/AndroidRuntime( 7320): Leaving lock profiling enabled
+12-26 01:19:18.464 D/AndroidRuntime( 7320): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:19:19.493 D/AndroidRuntime( 7320): Shutting down VM
+12-26 01:19:21.115 D/AndroidRuntime( 7338): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:19:21.117 I/AndroidRuntime( 7338): Using default boot image
+12-26 01:19:21.117 I/AndroidRuntime( 7338): Leaving lock profiling enabled
+12-26 01:19:21.164 D/AndroidRuntime( 7338): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:19:22.195 D/AndroidRuntime( 7338): Shutting down VM
+12-26 01:19:24.248 D/AndroidRuntime( 7360): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:19:24.250 I/AndroidRuntime( 7360): Using default boot image
+12-26 01:19:24.250 I/AndroidRuntime( 7360): Leaving lock profiling enabled
+12-26 01:19:24.297 D/AndroidRuntime( 7360): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:19:25.320 D/AndroidRuntime( 7360): Shutting down VM
+12-26 01:19:25.454 D/AndroidRuntime( 7377): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:19:25.455 I/AndroidRuntime( 7377): Using default boot image
+12-26 01:19:25.455 I/AndroidRuntime( 7377): Leaving lock profiling enabled
+12-26 01:19:25.499 D/AndroidRuntime( 7377): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:19:26.520 D/AndroidRuntime( 7377): Shutting down VM
+12-26 01:19:28.133 D/AndroidRuntime( 7394): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:19:28.134 I/AndroidRuntime( 7394): Using default boot image
+12-26 01:19:28.134 I/AndroidRuntime( 7394): Leaving lock profiling enabled
+12-26 01:19:28.177 D/AndroidRuntime( 7394): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:19:29.206 D/AndroidRuntime( 7394): Shutting down VM

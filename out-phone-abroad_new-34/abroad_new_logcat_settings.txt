@@ -1,0 +1,259 @@
+12-26 01:23:39.207 I/ActivityManager(  520): Force stopping com.linton.naira_finance_hub.personal appid=10192 user=0: from pid 8254
+12-26 01:23:39.210 I/ActivityManager(  520): Killing 7973:com.linton.naira_finance_hub.personal/u0a192 (adj 0): stop com.linton.naira_finance_hub.personal due to from pid 8254
+12-26 01:23:39.216 W/ActivityTaskManager(  520): Force removing ActivityRecord{8d49b61 u0 com.linton.naira_finance_hub.personal/.MainActivity t10 f}}: app died, no saved state
+12-26 01:23:39.218 V/WindowManagerShell(  843): Transition requested: android.os.BinderProxy@aadba55 TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=10 displayId=0 isRunning=false baseIntent=Intent { flg=0x10000000 cmp=com.linton.naira_finance_hub.personal/.MainActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity} numActivities=0 lastActiveTime=423155 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@d7c6c6a} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=null topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-26 01:23:39.315 V/ActivityManager(  520): Got obituary of 7973:com.linton.naira_finance_hub.personal
+12-26 01:23:39.315 I/ImeTracker(  520): com.linton.naira_finance_hub.personal:bf17724d: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_REMOVE_CLIENT
+12-26 01:23:39.315 I/ImeTracker(  520): com.linton.naira_finance_hub.personal:bf17724d: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 01:23:39.317 D/ConnectivityService(  520): releasing NetworkRequest [ REQUEST id=161, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ] (release request)
+12-26 01:23:39.317 D/ConnectivityService(  520): releasing NetworkRequest [ REQUEST id=163, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ] (release request)
+12-26 01:23:39.317 D/ConnectivityService(  520): releasing NetworkRequest [ REQUEST id=166, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ] (release request)
+12-26 01:23:39.320 W/WindowManager(  520): Failed to deliver inset control state change to w=Window{b6526d6 u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity}
+12-26 01:23:39.321 I/WindowManager(  520): WIN DEATH: Window{b6526d6 u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity}
+12-26 01:23:39.321 W/InputManager-JNI(  520): Input channel object 'b6526d6 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity (client)' was disposed without first being removed with the input manager!
+12-26 01:23:39.346 D/CarrierSvcBindHelper( 1053): onHandleForceStop: [com.linton.naira_finance_hub.personal]
+12-26 01:23:39.580 V/WindowManager(  520): Sent Transition #12 createdAt=12-26 01:23:39.218 via request=TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=10 displayId=0 isRunning=false baseIntent=Intent { flg=0x10000000 cmp=com.linton.naira_finance_hub.personal/.MainActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity} numActivities=0 lastActiveTime=423155 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{92afd6c Task{707e512 #10 type=standard I=com.linton.naira_finance_hub.personal/.MainActivity}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=null topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-26 01:23:39.595 V/WindowManager(  520):     info={id=12 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{92afd6c Task{707e512 #10 type=standard I=com.linton.naira_finance_hub.personal/.MainActivity}}} m=CLOSE f=NONE leash=Surface(name=Task=10)/@0x3209479 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{RemoteToken{7f3a5d5 Task{a792e6 #1 type=home}}} m=TO_FRONT f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x425eed4 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{null m=TO_FRONT f=IS_WALLPAPER leash=Surface(name=WallpaperWindowToken{74dd8d7 token=android.os.Binder@99a9056})/@0xeb18791 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0}]}
+12-26 01:23:39.637 W/WindowManager(  520): Failed to deliver inset control state change to w=Window{b6526d6 u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity EXITING}
+12-26 01:23:39.875 W/WindowManager(  520): Exception thrown during dispatchAppVisibility Window{b6526d6 u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity EXITING}
+12-26 01:23:40.142 V/WindowManagerShell(  843): Transition requested: android.os.BinderProxy@31aa127 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=11 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.linton.naira_finance_hub.personal/.MainActivity } baseActivity=ComponentInfo{com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity} topActivity=ComponentInfo{com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity} origActivity=null realActivity=ComponentInfo{com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity} numActivities=1 lastActiveTime=440142 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@a9aafd4} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{767a57d com.linton.naira_finance_hub.personal.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-26 01:23:40.146 I/ActivityTaskManager(  520): START u0 {flg=0x10000000 cmp=com.linton.naira_finance_hub.personal/.MainActivity} with LAUNCH_SINGLE_TASK from uid 0 (BAL_ALLOW_ALLOWLISTED_UID) result code=0
+12-26 01:23:40.312 I/ActivityManager(  520): Start proc 8281:com.linton.naira_finance_hub.personal/u0a192 for next-top-activity {com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity}
+12-26 01:23:40.571 V/WindowManager(  520): Sent Transition #13 createdAt=12-26 01:23:40.107 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=11 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.linton.naira_finance_hub.personal/.MainActivity } baseActivity=ComponentInfo{com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity} topActivity=ComponentInfo{com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity} origActivity=null realActivity=ComponentInfo{com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity} numActivities=1 lastActiveTime=440142 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{be855b5 Task{de42dcb #11 type=standard I=com.linton.naira_finance_hub.personal/.MainActivity}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{b07d44a com.linton.naira_finance_hub.personal.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-26 01:23:40.571 V/WindowManager(  520):     info={id=13 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{be855b5 Task{de42dcb #11 type=standard I=com.linton.naira_finance_hub.personal/.MainActivity}}} m=OPEN f=NONE leash=Surface(name=Task=11)/@0xffb82f9 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{RemoteToken{7f3a5d5 Task{a792e6 #1 type=home}}} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x425eed4 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0}]}
+12-26 01:23:40.662 D/nativeloader( 8281): Configuring clns-6 for other apk /data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/lib/x86_64:/data/app/~~xgOxKaK8xp4u3jhV-PfHVg==/com.linton.naira_finance_hub.personal-habi-TWjY6c8fnWbjPjNRA==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.linton.naira_finance_hub.personal
+12-26 01:23:40.676 V/GraphicsEnvironment( 8281): ANGLE GameManagerService for com.linton.naira_finance_hub.personal: false
+12-26 01:23:40.676 V/GraphicsEnvironment( 8281): com.linton.naira_finance_hub.personal is not listed in per-application setting
+12-26 01:23:40.825 W/ce_hub.personal( 8281): type=1400 audit(0.0:56): avc:  denied  { read } for  name="max_map_count" dev="proc" ino=78502 scontext=u:r:untrusted_app:s0:c192,c256,c512,c768 tcontext=u:object_r:proc_max_map_count:s0 tclass=file permissive=0 app=com.linton.naira_finance_hub.personal
+12-26 01:23:41.003 I/flutter ( 8281): [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(104)] Using the Impeller rendering backend (OpenGLES).
+12-26 01:23:41.083 D/CoreBackPreview(  520): Window{2ff3faa u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@e3f0311, mPriority=-1, mIsAnimationCallback=false}
+12-26 01:23:41.656 I/flutter ( 8281): NFH-STALL 582
+12-26 01:23:41.669 W/ce_hub.personal( 8281): type=1400 audit(0.0:57): avc:  denied  { read } for  name="overcommit_memory" dev="proc" ino=64874 scontext=u:r:untrusted_app:s0:c192,c256,c512,c768 tcontext=u:object_r:proc_overcommit_memory:s0 tclass=file permissive=0 app=com.linton.naira_finance_hub.personal
+12-26 01:23:42.061 I/flutter ( 8281): NFH-STALL 285
+12-26 01:23:42.063 I/ActivityTaskManager(  520): Displayed com.linton.naira_finance_hub.personal/.MainActivity for user 0: +1s958ms
+12-26 01:23:42.102 I/ImeTracker(  520): com.linton.naira_finance_hub.personal:7d97cafb: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-26 01:23:42.102 I/ImeTracker(  520): com.linton.naira_finance_hub.personal:7d97cafb: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 01:23:42.114 I/GoogleInputMethodService( 1548): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.linton.naira_finance_hub.personal fieldId=0 fieldName=null extras=null}, false)
+12-26 01:23:42.118 I/flutter ( 8281): NFH-FRAMES 1 build 0.6 0.6 0.6 raster 146.1 146.1 146.1
+12-26 01:23:42.354 I/Python_android( 8281): JNI_OnLoad called
+12-26 01:23:42.786 W/InputManager-JNI(  520): Input channel object 'c13a3fd Splash Screen com.linton.naira_finance_hub.personal (client)' was disposed without first being removed with the input manager!
+12-26 01:23:42.890 I/flutter ( 8281): NFH-STALL 258
+12-26 01:23:43.089 I/flutter ( 8281): NFH-FRAMES 7 build 2.1 10.4 10.4 raster 119.3 168.6 168.6
+12-26 01:23:43.497 I/flet.python( 8281): NFH-MARK python-reads-main 1798244623.497746
+12-26 01:23:44.411 I/flet.python( 8281): NFH-MARK packages-loaded 1798244624.4115617
+12-26 01:23:45.107 I/flutter ( 8281): NFH-FRAMES 17 build 0.4 0.4 0.4 raster 76.6 142.9 172.9
+12-26 01:23:45.282 I/flet.python( 8281): NFH-MARK main-starts 1798244625.2820199
+12-26 01:23:45.582 I/flet.python( 8281): NFH-MARK saved-data-read 1798244625.582845
+12-26 01:23:45.930 I/flet.python( 8281): NFH-MARK home-sent 1798244625.930523
+12-26 01:23:45.992 I/flet.python( 8281): NFH-BUSY 1798244625.9925685 392 ms [('raw_decode:361 < decode:345 < loads:352 < _load:43 < _get_member:46 < __getattr__:70', 1), ('_read_marker:96 < find_spec:105 < _find_spec:1272 < _find_and_load_unlocked:1338 < _find_and_load:1376 < _gcd_import:1411', 1)]
+12-26 01:23:46.074 D/CoreBackPreview(  520): Window{2ff3faa u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@7f22886, mPriority=0, mIsAnimationCallback=true}
+12-26 01:23:46.078 I/flutter ( 8281): NFH-FRAMES 17 build 0.4 0.5 0.6 raster 68.6 95.6 102.8
+12-26 01:23:47.083 D/ProfileInstaller( 8281): Skipping profile installation for com.linton.naira_finance_hub.personal
+12-26 01:23:48.075 I/flutter ( 8281): NFH-FRAMES 4 build 17.4 28.1 28.1 raster 469.0 985.0 985.0
+12-26 01:23:48.545 I/cr_VariationsUtils( 8281): Failed reading seed file "/data/user/0/com.linton.naira_finance_hub.personal/app_webview/variations_seed_new"
+12-26 01:23:48.581 I/ActivityManager(  520): Start proc 8352:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i2 for  {com.linton.naira_finance_hub.personal/org.chromium.content.app.SandboxedProcessService0:0}
+12-26 01:23:48.609 E/chromium( 8281): [ERROR:simple_backend_impl.cc(79)] Failed to create directory: /data/user/0/com.linton.naira_finance_hub.personal/cache/WebView/Default/HTTP Cache/Code Cache/js
+12-26 01:23:48.610 E/chromium( 8281): [ERROR:simple_backend_impl.cc(79)] Failed to create directory: /data/user/0/com.linton.naira_finance_hub.personal/cache/WebView/Default/HTTP Cache/Code Cache/wasm
+12-26 01:23:48.621 D/ConnectivityService(  520): requestNetwork for uid/pid:10192/8281 activeRequest: null callbackRequest: 167 [NetworkRequest [ REQUEST id=168, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-26 01:23:48.623 D/WifiNetworkFactory(  520): got request NetworkRequest [ REQUEST id=168, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ]
+12-26 01:23:48.623 D/UntrustedWifiNetworkFactory(  520): got request NetworkRequest [ REQUEST id=168, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ]
+12-26 01:23:48.623 D/OemPaidWifiNetworkFactory(  520): got request NetworkRequest [ REQUEST id=168, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ]
+12-26 01:23:48.623 D/MultiInternetWifiNetworkFactory(  520): got request NetworkRequest [ REQUEST id=168, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ]
+12-26 01:23:48.661 D/ConnectivityService(  520): requestNetwork for uid/pid:10192/8281 activeRequest: null callbackRequest: 169 [NetworkRequest [ REQUEST id=170, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-26 01:23:48.662 D/WifiNetworkFactory(  520): got request NetworkRequest [ REQUEST id=170, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ]
+12-26 01:23:48.662 D/UntrustedWifiNetworkFactory(  520): got request NetworkRequest [ REQUEST id=170, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ]
+12-26 01:23:48.662 D/OemPaidWifiNetworkFactory(  520): got request NetworkRequest [ REQUEST id=170, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ]
+12-26 01:23:48.662 D/MultiInternetWifiNetworkFactory(  520): got request NetworkRequest [ REQUEST id=170, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ]
+12-26 01:23:49.075 I/flutter ( 8281): NFH-FRAMES 1 build 5.9 5.9 5.9 raster 119.9 119.9 119.9
+12-26 01:23:49.994 I/flet.python( 8281): NFH-MARK advert-wanted 1798244629.9940448
+12-26 01:23:50.130 D/ConnectivityService(  520): requestNetwork for uid/pid:10192/8281 activeRequest: null callbackRequest: 172 [NetworkRequest [ REQUEST id=173, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-26 01:23:50.132 D/WifiNetworkFactory(  520): got request NetworkRequest [ REQUEST id=173, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ]
+12-26 01:23:50.132 D/UntrustedWifiNetworkFactory(  520): got request NetworkRequest [ REQUEST id=173, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ]
+12-26 01:23:50.132 D/OemPaidWifiNetworkFactory(  520): got request NetworkRequest [ REQUEST id=173, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ]
+12-26 01:23:50.132 D/MultiInternetWifiNetworkFactory(  520): got request NetworkRequest [ REQUEST id=173, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.linton.naira_finance_hub.personal UnderlyingNetworks: Null] ]
+12-26 01:23:50.201 W/AdWorker(Defaul( 8281): type=1400 audit(0.0:58): avc:  granted  { execute } for  path="/data/data/com.linton.naira_finance_hub.personal/app_pccache/6/DF669A035904711BBC0EA06EC919FF30289C5A3B/pcam.jar" dev="dm-40" ino=155985 scontext=u:r:untrusted_app:s0:c192,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c192,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub.personal
+12-26 01:23:50.226 W/GooglePlayServicesUtil( 8281): Google Play services out of date for com.linton.naira_finance_hub.personal.  Requires 254730000 but found 231818047
+12-26 01:23:51.279 D/AndroidRuntime( 8455): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:23:51.286 I/AndroidRuntime( 8455): Using default boot image
+12-26 01:23:51.286 I/AndroidRuntime( 8455): Leaving lock profiling enabled
+12-26 01:23:51.410 D/AndroidRuntime( 8455): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:23:51.889 I/flet.python( 8281): NFH-MARK advert-loaded 1798244631.8894908
+12-26 01:23:52.358 I/flutter ( 8281): NFH-STALL 472
+12-26 01:23:52.358 I/flutter ( 8281): NFH-FRAMES 1 build 1.0 1.0 1.0 raster 120.7 120.7 120.7
+12-26 01:23:52.844 I/flutter ( 8281): NFH-STALL 486
+12-26 01:23:53.075 I/flutter ( 8281): NFH-FRAMES 3 build 0.7 1.1 1.1 raster 213.0 380.9 380.9
+12-26 01:23:53.546 W/ProcessStats(  520): Tracking association SourceState{cf60e10 com.linton.naira_finance_hub.personal/10192 BTop #15033} whose proc state 2 is better than process ProcessState{d62442c com.google.android.gms/10131 pkg=com.google.android.gms} proc state 8 (256 skipped)
+12-26 01:23:54.085 D/AndroidRuntime( 8455): Shutting down VM
+12-26 01:23:55.005 D/AndroidRuntime( 8487): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:23:55.009 I/AndroidRuntime( 8487): Using default boot image
+12-26 01:23:55.009 I/AndroidRuntime( 8487): Leaving lock profiling enabled
+12-26 01:23:55.075 I/flutter ( 8281): NFH-FRAMES 7 build 0.2 0.9 0.9 raster 190.0 304.9 304.9
+12-26 01:23:55.096 D/AndroidRuntime( 8487): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:23:56.075 I/flutter ( 8281): NFH-FRAMES 2 build 0.5 0.8 0.8 raster 144.7 156.7 156.7
+12-26 01:23:56.978 D/AndroidRuntime( 8487): Shutting down VM
+12-26 01:23:59.075 I/flutter ( 8281): NFH-FRAMES 4 build 15.0 38.9 38.9 raster 150.1 171.2 171.2
+12-26 01:24:00.011 D/AndroidRuntime( 8515): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:24:00.015 I/AndroidRuntime( 8515): Using default boot image
+12-26 01:24:00.015 I/AndroidRuntime( 8515): Leaving lock profiling enabled
+12-26 01:24:00.077 I/flutter ( 8281): NFH-FRAMES 5 build 0.6 0.8 0.8 raster 121.7 127.8 127.8
+12-26 01:24:00.134 D/AndroidRuntime( 8515): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:24:01.857 D/AndroidRuntime( 8515): Shutting down VM
+12-26 01:24:02.075 I/flutter ( 8281): NFH-FRAMES 1 build 0.1 0.1 0.1 raster 135.4 135.4 135.4
+12-26 01:24:02.832 D/AndroidRuntime( 8548): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:24:02.838 I/AndroidRuntime( 8548): Using default boot image
+12-26 01:24:02.838 I/AndroidRuntime( 8548): Leaving lock profiling enabled
+12-26 01:24:02.926 D/AndroidRuntime( 8548): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:24:04.075 I/flutter ( 8281): NFH-FRAMES 3 build 0.5 1.0 1.0 raster 129.9 174.1 174.1
+12-26 01:24:04.710 D/AndroidRuntime( 8548): Shutting down VM
+12-26 01:24:06.075 I/flutter ( 8281): NFH-FRAMES 6 build 4.5 23.1 23.1 raster 96.2 141.8 141.8
+12-26 01:24:09.215 D/AndroidRuntime( 8584): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:24:09.219 I/AndroidRuntime( 8584): Using default boot image
+12-26 01:24:09.219 I/AndroidRuntime( 8584): Leaving lock profiling enabled
+12-26 01:24:09.313 D/AndroidRuntime( 8584): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:24:11.036 D/AndroidRuntime( 8584): Shutting down VM
+12-26 01:24:11.078 I/flutter ( 8281): NFH-FRAMES 1 build 0.1 0.1 0.1 raster 177.0 177.0 177.0
+12-26 01:24:11.966 E/flet.python( 8281): /tmp/serious_python_tempIHBZBG/main.py:1458: DeprecationWarning: TextField.border_radius property is deprecated since version 1.0.0 and will be removed in version 1.3.0. Use border=OutlineInputBorder(border_radius=...) instead.
+12-26 01:24:11.966 E/flet.python( 8281): /tmp/serious_python_tempIHBZBG/main.py:1458: DeprecationWarning: TextField.border_color property is deprecated since version 1.0.0 and will be removed in version 1.3.0. Use border=OutlineInputBorder(side=BorderSide(color=...)) instead.
+12-26 01:24:11.966 E/flet.python( 8281): /tmp/serious_python_tempIHBZBG/main.py:1458: DeprecationWarning: TextField.focused_border_color property is deprecated since version 1.0.0 and will be removed in version 1.3.0. Use border={ControlState.FOCUSED: OutlineInputBorder(...)} instead.
+12-26 01:24:13.075 I/flutter ( 8281): NFH-FRAMES 4 build 5.7 19.8 19.8 raster 109.9 184.5 184.5
+12-26 01:24:14.075 I/flutter ( 8281): NFH-FRAMES 5 build 12.1 25.7 25.7 raster 71.7 86.7 86.7
+12-26 01:24:14.941 I/flet.python( 8281): NFH-MARK home-sent 1798244654.9410915
+12-26 01:24:16.075 I/flutter ( 8281): NFH-FRAMES 5 build 12.8 19.4 19.4 raster 105.3 139.0 139.0
+12-26 01:24:19.060 I/flet.python( 8281): NFH-MARK advert-wanted 1798244659.0600271
+12-26 01:24:19.094 W/GooglePlayServicesUtil( 8281): Google Play services out of date for com.linton.naira_finance_hub.personal.  Requires 254730000 but found 231818047
+12-26 01:24:20.216 I/flet.python( 8281): NFH-MARK advert-loaded 1798244660.2160463
+12-26 01:24:20.818 I/flutter ( 8281): NFH-STALL 293
+12-26 01:24:21.082 I/flutter ( 8281): NFH-FRAMES 1 build 0.8 0.8 0.8 raster 79.5 79.5 79.5
+12-26 01:24:21.713 D/AndroidRuntime( 8646): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:24:21.717 I/AndroidRuntime( 8646): Using default boot image
+12-26 01:24:21.717 I/AndroidRuntime( 8646): Leaving lock profiling enabled
+12-26 01:24:21.861 D/AndroidRuntime( 8646): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:24:22.086 I/flutter ( 8281): NFH-FRAMES 5 build 0.4 0.9 0.9 raster 147.8 206.6 206.6
+12-26 01:24:23.075 I/flutter ( 8281): NFH-FRAMES 4 build 0.1 0.1 0.1 raster 145.5 172.8 172.8
+12-26 01:24:23.363 D/AndroidRuntime( 8646): Shutting down VM
+12-26 01:24:24.350 D/AndroidRuntime( 8667): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:24:24.354 I/AndroidRuntime( 8667): Using default boot image
+12-26 01:24:24.354 I/AndroidRuntime( 8667): Leaving lock profiling enabled
+12-26 01:24:24.436 D/AndroidRuntime( 8667): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:24:25.075 I/flutter ( 8281): NFH-FRAMES 2 build 7.9 15.2 15.2 raster 133.0 148.1 148.1
+12-26 01:24:26.075 I/flutter ( 8281): NFH-FRAMES 1 build 0.1 0.1 0.1 raster 127.9 127.9 127.9
+12-26 01:24:26.287 D/AndroidRuntime( 8667): Shutting down VM
+12-26 01:24:28.075 I/flutter ( 8281): NFH-FRAMES 4 build 0.8 1.5 1.5 raster 125.8 218.4 218.4
+12-26 01:24:29.075 I/flutter ( 8281): NFH-FRAMES 6 build 12.2 44.9 44.9 raster 72.3 86.3 86.3
+12-26 01:24:29.739 D/AndroidRuntime( 8700): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:24:29.743 I/AndroidRuntime( 8700): Using default boot image
+12-26 01:24:29.743 I/AndroidRuntime( 8700): Leaving lock profiling enabled
+12-26 01:24:29.836 D/AndroidRuntime( 8700): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:24:30.879 D/AndroidRuntime( 8700): Shutting down VM
+12-26 01:24:31.077 I/flutter ( 8281): NFH-FRAMES 2 build 0.1 0.1 0.1 raster 87.9 93.0 93.0
+12-26 01:24:33.075 I/flutter ( 8281): NFH-FRAMES 12 build 2.5 0.8 24.2 raster 69.6 79.4 80.6
+12-26 01:24:36.075 I/flutter ( 8281): NFH-FRAMES 2 build 10.2 15.5 15.5 raster 50.0 59.8 59.8
+12-26 01:24:36.243 D/AndroidRuntime( 8737): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:24:36.247 I/AndroidRuntime( 8737): Using default boot image
+12-26 01:24:36.247 I/AndroidRuntime( 8737): Leaving lock profiling enabled
+12-26 01:24:36.336 D/AndroidRuntime( 8737): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:24:37.366 D/AndroidRuntime( 8737): Shutting down VM
+12-26 01:24:38.075 I/flutter ( 8281): NFH-FRAMES 2 build 0.3 0.4 0.4 raster 103.9 141.6 141.6
+12-26 01:24:38.307 D/AndroidRuntime( 8756): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:24:38.311 I/AndroidRuntime( 8756): Using default boot image
+12-26 01:24:38.311 I/AndroidRuntime( 8756): Leaving lock profiling enabled
+12-26 01:24:38.398 D/AndroidRuntime( 8756): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:24:39.075 I/flutter ( 8281): NFH-FRAMES 2 build 0.3 0.4 0.4 raster 67.5 72.4 72.4
+12-26 01:24:39.442 D/AndroidRuntime( 8756): Shutting down VM
+12-26 01:24:41.075 I/flutter ( 8281): NFH-FRAMES 6 build 1.4 6.5 6.5 raster 67.9 91.5 91.5
+12-26 01:24:42.075 I/flutter ( 8281): NFH-FRAMES 7 build 1.1 5.0 5.0 raster 72.4 88.7 88.7
+12-26 01:24:42.385 D/AndroidRuntime( 8782): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:24:42.389 I/AndroidRuntime( 8782): Using default boot image
+12-26 01:24:42.389 I/AndroidRuntime( 8782): Leaving lock profiling enabled
+12-26 01:24:42.479 D/AndroidRuntime( 8782): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:24:43.557 D/AndroidRuntime( 8782): Shutting down VM
+12-26 01:24:44.075 I/flutter ( 8281): NFH-FRAMES 2 build 2.4 4.7 4.7 raster 116.3 164.0 164.0
+12-26 01:24:45.974 D/AndroidRuntime( 8801): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:24:45.978 I/AndroidRuntime( 8801): Using default boot image
+12-26 01:24:45.978 I/AndroidRuntime( 8801): Leaving lock profiling enabled
+12-26 01:24:46.069 D/AndroidRuntime( 8801): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:24:47.116 D/AndroidRuntime( 8801): Shutting down VM
+12-26 01:24:48.075 I/flutter ( 8281): NFH-FRAMES 2 build 0.1 0.1 0.1 raster 87.8 103.5 103.5
+12-26 01:24:49.544 I/GoogleInputMethodService( 1548): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.linton.naira_finance_hub.personal fieldId=0 fieldName=null extras=null}, false)
+12-26 01:24:52.348 D/AndroidRuntime( 8834): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:24:52.352 I/AndroidRuntime( 8834): Using default boot image
+12-26 01:24:52.352 I/AndroidRuntime( 8834): Leaving lock profiling enabled
+12-26 01:24:52.440 D/AndroidRuntime( 8834): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:24:53.075 I/flutter ( 8281): NFH-FRAMES 2 build 6.1 8.3 8.3 raster 46.0 59.7 59.7
+12-26 01:24:53.566 D/AndroidRuntime( 8834): Shutting down VM
+12-26 01:24:54.075 I/flutter ( 8281): NFH-FRAMES 1 build 0.1 0.1 0.1 raster 70.9 70.9 70.9
+12-26 01:24:54.767 I/flet.python( 8281): NFH-MARK home-sent 1798244694.76701
+12-26 01:24:54.831 I/flet.python( 8281): NFH-BUSY 1798244694.8311396 353 ms [('_configure_dataclass:1677 < _configure_dataclass:1701 < _configure_dataclass:1677 < _configure_dataclass:1701 < _configure_dataclass:1677 < _configure_dataclass:1677', 1), ('build_keys:886 < _compare_lists:906 < _compare_values:1446 < _compare_dataclasses:1291 < _compare_values:1482 < _compare_dataclasses:1313', 1)]
+12-26 01:24:55.138 I/flutter ( 8281): NFH-FRAMES 6 build 0.6 1.2 1.2 raster 62.1 84.8 84.8
+12-26 01:24:56.075 I/flutter ( 8281): NFH-FRAMES 6 build 46.8 162.9 162.9 raster 128.3 213.4 213.4
+12-26 01:24:58.804 I/flet.python( 8281): NFH-MARK advert-wanted 1798244698.80488
+12-26 01:24:58.842 W/GooglePlayServicesUtil( 8281): Google Play services out of date for com.linton.naira_finance_hub.personal.  Requires 254730000 but found 231818047
+12-26 01:24:59.726 I/flet.python( 8281): NFH-MARK advert-loaded 1798244699.7268517
+12-26 01:25:00.207 I/flutter ( 8281): NFH-STALL 299
+12-26 01:25:00.207 I/flutter ( 8281): NFH-FRAMES 2 build 0.7 1.0 1.0 raster 81.1 87.3 87.3
+12-26 01:25:02.075 I/flutter ( 8281): NFH-FRAMES 5 build 0.3 1.1 1.1 raster 119.2 175.3 175.3
+12-26 01:25:03.075 I/flutter ( 8281): NFH-FRAMES 5 build 0.1 0.1 0.1 raster 131.8 161.6 161.6
+12-26 01:25:03.593 D/AndroidRuntime( 8890): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:25:03.597 I/AndroidRuntime( 8890): Using default boot image
+12-26 01:25:03.597 I/AndroidRuntime( 8890): Leaving lock profiling enabled
+12-26 01:25:03.707 D/AndroidRuntime( 8890): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:25:04.767 D/AndroidRuntime( 8890): Shutting down VM
+12-26 01:25:05.767 D/AndroidRuntime( 8912): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:25:05.771 I/AndroidRuntime( 8912): Using default boot image
+12-26 01:25:05.771 I/AndroidRuntime( 8912): Leaving lock profiling enabled
+12-26 01:25:05.857 D/AndroidRuntime( 8912): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:25:06.082 I/flutter ( 8281): NFH-FRAMES 2 build 0.5 0.9 0.9 raster 257.3 388.4 388.4
+12-26 01:25:07.075 I/flutter ( 8281): NFH-FRAMES 2 build 0.6 1.0 1.0 raster 140.8 145.9 145.9
+12-26 01:25:07.740 D/AndroidRuntime( 8912): Shutting down VM
+12-26 01:25:10.075 I/flutter ( 8281): NFH-FRAMES 7 build 2.2 10.4 10.4 raster 139.2 313.7 313.7
+12-26 01:25:10.732 D/AndroidRuntime( 8943): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:25:10.736 I/AndroidRuntime( 8943): Using default boot image
+12-26 01:25:10.736 I/AndroidRuntime( 8943): Leaving lock profiling enabled
+12-26 01:25:10.823 D/AndroidRuntime( 8943): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:25:11.075 I/flutter ( 8281): NFH-FRAMES 3 build 3.2 8.2 8.2 raster 126.6 130.3 130.3
+12-26 01:25:12.075 I/flutter ( 8281): NFH-FRAMES 1 build 0.1 0.1 0.1 raster 152.7 152.7 152.7
+12-26 01:25:12.530 D/AndroidRuntime( 8943): Shutting down VM
+12-26 01:25:13.522 D/AndroidRuntime( 8974): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:25:13.526 I/AndroidRuntime( 8974): Using default boot image
+12-26 01:25:13.526 I/AndroidRuntime( 8974): Leaving lock profiling enabled
+12-26 01:25:13.614 D/AndroidRuntime( 8974): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:25:14.075 I/flutter ( 8281): NFH-FRAMES 3 build 0.3 0.4 0.4 raster 207.3 284.4 284.4
+12-26 01:25:15.377 D/AndroidRuntime( 8974): Shutting down VM
+12-26 01:25:17.075 I/flutter ( 8281): NFH-FRAMES 4 build 7.8 28.0 28.0 raster 107.1 129.8 129.8
+12-26 01:25:18.075 I/flutter ( 8281): NFH-FRAMES 1 build 0.1 0.1 0.1 raster 78.5 78.5 78.5
+12-26 01:25:18.831 D/AndroidRuntime( 9002): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:25:18.835 I/AndroidRuntime( 9002): Using default boot image
+12-26 01:25:18.835 I/AndroidRuntime( 9002): Leaving lock profiling enabled
+12-26 01:25:18.929 D/AndroidRuntime( 9002): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:25:20.820 D/AndroidRuntime( 9002): Shutting down VM
+12-26 01:25:21.079 I/flutter ( 8281): NFH-FRAMES 1 build 0.1 0.1 0.1 raster 127.3 127.3 127.3
+12-26 01:25:22.075 I/flutter ( 8281): NFH-FRAMES 2 build 0.5 0.5 0.5 raster 153.1 171.7 171.7
+12-26 01:25:23.259 D/AndroidRuntime( 9025): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:25:23.263 I/AndroidRuntime( 9025): Using default boot image
+12-26 01:25:23.263 I/AndroidRuntime( 9025): Leaving lock profiling enabled
+12-26 01:25:23.352 D/AndroidRuntime( 9025): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:25:25.083 I/flutter ( 8281): NFH-FRAMES 1 build 0.1 0.1 0.1 raster 156.0 156.0 156.0
+12-26 01:25:25.139 D/AndroidRuntime( 9025): Shutting down VM
+12-26 01:25:27.075 I/flutter ( 8281): NFH-FRAMES 2 build 0.4 0.5 0.5 raster 115.1 166.7 166.7
+12-26 01:25:27.618 D/AndroidRuntime( 9047): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:25:27.621 I/AndroidRuntime( 9047): Using default boot image
+12-26 01:25:27.621 I/AndroidRuntime( 9047): Leaving lock profiling enabled
+12-26 01:25:27.707 D/AndroidRuntime( 9047): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:25:29.075 I/flutter ( 8281): NFH-FRAMES 1 build 0.1 0.1 0.1 raster 163.9 163.9 163.9
+12-26 01:25:29.450 D/AndroidRuntime( 9047): Shutting down VM
+12-26 01:25:31.075 I/flutter ( 8281): NFH-FRAMES 2 build 0.4 0.5 0.5 raster 162.4 216.5 216.5
+12-26 01:25:31.873 D/AndroidRuntime( 9088): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:25:31.877 I/AndroidRuntime( 9088): Using default boot image
+12-26 01:25:31.877 I/AndroidRuntime( 9088): Leaving lock profiling enabled
+12-26 01:25:31.965 D/AndroidRuntime( 9088): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:25:33.711 D/AndroidRuntime( 9088): Shutting down VM
+12-26 01:25:34.075 I/flutter ( 8281): NFH-FRAMES 1 build 0.1 0.1 0.1 raster 133.5 133.5 133.5
+12-26 01:25:35.075 I/flutter ( 8281): NFH-FRAMES 1 build 0.2 0.2 0.2 raster 156.3 156.3 156.3
+12-26 01:25:39.075 I/flutter ( 8281): NFH-FRAMES 2 build 5.8 5.9 5.9 raster 93.0 113.8 113.8
+12-26 01:25:41.075 I/flutter ( 8281): NFH-FRAMES 2 build 10.1 14.4 14.4 raster 97.2 115.8 115.8
+12-26 01:25:46.905 D/AndroidRuntime( 9132): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 01:25:46.909 I/AndroidRuntime( 9132): Using default boot image
+12-26 01:25:46.909 I/AndroidRuntime( 9132): Leaving lock profiling enabled
+12-26 01:25:46.999 D/AndroidRuntime( 9132): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 01:25:48.752 D/AndroidRuntime( 9132): Shutting down VM
+12-26 01:25:49.075 I/flutter ( 8281): NFH-FRAMES 1 build 0.1 0.1 0.1 raster 143.2 143.2 143.2

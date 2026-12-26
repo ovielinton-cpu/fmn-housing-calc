@@ -1,0 +1,276 @@
+[   0.1s] ========== the phone
+[   1.4s] restarting adbd as root
+[ 130.4s] load 8.17 5.82 2.35 1/2683 5776
+[ 130.5s] Android 14 | size (1080, 2400, 2.625) | time 2026-12-26 01:19:09 | insets InsetsSource id=a0240000 type=statusBars frame=[0,0][1080,128] visible=true flags= insetsRoundedCornerFrame=false
+        InsetsSource id=c1c90001 type=navigationBars frame=[0,2337][1080,2400] visible=true flags=SUPPRESS_SCRIM insetsRoundedCornerFrame=false
+        InsetsSourceControl: {a0240000 mTy
+[ 130.5s] MemTotal:        4016524 kB
+[ 132.1s] install naira-finance-hub.apk 79 MB Performing Streamed Install
+Success
+[ 132.2s] versionCode=57 minSdk=24 targetSdk=36     versionName=2.1.0     lastUpdateTime=2026-12-26 01:19:09
+[ 132.2s] ========== a new user in Ghana
+[ 136.0s] first Status: ok LaunchState: COLD TotalTime: 3307
+[ 145.5s] shot 01 first_12s
+[ 150.1s] tap 'I agree' (540, 2056)
+[ 153.0s] shot 02 country
+[ 155.2s] country: Where are you? | Amounts in the app then carry the money sign of your country. | 🇺🇸 / United States / US dollar / $ | 🇳🇬 / Nigeria / Nigerian naira / ₦ | 🇬🇭 / Ghana / Ghanaian cedi / GH₵ | 🇰🇪 / Kenya / Kenyan shilling / KSh | 🇺🇬 / Uganda / Ugandan shilling / USh | 🇹🇿 / Tanzania / Tanzanian shilling / TSh | 🇷🇼 / Rwanda / Rwandan franc / FRw | 🇿🇲 / Zambia / Zambian kwacha / K | 🇿🇼 / Zimbabwe / US dollar / $ | 🇨🇲 / Cameroon / CFA franc (Central Africa) / FCFA | Continue with $ | I use another currency
+[ 158.6s] shot 03 country_further
+[ 163.4s] shot 04 country_further2
+[ 170.6s] NOT FOUND: Search a country
+[ 170.9s] shot 05 country_keyboard
+[ 172.9s] shot 06 country_typed
+[ 175.1s] typed: Where are you? | Amounts in the app then carry the money sign of your country. | 🇭🇳 / Honduras / Honduran lempira / L | 🇭🇰 / Hong Kong / Hong Kong dollar / HK$ | 🇭🇺 / Hungary / Hungarian forint / Ft | 🇮🇸 / Iceland / Icelandic króna / kr | 🇮🇳 / India / Indian rupee / ₹ | 🇮🇩 / Indonesia / Indonesian rupiah / Rp | 🇮🇷 / Iran / Iranian rial / IRR | 🇮🇶 / Iraq / Iraqi dinar / IQD | 🇮🇪 / Ireland / Euro / € | 🇮🇲 / Isle of Man / British pound / £ | 🇮🇱 / Israel / Israeli shekel / ₪ | Continue with $ | I use another currency
+[ 184.5s] NOT FOUND: Continue with
+[ 185.5s] shot 07 tour
+[ 192.5s] NOT FOUND: Next
+[ 199.6s] NOT FOUND: Next
+[ 206.7s] NOT FOUND: Next
+[ 213.8s] NOT FOUND: Next
+[ 214.8s] shot 08 tour_ajo
+[ 221.8s] NOT FOUND: Skip
+[ 222.8s] shot 09 welcome
+[ 229.9s] NOT FOUND: Not now
+[ 230.9s] shot 10 home_ghana
+[ 232.9s] home: Sat, Dec 26 Sat, Dec 26 | Gmail Gmail | Photos Photos | YouTube YouTube | Home | Phone Phone | Messages Messages | Chrome Chrome | Naira Hub (Personal) Predicted app: Naira Hub (Personal) | Search | Google app | Voice search | Google Lens
+[ 233.0s] saved: country None currency None look None motion None told None
+[ 235.6s] shot 11 alive_0
+[ 238.2s] shot 12 alive_1
+[ 240.9s] shot 13 alive_2
+[ 243.5s] shot 14 alive_3
+[ 255.5s] new standard look, Home at rest: 0 pictures a second | making one takes (ms, middle second):  | stood still: []
+[ 255.8s] new standard look, Home at rest: processor 6721 root         20   0  10G 3.5M 2.8M S  0.0   0.0   0:00.00 grep com.linton.n |  6718 root         20   0  10G 3.3M 2.6M S  0.0   0.0   0:00.00 sh -c top -b -n 1 -d 1 | grep com.linton.n | head -3
+[ 262.9s] NOT FOUND: Tools
+[ 263.9s] shot 15 tools_ghana
+[ 265.9s] tools: Sat, Dec 26 Sat, Dec 26 | Gmail Gmail | Photos Photos | YouTube YouTube | Home | Phone Phone | Messages Messages | Chrome Chrome | Naira Hub (Personal) Predicted app: Naira Hub (Personal) | Search | Google app | Voice search | Google Lens
+[ 273.0s] NOT FOUND: Money
+[ 274.0s] shot 16 money_ghana
+[ 275.0s] logcat first: 302 lines, 0 with trouble
+[ 275.0s] ========== somebody who used the app before, in another country
+[ 275.1s] seed total 40
+drwxrwx--x 2 u0_a192 u0_a192  4096 2026-12-26 01:19 .
+drwx------ 9 u0_a192 u0_a192  4096 2026-12-26 01:19 ..
+-rw-rw---- 1 u0_a192 u0_a192 16714 2026-12-26 01:21 FlutterSharedPreferences.xml
+SELinux: Loaded file context from:
+		/system/etc/selinux/plat_file_contexts
+		/system_ext/etc/selinux/system_ext_file_contexts
+		/vendor/etc/selinux/vendor_file_contexts
+[ 277.1s] before Status: ok LaunchState: COLD TotalTime: 1912
+[ 285.5s] shot 17 before_10s
+[ 287.6s] asked: Where are you? | New: amounts can carry the money sign of your country, not only ₦. Your records stay as they are. | 🇺🇸 / United States / US dollar / $ | 🇳🇬 / Nigeria / Nigerian naira / ₦ | 🇬🇭 / Ghana / Ghanaian cedi / GH₵ | 🇰🇪 / Kenya / Kenyan shilling / KSh | 🇺🇬 / Uganda / Ugandan shilling / USh | 🇹🇿 / Tanzania / Tanzanian shilling / TSh | 🇷🇼 / Rwanda / Rwandan franc / FRw | 🇿🇲 / Zambia / Zambian kwacha / K | 🇿🇼 / Zimbabwe / US dollar / $ | 🇨🇲 / Cameroon / CFA franc (Central Africa) / FCFA | Continue with $ | I use another currency
+[ 289.7s] tap 'Kenya' (540, 1093)
+[ 291.3s] shot 18 kenya
+[ 293.4s] tap 'Continue with' (540, 2067)
+[ 303.1s] shot 19 home_kenya
+[ 305.2s] home: Good evening | Galaxy mode on or off | Tester | 🥰 | Settings | Left this month / 68% of the money used / Day 26 of 31 / To-do for December / 1 of 2 done / Total planned / KSh 75,000 / Still to go / KSh 30,000 / Savings goals | Personal | KSh 92,310 | KSh 10,385 a day is safe to spend / until 31 December, after your to-dos | KSh 285,000 / in / KSh 192,690 / out | Office Ajo is due in 2 days / Bola and Dayo have not paid | Send money to mum / Tomorrow, 9:00 AM | Your 2026 in one picture / See your year and share it on WhatsApp | + Add | Send money to mum / Tomorrow, 9:00 AM / KSh 30,000 | The night galaxy is now the look of the app. Do you prefer it bright? Tap the moon at the top. | Home | Money | Add income or expense | Ajo | Test Ad | Tools
+[ 308.2s] tap 'Money' (353, 2084)
+[ 311.8s] shot 20 money_kenya
+[ 314.6s] Money: Personal / Money | Search | More options | December 2026 / In / KSh 285,000 / Out / KSh 192,690 / Left / KSh 92,310 / Out includes KSh 490 of bank charges. / Today / - KSh 8,100 / Yesterday / - KSh 3,525 / Wed 23 December / - KSh 6,825 / Tue 22 December / - KSh 14,900 / Mon 21 December / - KSh 13,525 / Sun 20 December / - KSh 8,650 / Sat 19 December / - KSh 11,460 / Fri 18 December / - KSh 1,450 / Wed 16 December / - KSh 8,725 / Tue 15 December / - KSh 1,710 / Sun 13 December / - KSh 20,935 / Sat 12 December / - KSh 15,300 / Thu 10 December / - KSh 4,310 / Tue 8 December / - KSh 2,800 / Mon 7 December / - KSh 5,700 / Sat 5 December / - KSh 10,350 / Fri 4 December / - KSh 2,300 / Thu 3 December / - KSh 52,125 / Tue 1 December / +KSh 285,000 | Transactions | Charts | Budgets | NEPA prepaid / Utilities, 9:44 AM / - KSh 8,100 | Showmax / Entertainment, 12:09 PM / - KSh 3,500 / KSh 25 charge | Pharmacy / Health, 12:38 PM / - KSh 6,800 / KSh 25 charge | NEPA prepaid / Utilities, 9:06 AM / - KSh 12,100 / KSh 50 charge | Showmax / Entertainment, 8:48 AM / - KSh 2,700 / KSh 50 charge | Home | Money | Add income or expense | Ajo | %3Fgclid%3DEAIaIQobChMIqM7d7ebvmAMVqSjFCB2ENAOQEAEYASAAEgKzH_D_BwE | Test Ad | Tools
+[ 317.5s] tap 'Ajo' (727, 2084)
+[ 321.0s] shot 21 ajo_kenya
+[ 323.9s] Ajo: Office Ajo / Ajo | Group options | Round 3 of 6 / December 2026 / Funmi collects / KSh 300,000 / 3 of 5 have paid / KSh 200,000 in so far / 2 days left / Mon 28 Dec 2026 / Who comes next / Tap a planet / Yet to pay (2) / Tap a name when the money comes in. A payment in Money with the same name and amount ticks it for you. / Paid (3) / You have changes your members haven't received. / Already collected (2) / Tap a name to correct something. | Bola / Jan 2027 | Efe / Feb 2027 | Dayo / Mar 2027 | All have paid | Bola / Collects Jan 2027 | Dayo / Collects Mar 2027 | Remind them on WhatsApp | Home | Money | Add income or expense | Ajo | %3Fgclid%3DEAIaIQobChMIqM7d7ebvmAMVqSjFCB2ENAOQEAEYASAAEgKzH_D_BwE | Test Ad | Tools
+[ 326.8s] tap 'Tools' (953, 2084)
+[ 330.4s] shot 22 tools_kenya
+[ 333.2s] Tools: Naira Finance Hub | Tools | Debts / Who owes you, and who you owe | My 2026 / Your year in one picture, ready to share | Search / Find any entry, in any month | Export to Excel / Your entries as a file, with totals | Office and PDF files / Read and change PDF, Word and Excel | Repeating entries / Rent, salary and bills, added by themselves | Bank alerts / Read from your SMS and notifications | Backup & restore / Keep your records safe | Settings / Galaxy mode, app lock, your name | Update app / You have Build 52. See your newest builds | Home | Money | Add income or expense | Ajo | %3Fgclid%3DEAIaIQobChMIqM7d7ebvmAMVqSjFCB2ENAOQEAEYASAAEgKzH_D_BwE | Test Ad | Tools
+[ 336.0s] tap 'Money' (353, 2084)
+[ 340.8s] tap 'Charts' (540, 731)
+[ 344.8s] shot 23 charts_kenya
+[ 347.8s] tap 'Add income or expense' (540, 2084)
+[ 353.1s] tap '9' (878, 1939)
+[ 356.5s] tap '8' (540, 1939)
+[ 360.3s] tap '7' (202, 1939)
+[ 363.9s] tap '6' (878, 1797)
+[ 367.5s] tap '5' (540, 1797)
+[ 371.0s] tap '4' (202, 1797)
+[ 374.3s] tap '3' (878, 1656)
+[ 377.1s] tap '2' (540, 1656)
+[ 380.3s] tap '1' (202, 1656)
+[ 382.1s] shot 24 add_kenya
+[ 386.8s] kenya_again Status: ok LaunchState: COLD TotalTime: 2742
+[ 396.9s] shot 25 kenya_again_12s
+[ 400.4s] opened again: Good evening | Galaxy mode on or off | Tester | 🥰 | Settings | Left this month / 68% of the money used / Day 26 of 31 / To-do for December / 1 of 2 done / Total planned / KSh 75,000 / Still to go / KSh 30,000 / Savings goals | Personal | KSh 92,310 | KSh 10,385 a day is safe to spend / until 31 December, after your to-dos | KSh 285,000 / in / KSh 192,690 / out | Office Ajo is due in 2 days / Bola and Dayo have not paid | Send money to mum / Tomorrow, 9:00 AM | Your 2026 in one picture / See your year and share it on WhatsApp | + Add | Send money to mum / Tomorrow, 9:00 AM / KSh 30,000 | Home | Money | Add income or expense | Ajo | Test Ad | Tools
+[ 400.5s] logcat before: 328 lines, 1 with trouble
+[ 400.5s]     12-26 01:23:23.926 W/WindowManager(  520): Exception thrown during dispatchAppVisibility Window{2bf5453 u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity EXITING}
+[ 400.5s] ========== Settings: country and currency
+[ 401.3s] seed total 108
+drwxrwx--x  2 u0_a192 u0_a192  4096 2026-12-26 01:23 .
+drwx------ 13 u0_a192 u0_a192  4096 2026-12-26 01:21 ..
+-rw-rw----  1 u0_a192 u0_a192   369 2026-12-26 01:21 AwOriginVisitLoggerPrefs.xml
+-rw-rw----  1 u0_a192 u0_a192 16807 2026-12-26 01:23 FlutterSharedPreferences.xml
+-rw-rw----  1 u0_a192 u0_a192   127 2026-12-26 01:21 WebViewChromiumPrefs.xml
+-rw-rw----  1 u0_a192 u0_a192  1077 2026-12-26 01:23 admob.xml
+-rw-rw----  1 u0_a192 u0_a192   299 2026-12-26 01:21 flutter_local_notifications_plugin.xml
+-rw-rw----  1 u0_a192 u0_a192   122 2026-12-26 01:21 notification_plugin_cache.xml
+-rw-rw----  1 u0_a192 u0_a192   346 2026-12-26 01:23 paid_storage_sp.xml
+-rw-rw----  1 u0_a192 u0_a192   295 2026-12-26 01:21 pcvmspf.xml
+-rw-rw----  1 u0_a192 u0_a192  7740 2026-12-26 01:23 scheduled_notifications.xml
+SELinux: Loaded file context from:
+		/system/etc/selinux/plat_file_contexts
+		/system_ext/etc/selinux/system_ext_file_contexts
+		/vendor/etc/selinux/vendor_file_contexts
+[ 403.5s] ghana Status: ok LaunchState: COLD TotalTime: 1958
+[ 412.5s] shot 26 ghana_10s
+[ 416.3s] home: Good evening | Galaxy mode on or off | Tester | 🥰 | Settings | Left this month / 68% of the money used / Day 26 of 31 / To-do for December / 1 of 2 done / Total planned / GH₵75,000 / Still to go / GH₵30,000 / Savings goals | Personal | GH₵92,310 | GH₵10,385 a day is safe to spend / until 31 December, after your to-dos | GH₵285,000 / in / GH₵192,690 / out | Office Ajo is due in 2 days / Bola and Dayo have not paid | Send money to mum / Tomorrow, 9:00 AM | Your 2026 in one picture / See your year and share it on WhatsApp | + Add | Send money to mum / Tomorrow, 9:00 AM / GH₵30,000 | Home | Money | Add income or expense | Ajo | Test Ad | Tools
+[ 419.3s] tap 'Tools' (953, 2084)
+[ 426.9s] tap 'Settings' (540, 1792)
+[ 430.5s] shot 27 settings_ghana
+[ 433.3s] tap 'Country and currency' (540, 548)
+[ 436.2s] shot 28 settings_country
+[ 443.0s] shot 29 settings_back
+[ 445.7s] after the phone's back button: Naira Finance Hub | Back | Settings | Galaxy mode / The dark, starry look / Motion effects / Moving stars and logo. Turn it off if the phone feels slow / Vibrate on tap / Hide amounts / On Home, until you tap the eye / Naira Finance Hub 2.1.0 (personal build 52) | Your name / Tester | Country and currency / Ghana, Ghanaian cedi (GH₵) | Profile / Personal is open (3 separate books) | Moving balance / Off: the balance stands still | App lock / Off. Set a PIN to protect the app | Backup & restore / Keep your records safe | Home | Money | Add income or expense | Ajo | %3Fgclid%3DEAIaIQobChMIvL-wsefvmAMV813QAx0Xtw4OEAEYASAAEgJsfPD_BwE | Test Ad | Tools
+[ 448.5s] tap 'Country and currency' (540, 548)
+[ 453.1s] tap 'I use another currency' (786, 2227)
+[ 455.5s] shot 30 settings_money
+[ 459.6s] one step back: Where are you? | Only the sign in front of your amounts changes. Nothing is converted: 5,000 stays 5,000. | 🇬🇭 / Ghana / Ghanaian cedi / GH₵ | 🇳🇬 / Nigeria / Nigerian naira / ₦ | 🇰🇪 / Kenya / Kenyan shilling / KSh | 🇺🇬 / Uganda / Ugandan shilling / USh | 🇹🇿 / Tanzania / Tanzanian shilling / TSh | 🇷🇼 / Rwanda / Rwandan franc / FRw | 🇿🇲 / Zambia / Zambian kwacha / K | 🇿🇼 / Zimbabwe / US dollar / $ | 🇨🇲 / Cameroon / CFA franc (Central Africa) / FCFA | 🇧🇯 / Benin / CFA franc (West Africa) / FCFA | Continue with GH₵ | Cancel | I use another currency
+[ 461.7s] tap 'I use another currency' (786, 2227)
+[ 470.9s] NOT FOUND: Search a currency
+[ 475.8s] tap 'Continue with' (540, 2067)
+[ 484.9s] shot 31 home_euro
+[ 487.1s] home in euro: Good evening | Galaxy mode on or off | Tester | 🥰 | Settings | Left this month / 68% of the money used / Day 26 of 31 / To-do for December / 1 of 2 done / Total planned / GH₵75,000 / Still to go / GH₵30,000 / Savings goals | Personal | GH₵92,310 | GH₵10,385 a day is safe to spend / until 31 December, after your to-dos | GH₵285,000 / in / GH₵192,690 / out | Office Ajo is due in 2 days / Bola and Dayo have not paid | Send money to mum / Tomorrow, 9:00 AM | Your 2026 in one picture / See your year and share it on WhatsApp | + Add | Send money to mum / Tomorrow, 9:00 AM / GH₵30,000 | Home | Money | Add income or expense | Ajo | %3Fgclid%3DEAIaIQobChMIp52qxOfvmAMVXjvFCB1qACTKEAEYASAAEgL02vD_BwE | Test Ad | Tools
+[ 490.0s] tap 'Tools' (953, 2084)
+[ 497.6s] tap 'Settings' (540, 1792)
+[ 508.9s] NOT FOUND: How to use the app
+[ 517.5s] NOT FOUND: Next
+[ 518.6s] shot 32 tour_settings
+[ 521.2s] shot 33 tour_back
+[ 528.2s] shot 34 tour_left
+[ 531.0s] after the tour: Good evening | Galaxy mode on or off | Tester | 🥰 | Settings | Left this month / 68% of the money used / Day 26 of 31 / To-do for December / 1 of 2 done / Total planned / GH₵75,000 / Still to go / GH₵30,000 / Savings goals | Personal | GH₵92,310 | GH₵10,385 a day is safe to spend / until 31 December, after your to-dos | GH₵285,000 / in / GH₵192,690 / out | Office Ajo is due in 2 days / Bola and Dayo have not paid | Send money to mum / Tomorrow, 9:00 AM | Your 2026 in one picture / See your year and share it on WhatsApp | + Add | Send money to mum / Tomorrow, 9:00 AM / GH₵30,000 | Home | Money | Add income or expense | Ajo | %3Fgclid%3DEAIaIQobChMIp52qxOfvmAMVXjvFCB1qACTKEAEYASAAEgL02vD_BwE | Test Ad | Tools
+[ 531.0s] logcat settings: 259 lines, 1 with trouble
+[ 531.0s]     12-26 01:23:39.875 W/WindowManager(  520): Exception thrown during dispatchAppVisibility Window{b6526d6 u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity EXITING}
+[ 531.1s] ========== a picture and a reminder in GH₵
+[ 531.6s] seed total 108
+drwxrwx--x  2 u0_a192 u0_a192  4096 2026-12-26 01:24 .
+drwx------ 13 u0_a192 u0_a192  4096 2026-12-26 01:21 ..
+-rw-rw----  1 u0_a192 u0_a192   369 2026-12-26 01:21 AwOriginVisitLoggerPrefs.xml
+-rw-rw----  1 u0_a192 u0_a192 16973 2026-12-26 01:25 FlutterSharedPreferences.xml
+-rw-rw----  1 u0_a192 u0_a192   127 2026-12-26 01:21 WebViewChromiumPrefs.xml
+-rw-rw----  1 u0_a192 u0_a192  1077 2026-12-26 01:23 admob.xml
+-rw-rw----  1 u0_a192 u0_a192   299 2026-12-26 01:21 flutter_local_notifications_plugin.xml
+-rw-rw----  1 u0_a192 u0_a192   122 2026-12-26 01:21 notification_plugin_cache.xml
+-rw-rw----  1 u0_a192 u0_a192   346 2026-12-26 01:23 paid_storage_sp.xml
+-rw-rw----  1 u0_a192 u0_a192   295 2026-12-26 01:21 pcvmspf.xml
+-rw-rw----  1 u0_a192 u0_a192  7740 2026-12-26 01:24 scheduled_notifications.xml
+SELinux: Loaded file context from:
+		/system/etc/selinux/plat_file_contexts
+		/system_ext/etc/selinux/system_ext_file_contexts
+		/vendor/etc/selinux/vendor_file_contexts
+[ 534.0s] pictures Status: ok LaunchState: COLD TotalTime: 2081
+[ 541.8s] shot 35 pictures_9s
+[ 543.9s] tap 'Ajo' (727, 2084)
+[ 550.4s] tap 'Share picture' (282, 961)
+[ 554.0s] shot 36 round_card
+[ 556.8s] tap 'Share' (761, 1983)
+[ 562.5s] shot 37 round_sheet
+[ 565.8s] pictures made: ['/data/data/com.linton.naira_finance_hub.personal/cache/share_plus/Ajo_Office_Ajo_Round_3.png']
+[ 760.8s] RANG at 2026-12-26 01:29:39 | ['android.text=String (DSTV subscription (GH₵12,500))']
+[ 763.9s] shot 38 reminder_ghana
+[ 766.1s] shade: Internet, AndroidWifi Internet,AndroidWifi | Internet | Bluetooth, On Bluetooth. | Bluetooth | Flashlight, Camera in use | Flashlight | Do Not Disturb, Off Do Not Disturb. | Do Not Disturb | Naira Hub (Personal) | • | now | Alerted | Collapse | To-do reminder | DSTV subscription (GH₵12,500) | Done Done | Silent | Android System | Expand | 2 | Serial console enabled | Performance is impacted. To disable, check bootloader. | Configure AT Translated Set 2 keyboard | Tap to select language and layout | Manage Manage | Clear all Clear all notifications. | 12:29  12:29 AM | Sat, Dec 26 | Wifi signal full. | Phone signal full. | Battery charging, 100 percent. | 100%
+[ 766.1s] ========== the country page and the app lock
+[ 766.9s] seed total 108
+drwxrwx--x  2 u0_a192 u0_a192  4096 2026-12-26 01:29 .
+drwx------ 13 u0_a192 u0_a192  4096 2026-12-26 01:21 ..
+-rw-rw----  1 u0_a192 u0_a192   369 2026-12-26 01:21 AwOriginVisitLoggerPrefs.xml
+-rw-rw----  1 u0_a192 u0_a192 17047 2026-12-26 01:29 FlutterSharedPreferences.xml
+-rw-rw----  1 u0_a192 u0_a192   127 2026-12-26 01:21 WebViewChromiumPrefs.xml
+-rw-rw----  1 u0_a192 u0_a192  1201 2026-12-26 01:26 admob.xml
+-rw-rw----  1 u0_a192 u0_a192   299 2026-12-26 01:21 flutter_local_notifications_plugin.xml
+-rw-rw----  1 u0_a192 u0_a192   122 2026-12-26 01:21 notification_plugin_cache.xml
+-rw-rw----  1 u0_a192 u0_a192   346 2026-12-26 01:23 paid_storage_sp.xml
+-rw-rw----  1 u0_a192 u0_a192   295 2026-12-26 01:21 pcvmspf.xml
+-rw-rw----  1 u0_a192 u0_a192  7740 2026-12-26 01:29 scheduled_notifications.xml
+SELinux: Loaded file context from:
+		/system/etc/selinux/plat_file_contexts
+		/system_ext/etc/selinux/system_ext_file_contexts
+		/vendor/etc/selinux/vendor_file_contexts
+[ 771.4s] locked Status: ok LaunchState: COLD TotalTime: 4418
+[ 776.2s] shot 39 locked_9s
+[ 778.5s] while it is locked: Naira Finance Hub | Enter your PIN | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | Forgot? | 0
+[ 781.6s] tap '2' (540, 1178)
+[ 784.5s] tap '5' (540, 1394)
+[ 787.4s] tap '8' (540, 1609)
+[ 790.2s] tap '0' (540, 1824)
+[ 794.8s] shot 40 unlocked
+[ 797.1s] unlocked: Good evening | Galaxy mode on or off | Tester | 🥰 | Settings | Left this month / 68% of the money used / Day 26 of 31 / To-do for December / 1 of 2 done / Total planned / ₦75,000 / Still to go / ₦30,000 / Savings goals | Personal | ₦92,310 | ₦10,380 a day is safe to spend / until 31 December, after your to-dos | ₦285,000 / in / ₦192,690 / out | Office Ajo is due in 2 days / Bola and Dayo have not paid | Send money to mum / Tomorrow, 9:00 AM | Your 2026 in one picture / See your year and share it on WhatsApp | + Add | Send money to mum / Tomorrow, 9:00 AM / ₦30,000 | Home | Money | Add income or expense | Ajo | Test Ad | Tools
+[ 799.8s] tap 'Money' (353, 2084)
+[ 804.5s] shot 41 scrolled
+[ 871.4s] came_back Status: ok LaunchState: HOT TotalTime: 815
+[ 873.9s] shot 42 came_back_3s
+[ 876.7s] a minute later: Naira Finance Hub | Enter your PIN | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | Forgot? | 0
+[ 879.4s] tap '2' (540, 1178)
+[ 883.1s] tap '5' (540, 1394)
+[ 886.7s] tap '8' (540, 1609)
+[ 890.2s] tap '0' (540, 1824)
+[ 893.8s] shot 43 scrolled_still
+[ 896.6s] tap 'Tools' (953, 2084)
+[ 903.0s] tap 'Settings' (540, 1670)
+[ 908.3s] tap 'Country and currency' (540, 548)
+[ 911.2s] shot 44 country_open
+[ 978.3s] came_back_there Status: ok LaunchState: HOT TotalTime: 1009
+[ 980.6s] shot 45 came_back_there_3s
+[ 984.6s] shot 46 came_back_there_7s
+[ 986.7s] a minute later, from the country page: Naira Finance Hub | Enter your PIN | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | Forgot? | 0
+[ 986.7s] logcat locked: 349 lines, 1 with trouble
+[ 986.7s]     12-26 01:25:50.481 W/WindowManager(  520): Exception thrown during dispatchAppVisibility Window{2ff3faa u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity EXITING}
+[ 986.8s] ========== the new standard look and the old one
+[ 987.6s] seed total 108
+drwxrwx--x  2 u0_a192 u0_a192  4096 2026-12-26 01:33 .
+drwx------ 13 u0_a192 u0_a192  4096 2026-12-26 01:21 ..
+-rw-rw----  1 u0_a192 u0_a192   369 2026-12-26 01:21 AwOriginVisitLoggerPrefs.xml
+-rw-rw----  1 u0_a192 u0_a192 16818 2026-12-26 01:33 FlutterSharedPreferences.xml
+-rw-rw----  1 u0_a192 u0_a192   127 2026-12-26 01:21 WebViewChromiumPrefs.xml
+-rw-rw----  1 u0_a192 u0_a192  1201 2026-12-26 01:32 admob.xml
+-rw-rw----  1 u0_a192 u0_a192   299 2026-12-26 01:21 flutter_local_notifications_plugin.xml
+-rw-rw----  1 u0_a192 u0_a192   122 2026-12-26 01:21 notification_plugin_cache.xml
+-rw-rw----  1 u0_a192 u0_a192   346 2026-12-26 01:23 paid_storage_sp.xml
+-rw-rw----  1 u0_a192 u0_a192   295 2026-12-26 01:21 pcvmspf.xml
+-rw-rw----  1 u0_a192 u0_a192  7736 2026-12-26 01:33 scheduled_notifications.xml
+SELinux: Loaded file context from:
+		/system/etc/selinux/plat_file_contexts
+		/system_ext/etc/selinux/system_ext_file_contexts
+		/vendor/etc/selinux/vendor_file_contexts
+[ 989.9s] look Status: ok LaunchState: COLD TotalTime: 2114
+[ 997.1s] shot 47 look_9s
+[1007.1s] bright, nothing moves: Home at rest: 0 pictures a second | making one takes (ms, middle second):  | stood still: []
+[1007.4s] bright, nothing moves: Home at rest: processor 10958 root         20   0  10G 3.5M 2.8M S  0.0   0.0   0:00.00 grep com.linton.n | 10955 root         20   0  10G 3.3M 2.7M S  0.0   0.0   0:00.00 sh -c top -b -n 1 -d 1 | grep com.linton.n | head -3 | 10706 u0_a192      10 -10  34G 369M 201M S  0.0   9.4   0:08.21 com.linton.naira_finance_hub.pers
+[1007.4s] ========== how long the app takes to open: bright, nothing moves
+[1023.3s] bright, nothing moves opening 1: Home on the screen after 9.5 s | python-reads-main 3.3, packages-loaded 5.0, main-starts 6.4, saved-data-read 6.7, home-sent 7.1
+[1039.1s] bright, nothing moves opening 2: Home on the screen after 9.2 s | python-reads-main 3.5, packages-loaded 5.2, main-starts 6.5, saved-data-read 6.8, home-sent 7.2
+[1053.8s] bright, nothing moves opening 3: Home on the screen after 8.3 s | python-reads-main 2.3, packages-loaded 4.2, main-starts 5.3, saved-data-read 5.6, home-sent 6.0
+[1069.4s] bright, nothing moves opening 4: Home on the screen after 9.2 s | python-reads-main 4.2, packages-loaded 5.3, main-starts 6.2, saved-data-read 6.3, home-sent 6.9
+[1085.5s] bright, nothing moves opening 5: Home on the screen after 9.6 s | python-reads-main 4.1, packages-loaded 5.1, main-starts 6.9, saved-data-read 7.5, home-sent 7.8
+[1102.5s] bright, nothing moves opening 6: Home on the screen after 10.4 s | python-reads-main 4.2, packages-loaded 5.3, main-starts 7.0, saved-data-read 7.1, home-sent 7.8
+[1102.6s] bright, nothing moves: typical 9.5 s on the screen, 7.2 s sent | TOTAL PSS:   210804            TOTAL RSS:   380896      TOTAL SWAP (KB):        0
+[1104.7s] tap 'Money' (353, 2082)
+[1111.5s] bright, nothing moves: while scrolling []
+[1112.5s] seed total 108
+drwxrwx--x  2 u0_a192 u0_a192  4096 2026-12-26 01:35 .
+drwx------ 13 u0_a192 u0_a192  4096 2026-12-26 01:21 ..
+-rw-rw----  1 u0_a192 u0_a192   369 2026-12-26 01:21 AwOriginVisitLoggerPrefs.xml
+-rw-rw----  1 u0_a192 u0_a192 16706 2026-12-26 01:35 FlutterSharedPreferences.xml
+-rw-rw----  1 u0_a192 u0_a192   127 2026-12-26 01:21 WebViewChromiumPrefs.xml
+-rw-rw----  1 u0_a192 u0_a192  1202 2026-12-26 01:35 admob.xml
+-rw-rw----  1 u0_a192 u0_a192   299 2026-12-26 01:21 flutter_local_notifications_plugin.xml
+-rw-rw----  1 u0_a192 u0_a192   122 2026-12-26 01:21 notification_plugin_cache.xml
+-rw-rw----  1 u0_a192 u0_a192   346 2026-12-26 01:23 paid_storage_sp.xml
+-rw-rw----  1 u0_a192 u0_a192   295 2026-12-26 01:21 pcvmspf.xml
+-rw-rw----  1 u0_a192 u0_a192  7736 2026-12-26 01:35 scheduled_notifications.xml
+SELinux: Loaded file context from:
+		/system/etc/selinux/plat_file_contexts
+		/system_ext/etc/selinux/system_ext_file_contexts
+		/vendor/etc/selinux/vendor_file_contexts
+[1114.6s] look Status: ok LaunchState: COLD TotalTime: 1877
+[1125.2s] shot 49 look_9s
+[1135.3s] galaxy, all moves: Home at rest: 0 pictures a second | making one takes (ms, middle second):  | stood still: []
+[1135.9s] galaxy, all moves: Home at rest: processor 12426 u0_a192      10 -10  34G 377M 202M S 80.7   9.6   0:15.98 com.linton.naira_finance_hub.personal | 12631 root         20   0  10G 3.5M 2.9M S  0.0   0.0   0:00.00 grep com.linton.n | 12628 root         20   0  10G 3.3M 2.6M S  0.0   0.0   0:00.00 sh -c top -b -n 1 -d 1 | grep com.linton.n | hea
+[1135.9s] ========== how long the app takes to open: galaxy, all moves
+[1153.3s] galaxy, all moves opening 1: Home on the screen after 10.7 s | python-reads-main 3.6, packages-loaded 4.3, main-starts 5.7, saved-data-read 6.0, home-sent 6.6, advert-wanted 10.9
+[1170.8s] galaxy, all moves opening 2: Home on the screen after 10.9 s | python-reads-main 3.0, packages-loaded 4.5, main-starts 5.8, saved-data-read 6.0, home-sent 6.8, advert-wanted 11.3
+[1193.3s] galaxy, all moves opening 3: Home on the screen after 15.8 s | python-reads-main 4.3, packages-loaded 5.1, main-starts 6.5, saved-data-read 7.1, home-sent 7.8, advert-wanted 12.4, advert-loaded 15.9
+[1214.5s] galaxy, all moves opening 4: Home on the screen after 14.8 s | python-reads-main 3.5, packages-loaded 5.2, main-starts 6.5, saved-data-read 6.8, home-sent 7.5, advert-wanted 12.1, advert-loaded 15.6
+[1236.0s] galaxy, all moves opening 5: Home on the screen after 15.0 s | python-reads-main 3.1, packages-loaded 4.5, main-starts 5.6, saved-data-read 6.0, home-sent 6.8, advert-wanted 11.6, advert-loaded 15.3
+[1253.9s] galaxy, all moves opening 6: Home on the screen after 11.4 s | python-reads-main 3.7, packages-loaded 5.1, main-starts 6.5, saved-data-read 6.6, home-sent 7.2, advert-wanted 11.7
+[1254.3s] galaxy, all moves: typical 14.8 s on the screen, 7.2 s sent | TOTAL PSS:   219587            TOTAL RSS:   384736      TOTAL SWAP (KB):        0
+[1292.5s] no dump: ERROR: could not get idle state.
+[1332.0s] no dump: ERROR: could not get idle state.
+[1333.5s] NOT FOUND: Money
+[1338.4s] galaxy, all moves: while scrolling []
+[1338.4s] finished

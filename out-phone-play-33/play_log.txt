@@ -1,0 +1,276 @@
+[   0.1s] ========== the phone
+[   1.4s] restarting adbd as root
+[ 126.8s] load 4.62 3.52 1.43 1/2823 6449
+[ 126.9s] Android 13 | size (1080, 2400, 2.625) | time 2026-12-26 01:19:44 | insets 
+[ 126.9s] ========== the app that is on Google Play now
+[ 128.0s] install naira-finance-hub.apk 86 MB Performing Streamed Install
+Success
+[ 128.1s] versionCode=21 minSdk=24 targetSdk=36     versionName=2.0.1     lastUpdateTime=2026-12-26 01:19:45
+[ 130.2s] oldplay_first Status: ok LaunchState: COLD TotalTime: 1985
+[ 140.5s] shot 01 oldplay_first_12s
+[ 141.2s] seed total 40
+drwxrwx--x 2 u0_a174 u0_a174  4096 2026-12-26 01:19 .
+drwx------ 9 u0_a174 u0_a174  4096 2026-12-26 01:19 ..
+-rw-rw---- 1 u0_a174 u0_a174 16640 2026-12-26 01:19 FlutterSharedPreferences.xml
+SELinux: Loaded file_contexts
+[ 143.6s] oldplay_home Status: ok LaunchState: COLD TotalTime: 2293
+[ 154.3s] shot 02 oldplay_home_12s
+[ 154.3s] ========== how long the app takes to open: oldplay
+[ 201.0s] oldplay opening 1: Home on the screen after None s | python-reads-main 1.8, packages-loaded 4.1, main-starts 4.3, saved-data-read 4.4, home-sent 4.5, advert-wanted 9.1, advert-loaded 10.8
+[ 247.4s] oldplay opening 2: Home on the screen after None s | python-reads-main 1.6, packages-loaded 4.1, main-starts 4.4, saved-data-read 4.5, home-sent 4.7, advert-wanted 9.2, advert-loaded 10.9
+[ 293.7s] oldplay opening 3: Home on the screen after None s | python-reads-main 1.5, packages-loaded 3.9, main-starts 4.1, saved-data-read 4.2, home-sent 4.3, advert-wanted 9.0, advert-loaded 10.6
+[ 340.5s] oldplay opening 4: Home on the screen after None s | python-reads-main 2.6, packages-loaded 4.5, main-starts 4.9, saved-data-read 4.9, home-sent 5.0, advert-wanted 9.9, advert-loaded 11.5
+[ 387.0s] oldplay opening 5: Home on the screen after None s | python-reads-main 1.8, packages-loaded 4.3, main-starts 4.7, saved-data-read 4.7, home-sent 5.0, advert-wanted 10.1, advert-loaded 11.9
+[ 433.4s] oldplay opening 6: Home on the screen after None s | python-reads-main 1.7, packages-loaded 4.3, main-starts 4.5, saved-data-read 4.7, home-sent 4.8, advert-wanted 9.6, advert-loaded 11.3
+[ 433.5s] oldplay: typical 40.0 s on the screen, 4.8 s sent | TOTAL PSS:   198203            TOTAL RSS:   356832       TOTAL SWAP PSS:       43
+[ 433.5s] ========== adverts: oldplay
+[ 448.1s] oldplay advert 1: home-sent 3.5, advert-wanted 7.9, advert-loaded 9.3
+[ 449.7s] shot 03 oldplay_advert
+[ 464.3s] oldplay advert 2: home-sent 3.9, advert-wanted 8.8, advert-loaded 10.2
+[ 481.0s] oldplay advert 3: home-sent 4.4, advert-wanted 9.2, advert-loaded 10.5
+[ 495.5s] oldplay advert 4: home-sent 3.4, advert-wanted 8.0, advert-loaded 8.9
+[ 495.5s] oldplay: 4 of 4 adverts came, waiting 1.3 1.4 1.3 0.9 s
+[ 495.5s] ========== the update, installed over it
+[ 497.2s] install naira-finance-hub.apk 86 MB Performing Streamed Install
+Success
+[ 497.3s] versionCode=21 minSdk=24 targetSdk=36     versionName=2.1.0     lastUpdateTime=2026-12-26 01:25:54
+[ 499.3s] play_home Status: ok LaunchState: COLD TotalTime: 1963
+[ 500.3s] shot 04 play_home_0.5s
+[ 500.7s] shot 05 play_home_1s
+[ 501.7s] shot 06 play_home_1.5s
+[ 502.9s] shot 07 play_home_2s
+[ 504.0s] shot 08 play_home_3s
+[ 504.6s] shot 09 play_home_4s
+[ 505.2s] shot 10 play_home_5s
+[ 506.0s] shot 11 play_home_6s
+[ 508.1s] shot 12 play_home_10s
+[ 512.4s] shot 13 play_home_14s
+[ 512.4s] records kept: True | 104 entries
+[ 513.4s] logcat play_first: 1062 lines, 1 with trouble
+[ 513.4s]     12-26 01:20:13.535 W/WindowManager(  447): Exception thrown during dispatchAppVisibility Window{c91c2e u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity EXITING}
+[ 515.5s] home: Good evening | Galaxy mode on or off | Tester | 🥰 | Settings | Left this month / 68% of the money used / Day 26 of 31 / To-do for December / 1 of 2 done / Total planned / ₦75,000 / Still to go / ₦30,000 / Savings goals | Personal | ₦92,310 | ₦10,380 a day is safe to spend / until 31 December, after your to-dos | ₦285,000 / in / ₦192,690 / out | Office Ajo is due in 2 days / Bola and Dayo have not paid | Send money to mum / Tomorrow, 9:00 AM | Your 2026 in one picture / See your year and share it on WhatsApp | + Add | Send money to mum / Tomorrow, 9:00 AM / ₦30,000 | Home | Money | Add income or expense | Ajo | Test Ad | Tools
+[ 523.9s] NOT FOUND: Got it
+[ 524.7s] shot 14 play_reminders
+[ 533.2s] NOT FOUND: OK
+[ 533.9s] shot 15 play_home
+[ 533.9s] ========== pages
+[ 536.7s] home: Good evening | Galaxy mode on or off | Tester | 🥰 | Settings | Left this month / 68% of the money used / Day 26 of 31 / To-do for December / 1 of 2 done / Total planned / ₦75,000 / Still to go / ₦30,000 / Savings goals | Personal | ₦92,310 | ₦10,380 a day is safe to spend / until 31 December, after your to-dos | ₦285,000 / in / ₦192,690 / out | Office Ajo is due in 2 days / Bola and Dayo have not paid | Send money to mum / Tomorrow, 9:00 AM | Your 2026 in one picture / See your year and share it on WhatsApp | + Add | Send money to mum / Tomorrow, 9:00 AM / ₦30,000 | Home | Money | Add income or expense | Ajo | Drive ASMR Cozy Rain ASMR OPEN | Drive ASMR | Drive ASMR | OPEN | Test Ad | Tools
+[ 539.5s] tap 'Money' (353, 2084)
+[ 541.8s] shot 16 play_money
+[ 544.6s] tap 'Ajo' (727, 2084)
+[ 546.9s] shot 17 play_ajo
+[ 549.6s] tap 'Tools' (953, 2084)
+[ 552.0s] shot 18 play_tools
+[ 554.7s] tools: Naira Finance Hub | Tools | Salary and PAYE / Your take-home pay after tax, pension and NHF | Housing upfront / Your housing money for the year, at once | Debts / Who owes you, and who you owe | My 2026 / Your year in one picture, ready to share | Search / Find any entry, in any month | Export to Excel / Your entries as a file, with totals | Office and PDF files / Read and change PDF, Word and Excel | Repeating entries / Rent, salary and bills, added by themselves | Backup & restore / Keep your records safe | Settings / Galaxy mode, app lock, your name | Update app / You have version 2.1.0. Look for a newer one | Home | Money | Add income or expense | Ajo | Drive ASMR Cozy Rain ASMR OPEN | Drive ASMR | Drive ASMR | OPEN | Test Ad | Tools
+[ 557.5s] tap 'Settings' (540, 1879)
+[ 559.8s] shot 19 play_settings
+[ 562.1s] shot 20 play_settings2
+[ 565.0s] settings: Naira Finance Hub | Back | Settings | Galaxy mode / The dark, starry look / Motion effects / Moving stars and logo. Turn it off if the phone feels slow / Vibrate on tap / Hide amounts / On Home, until you tap the eye / Naira Finance Hub 2.1.0 | App lock / Off. Set a PIN to protect the app | Backup & restore / Keep your records safe | Reminders / On. They ring even when the app is closed | Try a reminder / Rings in a minute or two, with the app closed | How to use the app / A short tour | Share the app / Send the Google Play link to a friend | Rate the app / It takes a minute and helps a lot | Privacy policy | Home | Money | Add income or expense | Ajo | Drive ASMR Cozy Rain ASMR OPEN | Drive ASMR | Drive ASMR | OPEN | Test Ad | Tools
+[ 565.0s] ========== back button: Settings, Tools, Home, out
+[ 567.0s] shot 21 play_back1
+[ 569.0s] shot 22 play_back2
+[ 571.8s] shot 23 play_back3_out
+[ 571.8s] on the screen after Back on Home: com.google.android.apps.nexuslauncher | process before 12539 after 12539
+[ 572.8s] play_again Status: ok LaunchState: HOT TotalTime: 948
+[ 574.7s] shot 24 play_again_1s
+[ 575.6s] shot 25 play_again_3s
+[ 580.6s] shot 26 play_again_8s
+[ 580.6s] ========== the add window and the keyboard
+[ 582.7s] tap 'Money' (353, 2084)
+[ 586.9s] tap 'Add income or expense' (540, 2084)
+[ 588.9s] shot 27 play_add
+[ 591.6s] add: Scrim | Expense | Income | Home Lunch  ₦1,500 | ₦0 | Food | Transport | Entertainment | Airtime/Data | Today | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | . | 0 | Save expense
+[ 594.4s] tap '2' (540, 1656)
+[ 597.8s] tap '5' (540, 1797)
+[ 601.3s] tap '0' (540, 2081)
+[ 604.8s] tap '0' (540, 2081)
+[ 606.0s] shot 28 play_add_2500
+[ 614.7s] shot 29 play_keyboard
+[ 617.0s] shot 30 play_keyboard_closed
+[ 619.9s] tap 'Save expense' (540, 2234)
+[ 623.1s] shot 31 play_saved
+[ 623.1s] ========== swiped away in the list of open apps, then opened again
+[ 627.1s] shot 32 play_recents
+[ 630.2s] process before 12539 after the swipe gone
+[ 631.0s] shot 33 play_swiped
+[ 632.9s] play_after_swipe Status: ok LaunchState: COLD TotalTime: 1726
+[ 634.2s] shot 34 play_after_swipe_0.5s
+[ 635.2s] shot 35 play_after_swipe_1s
+[ 636.0s] shot 36 play_after_swipe_1.5s
+[ 636.5s] shot 37 play_after_swipe_2s
+[ 637.1s] shot 38 play_after_swipe_3s
+[ 637.9s] shot 39 play_after_swipe_4s
+[ 638.8s] shot 40 play_after_swipe_6s
+[ 640.8s] shot 41 play_after_swipe_9s
+[ 640.9s] logcat play_pages: 261 lines, 0 with trouble
+[ 640.9s] ========== how long the app takes to open: play
+[ 654.7s] play opening 1: Home on the screen after 7.5 s | python-reads-main 2.8, packages-loaded 4.9, main-starts 5.1, saved-data-read 5.2, home-sent 5.4
+[ 667.9s] play opening 2: Home on the screen after 6.9 s | python-reads-main 1.5, packages-loaded 3.4, main-starts 3.7, saved-data-read 3.8, home-sent 4.1
+[ 681.5s] play opening 3: Home on the screen after 7.3 s | python-reads-main 2.0, packages-loaded 4.3, main-starts 4.5, saved-data-read 4.6, home-sent 4.6
+[ 695.0s] play opening 4: Home on the screen after 7.3 s | python-reads-main 1.7, packages-loaded 4.2, main-starts 4.3, saved-data-read 4.4, home-sent 4.6
+[ 707.4s] play opening 5: Home on the screen after 6.3 s | python-reads-main 1.6, packages-loaded 3.7, main-starts 3.9, saved-data-read 3.9, home-sent 4.3
+[ 719.9s] play opening 6: Home on the screen after 6.2 s | python-reads-main 1.7, packages-loaded 3.9, main-starts 4.2, saved-data-read 4.2, home-sent 4.4
+[ 719.9s] play: typical 7.3 s on the screen, 4.6 s sent | TOTAL PSS:   147353            TOTAL RSS:   258104       TOTAL SWAP PSS:      175
+[ 719.9s] ========== adverts: play
+[ 734.4s] play advert 1: home-sent 3.8, advert-wanted 8.4, advert-loaded 9.8
+[ 736.8s] shot 43 play_advert
+[ 751.6s] play advert 2: home-sent 3.4, advert-wanted 7.9, advert-loaded 9.3
+[ 766.1s] play advert 3: home-sent 3.5, advert-wanted 8.0, advert-loaded 9.8
+[ 780.6s] play advert 4: home-sent 3.5, advert-wanted 7.9, advert-loaded 9.3
+[ 780.6s] play: 4 of 4 adverts came, waiting 1.4 1.3 1.9 1.4 s
+[ 780.6s] ========== Android builds the screen anew: play
+[ 780.7s] play_rebuild_before Status: ok LaunchState: UNKNOWN (0) TotalTime: 0
+[ 790.4s] shot 44 play_rebuild_before_9s
+[ 792.9s] shot 45 play_rebuilt_2s
+[ 796.3s] shot 46 play_rebuilt_5s
+[ 799.7s] shot 47 play_rebuilt_8s
+[ 805.3s] shot 48 play_rebuilt_14s
+[ 805.3s] process before 15838 after 15838 | on the screen: com.linton.naira_finance_hub
+[ 807.4s] tap 'Money' (353, 2084)
+[ 809.7s] shot 49 play_rebuilt_money
+[ 817.2s] play_rebuilt_behind Status: ok LaunchState: RELAUNCH TotalTime: 1384
+[ 819.5s] shot 50 play_rebuilt_behind_3s
+[ 822.9s] shot 51 play_rebuilt_behind_6s
+[ 826.5s] shot 52 play_rebuilt_behind_10s
+[ 826.6s] process 15838 | on the screen: com.linton.naira_finance_hub
+[ 826.6s] 1 entry in the list of open apps
+[ 826.7s] logcat play_rebuilt: 698 lines, 0 with trouble
+[ 827.6s] install naira-finance-hub.apk 79 MB Performing Streamed Install
+Success
+[ 827.8s] versionCode=57 minSdk=24 targetSdk=36     versionName=2.1.0     lastUpdateTime=2026-12-26 01:31:25
+[ 829.8s] new_other Status: ok LaunchState: COLD TotalTime: 1910
+[ 837.1s] shot 53 new_other_9s
+[ 837.3s] seed total 40
+drwxrwx--x 2 u0_a175 u0_a175  4096 2026-12-26 01:31 .
+drwx------ 9 u0_a175 u0_a175  4096 2026-12-26 01:31 ..
+-rw-rw---- 1 u0_a175 u0_a175 16761 2026-12-26 01:31 FlutterSharedPreferences.xml
+SELinux: Loaded file_contexts
+[ 837.3s] ========== how long the app takes to open: new
+[ 850.5s] new opening 1: Home on the screen after 7.0 s | python-reads-main 3.1, packages-loaded 4.0, main-starts 5.1, saved-data-read 5.3, home-sent 5.6
+[ 864.0s] new opening 2: Home on the screen after 7.3 s | python-reads-main 3.2, packages-loaded 3.9, main-starts 4.7, saved-data-read 4.7, home-sent 5.1
+[ 877.2s] new opening 3: Home on the screen after 7.0 s | python-reads-main 3.0, packages-loaded 3.7, main-starts 4.3, saved-data-read 4.4, home-sent 4.8
+[ 890.3s] new opening 4: Home on the screen after 6.7 s | python-reads-main 3.0, packages-loaded 3.6, main-starts 4.1, saved-data-read 4.3, home-sent 4.7
+[ 904.0s] new opening 5: Home on the screen after 7.5 s | python-reads-main 3.3, packages-loaded 4.1, main-starts 4.9, saved-data-read 5.2, home-sent 5.5
+[ 916.4s] new opening 6: Home on the screen after 6.1 s | python-reads-main 2.7, packages-loaded 3.6, main-starts 4.2, saved-data-read 4.5, home-sent 5.0
+[ 916.5s] new: typical 7.0 s on the screen, 5.1 s sent | TOTAL PSS:   163294            TOTAL RSS:   282408       TOTAL SWAP PSS:      149
+[ 920.4s] shot 55 new_icons
+[ 921.4s] ========== a small phone
+[ 926.2s] small Status: ok LaunchState: HOT TotalTime: 462
+[ 935.1s] shot 56 small_9s
+[ 937.1s] tap 'Money' (230, 1039)
+[ 939.0s] shot 57 small_money
+[ 941.8s] tap 'Add income or expense' (360, 1039)
+[ 943.5s] shot 58 small_add
+[ 950.7s] shot 59 small_keyboard
+[ 952.5s] shot 60 small_keyboard_closed
+[ 954.5s] tap 'Save expense' (360, 1158)
+[ 957.2s] shot 61 small_saved
+[ 960.7s] ========== sharing a picture
+[ 961.6s] seed total 88
+drwxrwx--x  2 u0_a174 u0_a174  4096 2026-12-26 01:31 .
+drwx------ 13 u0_a174 u0_a174  4096 2026-12-26 01:20 ..
+-rw-rw----  1 u0_a174 u0_a174   369 2026-12-26 01:20 AwOriginVisitLoggerPrefs.xml
+-rw-rw----  1 u0_a174 u0_a174 16761 2026-12-26 01:33 FlutterSharedPreferences.xml
+-rw-rw----  1 u0_a174 u0_a174   127 2026-12-26 01:20 WebViewChromiumPrefs.xml
+-rw-rw----  1 u0_a174 u0_a174  1034 2026-12-26 01:31 admob.xml
+-rw-rw----  1 u0_a174 u0_a174   938 2026-12-26 01:20 nfh_reminders.xml
+-rw-rw----  1 u0_a174 u0_a174   346 2026-12-26 01:20 paid_storage_sp.xml
+-rw-rw----  1 u0_a174 u0_a174   295 2026-12-26 01:20 pcvmspf.xml
+SELinux: Loaded file_contexts
+[ 963.6s] share_open Status: ok LaunchState: COLD TotalTime: 1938
+[ 968.3s] shot 62 share_open_6s
+[ 970.5s] tap 'Tools' (953, 2084)
+[ 974.6s] tap 'My 2026' (540, 876)
+[ 978.2s] shot 63 year
+[ 982.4s] tap 'Share the picture' (540, 1214)
+[ 985.8s] shot 64 year_share
+[ 988.5s] tap 'Share' (761, 1961)
+[ 993.9s] shot 65 year_sheet
+[ 995.9s] sheet: Nearby | Edit | No recommended people to share with | Print | Drive | Maps | Add to Maps | Messages | Apps list
+[1001.6s] tap 'Tools' (230, 158)
+[1005.8s] tap 'Export to Excel' (540, 1181)
+[1011.3s] shot 66 excel
+[1014.0s] excel: Export to Excel | The file has every entry, plus totals by month and by category. | December 2026 | All of 2026 | Everything | Close
+[1015.0s] ========== press and hold the version in Settings
+[1015.1s] version_open Status: ok LaunchState: UNKNOWN (0) TotalTime: 0
+[1029.8s] shot 67 version_open_14s
+[1032.8s] tap 'Tools' (230, 158)
+[1038.3s] tap 'Settings' (540, 1670)
+[1047.4s] privacy row ((540, 1759), (76, 1694, 1004, 1825))
+[1048.2s] shot 68 version_line
+[1056.4s] shot 69 version_held
+[1059.1s] version: Naira Finance Hub | Back | Settings | Galaxy mode / The dark, starry look / Motion effects / Moving stars and logo. Turn it off if the phone feels slow / Vibrate on tap / Hide amounts / On Home, until you tap the eye / Naira Finance Hub 2.1.0 | App lock / Off. Set a PIN to protect the app | Backup & restore / Keep your records safe | Reminders / On. They ring even when the app is closed | Try a reminder / Rings in a minute or two, with the app closed | How to use the app / A short tour | Share the app / Send the Google Play link to a friend | Rate the app / It takes a minute and helps a lot | Privacy policy | Home | Money | Add income or expense | Ajo | watch%3Fv%3DWNDxs6oEKsY%26gad_source%3D5%26gad_campaignid%3D24499803017 | Drive ASMR | Drive ASMR | Cozy Rain ASMR | Cozy Rain ASMR | Open | Open | Test Ad | Tools
+[1059.1s] told: []
+[1059.1s] ========== a live Ajo draw: play
+[1059.6s] seed total 84
+drwxrwx--x  2 u0_a174 u0_a174  4096 2026-12-26 01:34 .
+drwx------ 13 u0_a174 u0_a174  4096 2026-12-26 01:20 ..
+-rw-rw----  1 u0_a174 u0_a174   369 2026-12-26 01:20 AwOriginVisitLoggerPrefs.xml
+-rw-rw----  1 u0_a174 u0_a174 16367 2026-12-26 01:35 FlutterSharedPreferences.xml
+-rw-rw----  1 u0_a174 u0_a174   127 2026-12-26 01:20 WebViewChromiumPrefs.xml
+-rw-rw----  1 u0_a174 u0_a174  1034 2026-12-26 01:34 admob.xml
+-rw-rw----  1 u0_a174 u0_a174   938 2026-12-26 01:20 nfh_reminders.xml
+-rw-rw----  1 u0_a174 u0_a174   346 2026-12-26 01:20 paid_storage_sp.xml
+-rw-rw----  1 u0_a174 u0_a174   295 2026-12-26 01:20 pcvmspf.xml
+SELinux: Loaded file_contexts
+[1061.3s] play_draw_open Status: ok LaunchState: COLD TotalTime: 1644
+[1068.4s] shot 70 play_draw_open_8s
+[1068.4s] players at Home: 0, playing 0 []
+[1073.0s] tap 'Ajo' (727, 2084)
+[1078.7s] tap 'Draw the order live' (540, 1515)
+[1081.3s] shot 71 play_draw_review
+[1084.0s] tap 'Looks good, continue' (702, 1656)
+[1088.2s] tap "I'm ready, start the draw" (681, 1375)
+[1091.2s] players during the draw: 9, playing 0 ['AudioPlaybackConfiguration piid:143 deviceId:0 type:android.media.MediaPlayer u/pid:10174/19148 state:idle attr:AudioAttributes: usage=USAGE_MEDIA con', 'AudioPlaybackConfiguration piid:151 deviceId:0 type:android.media.MediaPlayer u/pid:10174/19148 state:idle attr:AudioAttributes: usage=USAGE_MEDIA con']
+[1093.7s] shot 72 play_draw_now
+[1148.4s] no dump: ERROR: could not get idle state.
+[1173.4s] shot 73 play_draw_end
+[1173.4s] players at the end: 9, playing 0 ['AudioPlaybackConfiguration piid:143 deviceId:0 type:android.media.MediaPlayer u/pid:10174/19148 state:paused attr:AudioAttributes: usage=USAGE_MEDIA c', 'AudioPlaybackConfiguration piid:151 deviceId:0 type:android.media.MediaPlayer u/pid:10174/19148 state:paused attr:AudioAttributes: usage=USAGE_MEDIA c']
+[1175.4s] tap 'Done' (801, 1800)
+[1178.8s] shot 74 play_draw_done
+[1180.9s] after the draw: Street Ajo / Ajo | Group options | Round 1 of 4 / 26 Dec 2026 / Dayo collects / ₦20,000 / 0 of 3 have paid / ₦5,000 in so far / Due today / Sat 26 Dec 2026 / Who comes next / Tap a planet / Yet to pay (3) / Tap a name when the money comes in. A payment in Money with the same name and amount ticks it for you. / Send this group to your members. They tap the file in WhatsApp and follow it in their own app. / Already collected (0) / No one has collected yet. | Ada / 2 Jan | Chidi / 9 Jan | Bola / 16 Jan | All have paid | Ada / Collects 2 Jan | Chidi / Collects 9 Jan | Bola / Collects 16 Jan | Remind them on WhatsApp | Home | Money | Add income or expense | Ajo | Drive ASMR Cozy Rain ASMR OPEN | Drive ASMR | Drive ASMR | OPEN | Test Ad | Tools
+[1181.0s] logcat play_draw: 855 lines, 0 with trouble
+[1181.0s] ========== a to-do reminder while the app is in the background
+[1181.6s] seed total 88
+drwxrwx--x  2 u0_a174 u0_a174  4096 2026-12-26 01:36 .
+drwx------ 13 u0_a174 u0_a174  4096 2026-12-26 01:20 ..
+-rw-rw----  1 u0_a174 u0_a174   369 2026-12-26 01:20 AwOriginVisitLoggerPrefs.xml
+-rw-rw----  1 u0_a174 u0_a174 16927 2026-12-26 01:37 FlutterSharedPreferences.xml
+-rw-rw----  1 u0_a174 u0_a174   127 2026-12-26 01:20 WebViewChromiumPrefs.xml
+-rw-rw----  1 u0_a174 u0_a174  1034 2026-12-26 01:34 admob.xml
+-rw-rw----  1 u0_a174 u0_a174   940 2026-12-26 01:36 nfh_reminders.xml
+-rw-rw----  1 u0_a174 u0_a174   346 2026-12-26 01:20 paid_storage_sp.xml
+-rw-rw----  1 u0_a174 u0_a174   295 2026-12-26 01:20 pcvmspf.xml
+SELinux: Loaded file_contexts
+[1183.3s] prem_open Status: ok LaunchState: COLD TotalTime: 1521
+[1188.4s] shot 75 prem_open_6s
+[1190.5s] on the screen: com.google.android.apps.nexuslauncher | process 19950
+[1463.2s] RANG at 2026-12-26 01:42:01
+[1465.5s] shot 76 prem_shade
+[1467.5s] shade: On Internet,AndroidWifi | Internet | On Bluetooth. | Bluetooth | Flashlight | Off Do Not Disturb. | Do Not Disturb | To-do reminder | • | now | Alerted | DSTV subscription (₦12,500) | Expand | Android System | Expand | 2 | Configure physical keyboard | Tap to select language and layout | Serial console enabled | Performance is impacted. To disable, check bootloader. | Manage Manage | Clear all Clear all notifications. | 12:42 12:42 AM | Sat, Dec 26 | Wifi signal full. | Phone signal full. | Battery charging, 100 percent. | 100%
+[1467.6s] logcat play_end: 75 lines, 0 with trouble
+[1467.6s] ========== a new user
+[1470.1s] first Status: ok LaunchState: COLD TotalTime: 1701
+[1471.1s] shot 77 first_0.5s
+[1471.6s] shot 78 first_1s
+[1472.2s] shot 79 first_2s
+[1473.2s] shot 80 first_3s
+[1474.2s] shot 81 first_4s
+[1474.9s] shot 82 first_5s
+[1475.4s] shot 83 first_6s
+[1476.4s] shot 84 first_8s
+[1480.4s] shot 85 first_12s
+[1482.4s] first: Welcome to | Naira Finance Hub | Terms and conditions | Purpose | This application is provided as a general tool to keep track of your money and your savings groups, and to help staff of any organization in Nigeria estimate their housing upfront payments and salary breakdowns, based on figures you enter yourself. | Accuracy | The salary and housing tools are for Nigeria only. Their calculations, including PAYE tax estimates, are based on the Nigeria Tax Act 2025 as understood at the time of writing and are for guidance only. Verify against your organization's official payroll policy and current tax law. Official sources: Nigeria Revenue Service (www.nrs.gov.ng) for PAYE and the Nigeria Tax Act 2025; National Pension Commission (www.pencom.gov.ng) for pension; Federal Mortgage Bank of Nigeria (www.fmbn.gov.ng) for the National Housing Fund. | Not a government app | Naira Finance Hub is an independent app. It is not affiliated with, endorsed by, or representing the Nigerian government or any government agency. | Disclaimer | The developer is not responsible for any financial or tax decisions made based on these calculations. Please consult your HR department or a tax professional for official confirmation. | Scroll down to read all of it | I agree | I don't agree
+[1486.4s] tap 'I agree' (540, 2056)
+[1490.4s] tap 'Continue with' (540, 2067)
+[1493.2s] shot 86 first_tour
+[1495.2s] tap 'Next' (540, 2046)
+[1497.0s] shot 87 first_tour2
+[1499.0s] tap 'Skip' (933, 2222)
+[1505.0s] shot 88 first_home
+[1507.6s] first home: Welcome! | What should the app call you? | Not now | Save
+[1509.6s] shot 89 first_name
+[1512.7s] tap 'Save' (808, 1009)
+[1517.7s] shot 90 first_named
+[1517.8s] logcat first: 165 lines, 0 with trouble
+[1517.9s] finished

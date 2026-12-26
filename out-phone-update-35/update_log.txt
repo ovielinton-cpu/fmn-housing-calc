@@ -1,0 +1,488 @@
+[   0.0s] ========== the phone
+[   1.3s] 
+[ 126.8s] load 6.38 5.14 2.11 1/2398 4262
+[ 126.8s] Android 15 | size (1080, 2400, 2.625) | time 2026-12-26 01:19:04 | insets InsetsSource id=b8f60000 type=statusBars frame=[0,0][1080,128] visible=true flags= sideHint=TOP boundingRects=null
+        InsetsSource id=37860001 type=navigationBars frame=[0,2337][1080,2400] visible=true flags=SUPPRESS_SCRIM|ANIMATE_RESIZING sideHint=BOTTOM boundingRects=null
+        InsetsSource
+[ 126.8s] ========== the app you have now (Flet 0.83)
+[ 127.8s] install naira-finance-hub.apk 79 MB Performing Streamed Install
+Success
+[ 127.9s] versionCode=57 minSdk=24 targetSdk=36     versionName=2.0.1     lastUpdateTime=2026-12-26 01:19:05
+[ 130.4s] old_first Status: ok LaunchState: WARM TotalTime: 2303
+[ 134.4s] shot 01 old_first_5s
+[ 140.3s] shot 02 old_first_12s
+[ 141.0s] seed total 40
+drwxrwx--x 2 u0_a209 u0_a209  4096 2026-12-26 01:19 .
+drwx------ 9 u0_a209 u0_a209  4096 2026-12-26 01:19 ..
+-rw-rw---- 1 u0_a209 u0_a209 16640 2026-12-26 01:19 FlutterSharedPreferences.xml
+SELinux: Loaded file context from:
+		/system/etc/selinux/plat_file_contexts
+		/system_ext/etc/selinux/system_ext_file_contexts
+		/vendor/etc/selinux/vendor_file_contexts
+[ 143.4s] old_home Status: ok LaunchState: WARM TotalTime: 2327
+[ 145.9s] shot 03 old_home_4s
+[ 150.5s] shot 04 old_home_9s
+[ 156.4s] shot 05 old_home_15s
+[ 158.4s] old home: The app has a new look | The menu is now at the bottom | Home, Money, Ajo and Tools | Tap + to add income or an expense | From any page | Look in Tools | Salary, Housing upfront, Backup and Settings are there | A new live draw for your Ajo | Planets, music and a crown. Send the group to WhatsApp and members follow it in their own app. Money from a member ticks the name by itself | New for you | Safe to spend, debts that mark themselves paid, PDF and Office files, search, your year in one picture, weekly Ajo and WhatsApp reminders. Tap your balance to make it move | Reminders ring with the app closed | Try one in Settings. You can open the app with your fingerprint too | All your records are still here. | Got it
+[ 159.1s] logcat old: 306 lines, 1 with trouble
+[ 159.1s]     12-26 01:19:19.733 W/WindowManager(  562): Exception thrown during dispatchAppVisibility Window{c433619 u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity EXITING}
+[ 159.3s] ========== how long the app takes to open: old
+[ 205.9s] old opening 1: Home on the screen after None s | python-reads-main 3.2, packages-loaded 4.2, main-starts 5.3, saved-data-read 5.4, home-sent 5.5, advert-wanted 9.9, advert-loaded 11.4
+[ 252.2s] old opening 2: Home on the screen after None s | python-reads-main 2.9, packages-loaded 3.9, main-starts 5.2, saved-data-read 5.4, home-sent 5.6, advert-wanted 9.9, advert-loaded 11.3
+[ 298.9s] old opening 3: Home on the screen after None s | python-reads-main 3.1, packages-loaded 4.3, main-starts 5.2, saved-data-read 5.5, home-sent 5.7, advert-wanted 10.1, advert-loaded 11.4
+[ 345.3s] old opening 4: Home on the screen after None s | python-reads-main 1.9, packages-loaded 2.9, main-starts 4.1, saved-data-read 4.4, home-sent 4.9, advert-wanted 9.3, advert-loaded 10.8
+[ 391.8s] old opening 5: Home on the screen after None s | python-reads-main 3.9, packages-loaded 5.5, main-starts 6.9, saved-data-read 7.1, home-sent 7.7, advert-wanted 12.1, advert-loaded 13.5
+[ 438.2s] old opening 6: Home on the screen after None s | python-reads-main 1.9, packages-loaded 3.4, main-starts 4.6, saved-data-read 5.1, home-sent 5.4, advert-wanted 9.7, advert-loaded 11.1
+[ 438.3s] old: typical 40.0 s on the screen, 5.6 s sent | TOTAL PSS:   216033            TOTAL RSS:   395600      TOTAL SWAP (KB):        0
+[ 438.3s] ========== adverts: old
+[ 452.7s] old advert 1: home-sent 4.4, advert-wanted 8.8, advert-loaded 10.0
+[ 454.5s] shot 06 old_advert
+[ 469.1s] old advert 2: home-sent 4.2, advert-wanted 8.5, advert-loaded 9.8
+[ 485.7s] old advert 3: home-sent 4.5, advert-wanted 8.9, advert-loaded 10.4
+[ 500.4s] old advert 4: home-sent 4.3, advert-wanted 8.7, advert-loaded 9.9
+[ 500.4s] old: 4 of 4 adverts came, waiting 1.2 1.3 1.6 1.2 s
+[ 500.5s] space used: 38368	/data/data/com.linton.naira_finance_hub.personal/files | 8608	/data/data/com.linton.naira_finance_hub.personal/files/flet/app | 2192	/data/data/com.linton.naira_finance_hub.personal/files/flet/extract | 16900	/data/data/com.linton.naira_finance_hub.personal/files/flet/sitepackages.zip | 10596	/data/data/com.linton.naira_finance_hub.personal/files/flet/stdlib.zip | 8	/data/data/com.linton.naira_finance_hub.personal/app_flutter
+[ 500.5s] ========== the new one, installed over it
+[ 502.6s] install naira-finance-hub.apk 79 MB Performing Streamed Install
+Success
+[ 502.7s] versionCode=57 minSdk=24 targetSdk=36     versionName=2.1.0     lastUpdateTime=2026-12-26 01:25:20
+[ 502.8s] listener still allowed: oid.as/com.google.android.apps.miphone.aiai.common.notification.service.AiAiNotificationListenerService:com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.NotificationCaptureService:com.google.android.apps.nexuslauncher/com.android.launcher3.notification.NotificationListener
+[ 504.9s] new_first Status: ok LaunchState: WARM TotalTime: 2081
+[ 506.6s] shot 07 new_first_0.5s
+[ 508.0s] shot 08 new_first_1s
+[ 509.0s] shot 09 new_first_1.5s
+[ 509.5s] shot 10 new_first_2s
+[ 510.0s] shot 11 new_first_3s
+[ 510.5s] shot 12 new_first_4s
+[ 511.3s] shot 13 new_first_5s
+[ 512.2s] shot 14 new_first_6s
+[ 513.1s] shot 15 new_first_9s
+[ 517.8s] shot 16 new_first_14s
+[ 518.0s] logcat new_first: 1277 lines, 1 with trouble
+[ 518.0s]     12-26 01:25:19.752 W/WindowManager(  562): Exception thrown during dispatchAppVisibility Window{24fa8eb u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity EXITING}
+[ 518.1s] records kept: True | 104 entries
+[ 520.1s] first screen: Good evening | Galaxy mode on or off | Tester | 🥰 | Settings | Left this month / 68% of the money used / Day 26 of 31 / To-do for December / 1 of 2 done / Total planned / ₦75,000 / Still to go / ₦30,000 / Savings goals | Personal | ₦92,310 | ₦10,380 a day is safe to spend / until 31 December, after your to-dos | ₦285,000 / in / ₦192,690 / out | Office Ajo is due in 2 days / Bola and Dayo have not paid | Send money to mum / Tomorrow, 9:00 AM | Your 2026 in one picture / See your year and share it on WhatsApp | + Add | Send money to mum / Tomorrow, 9:00 AM / ₦30,000 | Home | Money | Add income or expense | Ajo | Test Ad | Tools
+[ 527.2s] NOT FOUND: Got it
+[ 528.0s] shot 17 new_reminders
+[ 530.0s] reminders: Good evening | Galaxy mode on or off | Tester | 🥰 | Settings | Left this month / 68% of the money used / Day 26 of 31 / To-do for December / 1 of 2 done / Total planned / ₦75,000 / Still to go / ₦30,000 / Savings goals | Personal | ₦92,310 | ₦10,380 a day is safe to spend / until 31 December, after your to-dos | ₦285,000 / in / ₦192,690 / out | Office Ajo is due in 2 days / Bola and Dayo have not paid | Send money to mum / Tomorrow, 9:00 AM | Your 2026 in one picture / See your year and share it on WhatsApp | + Add | Send money to mum / Tomorrow, 9:00 AM / ₦30,000 | Home | Money | Add income or expense | Ajo | %3Fgclid%3DEAIaIQobChMI5_mz1OfvmAMV0BtoCB1cTzcYEAEYASAAEgLoYfD_BwE | Test Ad | Tools
+[ 537.2s] NOT FOUND: OK
+[ 538.0s] shot 18 new_home
+[ 538.0s] asked the phone for: {"todo:d2": "2026-12-27T09:00", "ajo:1790000000001:3:0": "2026-12-28T09:00", "ajo:1790000000001:4:3": "2027-01-25T09:00", "ajo:1790000000001:4:0": "2027-01-28T09:00"}
+[ 538.0s] alarms:
+RTC_WAKEUP #42: Alarm{2ac16b type 0 origWhen 1798358400000 whenElapsed 114218620 com.linton.naira_finance_hub.personal}
+      tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver
+      type=RTC_WAKEUP origWhen=2026-12-27 09:00:00.000 window=+1h0m0s0ms repeatInterval=0 count=0 flags=0x20
+    RTC #43: Alarm{c887c86 type 1 origWhen 1798369200000 whenElapsed 125018620 com.google.android.apps.wellbeing}
+      type=RTC origWhen=2026-12-27 12:00:00.000 window=+1h0m0s0ms repeatInterval=0 count=0 flags=0x0
+    RTC_WAKEUP #45: Alarm{a59c4e0 type 0 origWhen 1798444800000 whenElapsed 200618620 com.linton.naira_finance_hub.personal}
+      tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver
+      type=RTC_WAKEUP origWhen=2026-12-28 09:00:00.000 window=+1h0m0s0ms repeatInterval=0 count=0 flags=0x20
+    RTC_WAKEUP #46: Alarm{670da3f type 0 origWhen 1800864000000 whenElapsed 2619818620 com.linton.naira_finance_hub.personal}
+      tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver
+      type=RTC_WAKEUP origWhen=2027-01-25 09:00:00.000 window=+1h0m0s0ms repeatInterval=0 count=0 flags=0x20
+    RTC_WAKEUP #47: Alarm{5d7ba6a type 0 origWhen 1801123200000 whenElapsed 2879018620 com.linton.naira_finance_hub.personal}
+      tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver
+      type=RTC_WAKEUP origWhen=2027-01-28 09:00:00.000 window=+1h0m0s0ms repeatInterval=0 count=0 flags=0x20
+    ELAPSED_WAKEUP #48: Alarm{b32ccd1 type 2 origWhen 315360034163 whenElapsed 315360034163 com.google.android.gms}
+      type=ELAPSED_WAKEUP origWhen=+3649d23h50m59s446ms window=+1h0m0s0ms repeatInterval=0 count=0 flags=0x0
+          type=RTC_WAKEUP tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver 
+          type=RTC_WAKEUP tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver 
+          type=RTC_WAKEUP tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver 
+          type=RTC_WAKEUP tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver 
+          type=RTC_WAKEUP t
+[ 538.0s] ========== pages
+[ 540.1s] home: Good evening | Galaxy mode on or off | Tester | 🥰 | Settings | Left this month / 68% of the money used / Day 26 of 31 / To-do for December / 1 of 2 done / Total planned / ₦75,000 / Still to go / ₦30,000 / Savings goals | Personal | ₦92,310 | ₦10,380 a day is safe to spend / until 31 December, after your to-dos | ₦285,000 / in / ₦192,690 / out | Office Ajo is due in 2 days / Bola and Dayo have not paid | Send money to mum / Tomorrow, 9:00 AM | Your 2026 in one picture / See your year and share it on WhatsApp | + Add | Send money to mum / Tomorrow, 9:00 AM / ₦30,000 | Home | Money | Add income or expense | Ajo | %3Fgclid%3DEAIaIQobChMI5_mz1OfvmAMV0BtoCB1cTzcYEAEYASAAEgLoYfD_BwE | Test Ad | Tools
+[ 542.1s] tap 'Money' (353, 2084)
+[ 544.5s] shot 19 new_money
+[ 546.5s] tap 'Ajo' (727, 2084)
+[ 548.9s] shot 20 new_ajo
+[ 550.9s] tap 'Tools' (953, 2084)
+[ 553.2s] shot 21 new_tools
+[ 555.3s] tools: Naira Finance Hub | Tools | Salary and PAYE / Your take-home pay after tax, pension and NHF | Housing upfront / Your housing money for the year, at once | Debts / Who owes you, and who you owe | My 2026 / Your year in one picture, ready to share | Search / Find any entry, in any month | Export to Excel / Your entries as a file, with totals | Office and PDF files / Read and change PDF, Word and Excel | Repeating entries / Rent, salary and bills, added by themselves | Bank alerts / Read from your SMS and notifications | Backup & restore / Keep your records safe | Home | Money | Add income or expense | Ajo | %3Fgclid%3DEAIaIQobChMI5_mz1OfvmAMV0BtoCB1cTzcYEAEYASAAEgLoYfD_BwE | Test Ad | Tools
+[ 562.4s] NOT FOUND: Settings
+[ 563.2s] shot 22 new_settings
+[ 565.8s] shot 23 new_settings2
+[ 567.8s] settings: Naira Finance Hub | Tools | Debts / Who owes you, and who you owe | My 2026 / Your year in one picture, ready to share | Search / Find any entry, in any month | Export to Excel / Your entries as a file, with totals | Office and PDF files / Read and change PDF, Word and Excel | Repeating entries / Rent, salary and bills, added by themselves | Bank alerts / Read from your SMS and notifications | Backup & restore / Keep your records safe | Settings / Galaxy mode, app lock, your name | Update app / You have Build 52. See your newest builds | Home | Money | Add income or expense | Ajo | %3Fgclid%3DEAIaIQobChMI5_mz1OfvmAMV0BtoCB1cTzcYEAEYASAAEgLoYfD_BwE | Test Ad | Tools
+[ 567.8s] ========== back button: Settings, Tools, Home, out
+[ 569.8s] shot 24 new_back1
+[ 571.9s] shot 25 new_back2
+[ 574.8s] shot 26 new_back3_out
+[ 574.8s] on the screen after Back on Home: com.google.android.apps.nexuslauncher | process before 9519 after 9519
+[ 575.9s] new_again Status: ok LaunchState: HOT TotalTime: 975
+[ 578.1s] shot 27 new_again_1s
+[ 578.9s] shot 28 new_again_3s
+[ 583.6s] shot 29 new_again_8s
+[ 583.6s] ========== the add window and the keyboard
+[ 585.8s] tap 'Money' (353, 2084)
+[ 589.9s] tap 'Add income or expense' (540, 2084)
+[ 591.8s] shot 30 new_add
+[ 594.0s] add: Scrim | Expense | Income | Home Lunch  ₦1,500 | ₦0 | Food | Transport | Entertainment | Airtime/Data | Today | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | . | 0 | Save expense
+[ 596.0s] tap '2' (540, 1656)
+[ 598.8s] tap '5' (540, 1797)
+[ 601.7s] tap '0' (540, 2081)
+[ 604.5s] tap '0' (540, 2081)
+[ 605.9s] shot 31 new_add_2500
+[ 614.2s] shot 32 new_keyboard
+[ 616.4s] shot 33 new_keyboard_closed
+[ 618.4s] tap 'Save expense' (540, 2234)
+[ 621.7s] shot 34 new_saved
+[ 621.7s] ========== swiped away in the list of open apps, then opened again
+[ 625.4s] shot 35 new_recents
+[ 628.6s] process before 9519 after the swipe 9519
+[ 629.2s] shot 36 new_swiped
+[ 629.2s] new_after_swipe Status: ok LaunchState: UNKNOWN (0) TotalTime: 0
+[ 631.1s] shot 37 new_after_swipe_0.5s
+[ 631.9s] shot 38 new_after_swipe_1s
+[ 632.7s] shot 39 new_after_swipe_1.5s
+[ 633.6s] shot 40 new_after_swipe_2s
+[ 634.4s] shot 41 new_after_swipe_3s
+[ 635.3s] shot 42 new_after_swipe_4s
+[ 636.1s] shot 43 new_after_swipe_6s
+[ 639.0s] shot 44 new_after_swipe_9s
+[ 639.1s] logcat new_pages: 227 lines, 0 with trouble
+[ 639.2s] ========== a reminder with the app closed
+[ 639.8s] seed total 108
+drwxrwx--x  2 u0_a209 u0_a209  4096 2026-12-26 01:27 .
+drwx------ 13 u0_a209 u0_a209  4096 2026-12-26 01:19 ..
+-rw-rw----  1 u0_a209 u0_a209   369 2026-12-26 01:19 AwOriginVisitLoggerPrefs.xml
+-rw-rw----  1 u0_a209 u0_a209 16927 2026-12-26 01:27 FlutterSharedPreferences.xml
+-rw-rw----  1 u0_a209 u0_a209   127 2026-12-26 01:19 WebViewChromiumPrefs.xml
+-rw-rw----  1 u0_a209 u0_a209  1201 2026-12-26 01:26 admob.xml
+-rw-rw----  1 u0_a209 u0_a209   299 2026-12-26 01:19 flutter_local_notifications_plugin.xml
+-rw-rw----  1 u0_a209 u0_a209   122 2026-12-26 01:19 notification_plugin_cache.xml
+-rw-rw----  1 u0_a209 u0_a209   346 2026-12-26 01:19 paid_storage_sp.xml
+-rw-rw----  1 u0_a209 u0_a209   295 2026-12-26 01:19 pcvmspf.xml
+-rw-rw----  1 u0_a209 u0_a209  7736 2026-12-26 01:25 scheduled_notifications.xml
+SELinux: Loaded file context from:
+		/system/etc/selinux/plat_file_contexts
+		/system_ext/etc/selinux/system_ext_file_contexts
+		/vendor/etc/selinux/vendor_file_contexts
+[ 642.0s] rem_open Status: ok LaunchState: WARM TotalTime: 1943
+[ 646.6s] shot 45 rem_open_6s
+[ 646.7s] asked the phone for: {"todo:d3": "2026-12-26T01:31", "todo:d2": "2026-12-27T09:00", "ajo:1790000000001:3:0": "2026-12-28T09:00", "ajo:1790000000001:4:3": "2027-01-25T09:00", "ajo:1790000000001:4:0": "2027-01-28T09:00"}
+[ 646.7s] alarms:
+RTC_WAKEUP #3: Alarm{55ecd7e type 0 origWhen 1798245060000 whenElapsed 878620 com.linton.naira_finance_hub.personal}
+      tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver
+      type=RTC_WAKEUP origWhen=2026-12-26 01:31:00.000 window=+2m27s383ms repeatInterval=0 count=0 flags=0x20
+    ELAPSED_WAKEUP #4: Alarm{879f9f5 type 2 origWhen 904872 whenElapsed 904872 com.google.android.gms}
+      type=ELAPSED_WAKEUP origWhen=+3m41s454ms window=+1m20s0ms repeatInterval=0 count=0 flags=0x0
+    RTC_WAKEUP #43: Alarm{b3d4071 type 0 origWhen 1798358400000 whenElapsed 114218620 com.linton.naira_finance_hub.personal}
+      tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver
+      type=RTC_WAKEUP origWhen=2026-12-27 09:00:00.000 window=+1h0m0s0ms repeatInterval=0 count=0 flags=0x20
+    RTC #44: Alarm{c887c86 type 1 origWhen 1798369200000 whenElapsed 125018620 com.google.android.apps.wellbeing}
+      type=RTC origWhen=2026-12-27 12:00:00.000 window=+1h0m0s0ms repeatInterval=0 count=0 flags=0x0
+    RTC_WAKEUP #46: Alarm{bd2b3c4 type 0 origWhen 1798444800000 whenElapsed 200618620 com.linton.naira_finance_hub.personal}
+      tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver
+      type=RTC_WAKEUP origWhen=2026-12-28 09:00:00.000 window=+1h0m0s0ms repeatInterval=0 count=0 flags=0x20
+    RTC_WAKEUP #47: Alarm{5b53173 type 0 origWhen 1800864000000 whenElapsed 2619818620 com.linton.naira_finance_hub.personal}
+      tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver
+      type=RTC_WAKEUP origWhen=2027-01-25 09:00:00.000 window=+1h0m0s0ms repeatInterval=0 count=0 flags=0x20
+    RTC_WAKEUP #48: Alarm{597922e type 0 origWhen 1801123200000 whenElapsed 2879018620 com.linton.naira_finance_hub.personal}
+      tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver
+      type=RTC_WAKEUP origWhen=2027-01-28 09:00:00.000 window=+1h0m0s0ms repeatInterval=0 count=0 flags=0x20
+    ELAPSED_WAKEUP #49: Alarm{b32ccd1 type 2 origWhen 315360034163 whenElapsed 315360034163 com.google.android.gms}
+      type=ELAPSED_WAKEUP origWhen=+3649d23h49m10s745ms window=+1h0m0s0ms repeatInterval=0 count=0 flags=0x0
+          type=RTC_WAKEUP tag=*walarm*:com.linton.naira_fi
+[ 646.7s] may ring on the minute: SCHEDULE_EXACT_ALARM: allow
+[ 648.5s] rem_open_exact Status: ok LaunchState: COLD TotalTime: 1638
+[ 659.7s] shot 46 rem_open_exact_12s
+[ 661.7s] process 10861
+[ 662.7s] process after the phone closed it: gone
+[ 662.8s] due 2026-12-26T01:31 now 2026-12-26 01:28:00
+[ 843.4s] RANG at 2026-12-26 01:31:01
+[ 844.8s] shot 47 rem_status_bar
+[ 847.1s] shot 48 rem_shade
+[ 849.1s] shade: Internet, AndroidWifi Internet,AndroidWifi | Internet | Bluetooth, On Bluetooth. | Bluetooth | Flashlight, Camera in use | Flashlight | Do Not Disturb, Off Do Not Disturb. | Do Not Disturb | To-do reminder | • | now | Alerted | DSTV subscription (₦12,500) | Expand | Done Done | Silent | Android System | Expand | 2 | AT Translated Set 2 keyboard configured | Keyboard layout set to English (US). Tap to change. | Serial console enabled | Performance is impacted. To disable, check bootloader. | Manage Manage | Clear all Clear all notifications. | 12:31 12:31 AM | Sat, Dec 26 | Wifi signal full. | Phone three bars. | Battery charging, 100 percent. | 100%
+[ 849.1s] process now: 11165
+[ 856.2s] NOT FOUND: Done
+[ 858.2s] tap 'Done' (220, 814)
+[ 861.5s] shot 49 rem_after_done
+[ 864.0s] rem_reopened Status: ok LaunchState: WARM TotalTime: 2492
+[ 865.8s] shot 50 rem_reopened_3s
+[ 870.4s] shot 51 rem_reopened_8s
+[ 870.4s] to-do now: [('Pay rent', True, False), ('Send money to mum', False, False), ('DSTV subscription', True, False)]
+[ 870.4s] ========== a tap on a reminder opens the right page
+[ 872.4s] tap 'Tools' (953, 2084)
+[ 881.2s] NOT FOUND: Settings
+[ 883.7s] shot 52 rem_settings
+[ 885.8s] settings: Naira Finance Hub | Tools | Debts / Who owes you, and who you owe | My 2026 / Your year in one picture, ready to share | Search / Find any entry, in any month | Export to Excel / Your entries as a file, with totals | Office and PDF files / Read and change PDF, Word and Excel | Repeating entries / Rent, salary and bills, added by themselves | Bank alerts / Read from your SMS and notifications | Backup & restore / Keep your records safe | Settings / Galaxy mode, app lock, your name | Update app / You have Build 52. See your newest builds | Home | Money | Add income or expense | Ajo | playlist%3Flist%3DPLOU2XLYxmsIKX0pUJV3uqp6N3NeHwHh0c%26gclid%3DEAIaIQobChMIl_2T_-jvmAMVe4XRBh3W_REfEAEYASAAEgIaZ_D_BwE | Test Ad | Tools
+[ 892.8s] NOT FOUND: Try a reminder
+[ 892.8s] logcat reminders: 340 lines, 2 with trouble
+[ 892.8s]     12-26 01:27:38.438 W/WindowManager(  562): Exception thrown during dispatchAppVisibility Window{7a8191f u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity EXITING}
+[ 892.8s]     12-26 01:27:45.845 W/WindowManager(  562): Exception thrown during dispatchAppVisibility Window{4897cc1 u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity EXITING}
+[ 892.9s] ========== a bank alert
+[ 893.0s] bank_before Status: ok LaunchState: UNKNOWN (0) TotalTime: 0
+[ 899.8s] shot 53 bank_before_6s
+[ 899.9s] in the background; listener process: u0_a209      10860   368   16077488 106080 do_epoll_wait       0 S com.linton.naira_finance_hub.personal:capture
+u0_a209      11165   368   41815240 435940 do_epoll_wait       0 S com.linton.naira_finance_hub.personal
+[ 901.0s] OK
+[ 909.2s] notifications: android.title=String (UBA)
+                android.text=String (Txn:DR Ac:2XX..26X Amt:NGN 5,000.00 Des:POS Trf ADA KITCHEN Date:26-12-2026 01:31 Bal:NGN 41,200.00)
+                android.title=String (AT Translated Set 2 keyboard configured)
+                android.text=String (Keyboard layout set to English (US). Tap to change.)
+                android.title=String (Serial console enabled)
+                android.text=String (Performance is impacted. To disable, check bootloader.)
+[ 909.2s] inbox: {"package":"com.google.android.apps.messaging","title":"UBA","text":"Txn:DR Ac:2XX..26X Amt:NGN 5,000.00 Des:POS Trf ADA KITCHEN Date:26-12-2026 01:31 Bal:NGN 41,200.00","posted_at":1798245119351}
+[ 910.2s] bank_after Status: ok LaunchState: HOT TotalTime: 961
+[ 913.1s] shot 54 bank_after_3s
+[ 919.1s] shot 55 bank_after_9s
+[ 926.1s] shot 56 bank_after_16s
+[ 926.1s] entries before 104 after 105 {'type': 'expense', 'category': 'Food', 'amount': 5000.0, 'charge': 0.0, 'note': 'Auto: POS Trf ADA KITCHEN', 'alert': 'Auto: POS Trf ADA KITCHEN', 'date': '2026-12-26', 'time': '01:31'}
+[ 926.1s] logcat bank: 24 lines, 0 with trouble
+[ 926.2s] ========== how long the app takes to open: new
+[ 940.3s] new opening 1: Home on the screen after 7.8 s | python-reads-main 3.1, packages-loaded 3.8, main-starts 4.6, saved-data-read 4.8, home-sent 5.4
+[ 954.6s] new opening 2: Home on the screen after 7.9 s | python-reads-main 2.0, packages-loaded 3.4, main-starts 4.7, saved-data-read 4.8, home-sent 5.6
+[ 967.8s] new opening 3: Home on the screen after 7.0 s | python-reads-main 2.9, packages-loaded 3.9, main-starts 4.7, saved-data-read 4.9, home-sent 5.4
+[ 981.8s] new opening 4: Home on the screen after 7.6 s | python-reads-main 2.9, packages-loaded 3.8, main-starts 4.4, saved-data-read 4.5, home-sent 4.9
+[ 995.7s] new opening 5: Home on the screen after 7.5 s | python-reads-main 1.8, packages-loaded 2.9, main-starts 4.3, saved-data-read 4.5, home-sent 5.2
+[1010.2s] new opening 6: Home on the screen after 8.2 s | python-reads-main 3.3, packages-loaded 4.1, main-starts 5.1, saved-data-read 5.1, home-sent 5.7
+[1010.3s] new: typical 7.8 s on the screen, 5.4 s sent | TOTAL PSS:   207986            TOTAL RSS:   375748      TOTAL SWAP (KB):        0
+[1010.3s] space used: 38460	/data/data/com.linton.naira_finance_hub.personal/files | 8688	/data/data/com.linton.naira_finance_hub.personal/files/flet/app | 2192	/data/data/com.linton.naira_finance_hub.personal/files/flet/extract | 16900	/data/data/com.linton.naira_finance_hub.personal/files/flet/sitepackages.zip | 10596	/data/data/com.linton.naira_finance_hub.personal/files/flet/stdlib.zip | 8	/data/data/com.linton.naira_finance_hub.personal/app_flutter
+[1010.3s] ========== adverts: new
+[1024.9s] new advert 1: home-sent 4.0, advert-wanted 8.4, advert-loaded 9.8
+[1027.4s] shot 58 new_advert
+[1041.9s] new advert 2: home-sent 3.8, advert-wanted 8.1, advert-loaded 9.3
+[1056.9s] new advert 3: home-sent 3.8, advert-wanted 8.0, advert-loaded 9.3
+[1071.8s] new advert 4: home-sent 3.6, advert-wanted 7.9, advert-loaded 9.2
+[1071.8s] new: 4 of 4 adverts came, waiting 1.4 1.2 1.2 1.2 s
+[1071.8s] ========== Android builds the screen anew: new
+[1071.9s] new_rebuild_before Status: ok LaunchState: UNKNOWN (0) TotalTime: 0
+[1081.7s] shot 59 new_rebuild_before_9s
+[1084.9s] shot 60 new_rebuilt_2s
+[1087.5s] shot 61 new_rebuilt_5s
+[1091.2s] shot 62 new_rebuilt_8s
+[1096.5s] shot 63 new_rebuilt_14s
+[1096.6s] process before 13827 after 13827 | on the screen: com.linton.naira_finance_hub.personal
+[1098.6s] tap 'Money' (353, 2021)
+[1100.9s] shot 64 new_rebuilt_money
+[1108.7s] new_rebuilt_behind Status: ok LaunchState: RELAUNCH TotalTime: 1697
+[1111.1s] shot 65 new_rebuilt_behind_3s
+[1114.3s] shot 66 new_rebuilt_behind_6s
+[1117.8s] shot 67 new_rebuilt_behind_10s
+[1117.8s] process 13827 | on the screen: com.linton.naira_finance_hub.personal
+[1117.9s] 1 entry in the list of open apps
+[1118.0s] logcat new_rebuilt: 1093 lines, 11 with trouble
+[1118.0s]     12-26 01:32:53.953 E/ConnectivityService(  562): RemoteException caught trying to send a callback msg for NetworkRequest [ TRACK_DEFAULT id=256, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10209 RequestorUid: 
+[1118.0s]     12-26 01:32:53.964 E/ConnectivityService(  562): RemoteException caught trying to send a callback msg for NetworkRequest [ TRACK_DEFAULT id=258, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10209 RequestorUid: 
+[1118.0s]     12-26 01:32:53.987 E/ConnectivityService(  562): RemoteException caught trying to send a callback msg for NetworkRequest [ LISTEN id=260, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&FOREGROUND&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10209 RequestorU
+[1118.0s]     12-26 01:33:49.808 E/ConnectivityService(  562): RemoteException caught trying to send a callback msg for NetworkRequest [ LISTEN id=278, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&FOREGROUND&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10209 RequestorU
+[1118.0s]     12-26 01:33:49.815 E/ConnectivityService(  562): RemoteException caught trying to send a callback msg for NetworkRequest [ TRACK_DEFAULT id=274, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10209 RequestorUid: 
+[1118.0s]     12-26 01:33:49.820 E/ConnectivityService(  562): RemoteException caught trying to send a callback msg for NetworkRequest [ TRACK_DEFAULT id=276, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10209 RequestorUid: 
+[1118.0s]     12-26 01:33:49.820 E/ConnectivityService(  562): RemoteException caught trying to send a callback msg for NetworkRequest [ LISTEN id=278, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&FOREGROUND&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10209 RequestorU
+[1118.0s]     12-26 01:34:59.990 E/flet.python(13827): Traceback (most recent call last):
+[1118.0s]     12-26 01:34:59.991 E/flet.python(13827): RuntimeError: Dart_PostCObject_DL failed
+[1118.0s]     12-26 01:35:01.465 E/flet.python(13827): Traceback (most recent call last):
+[1118.0s]     12-26 01:35:01.465 E/flet.python(13827): RuntimeError: Dart_PostCObject_DL failed
+[1119.2s] install naira-finance-hub.apk 86 MB Performing Streamed Install
+Success
+[1119.3s] versionCode=21 minSdk=24 targetSdk=36     versionName=2.1.0     lastUpdateTime=2026-12-26 01:35:36
+[1121.5s] play_other Status: ok LaunchState: COLD TotalTime: 2198
+[1128.6s] shot 68 play_other_9s
+[1128.9s] seed total 40
+drwxrwx--x 2 u0_a210 u0_a210  4096 2026-12-26 01:35 .
+drwx------ 9 u0_a210 u0_a210  4096 2026-12-26 01:35 ..
+-rw-rw---- 1 u0_a210 u0_a210 16761 2026-12-26 01:35 FlutterSharedPreferences.xml
+SELinux: Loaded file context from:
+		/system/etc/selinux/plat_file_contexts
+		/system_ext/etc/selinux/system_ext_file_contexts
+		/vendor/etc/selinux/vendor_file_contexts
+[1128.9s] ========== how long the app takes to open: play
+[1143.9s] play opening 1: Home on the screen after 8.7 s | python-reads-main 1.8, packages-loaded 5.0, main-starts 5.3, saved-data-read 5.4, home-sent 5.6
+[1157.8s] play opening 2: Home on the screen after 7.7 s | python-reads-main 1.7, packages-loaded 4.1, main-starts 4.2, saved-data-read 4.3, home-sent 4.5
+[1171.7s] play opening 3: Home on the screen after 7.6 s | python-reads-main 1.9, packages-loaded 4.8, main-starts 5.1, saved-data-read 5.2, home-sent 5.3
+[1186.5s] play opening 4: Home on the screen after 8.5 s | python-reads-main 1.8, packages-loaded 4.5, main-starts 4.8, saved-data-read 5.0, home-sent 5.1
+[1202.1s] play opening 5: Home on the screen after 9.3 s | python-reads-main 3.0, packages-loaded 5.4, main-starts 5.6, saved-data-read 5.7, home-sent 5.8
+[1217.2s] play opening 6: Home on the screen after 8.8 s | python-reads-main 1.7, packages-loaded 4.9, main-starts 5.2, saved-data-read 5.4, home-sent 5.5
+[1217.3s] play: typical 8.7 s on the screen, 5.5 s sent | TOTAL PSS:   176777            TOTAL RSS:   372356      TOTAL SWAP (KB):        0
+[1222.3s] shot 70 play_icons
+[1223.3s] ========== adverts: play
+[1239.7s] play advert 1: home-sent 4.7, advert-wanted 9.5, advert-loaded 11.0
+[1241.5s] shot 71 play_advert
+[1258.1s] play advert 2: home-sent 4.2, advert-wanted 8.9, advert-loaded 10.4
+[1272.9s] play advert 3: home-sent 3.8, advert-wanted 8.5, advert-loaded 10.0
+[1287.7s] play advert 4: home-sent 3.6, advert-wanted 8.2, advert-loaded 9.7
+[1287.7s] play: 4 of 4 adverts came, waiting 1.5 1.5 1.5 1.4 s
+[1287.7s] ========== Android builds the screen anew: play
+[1287.8s] play_rebuild_before Status: ok LaunchState: UNKNOWN (0) TotalTime: 0
+[1297.6s] shot 72 play_rebuild_before_9s
+[1300.4s] shot 73 play_rebuilt_2s
+[1303.4s] shot 74 play_rebuilt_5s
+[1307.0s] shot 75 play_rebuilt_8s
+[1312.4s] shot 76 play_rebuilt_14s
+[1312.4s] process before 16294 after 16294 | on the screen: com.linton.naira_finance_hub
+[1314.5s] tap 'Money' (353, 2021)
+[1316.8s] shot 77 play_rebuilt_money
+[1324.6s] play_rebuilt_behind Status: ok LaunchState: RELAUNCH TotalTime: 1631
+[1326.7s] shot 78 play_rebuilt_behind_3s
+[1330.3s] shot 79 play_rebuilt_behind_6s
+[1333.7s] shot 80 play_rebuilt_behind_10s
+[1333.7s] process 16294 | on the screen: com.linton.naira_finance_hub
+[1333.7s] 2 entry in the list of open apps
+[1333.9s] logcat play_rebuilt: 1108 lines, 2 with trouble
+[1333.9s]     12-26 01:35:48.203 W/WindowManager(  562): Exception thrown during dispatchAppVisibility Window{f2f3318 u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity EXITING}
+[1333.9s]     12-26 01:37:57.724 W/WindowManager(  562): Exception thrown during dispatchAppVisibility Window{97e1b8d u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity EXITING}
+[1334.0s] ========== three phone buttons, then on its side
+[1339.8s] three_buttons Status: ok LaunchState: RELAUNCH TotalTime: 1804
+[1348.2s] shot 81 three_buttons_9s
+[1350.3s] tap 'Add income or expense' (540, 2021)
+[1352.2s] shot 82 three_buttons_add
+[1359.2s] shot 83 three_buttons_keyboard
+[1361.4s] shot 84 three_buttons_keyboard_closed
+[1363.4s] tap 'Save expense' (540, 2171)
+[1366.5s] shot 85 three_buttons_saved
+[1378.6s] shot 86 side_home
+[1380.6s] tap 'Add income or expense' (1200, 764)
+[1382.5s] shot 87 side_add
+[1387.6s] shot 88 upright_again
+[1387.6s] ========== fingerprint
+[1387.7s] Pin set to '1111'
+[1393.9s] enrol: Re-enter your PIN | Enter your PIN to continue | PIN
+[1394.2s] shot 89 enrol
+[1399.3s] enrol: Set up Pixel Imprint Set up Pixel Imprint | Use your fingerprint to unlock your device or verify it’s you, like when you sign in to apps or approve a purchase | How it works | Pixel Imprint creates a unique model of your fingerprint to verify it’s you. To create this fingerprint model during setup, you will take images of your fingerprint from different positions. | When you use Pixel Imprint, images are used to update your fingerprint model. Images used to create your fingerprint model are never stored, but the fingerprint model is stored securely on your phone and never leaves the phone. All processing occurs securely on your phone. | MORE
+[1399.6s] shot 90 enrol
+[1405.5s] tap 'More' (911, 2242)
+[1409.5s] enrol: How it works | Pixel Imprint creates a unique model of your fingerprint to verify it’s you. To create this fingerprint model during setup, you will take images of your fingerprint from different positions. | When you use Pixel Imprint, images are used to update your fingerprint model. Images used to create your fingerprint model are never stored, but the fingerprint model is stored securely on your phone and never leaves the phone. All processing occurs securely on your phone. | You’re in control | You can delete your fingerprint model, or turn off Pixel Imprint at any time in Settings. Fingerprint models are stored on the phone until you delete them. | Keep in mind | Your phone can be unlocked when you don’t intend to, like if someone holds it up to your finger. | Learn more about Pixel fingerprint unlock at g.co/pixel/fingerprintunlock. | NOT NOW | I AGREE
+[1409.8s] shot 91 enrol
+[1413.7s] tap 'I agree' (911, 2242)
+[1418.9s] enrol: Touch the sensor Touch the sensor | It’s on the back of your phone. Use your index finger. | DO IT LATER
+[1419.2s] shot 92 enrol
+[1432.5s] enrol: Fingerprint added Fingerprint added | Now you can use your fingerprint to unlock your phone or verify it’s you, like when you sign in to apps or approve a purchase | Fingerprint icon | ADD ANOTHER | DONE
+[1432.8s] shot 93 enrol
+[1442.6s] tap 'Done' (911, 2242)
+[1444.4s] fingers on the phone: {"service":"FingerprintProvider\/default","prints":[{"id":0,"count":1,"accept":0,"reject":0,"acquire":0,"lockout":0,"permanentLockout":0,"acceptCrypto":0,"rejectCrypto":0,"acquireCrypto":0}]}
+[1445.9s] seed total 108
+drwxrwx--x  2 u0_a209 u0_a209  4096 2026-12-26 01:39 .
+drwx------ 13 u0_a209 u0_a209  4096 2026-12-26 01:19 ..
+-rw-rw----  1 u0_a209 u0_a209   369 2026-12-26 01:19 AwOriginVisitLoggerPrefs.xml
+-rw-rw----  1 u0_a209 u0_a209 17105 2026-12-26 01:41 FlutterSharedPreferences.xml
+-rw-rw----  1 u0_a209 u0_a209   127 2026-12-26 01:19 WebViewChromiumPrefs.xml
+-rw-rw----  1 u0_a209 u0_a209  1201 2026-12-26 01:39 admob.xml
+-rw-rw----  1 u0_a209 u0_a209   299 2026-12-26 01:19 flutter_local_notifications_plugin.xml
+-rw-rw----  1 u0_a209 u0_a209   122 2026-12-26 01:19 notification_plugin_cache.xml
+-rw-rw----  1 u0_a209 u0_a209   346 2026-12-26 01:19 paid_storage_sp.xml
+-rw-rw----  1 u0_a209 u0_a209   295 2026-12-26 01:19 pcvmspf.xml
+-rw-rw----  1 u0_a209 u0_a209  7728 2026-12-26 01:39 scheduled_notifications.xml
+SELinux: Loaded file context from:
+		/system/etc/selinux/plat_file_contexts
+		/system_ext/etc/selinux/system_ext_file_contexts
+		/vendor/etc/selinux/vendor_file_contexts
+[1448.0s] lock Status: ok LaunchState: WARM TotalTime: 1950
+[1450.9s] shot 94 lock_4s
+[1453.2s] shot 95 lock_7s
+[1456.2s] shot 96 lock_10s
+[1458.2s] locked: Tap to cancel authentication | App logo | Naira Hub (Personal) | Naira Finance Hub | Touch the fingerprint sensor | Open the app | Touch the fingerprint sensor | Use PIN
+[1463.0s] shot 97 lock_after_finger
+[1465.0s] after the finger: Good evening | Galaxy mode on or off | Tester | 🥰 | Settings | Left this month / 68% of the money used / Day 26 of 31 / To-do for December / 1 of 2 done / Total planned / ₦75,000 / Still to go / ₦30,000 / Savings goals | Personal | ₦92,310 | ₦10,380 a day is safe to spend / until 31 December, after your to-dos | ₦285,000 / in / ₦192,690 / out | Office Ajo is due in 2 days / Bola and Dayo have not paid | Send money to mum / Tomorrow, 9:00 AM | Your 2026 in one picture / See your year and share it on WhatsApp | + Add | Send money to mum / Tomorrow, 9:00 AM / ₦30,000 | Home | Money | Add income or expense | Ajo | Test Ad | Tools
+[1465.2s] logcat finger: 464 lines, 2 with trouble
+[1465.2s]     12-26 01:39:17.561 E/flet.python(13827): Traceback (most recent call last):
+[1465.2s]     12-26 01:39:17.561 E/flet.python(13827): RuntimeError: Dart_PostCObject_DL failed
+[1465.3s] ========== galaxy mode
+[1465.7s] seed total 108
+drwxrwx--x  2 u0_a209 u0_a209  4096 2026-12-26 01:41 .
+drwx------ 13 u0_a209 u0_a209  4096 2026-12-26 01:19 ..
+-rw-rw----  1 u0_a209 u0_a209   369 2026-12-26 01:19 AwOriginVisitLoggerPrefs.xml
+-rw-rw----  1 u0_a209 u0_a209 16816 2026-12-26 01:41 FlutterSharedPreferences.xml
+-rw-rw----  1 u0_a209 u0_a209   127 2026-12-26 01:19 WebViewChromiumPrefs.xml
+-rw-rw----  1 u0_a209 u0_a209  1201 2026-12-26 01:39 admob.xml
+-rw-rw----  1 u0_a209 u0_a209   299 2026-12-26 01:19 flutter_local_notifications_plugin.xml
+-rw-rw----  1 u0_a209 u0_a209   122 2026-12-26 01:19 notification_plugin_cache.xml
+-rw-rw----  1 u0_a209 u0_a209   346 2026-12-26 01:19 paid_storage_sp.xml
+-rw-rw----  1 u0_a209 u0_a209   295 2026-12-26 01:19 pcvmspf.xml
+-rw-rw----  1 u0_a209 u0_a209  7728 2026-12-26 01:41 scheduled_notifications.xml
+SELinux: Loaded file context from:
+		/system/etc/selinux/plat_file_contexts
+		/system_ext/etc/selinux/system_ext_file_contexts
+		/vendor/etc/selinux/vendor_file_contexts
+[1468.1s] galaxy Status: ok LaunchState: WARM TotalTime: 2374
+[1472.3s] shot 98 galaxy_6s
+[1478.5s] shot 99 galaxy_9s
+[1516.5s] no dump: ERROR: could not get idle state.
+[1555.9s] no dump: ERROR: could not get idle state.
+[1557.4s] NOT FOUND: Money
+[1560.4s] shot 100 galaxy_money
+[1560.4s] ========== a live Ajo draw: new
+[1560.6s] seed total 104
+drwxrwx--x  2 u0_a209 u0_a209  4096 2026-12-26 01:41 .
+drwx------ 13 u0_a209 u0_a209  4096 2026-12-26 01:19 ..
+-rw-rw----  1 u0_a209 u0_a209   369 2026-12-26 01:19 AwOriginVisitLoggerPrefs.xml
+-rw-rw----  1 u0_a209 u0_a209 16367 2026-12-26 01:42 FlutterSharedPreferences.xml
+-rw-rw----  1 u0_a209 u0_a209   127 2026-12-26 01:19 WebViewChromiumPrefs.xml
+-rw-rw----  1 u0_a209 u0_a209  1201 2026-12-26 01:39 admob.xml
+-rw-rw----  1 u0_a209 u0_a209   299 2026-12-26 01:19 flutter_local_notifications_plugin.xml
+-rw-rw----  1 u0_a209 u0_a209   122 2026-12-26 01:19 notification_plugin_cache.xml
+-rw-rw----  1 u0_a209 u0_a209   346 2026-12-26 01:19 paid_storage_sp.xml
+-rw-rw----  1 u0_a209 u0_a209   295 2026-12-26 01:19 pcvmspf.xml
+-rw-rw----  1 u0_a209 u0_a209  7728 2026-12-26 01:41 scheduled_notifications.xml
+SELinux: Loaded file context from:
+		/system/etc/selinux/plat_file_contexts
+		/system_ext/etc/selinux/system_ext_file_contexts
+		/vendor/etc/selinux/vendor_file_contexts
+[1563.0s] new_draw_open Status: ok LaunchState: WARM TotalTime: 2240
+[1569.5s] shot 101 new_draw_open_8s
+[1569.5s] players at Home: 0, playing 0 []
+[1571.7s] tap 'Ajo' (727, 2084)
+[1577.2s] tap 'Draw the order live' (540, 1515)
+[1579.8s] shot 102 new_draw_review
+[1581.8s] tap 'Looks good, continue' (702, 1689)
+[1585.3s] tap "I'm ready, start the draw" (681, 1407)
+[1588.3s] players during the draw: 9, playing 0 ['AudioPlaybackConfiguration piid:119 deviceId:0 type:android.media.MediaPlayer u/pid:10209/18395 state:idle attr:AudioAttributes: usage=USAGE_MEDIA con', 'AudioPlaybackConfiguration piid:127 deviceId:0 type:android.media.MediaPlayer u/pid:10209/18395 state:idle attr:AudioAttributes: usage=USAGE_MEDIA con']
+[1591.0s] shot 103 new_draw_now
+[1631.8s] no dump: ERROR: could not get idle state.
+[1670.6s] shot 104 new_draw_end
+[1670.6s] players at the end: 9, playing 0 ['AudioPlaybackConfiguration piid:119 deviceId:0 type:android.media.MediaPlayer u/pid:10209/18395 state:paused attr:AudioAttributes: usage=USAGE_MEDIA c', 'AudioPlaybackConfiguration piid:127 deviceId:0 type:android.media.MediaPlayer u/pid:10209/18395 state:paused attr:AudioAttributes: usage=USAGE_MEDIA c']
+[1672.6s] tap 'Done' (801, 1832)
+[1675.5s] shot 105 new_draw_done
+[1677.5s] after the draw: Street Ajo / Ajo | Group options | Round 1 of 4 / 26 Dec 2026 / Dayo collects / ₦20,000 / 0 of 3 have paid / ₦5,000 in so far / Due today / Sat 26 Dec 2026 / Who comes next / Tap a planet / Yet to pay (3) / Tap a name when the money comes in. A payment in Money with the same name and amount ticks it for you. / Send this group to your members. They tap the file in WhatsApp and follow it in their own app. / Already collected (0) / No one has collected yet. | Bola / 2 Jan | Ada / 9 Jan | Chidi / 16 Jan | All have paid | Bola / Collects 2 Jan | Ada / Collects 9 Jan | Chidi / Collects 16 Jan | Remind them on WhatsApp | Home | Money | Add income or expense | Ajo | %3Fgclid%3DEAIaIQobChMI2_mS7uvvmAMVKjloCB03ECoOEAEYASAAEgI8vfD_BwE | Test Ad | Tools
+[1677.5s] logcat new_draw: 487 lines, 2 with trouble
+[1677.5s]     12-26 01:41:24.848 W/WindowManager(  562): Exception thrown during dispatchAppVisibility Window{b8ea6de u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity EXITING}
+[1677.5s]     12-26 01:42:59.910 W/WindowManager(  562): Exception thrown during dispatchAppVisibility Window{fd1dc7 u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity EXITING}
+[1677.6s] ========== after a restart of the phone
+[1737.7s] alarms:
+RTC_WAKEUP #28: Alarm{2330731 type 0 origWhen 1798272000000 whenElapsed 26101553 com.linton.naira_finance_hub.personal}
+      tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver
+      type=RTC_WAKEUP origWhen=2026-12-26 08:00:00.000 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    ELAPSED_WAKEUP #29: Alarm{14d3984 type 2 origWhen 43237032 whenElapsed 43237032 com.google.android.networkstack}
+      type=ELAPSED_WAKEUP origWhen=+11h59m39s695ms window=0 exactAllowReason=listener repeatInterval=0 count=0 flags=0x9
+    RTC_WAKEUP #49: Alarm{e86bab2 type 0 origWhen 1798358400000 whenElapsed 112501553 com.linton.naira_finance_hub.personal}
+      tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver
+      type=RTC_WAKEUP origWhen=2026-12-27 08:00:00.000 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    RTC #50: Alarm{64adfb9 type 1 origWhen 1798369200000 whenElapsed 123301554 com.google.android.apps.wellbeing}
+      type=RTC origWhen=2026-12-27 11:00:00.000 window=+1h0m0s0ms repeatInterval=0 count=0 flags=0x0
+    RTC_WAKEUP #53: Alarm{5ede0d6 type 0 origWhen 1798617600000 whenElapsed 371701553 com.linton.naira_finance_hub.personal}
+      tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver
+      type=RTC_WAKEUP origWhen=2026-12-30 08:00:00.000 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    RTC_WAKEUP #54: Alarm{1cf472d type 0 origWhen 1798876800000 whenElapsed 630901553 com.linton.naira_finance_hub.personal}
+      tag=*walarm*:com.linton.naira_finance_hub.personal/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver
+      type=RTC_WAKEUP origWhen=2027-01-02 08:00:00.000 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    RTC_WAKEUP #55: Alarm{7cf86b0 type 0 origWhen 1800864000000 whenElapsed 2618101553 com.linton.naira_finance_hub}
+      type=RTC_WAKEUP origWhen=2027-01-25 08:00:00.000 window=+10m0s0ms repeatInterval=0 count=0 flags=0x0
+[1740.7s] boot_open Status: ok LaunchState: WARM TotalTime: 2882
+[1745.4s] shot 106 boot_open_6s
+[1750.7s] shot 107 boot_open_12s
+[1751.3s] logcat reboot: 122 lines, 0 with trouble
+[1751.4s] ========== a new user
+[1754.9s] first Status: ok LaunchState: COLD TotalTime: 2618
+[1756.7s] shot 108 first_0.5s
+[1757.9s] shot 109 first_1s
+[1758.9s] shot 110 first_2s
+[1759.9s] shot 111 first_3s
+[1761.2s] shot 112 first_4s
+[1762.2s] shot 113 first_5s
+[1762.8s] shot 114 first_6s
+[1763.1s] shot 115 first_8s
+[1764.3s] shot 116 first_12s
+[1766.5s] first: Welcome to | Naira Finance Hub | Terms and conditions | Purpose | This application is provided as a general tool to keep track of your money and your savings groups, and to help staff of any organization in Nigeria estimate their housing upfront payments and salary breakdowns, based on figures you enter yourself. | Accuracy | The salary and housing tools are for Nigeria only. Their calculations, including PAYE tax estimates, are based on the Nigeria Tax Act 2025 as understood at the time of writing and are for guidance only. Verify against your organization's official payroll policy and current tax law. Official sources: Nigeria Revenue Service (www.nrs.gov.ng) for PAYE and the Nigeria Tax Act 2025; National Pension Commission (www.pencom.gov.ng) for pension; Federal Mortgage Bank of Nigeria (www.fmbn.gov.ng) for the National Housing Fund. | Not a government app | Naira Finance Hub is an independent app. It is not affiliated with, endorsed by, or representing the Nigerian government or any government agency. | Disclaimer | The developer is not responsible for any financial or tax decisions made based on these calculations. Please consult your HR department or a tax professional for official confirmation. | Scroll down to read all of it | I agree | I don't agree
+[1770.5s] tap 'I agree' (540, 2109)
+[1774.5s] tap 'Continue with' (540, 2119)
+[1777.3s] shot 117 first_tour
+[1779.3s] tap 'Next' (540, 2098)
+[1781.1s] shot 118 first_tour2
+[1783.1s] tap 'Skip' (933, 2274)
+[1788.6s] shot 119 first_home
+[1791.3s] first home: Welcome! | What should the app call you? | Not now | Save
+[1795.3s] shot 120 first_name
+[1798.5s] tap 'Save' (808, 1042)
+[1805.4s] shot 121 first_named
+[1805.5s] logcat first: 231 lines, 1 with trouble
+[1805.5s]     12-26 00:46:10.347 W/WindowManager(  551): Exception thrown during dispatchAppVisibility Window{66f2351 u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity EXITING}
+[1805.6s] finished
