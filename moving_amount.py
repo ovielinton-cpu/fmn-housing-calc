@@ -21,13 +21,15 @@ def go(seconds, curve):
 
 
 def beats(text):
-    """What comes in at once: one number, with the comma or the dot behind it. A minus stays with its ₦."""
-    parts = []
+    """What comes in at once: one number, with the comma or the dot behind it. All before the first number is one
+    thing: ₦, KSh, or a minus with its sign."""
+    parts, front = [], True
     for c in text:
-        if parts and (c in ",.\u2009" or parts[-1][-1] in "-\u2009"):
+        if parts and (c in ",." or front and not c.isdigit()):
             parts[-1] += c
         else:
             parts.append(c)
+        front = front and not c.isdigit()
     return parts
 
 

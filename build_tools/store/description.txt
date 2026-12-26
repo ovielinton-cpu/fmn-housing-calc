@@ -1,4 +1,4 @@
-Naira Finance Hub is a money app for workers, traders and savings groups in Nigeria. See what you can spend today, track every naira, run your Ajo (esusu), know your pay after tax, and keep count of who owes you.
+Naira Finance Hub is a money app for workers, traders and savings groups. See what you can spend today, track every naira, cedi or shilling, run your Ajo (esusu, susu, chama, stokvel, tontine), and keep count of who owes you.
 
 ⚠️ NOT A GOVERNMENT APP
 Naira Finance Hub is an independent app. It is not affiliated with, endorsed by, or representing the Nigerian government or any government agency. All results are estimates for guidance only.
@@ -9,6 +9,10 @@ Naira Finance Hub is an independent app. It is not affiliated with, endorsed by,
 • NHF 2.5% (National Housing Fund): Federal Mortgage Bank of Nigeria – https://www.fmbn.gov.ng/
 These links are also shown inside the app on the Salary page.
 
+🌍 IN YOUR OWN MONEY
+• Choose your country once, and every amount shows your own money sign: ₦, GH₵, KSh, USh, TSh, FRw, FCFA, K, R, $ and many more
+• The salary, PAYE and housing tools follow the law in Nigeria and are only shown there
+
 📊 MONEY
 • See what is left this month, and how much a day is safe to spend
 • Add income and expenses with categories, notes, dates and bank or POS charges
@@ -17,7 +21,7 @@ These links are also shown inside the app on the Salary page.
 • Search every month, and export to Excel or PDF
 • Keep up to 3 separate books, e.g. Personal, Shop, Family
 
-🤝 AJO / ESUSU GROUPS
+🤝 AJO / ESUSU / SUSU GROUPS
 • A fair, live draw with music, where every member is a planet. Or set the order yourself
 • Weekly, every 2 weeks or monthly
 • See who has paid, who collects next, and the days left
@@ -25,12 +29,12 @@ These links are also shown inside the app on the Salary page.
 • Remind members on WhatsApp in one tap
 • Send the group file, so members can follow the group in the app on their own phone
 
-💼 SALARY AND PAYE
+💼 SALARY AND PAYE (NIGERIA)
 • Your take-home pay after pension, NHF and PAYE
 • Uses the Nigeria Tax Act 2025 bands, with the ₦800,000 tax-free threshold and rent relief
 • Save your payslips to compare, or share them as a picture
 
-🏠 HOUSING UPFRONT
+🏠 HOUSING UPFRONT (NIGERIA)
 • Work out your upfront housing money from your basic salary, increment and your organisation's rate
 
 💸 DEBTS
