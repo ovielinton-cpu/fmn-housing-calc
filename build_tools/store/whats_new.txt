@@ -1,13 +1,11 @@
-A fresh new look:
-• Your balance comes first, and the menu is now at the bottom
-• Tap + on any page to add income or an expense
+Your own money sign:
+• Choose your country, and every amount shows your own currency: ₦, GH₵, KSh, USh, TSh, FCFA, K, R, $ and many more. Nothing is converted
+• Change it any time: Tools → Settings
 
-New for you:
-• Safe to spend: how much you can use each day
-• Debts: who owes you, and who you owe
-• Open and change PDF, Excel, Word and PowerPoint files
-• Ajo: a new live draw, members who collect later, group files on WhatsApp
-• Search every month, and your year in one picture
+A new look from the start:
+• The night galaxy with moving stars. Do you prefer it bright? Tap the moon at the top
 
-The app now also opens on Android 8.
-All your records stay as they are.
+Also new:
+• Update app, on the Tools page
+• Long amounts always fit on the screen
+• A stronger app lock

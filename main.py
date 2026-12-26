@@ -25,6 +25,7 @@ from types import SimpleNamespace
 import zlib
 import finance_logic as logic
 from finance_logic import split_transfer_fee
+import countries
 import moving_amount
 import phone_alarms
 # Two add-ons that only the newer builds carry: reminders that ring while the app is closed (the Google Play
@@ -267,6 +268,29 @@ def _android_activity():
     if not host:
         return None
     return autoclass(host).mActivity
+
+
+def phone_country():
+    """The country of the network the phone is on, else of its SIM card, else of its clock. This needs no permission."""
+    if os.getenv("NFH_COUNTRY") is not None:  # only used in tests
+        return os.environ["NFH_COUNTRY"]
+    try:
+        from jnius import autoclass, cast
+        phone = cast("android.telephony.TelephonyManager", _android_activity().getSystemService("phone"))
+        return countries.guess((phone.getNetworkCountryIso(), phone.getSimCountryIso()), autoclass("java.util.TimeZone").getDefault().getID())
+    except Exception:
+        return ""
+
+
+def weak_phone():
+    """A phone with 3 GB of memory or less. The galaxy stands still there until you switch the movement on in Settings."""
+    if os.getenv("NFH_WEAK") is not None:  # only used in tests
+        return os.environ["NFH_WEAK"] == "1"
+    try:
+        with open("/proc/meminfo", encoding="ascii", errors="ignore") as f:
+            return int(re.search(r"MemTotal:\s*(\d+)", f.read()).group(1)) < 3_000_000
+    except Exception:
+        return False
 
 
 def show_in_play_store():
@@ -754,6 +778,9 @@ def pdf_text(text, font):
         return ""
     text = "".join(ch for ch in str(text) if ord(ch) <= 0xFFFF and not (0xFE00 <= ord(ch) <= 0xFE0F) and ch != "\u200d")
     if font == "Helvetica":
+        own = countries.money()
+        if not own.sign.isascii():
+            text = text.replace(own.front, own.code + " ")
         text = text.replace("₦", "NGN ").replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"').replace("—", "-").replace("–", "-")
         text = text.encode("latin-1", errors="replace").decode("latin-1")
     return text
@@ -770,7 +797,10 @@ def picked_to_date(picked):
 def to_number(text, required=False):
     """'250,000' / '₦250000' / ' 250000 ' -> 250000.0. Empty -> 0 (or ValueError if required)."""
     cleaned = re.sub(r"[,\s₦]", "", str(text or ""))
-    cleaned = re.sub(r"^(?i:NGN|N)", "", cleaned)
+    for mark in (countries.money().code, countries.money().sign, "NGN", "N"):  # typed with its sign
+        if cleaned.lower().startswith(mark.lower()):
+            cleaned = cleaned[len(mark):]
+            break
     if not cleaned:
         if required:
             raise ValueError("empty")
@@ -781,9 +811,10 @@ def to_number(text, required=False):
     return value
 
 
-def hide_naira(text):
+def hide_amounts_in(text):
     """'You spent ₦3,840 more' -> 'You spent ₦••• more' (the eye button on Home)."""
-    return re.sub(r"(?:-\u2009?)?₦[\d,]+(?:\.\d+)?", "₦•••", text or "")
+    front = countries.money().front
+    return re.sub(r"(?:-\u2009?)?" + re.escape(front) + r"[\d,]+(?:\.\d+)?", lambda _m: front + "•••", text or "")
 
 
 def plain_number(value):
@@ -821,27 +852,13 @@ def NFTextField(*args, **kwargs):
 
 
 def fmt_money(value, decimals=2):
-    """₦1,250.00 — and -₦1,250.00 (not ₦-1,250.00) when the amount is negative."""
-    try:
-        value = float(value)
-    except (TypeError, ValueError):
-        value = 0.0
-    return f"{'-' if value < 0 else ''}₦{abs(value):,.{decimals}f}"
+    """₦1,250.00, or KSh 1,250.00 in Kenya."""
+    return countries.write(value, decimals)
 
 
 def fmt_compact(value):
     """Short money for small spaces: ₦850, ₦12.5K, ₦1.2M."""
-    try:
-        value = float(value)
-    except (TypeError, ValueError):
-        value = 0.0
-    sign = "-" if value < 0 else ""
-    v = abs(value)
-    if v >= 1_000_000:
-        return f"{sign}₦{v / 1_000_000:.1f}M".replace(".0M", "M")
-    if v >= 10_000:
-        return f"{sign}₦{v / 1_000:.1f}K".replace(".0K", "K")
-    return f"{sign}₦{v:,.0f}"
+    return countries.short(value)
 
 
 def month_stats(transactions, year, month, up_to_day=31):
@@ -1187,10 +1204,12 @@ BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "s
 # Your app settings, so a restore after reinstalling brings them back too (theme, animations,
 # vibration, hidden amounts, and how far the bank-SMS import had got).
 BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms",
-                       "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed")
+                       "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency")
+
+AJO_ABROAD = "Ajo is a savings group, like a susu, chama, stokvel or tontine: everybody pays in, and each round one member collects."
 
 APP_VERSION = "2.0"  # decides who still has to see "what's new": only a big update changes it
-RELEASE = "2.0.1"  # what Settings shows; the same as in pyproject.toml
+RELEASE = "2.1.0"  # what Settings shows; the same as in pyproject.toml
 BUILD = ""  # the number of your personal build, filled in by build_tools/prepare.py
 PRIVACY_URL = "https://ovielinton-cpu.github.io/fmn-housing-calc/privacy.html"
 
@@ -1379,8 +1398,23 @@ async def build_ui(page: ft.Page):
         except Exception as ex:
             show_error_screen(ex)
 
-    def first_page(content):
-        """The pages you see before the app itself. They stay clear of the status bar and the phone's own buttons."""
+    def first_page(content, on_back=None):
+        """The pages you see before the app itself. They stay clear of the status bar and the phone's own buttons.
+        on_back: what the phone's back button does, for a page that was opened from Settings. (Else it leaves the app.)"""
+        async def back_pressed(e):
+            try:
+                await page.views[0].confirm_pop(False)
+            except Exception:
+                pass
+            answer = on_back()
+            if asyncio.iscoroutine(answer):
+                await answer
+        try:
+            view = page.views[0]
+            view.can_pop, view.on_confirm_pop = on_back is None, back_pressed if on_back else None
+        except Exception:
+            pass
+        build_gen["covered"] = True
         page.controls.clear()
         page.bgcolor = INK
         page.theme = page.dark_theme = phone_look(INK)
@@ -1405,9 +1439,9 @@ async def build_ui(page: ft.Page):
 
     TERMS = [
         ("Purpose",
-         "This application is provided as a general tool to help staff of any organization estimate their housing upfront payments and salary breakdowns, based on figures you enter yourself."),
+         "This application is provided as a general tool to keep track of your money and your savings groups, and to help staff of any organization in Nigeria estimate their housing upfront payments and salary breakdowns, based on figures you enter yourself."),
         ("Accuracy",
-         "All calculations, including PAYE tax estimates, are based on the Nigeria Tax Act 2025 as understood at the time of writing and are for guidance only. Verify against your organization's official payroll policy and current tax law. Official sources: Nigeria Revenue Service (www.nrs.gov.ng) for PAYE and the Nigeria Tax Act 2025; National Pension Commission (www.pencom.gov.ng) for pension; Federal Mortgage Bank of Nigeria (www.fmbn.gov.ng) for the National Housing Fund."),
+         "The salary and housing tools are for Nigeria only. Their calculations, including PAYE tax estimates, are based on the Nigeria Tax Act 2025 as understood at the time of writing and are for guidance only. Verify against your organization's official payroll policy and current tax law. Official sources: Nigeria Revenue Service (www.nrs.gov.ng) for PAYE and the Nigeria Tax Act 2025; National Pension Commission (www.pencom.gov.ng) for pension; Federal Mortgage Bank of Nigeria (www.fmbn.gov.ng) for the National Housing Fund."),
         ("Not a government app",
          "Naira Finance Hub is an independent app. It is not affiliated with, endorsed by, or representing the Nigerian government or any government agency."),
         ("Disclaimer",
@@ -1480,25 +1514,27 @@ async def build_ui(page: ft.Page):
     def show_error_screen(ex):
         startup_error_page(page, ex)
 
-    TUTORIAL_SLIDES = [
-        (ft.Icons.WAVING_HAND_ROUNDED, "#FFD54F", "Welcome",
-         "See where your salary goes, plan the month, run your Ajo and keep track of who owes who. Everything stays on your phone."),
-        (ft.Icons.HOME_ROUNDED, "#FFD54F", "Home",
-         "What is left this month, how fast the money is going, and how much you can safely spend each day. "
-         "Your to-dos, budgets, Ajo and savings goals are here too."),
-        (ft.Icons.ADD_CIRCLE_ROUNDED, "#FFD54F", "The + button",
-         "Tap it on any page to add what you spent or received: type the amount, tap a category, save. "
-         "What you buy often can be one tap, with Quick Add shortcuts."),
-        (ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED, "#64B5F6", "Money",
-         "Every entry, day by day. Tap one to change it. Charts show where the money went, and Budgets warn you before you spend too much."),
-        (ft.Icons.GROUPS_ROUNDED, "#CE93D8", "Ajo",
-         "Draw the order live, tick each member who pays, and remind the others on WhatsApp. Rounds can be weekly or monthly."),
-        (ft.Icons.GRID_VIEW_ROUNDED, "#81C784", "Tools",
-         "Your pay after tax, housing upfront, debts, your year in one picture, Excel and PDF files, backup, app lock and galaxy mode."),
-    ]
+    def tour_slides():
+        home = countries.at_home()
+        return [
+            (ft.Icons.WAVING_HAND_ROUNDED, "#FFD54F", "Welcome",
+             f"See where your salary goes, plan the month, run your {'Ajo' if home else 'savings group'} and keep track of who owes who. Everything stays on your phone."),
+            (ft.Icons.HOME_ROUNDED, "#FFD54F", "Home",
+             "What is left this month, how fast the money is going, and how much you can safely spend each day. "
+             "Your to-dos, budgets, Ajo and savings goals are here too."),
+            (ft.Icons.ADD_CIRCLE_ROUNDED, "#FFD54F", "The + button",
+             "Tap it on any page to add what you spent or received: type the amount, tap a category, save. "
+             "What you buy often can be one tap, with Quick Add shortcuts."),
+            (ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED, "#64B5F6", "Money",
+             "Every entry, day by day. Tap one to change it. Charts show where the money went, and Budgets warn you before you spend too much."),
+            (ft.Icons.GROUPS_ROUNDED, "#CE93D8", "Ajo",
+             ("" if home else AJO_ABROAD + " ") + "Draw the order live, tick each member who pays, and remind the others on WhatsApp." + (" Rounds can be weekly or monthly." if home else "")),
+            (ft.Icons.GRID_VIEW_ROUNDED, "#81C784", "Tools",
+             ("Your pay after tax, housing upfront, debts" if home else "Debts") + ", your year in one picture, Excel and PDF files, backup, app lock and galaxy mode."),
+        ]
 
     def show_tutorial_screen():
-        at = {"n": 0}
+        at, TUTORIAL_SLIDES = {"n": 0}, tour_slides()
         tile_icon = ft.Icon(TUTORIAL_SLIDES[0][0], size=60)
         tile = ft.Container(tile_icon, width=112, height=112, border_radius=34, alignment=ft.Alignment(0, 0))
         title = ft.Text("", size=26, weight=ft.FontWeight.W_800, color="white", text_align=ft.TextAlign.CENTER)
@@ -1546,7 +1582,148 @@ async def build_ui(page: ft.Page):
             dots,
             first_button(next_text, go_next),
             ft.Row([back_btn, ft.Container(expand=True), skip_btn], height=48),
-        ], spacing=16, horizontal_alignment=ft.CrossAxisAlignment.STRETCH))
+        ], spacing=16, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+            on_back=(lambda: go_back(None) if at["n"] else finish_tutorial()) if build_gen["n"] else None)
+
+    # ==================================================================
+    # WHERE ARE YOU? The country decides which money sign the amounts carry (countries.py)
+    # ==================================================================
+    def show_country_screen(guess, done, why, back=None, code=""):
+        """guess: the country that is chosen when the page opens ("" for none), code: the money you use when it isn't
+        the money of that country. done() comes after the choice is saved."""
+        now = {"country": guess if guess in countries.COUNTRIES else "", "code": "", "list": "country", "rest": []}
+        if now["country"] and code != countries.COUNTRIES[now["country"]][1]:
+            now["code"] = code
+        title = ft.Text("", size=26, weight=ft.FontWeight.W_800, color="white")
+        about = ft.Text("", size=14, color="#EADFF6")
+        go_text = ft.Text("", weight=ft.FontWeight.BOLD, color=INK, size=16)
+        other = ft.Text("", color="white", size=15)
+        rows = ft.ListView([], expand=True, spacing=2, padding=ft.Padding(left=8, right=8, top=8, bottom=8), scroll_interval=100)
+
+        def currency():
+            return now["code"] or (countries.COUNTRIES[now["country"]][1] if now["country"] else "")
+
+        def chosen():
+            return now["country"] if now["list"] == "country" else currency()
+
+        def dress(row):
+            on = row.data == chosen()
+            row.bgcolor = ft.Colors.with_opacity(0.16, GOLD) if on else ft.Colors.TRANSPARENT
+            row.border = ft.Border.all(1.5, GOLD if on else ft.Colors.TRANSPARENT)
+
+        def one(key):
+            if now["list"] == "country":
+                name, code = countries.COUNTRIES[key]
+                lead, below = countries.flag(key), countries.CURRENCIES[code][0]
+            else:
+                name, code, lead, below = countries.CURRENCIES[key][0], key, "", key
+            texts = [ft.Text(name[:1].upper() + name[1:], size=15, color="white", weight=ft.FontWeight.BOLD), ft.Text(below[:1].upper() + below[1:], size=12, color=SOFT_TEXT)]
+            row = ft.Container(ft.Row([*([ft.Text(lead, size=24)] if lead else []), ft.Column(texts, spacing=0, tight=True, expand=True),
+                                       ft.Text(countries.CURRENCIES[code][1], size=16, color=GOLD, weight=ft.FontWeight.BOLD)], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                               data=key, on_click=pick, ink=True, border_radius=14, padding=ft.Padding(left=10, right=12, top=7, bottom=7))
+            dress(row)
+            return row
+
+        def fill(words=""):
+            """The likely ones first, then all others from A to Z. (A long list comes in parts, so it opens at once.)"""
+            country_list = now["list"] == "country"
+            keys = countries.find_countries(words) if country_list else countries.find_currencies(words)
+            if not words.strip():
+                first = [k for k in ((guess, now["country"], *countries.NEAR) if country_list else (currency(), *countries.COMMON)) if k]
+                first = list(dict.fromkeys(first))
+                keys = first + [k for k in keys if k not in first]
+            elif len(keys) == 1:  # you typed until one was left: that is the one
+                choose(keys[0])
+            now["rest"] = keys[40:]
+            rows.controls = [one(k) for k in keys[:40]] or [ft.Container(ft.Text("Nothing with this name. Try the English name.", size=14, color=SOFT_TEXT, text_align=ft.TextAlign.CENTER), padding=20)]
+
+        def more(e):
+            if now["rest"] and e.pixels > e.max_scroll_extent - 700:
+                rows.controls += [one(k) for k in now["rest"][:40]]
+                now["rest"] = now["rest"][40:]
+                redraw()
+
+        def paint():
+            sign = countries.CURRENCIES[currency()][1] if currency() else ""
+            country_list = now["list"] == "country"
+            title.value = "Where are you?" if country_list else "Which money?"
+            about.value = why if country_list else f"The sign for all amounts in the app. Your country stays {countries.COUNTRIES[now['country']][0]}."
+            go_text.value = f"Continue with {sign}" if sign else "Choose your country"
+            other.value = "I use another currency" if country_list else "Back to the countries"
+            other_button.visible = bool(now["country"])
+            search.hint_text = "Search a country" if country_list else "Search a currency"
+
+        def choose(key):
+            if now["list"] == "country":
+                if key != now["country"]:
+                    now.update(country=key, code="")
+            else:
+                now["code"] = "" if key == countries.COUNTRIES[now["country"]][1] else key
+
+        def pick(e):
+            if now["list"] == "country":
+                now["code"] = ""
+            choose(e.control.data)
+            for row in rows.controls:
+                dress(row)
+            paint()
+            redraw()
+
+        def look(e):
+            fill(search.value or "")
+            paint()
+            redraw()
+
+        def swap_lists(e):
+            now["list"] = "currency" if now["list"] == "country" else "country"
+            search.value = ""
+            fill()
+            paint()
+            redraw()
+
+        async def go(e):
+            if not now["country"]:
+                return
+            await prefs.set("country", now["country"])
+            await prefs.set("currency", now["code"])
+            countries.choose(now["country"], now["code"])
+            await done()
+
+        async def cancel(e=None):
+            await back()
+
+        def phone_back():
+            return swap_lists(None) if now["list"] == "currency" else cancel()
+
+        search = page_field(prefix_icon=ft.Icon(ft.Icons.SEARCH_ROUNDED, size=20, color="#A99BBE"), on_change=look, max_length=40)
+        other_button = ft.TextButton(content=other, on_click=swap_lists)
+        rows.on_scroll = more
+        fill()
+        paint()
+        first_page(ft.Column([
+            title, about, search,
+            ft.Container(rows, expand=True, border_radius=20, bgcolor=CARD_BG, clip_behavior=ft.ClipBehavior.ANTI_ALIAS),
+            first_button(go_text, go),
+            ft.Row([*([ft.TextButton(content=ft.Text("Cancel", color="white", size=15), on_click=cancel)] if back else []), ft.Container(expand=True), other_button], height=44),
+        ], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), on_back=phone_back if back else None)
+
+    async def country_known(tutorial_seen):
+        """Has the app asked where you are? (Who used the app before version 2.1 keeps ₦ without a question, unless the
+        phone is in another country.) False: the question is on the screen now."""
+        saved = await prefs.get("country")
+        if saved:
+            countries.choose(saved, await prefs.get("currency"))
+            return True
+        guess = phone_country()
+        if tutorial_seen:
+            await prefs.set("look_told", "no")  # see tell_new_look()
+        if tutorial_seen and guess in ("", countries.HOME):
+            countries.choose(countries.HOME)
+            await prefs.set("country", countries.HOME)
+            return True
+        show_country_screen(guess, check_name, "New: amounts can carry the money sign of your country, not only ₦. Your records stay as they are." if tutorial_seen
+                            else "Amounts in the app then carry the money sign of your country.")
+        return False
 
     async def check_name():
         try:
@@ -1554,6 +1731,9 @@ async def build_ui(page: ft.Page):
                 tutorial_seen = await prefs.get("tutorial_seen")
             except Exception:
                 tutorial_seen = False
+
+            if not await country_known(tutorial_seen):
+                return
 
             if not tutorial_seen:
                 show_tutorial_screen()
@@ -1586,7 +1766,7 @@ async def build_ui(page: ft.Page):
     # ==================================================================
     # MAIN APP (Housing Upfront tab + Salary Management tab)
     # ==================================================================
-    build_gen = {"n": 0, "stay_unlocked": False}
+    build_gen = {"n": 0, "stay_unlocked": False, "covered": False, "then": ""}  # covered: a page from before the app is on top of it
 
     def stop_timers():
         build_gen["n"] += 1
@@ -1597,7 +1777,10 @@ async def build_ui(page: ft.Page):
         # "Replay Tutorial" rebuilds the app. Stop the old animation loops and drop the old
         # sound players so they don't pile up and slow the phone down.
         build_gen["n"] += 1
+        build_gen["covered"] = False
         my_gen = build_gen["n"]
+        if await prefs.get("country"):  # after a restore it can be another one
+            countries.choose(await prefs.get("country"), await prefs.get("currency"))
         try:
             page.services.clear()
         except Exception:
@@ -1627,7 +1810,7 @@ async def build_ui(page: ft.Page):
             if draw_sound["on"]:
                 asyncio.create_task(play())
 
-        # ---- Settings from the Menu: "Motion effects" and "Vibrate on tap" (both On by default) ----
+        # ---- Settings: "Motion effects" and "Vibrate on tap" (both on by default) ----
         async def _load_flag(key, default=True):
             try:
                 val = await prefs.get(key)
@@ -1637,9 +1820,9 @@ async def build_ui(page: ft.Page):
                 return default
             return str(val).lower() in ("1", "true", "on", "yes")
 
-        # Off unless you switch it on: the moving background made buttons stop responding
-        # on low-end phones.
-        motion = {"wanted": await _load_flag("motion_effects", default=False), "still": False}  # still: see look_at_phone_animations
+        # On, unless you switch it off. (It was off at first, because it made small phones slow. Since the stars move
+        # in whole layers that is over, except on phones with little memory: there you switch it on yourself.)
+        motion = {"wanted": await _load_flag("motion_effects", default=not weak_phone()), "still": False}  # still: see look_at_phone_animations
         motion["on"] = motion["wanted"]
 
         async def _load_choice(key, choices):
@@ -1712,15 +1895,7 @@ async def build_ui(page: ft.Page):
         except Exception:
             saved_theme = None
 
-        if saved_theme == "dark":
-            is_dark_mode = True
-        elif saved_theme == "light":
-            is_dark_mode = False
-        else:
-            try:
-                is_dark_mode = page.platform_brightness == ft.Brightness.DARK
-            except Exception:
-                is_dark_mode = False
+        is_dark_mode = saved_theme != "light"  # the night galaxy, unless you chose the bright look
 
         wave_hand = ft.Container(
             content=ft.Text("🥰", size=17),
@@ -2004,11 +2179,29 @@ async def build_ui(page: ft.Page):
             except Exception:
                 return default
 
-        def naira(value):
-            """₦9,300 or ₦9,326.88: the kobo only when there is some. A thin space keeps the minus
-            sign from running into the bars of the ₦."""
-            value = float(value or 0)
-            return fmt_money(value, 0 if abs(value - round(value)) < 0.005 else 2).replace("-₦", "-\u2009₦")
+        naira = countries.exact  # ₦9,300 or ₦9,326.88. (The name is from the time when the app only knew the naira.)
+        SIGN, CODE = countries.money().sign, countries.money().code
+
+        def nigerian(write):
+            """The PAYE and housing tools follow Nigerian law: they count in ₦, whatever money you chose."""
+            def go(*args):
+                with countries.using("NGN"):
+                    return write(*args)
+            return go
+        ngn, ngn_full = nigerian(countries.exact), nigerian(countries.write)
+
+        def money_of(group):
+            """naira() and fmt_money() for one Ajo group. A group file can come from another country."""
+            code = (group or {}).get("currency")
+            if not code or code == countries.money().code:
+                return naira, fmt_money
+
+            def there(write):
+                def go(*args):
+                    with countries.using(code):
+                        return write(*args)
+                return go
+            return there(naira), there(fmt_money)
 
         # -------------------- HOUSING UPFRONT PAGE --------------------
         def saved_box(key, value, limit, after=None, **kwargs):
@@ -2053,14 +2246,14 @@ async def build_ui(page: ft.Page):
             annual_salary = new_basic * 12.0
             upfront = annual_salary * (rate_pct / 100.0)
             lines = [
-                ("That is, every month", naira(upfront / 12.0)), ("New basic salary", naira(new_basic)),
-                (increment_name, "+" + naira(increment_amount)), ("Basic salary for a year", naira(annual_salary)), ("Upfront rate", f"{rate_pct:g}%")]
+                ("That is, every month", ngn(upfront / 12.0)), ("New basic salary", ngn(new_basic)),
+                (increment_name, "+" + ngn(increment_amount)), ("Basic salary for a year", ngn(annual_salary)), ("Upfront rate", f"{rate_pct:g}%")]
             if salary > 0:
                 housing_now.update({"upfront": upfront, "lines": lines})
             # (the card keeps the same height with or without figures, so the boxes below never jump)
             housing_result.controls = [
                 ft.Text("Your housing upfront" if salary > 0 else "Type your basic salary below", color=SOFT_TEXT, size=13),
-                ft.Text(naira(upfront), color="white", size=36, weight=ft.FontWeight.W_800, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                ft.Text(ngn(upfront), color="white", size=36, weight=ft.FontWeight.W_800, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
                 ft.Divider(height=1, color=LINE),
             ] + [result_line(a, b, MONEY_GREEN if i == 0 else "white") for i, (a, b) in enumerate(lines)]
 
@@ -2076,12 +2269,12 @@ async def build_ui(page: ft.Page):
             org = (org_input.value or "").strip()
             lines = housing_now["lines"]
             kids = [brand_header("Housing upfront"), *([ft.Text(org, color="white", size=16, weight=ft.FontWeight.BOLD)] if org else []),
-                    ft.Container(ft.Column([ft.Text("Housing upfront", color=SOFT_TEXT, size=12), ft.Text(naira(housing_now["upfront"]), color=GOLD, size=28, weight=ft.FontWeight.BOLD)],
+                    ft.Container(ft.Column([ft.Text("Housing upfront", color=SOFT_TEXT, size=12), ft.Text(ngn(housing_now["upfront"]), color=GOLD, size=28, weight=ft.FontWeight.BOLD)],
                                            spacing=2, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE)),
                     *[share_line(a, b) for a, b in lines],
                     ft.Text("Estimate for guidance only. Made with the Naira Finance Hub app.", color=SOFT_TEXT, size=10)]
             plain = [("Naira Finance Hub", "brand"), ("Housing upfront", "sub"), ("", "gap")] + ([(org, "title"), ("", "gap")] if org else []) + \
-                [(fmt_money(housing_now["upfront"], 0), "big"), ("", "gap")] + [(a, b, "text") for a, b in lines] + \
+                [(ngn_full(housing_now["upfront"], 0), "big"), ("", "gap")] + [(a, b, "text") for a, b in lines] + \
                 [("", "gap"), ("Estimate for guidance only. Made with the Naira Finance Hub app.", "soft")]
             open_share_card("Share this estimate", share_card_shell(kids), "Housing_Upfront", share_text="My housing upfront estimate from Naira Finance Hub", plain_lines=plain)
 
@@ -2135,12 +2328,12 @@ async def build_ui(page: ft.Page):
             # (the card keeps the same height with or without figures, so the boxes below never jump)
             sm_result.controls = [
                 ft.Text("Your take-home pay a month" if typed else "Type your pay below", color=SOFT_TEXT, size=13),
-                ft.Text(naira(round(r["net_monthly"], 2)), color="white", size=36, weight=ft.FontWeight.W_800, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                ft.Text(ngn(round(r["net_monthly"], 2)), color="white", size=36, weight=ft.FontWeight.W_800, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
                 ft.Divider(height=1, color=LINE),
-                result_line("Gross pay", naira(round(r["gross_monthly"], 2)), MONEY_GREEN),
-                result_line("Pension (8%)", naira(-round(r["pension_monthly"], 2)) if r["pension_on"] else "off", MONEY_RED if r["pension_on"] else SOFT_TEXT),
-                result_line("NHF (2.5%)", naira(-round(r["nhf_monthly"], 2)) if r["nhf_on"] else "off", MONEY_RED if r["nhf_on"] else SOFT_TEXT),
-                result_line("PAYE tax (none up to ₦70,000 a month)" if no_tax else "PAYE tax", naira(-round(r["paye_monthly"], 2)), MONEY_GREEN if no_tax else MONEY_RED),
+                result_line("Gross pay", ngn(round(r["gross_monthly"], 2)), MONEY_GREEN),
+                result_line("Pension (8%)", ngn(-round(r["pension_monthly"], 2)) if r["pension_on"] else "off", MONEY_RED if r["pension_on"] else SOFT_TEXT),
+                result_line("NHF (2.5%)", ngn(-round(r["nhf_monthly"], 2)) if r["nhf_on"] else "off", MONEY_RED if r["nhf_on"] else SOFT_TEXT),
+                result_line("PAYE tax (none up to ₦70,000 a month)" if no_tax else "PAYE tax", ngn(-round(r["paye_monthly"], 2)), MONEY_GREEN if no_tax else MONEY_RED),
             ]
             buttons = [(ft.Icons.SAVE_ROUNDED, "Save", sm_on_save_click), (ft.Icons.HISTORY_ROUNDED, "Saved", sm_show_history), (ft.Icons.IOS_SHARE_ROUNDED, "Share", sm_on_share_click)]
             sm_result.controls.append(ft.Row([ft.OutlinedButton(
@@ -2228,8 +2421,8 @@ async def build_ui(page: ft.Page):
                 return go
             rows = [ft.Container(
                 ft.Column([ft.Text(item.get("date", ""), size=12, color="#666666"),
-                           ft.Text(f"Take-home {fmt_money(item.get('net_monthly', 0))}", weight=ft.FontWeight.BOLD, color=PURPLE_TEXT, size=15),
-                           ft.Text(f"Gross {fmt_money(item.get('gross_monthly', 0))}, PAYE {fmt_money(item.get('paye_monthly', 0))}", size=12, color=DARK_TEXT)],
+                           ft.Text(f"Take-home {ngn_full(item.get('net_monthly', 0))}", weight=ft.FontWeight.BOLD, color=PURPLE_TEXT, size=15),
+                           ft.Text(f"Gross {ngn_full(item.get('gross_monthly', 0))}, PAYE {ngn_full(item.get('paye_monthly', 0))}", size=12, color=DARK_TEXT)],
                           spacing=2, tight=True),
                 padding=12, border_radius=12, bgcolor="#F3E9FF", on_click=use(item), ink=True) for item in history if isinstance(item, dict)]
 
@@ -3081,7 +3274,7 @@ async def build_ui(page: ft.Page):
                     dense=True, text_size=13, color=PURPLE_TEXT,
                 )
                 amt = r.get("amount")
-                amount_tf = NFTextField(label="Amount (₦)", value=(f"{amt:.2f}" if amt is not None else ""),
+                amount_tf = NFTextField(label=f"Amount ({SIGN})", value=(f"{amt:.2f}" if amt is not None else ""),
                                          keyboard_type=ft.KeyboardType.NUMBER, dense=True, text_size=13, color=PURPLE_TEXT)
                 cat = r.get("category") if r.get("category") in CATEGORY_OPTIONS else "Other"
                 cat_dd = ft.Dropdown(label="Category", value=cat, options=category_dropdown_options(),
@@ -3155,7 +3348,7 @@ async def build_ui(page: ft.Page):
                     label, color = labels.get(st, labels["ignored"])
                     if st in ("added", "added_manual") and r.get("amount") is not None:
                         kind = "income" if r.get("direction") == "credit" else "expense"
-                        label = f"{label}: {kind} ₦{float(r['amount']):,.2f} · {r.get('category', 'Other')}"
+                        label = f"{label}: {kind} {fmt_money(r['amount'])} · {r.get('category', 'Other')}"
                     head = clean_text(r.get("title")) or clean_text(r.get("package"))
                     parts = [
                         ft.Text(f"{r.get('time', '')}  ·  {head}", size=12, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
@@ -3428,7 +3621,7 @@ async def build_ui(page: ft.Page):
                 keyboard_type=ft.KeyboardType.NUMBER, max_length=15,
                 bgcolor="#FFFFFF", border_color=PURPLE_TEXT, color=PURPLE_TEXT,
                 text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-                hint_text="e.g. 50000",
+                hint_text=f"e.g. {countries.example(50_000)}",
             )
             budget_amount_input.on_change = with_length_warning(budget_amount_input, 15)
             budget_error_text = ft.Text("", color="red", size=12)
@@ -3464,7 +3657,7 @@ async def build_ui(page: ft.Page):
                         [
                             ft.Text("The most you want to spend on a category in a month. The app warns you at 80%.", color=DARK_TEXT, size=13),
                             field_with_caption("Category", budget_category_picker, on_white=True),
-                            field_with_caption("Monthly limit (₦)", budget_amount_input, on_white=True),
+                            field_with_caption(f"Monthly limit ({SIGN})", budget_amount_input, on_white=True),
                             budget_error_text,
                         ],
                         tight=True, spacing=15,
@@ -3547,10 +3740,10 @@ async def build_ui(page: ft.Page):
             net = total_income - total_expense - total_charges
 
             pdf.set_font(PF, "B", 11)
-            pdf.cell(0, 7, f"Total Income: NGN {total_income:,.2f}", ln=True)
-            pdf.cell(0, 7, f"Total Expense: NGN {total_expense:,.2f}", ln=True)
-            pdf.cell(0, 7, f"Total Bank Charges: NGN {total_charges:,.2f}", ln=True)
-            pdf.cell(0, 7, f"Net: NGN {net:,.2f}", ln=True)
+            pdf.cell(0, 7, f"Total Income: {CODE} {total_income:,.2f}", ln=True)
+            pdf.cell(0, 7, f"Total Expense: {CODE} {total_expense:,.2f}", ln=True)
+            pdf.cell(0, 7, f"Total Bank Charges: {CODE} {total_charges:,.2f}", ln=True)
+            pdf.cell(0, 7, f"Net: {CODE} {net:,.2f}", ln=True)
             pdf.ln(6)
 
             widths = (("Date", 24), ("Time", 17), ("Category", 31), ("Details", 60), ("Charge", 22), ("Amount", 36))
@@ -4637,7 +4830,7 @@ async def build_ui(page: ft.Page):
                 ring_rows.append(ft.Row(
                     [ft.Stack([cv.Canvas(arcs, width=140, height=140),
                                ft.Container(ft.Column([ft.Text("Spent", size=11, color=SOFT_TEXT),
-                                                       ft.Text(fmt_compact(exp_total), size=15, weight=ft.FontWeight.BOLD, color="white")],
+                                                       ft.Text(fmt_compact(exp_total), size=fit_size(fmt_compact(exp_total), 88, 15, 9), weight=ft.FontWeight.BOLD, color="white")],
                                                       spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
                                             width=140, height=140, alignment=ft.Alignment(0, 0))], width=140, height=140),
                      ft.Column(legend, spacing=6, expand=True, tight=True)],
@@ -4902,7 +5095,7 @@ async def build_ui(page: ft.Page):
             if draft:
                 st.update(draft["st"], busy=False)
 
-            amount_text = ft.Text("₦0", size=30 if tiny else (36 if small else 42), weight=ft.FontWeight.W_800, color=quiet, text_align=ft.TextAlign.CENTER,
+            amount_text = ft.Text(f"{countries.money().front}0", size=30 if tiny else (36 if small else 42), weight=ft.FontWeight.W_800, color=quiet, text_align=ft.TextAlign.CENTER,
                                   max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
             message = ft.Text("", size=12, color="#FF8A80" if dark else "#C62828", text_align=ft.TextAlign.CENTER, visible=False)
             save_text = ft.Text("", size=16, weight=ft.FontWeight.BOLD, color="white")
@@ -4932,7 +5125,8 @@ async def build_ui(page: ft.Page):
 
             def paint_amount():
                 whole, dot, part = st["typed"].partition(".")
-                amount_text.value = f"₦{int(whole or 0):,}{dot}{part}"
+                amount_text.value = f"{countries.money().front}{int(whole or 0):,}{dot}{part}"
+                amount_text.size = fit_size(amount_text.value, min(page.width or 360, 520) - 44, 30 if tiny else (36 if small else 42))
                 amount_text.color = ink if st["typed"] else quiet
                 message.visible = False
 
@@ -4945,7 +5139,7 @@ async def build_ui(page: ft.Page):
                         if "." not in typed:
                             typed = (typed or "0") + "."
                     elif "." in typed:
-                        if len(typed.split(".")[1]) < 2:
+                        if len(typed.split(".")[1]) < max(2, countries.money().decimals):
                             typed += key
                     elif len(typed) < 11:
                         typed = (typed + key).lstrip("0") or "0"
@@ -5500,8 +5694,8 @@ async def build_ui(page: ft.Page):
                         [
                             field_with_caption("Type", edit_type_row, on_white=True),
                             field_with_caption("Category", edit_category_picker, on_white=True),
-                            field_with_caption("Amount (₦)", edit_amount_input, on_white=True),
-                            field_with_caption("Bank charges (₦, optional)", edit_charge_input, on_white=True),
+                            field_with_caption(f"Amount ({SIGN})", edit_amount_input, on_white=True),
+                            field_with_caption(f"Bank charges ({SIGN}, optional)", edit_charge_input, on_white=True),
                             field_with_caption("Note", edit_note_input, on_white=True),
                             field_with_caption("Date", edit_date_button, on_white=True),
                             field_with_caption("Time", edit_time_button, on_white=True),
@@ -5650,7 +5844,7 @@ async def build_ui(page: ft.Page):
             new_label.on_change = with_length_warning(new_label, 30)
             new_type_row, new_type_state = build_type_toggle("expense", on_white=True)
             new_category_picker, new_category_state = build_category_picker("Other")
-            new_amount = NFTextField(label="Amount (₦)", keyboard_type=ft.KeyboardType.NUMBER, bgcolor="#FFFFFF", color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD), dense=True, max_length=15)
+            new_amount = NFTextField(label=f"Amount ({SIGN})", keyboard_type=ft.KeyboardType.NUMBER, bgcolor="#FFFFFF", color=PURPLE_TEXT, text_style=ft.TextStyle(color=PURPLE_TEXT, weight=ft.FontWeight.BOLD), dense=True, max_length=15)
             new_amount.on_change = with_length_warning(new_amount, 15)
             error_text = ft.Text("", color="red", size=12)
 
@@ -5669,7 +5863,7 @@ async def build_ui(page: ft.Page):
                     rows.append(
                         ft.Row(
                             [
-                                ft.Text(f"{s.get('label')} (₦{s.get('amount', 0):,.0f})", color=PURPLE_TEXT, size=13, weight=ft.FontWeight.BOLD),
+                                ft.Text(f"{s.get('label')} ({naira(s.get('amount', 0))})", color=PURPLE_TEXT, size=13, weight=ft.FontWeight.BOLD),
                                 ft.IconButton(icon=ft.Icons.CLOSE, icon_color="#C62828", icon_size=16, on_click=make_remove(i)),
                             ],
                             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
@@ -6096,6 +6290,7 @@ async def build_ui(page: ft.Page):
 
         def build_ajo_pdf_bytes(group, note=""):
             pdf, PF = make_pdf()
+            code = group.get("currency") or CODE
 
             def _san(t):
                 return pdf_text(t, PF)
@@ -6148,7 +6343,7 @@ async def build_ui(page: ft.Page):
                     pdf.cell(0, 8, f"Current Status - Round {current_round} of {len(order)}", ln=True)
                     pdf.set_font(PF, "", 10)
                     pdf.cell(0, 6, f"Collector: {collector}", ln=True)
-                    pdf.cell(0, 6, f"Amount So Far: NGN {total_pot:,.2f}", ln=True)
+                    pdf.cell(0, 6, f"Amount So Far: {code} {total_pot:,.2f}", ln=True)
                     due_date_pdf = logic.ajo_due_date(group, current_round - 1)
                     if due_date_pdf:
                         try:
@@ -6208,7 +6403,7 @@ async def build_ui(page: ft.Page):
                 pdf.cell(0, 8, f"Still Owing From Earlier Rounds ({len(owing)})", ln=True)
                 pdf.set_font(PF, "", 10)
                 for o in owing:
-                    pdf.cell(0, 6, _san(f"{o['member']}: NGN {o['amount']:,.2f} to {o['collector']} (round {o['round']})"), ln=True)
+                    pdf.cell(0, 6, _san(f"{o['member']}: {code} {o['amount']:,.2f} to {o['collector']} (round {o['round']})"), ln=True)
                 pdf.ln(4)
 
             collected, skipped = logic.ajo_rounds_over(group)
@@ -6217,7 +6412,7 @@ async def build_ui(page: ft.Page):
                 pdf.cell(0, 8, "Already Collected (History)", ln=True)
                 pdf.set_font(PF, "", 10)
                 for h in collected:
-                    pdf.cell(0, 6, _san(f"Round {h.get('round')}: {h.get('collector', '')} collected NGN {h.get('amount', 0):,.2f} on {h.get('date', '')}"), ln=True)
+                    pdf.cell(0, 6, _san(f"Round {h.get('round')}: {h.get('collector', '')} collected {code} {h.get('amount', 0):,.2f} on {h.get('date', '')}"), ln=True)
                 pdf.ln(4)
             if skipped:
                 pdf.set_font(PF, "B", 12)
@@ -6247,8 +6442,8 @@ async def build_ui(page: ft.Page):
                 ajo_cards.controls = [panel([
                     ft.Row([ft.Icon(ft.Icons.GROUPS_ROUNDED, color="#CE93D8", size=40)], alignment=ft.MainAxisAlignment.CENTER),
                     ft.Text("You're not in any Ajo group yet", color="white", size=17, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER),
-                    ft.Text("Start a group for your Ajo, Esusu or Adashe. The app draws the order, keeps count of who has paid, "
-                            "and reminds you when a round is due.", color=SOFT_TEXT, size=13, text_align=ft.TextAlign.CENTER),
+                    ft.Text(("Start a group for your Ajo, Esusu or Adashe." if countries.at_home() else AJO_ABROAD) +
+                            " The app draws the order, keeps count of who has paid, and reminds you when a round is due.", color=SOFT_TEXT, size=13, text_align=ft.TextAlign.CENTER),
                     wide_button("Create a group", ft.Icons.ADD_ROUNDED, "#8E24AA", create_ajo_group_dialog),
                     wide_button("Open a group file from my admin", ft.Icons.DOWNLOAD_ROUNDED, "#64B5F6", import_ajo_group, outlined=True),
                 ], spacing=12)]
@@ -6262,6 +6457,7 @@ async def build_ui(page: ft.Page):
             paint_top_bar()
 
             planets = logic.ajo_planets(active_group)
+            naira, fmt_money = money_of(active_group)
 
             def planet_of(name, size=28, **more):
                 if name not in planets:  # somebody was added just now
@@ -6350,7 +6546,7 @@ async def build_ui(page: ft.Page):
                 new_member_field.on_submit = add_member  # keyboard ✓ adds the name too
 
                 contribution_field = page_field(
-                    value=plain_number(active_group.get("contribution_amount")), hint_text="e.g. 50000",
+                    value=plain_number(active_group.get("contribution_amount")), hint_text=f"e.g. {countries.example(50_000)}",
                     keyboard_type=ft.KeyboardType.NUMBER, disabled=not is_admin, max_length=15)
                 contribution_field.on_change = with_length_warning(contribution_field, 15)
 
@@ -6754,7 +6950,7 @@ async def build_ui(page: ft.Page):
                     *([panel([view_only_note(), group_sync_row(active_group, is_admin)])] if not is_admin else []),
                     panel([
                         ft.Row([ft.Text("Set up your group", color="white", weight=ft.FontWeight.BOLD, size=16, expand=True)] + discard),
-                        field_with_caption("How much does each member pay? (₦)", contribution_field),
+                        field_with_caption(f"How much does each member pay? ({countries.CURRENCIES.get(active_group.get('currency'), ('', SIGN))[1]})", contribution_field),
                         field_with_caption("How often?", every_row),
                         field_with_caption("First payment day", due_date_btn),
                         plan_text,
@@ -7383,6 +7579,7 @@ async def build_ui(page: ft.Page):
                 snack("That's a backup of your records, not an Ajo group. Open it from Tools → Backup & restore." if isinstance(raw, dict) and "profiles" in raw
                       else "This is not a group file. Ask your admin to send it again.", color="#C62828", seconds=6)
                 return
+            group.setdefault("currency", "NGN")  # a file from before version 2.1: then every group was in ₦
             mine = await load_ajo_groups()
             at = next((i for i, g in enumerate(mine) if g["id"] == group["id"]), None)
             if at is not None and mine[at].get("is_admin", True):
@@ -7546,6 +7743,7 @@ async def build_ui(page: ft.Page):
                     redraw()
                     return
                 past_cycles = current_active_group.get("past_cycles", [])
+                naira, _full = money_of(current_active_group)
 
                 def make_launch(cycle_data):
                     async def _launch(e):
@@ -7831,7 +8029,7 @@ async def build_ui(page: ft.Page):
                 target_text = f"{float(current.get('target') or 0):.0f}" if current.get("target") else ""
             except (TypeError, ValueError):
                 target_text = ""
-            target_field = dlg_field(value=target_text, hint_text="e.g. 500000", keyboard_type=ft.KeyboardType.NUMBER, max_length=15)
+            target_field = dlg_field(value=target_text, hint_text=f"e.g. {countries.example(500_000)}", keyboard_type=ft.KeyboardType.NUMBER, max_length=15)
             target_field.on_change = with_length_warning(target_field, 15)
             try:
                 start_deadline = datetime.date.fromisoformat(current.get("deadline") or "")
@@ -7900,7 +8098,7 @@ async def build_ui(page: ft.Page):
                         [
                             ft.Text("What are you saving for, and how much do you need?", color=DARK_TEXT, size=12),
                             field_with_caption("Goal name", name_field, on_white=True),
-                            field_with_caption("Target amount (₦)", target_field, on_white=True),
+                            field_with_caption(f"Target amount ({SIGN})", target_field, on_white=True),
                             ft.Row(
                                 [
                                     ft.ElevatedButton(content=ft.Container(content=deadline_text, width=170),
@@ -7925,7 +8123,7 @@ async def build_ui(page: ft.Page):
 
         def open_goal_money_dialog(goal):
             saved, target, pct = goal_numbers(goal)
-            amount_field = dlg_field(hint_text="e.g. 20000", keyboard_type=ft.KeyboardType.NUMBER, max_length=15)
+            amount_field = dlg_field(hint_text=f"e.g. {countries.example(20_000)}", keyboard_type=ft.KeyboardType.NUMBER, max_length=15)
             amount_field.on_change = with_length_warning(amount_field, 15)
             error_text = ft.Text("", color="red", size=12)
 
@@ -7995,7 +8193,7 @@ async def build_ui(page: ft.Page):
                         [
                             ft.Text(f"{fmt_money(saved, 0)} saved of {fmt_money(target, 0)} ({pct:.0f}%)",
                                     color=DARK_TEXT, size=13, weight=ft.FontWeight.BOLD),
-                            field_with_caption("Amount (₦)", amount_field, on_white=True),
+                            field_with_caption(f"Amount ({SIGN})", amount_field, on_white=True),
                             error_text,
                             ft.Text("This only tracks your goal. It does not add an entry to Money.",
                                     color="#666666", size=11),
@@ -8126,7 +8324,8 @@ async def build_ui(page: ft.Page):
             except Exception:
                 seen = APP_VERSION
             if seen == APP_VERSION:
-                await maybe_show_reminders_popup()
+                if not await maybe_show_reminders_popup():
+                    await tell_new_look()
                 return
             await prefs.set("whats_new_seen", APP_VERSION)
 
@@ -8145,7 +8344,7 @@ async def build_ui(page: ft.Page):
                 content=ft.Container(ft.Column([
                     line(ft.Icons.SPACE_DASHBOARD_ROUNDED, "#8E24AA", "The menu is now at the bottom", "Home, Money, Ajo and Tools"),
                     line(ft.Icons.ADD_CIRCLE_ROUNDED, "#EF6C00", "Tap + to add income or an expense", "From any page"),
-                    line(ft.Icons.GRID_VIEW_ROUNDED, "#1E88E5", "Look in Tools", "Salary, Housing upfront, Backup and Settings are there"),
+                    line(ft.Icons.GRID_VIEW_ROUNDED, "#1E88E5", "Look in Tools", ("Salary, Housing upfront, " if countries.at_home() else "Debts, ") + "Backup and Settings are there"),
                     line(ft.Icons.EMOJI_EVENTS_ROUNDED, "#EF6C00", "A new live draw for your Ajo", "Planets, music and a crown. Send the group to WhatsApp and members follow it in their own app. Money from a member ticks the name by itself"),
                     line(ft.Icons.AUTO_AWESOME_ROUNDED, "#2E8B57", "New for you", "Safe to spend, debts that mark themselves paid, PDF and Office files, search, your year in one picture, weekly Ajo and WhatsApp reminders. Tap your balance to make it move"),
                     *([line(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#C62828", "Reminders ring with the app closed", "Try one in Settings" + (". You can open the app with your fingerprint too" if fla is not None else ""))]
@@ -8157,8 +8356,15 @@ async def build_ui(page: ft.Page):
             ))
             redraw()
 
+        async def tell_new_look():
+            """Since version 2.1 the night galaxy is the look for everybody who never chose one. Say once how to change it."""
+            if await prefs.get("look_told") == "no" and not lock_state["locked"] and build_gen["n"] == my_gen:
+                await prefs.set("look_told", "yes")
+                if saved_theme not in ("dark", "light"):
+                    snack("The night galaxy is now the look of the app. Do you prefer it bright? Tap the moon at the top.", seconds=9)
+
         async def maybe_show_reminders_popup():
-            """Once a day, when the app is opened, list anything urgent."""
+            """Once a day, when the app is opened, list anything urgent. True when there was something."""
             try:
                 if lock_state["locked"] or build_gen["n"] != my_gen:
                     return
@@ -8170,7 +8376,7 @@ async def build_ui(page: ft.Page):
                     return
                 if await prefs.get("hide_amounts") == "1":
                     for r in urgent:
-                        r["title"], r["sub"] = hide_naira(r["title"]), hide_naira(r["sub"])
+                        r["title"], r["sub"] = hide_amounts_in(r["title"]), hide_amounts_in(r["sub"])
                 await prefs.set("reminders_shown_on", today_s)
                 show_dialog(ft.AlertDialog(
                     scrollable=True, modal=True, bgcolor="#FFFFFF",
@@ -8189,6 +8395,7 @@ async def build_ui(page: ft.Page):
                     actions_alignment=ft.MainAxisAlignment.END,
                 ))
                 redraw()
+                return True
             except Exception:
                 pass
 
@@ -8305,7 +8512,7 @@ async def build_ui(page: ft.Page):
                                    capitalization=ft.TextCapitalization.SENTENCES, autofocus=not editing)
             text_field.on_change = with_length_warning(text_field, 50)
             amount_val = todo_amount(current)
-            amount_field = dlg_field(value=f"{amount_val:.0f}" if amount_val else "", hint_text="e.g. 50000 (optional)",
+            amount_field = dlg_field(value=f"{amount_val:.0f}" if amount_val else "", hint_text=f"e.g. {countries.example(50_000)} (optional)",
                                      keyboard_type=ft.KeyboardType.NUMBER, max_length=15)
             amount_field.on_change = with_length_warning(amount_field, 15)
             error_text = ft.Text("", color="red", size=12)
@@ -8425,7 +8632,7 @@ async def build_ui(page: ft.Page):
                         [
                             ft.Text("What do you want to do with this month's money?", color=DARK_TEXT, size=12),
                             field_with_caption("To-do", text_field, on_white=True),
-                            field_with_caption("Amount (₦), optional", amount_field, on_white=True),
+                            field_with_caption(f"Amount ({SIGN}), optional", amount_field, on_white=True),
                             ft.Text("Remind me on", color=PURPLE_TEXT, size=12, weight=ft.FontWeight.BOLD),
                             ft.Row(
                                 [
@@ -8903,7 +9110,7 @@ async def build_ui(page: ft.Page):
         async def open_balance_regulator(e=None):
             """How often the balance comes in again, and how fast. You see it at work while you turn the knob."""
             hidden = (await prefs.get("hide_amounts")) == "1"
-            text = moving.text if moving.text and not hidden else naira(123456.78)
+            text = moving.text if moving.text and not hidden else naira(countries.example(123_456))
             wide = min(page.width or 400, 420) - 2 * 16 - 2 * 16
             preview = moving_amount.MovingAmount(_refresh)
             run = {"open": True, "again": True, "kept": 0}
@@ -9020,13 +9227,13 @@ async def build_ui(page: ft.Page):
 
             # The eye button hides every naira amount on Home (handy when someone is looking at your phone).
             hidden = (await prefs.get("hide_amounts")) == "1"
-            MASK = "₦ •••••"
+            MASK = f"{SIGN} •••••"
 
             def money(value):
                 return MASK if hidden else naira(value)
 
             def mask_text(text):
-                return hide_naira(text) if hidden else text
+                return hide_amounts_in(text) if hidden else text
 
             # ---- the month: what is left, how fast it is going, and what is safe to spend a day
             all_todos = await load_todos()
@@ -9083,7 +9290,7 @@ async def build_ui(page: ft.Page):
                                         ft.Text(f"Day {today_d.day} of {days_in_month}", size=12, color="white", weight=ft.FontWeight.BOLD)]))
                 planned = sum(todo_amount(t) for t in open_todos)
                 coming = logic.coming_repeats(await load_recurring(), [t.get("text", "") for t in open_todos], today_d)
-                safe = logic.safe_to_spend(this["net"], planned, coming, today_d)
+                safe = logic.safe_to_spend(this["net"], planned, coming, today_d, countries.day_step())
                 until = f"until {today_d.replace(day=days_in_month).strftime('%d %B').lstrip('0')}"
                 after = "after your to-dos and bills" if planned and coming else ("after your to-dos" if planned else ("after your bills" if coming else ""))
                 if this["net"] <= 0:
@@ -9300,7 +9507,7 @@ async def build_ui(page: ft.Page):
                 ajo_rows = [
                     card_title(ft.Icons.GROUPS_ROUNDED, st["name"], color="#CE93D8",
                                trailing=ft.Text(f"Round {st['round']} of {st['rounds']}", color=GOLD, size=12, weight=ft.FontWeight.BOLD)),
-                    ft.Row([planet_pic(st["planets"][st["collector"]], 26), ft.Text(f"{st['collector']} collects {money(st['full_pot'])}", color="white", size=15, weight=ft.FontWeight.BOLD, expand=True)], spacing=8),
+                    ft.Row([planet_pic(st["planets"][st["collector"]], 26), ft.Text(f"{st['collector']} collects {MASK if hidden else money_of(g)[0](st['full_pot'])}", color="white", size=15, weight=ft.FontWeight.BOLD, expand=True)], spacing=8),
                 ]
                 if st["due"]:
                     ajo_rows.append(ft.Text(
@@ -9318,7 +9525,7 @@ async def build_ui(page: ft.Page):
             goal_rows = [card_title(ft.Icons.FLAG_ROUNDED, "Savings goals", color=MONEY_GREEN,
                                     trailing=link_button("+ Add", lambda e: open_goal_dialog()))]
             if not goals:
-                goal_rows.append(ft.Text("Set a goal like “₦500,000 for rent by March” and watch it fill up.", color=SOFT_TEXT, size=13))
+                goal_rows.append(ft.Text(f"Set a goal like “{fmt_money(countries.example(500_000), 0)} for rent by March” and watch it fill up.", color=SOFT_TEXT, size=13))
             for goal in goals:
                 saved, target, pct = goal_numbers(goal)
                 hint, hint_color = goal_hint(goal, today_d)
@@ -9348,7 +9555,7 @@ async def build_ui(page: ft.Page):
             list_col = ft.Column([], spacing=6, tight=True)
             rec_type_row, rec_type_state = build_type_toggle("expense", on_white=True)
             rec_category_picker, rec_category_state = build_category_picker("Housing" if "Housing" in CATEGORY_OPTIONS else "Other")
-            amount_field = dlg_field(hint_text="e.g. 150000", keyboard_type=ft.KeyboardType.NUMBER, max_length=15)
+            amount_field = dlg_field(hint_text=f"e.g. {countries.example(150_000)}", keyboard_type=ft.KeyboardType.NUMBER, max_length=15)
             amount_field.on_change = with_length_warning(amount_field, 15)
             note_field = dlg_field(hint_text="e.g. Rent", max_length=40, capitalization=ft.TextCapitalization.WORDS)
             note_field.on_change = with_length_warning(note_field, 40)
@@ -9461,7 +9668,7 @@ async def build_ui(page: ft.Page):
                             ft.Text("Add a repeating entry", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=13),
                             field_with_caption("Type", rec_type_row, on_white=True),
                             field_with_caption("Category", rec_category_picker, on_white=True),
-                            field_with_caption("Amount (₦)", amount_field, on_white=True),
+                            field_with_caption(f"Amount ({SIGN})", amount_field, on_white=True),
                             field_with_caption("Name / note (optional)", note_field, on_white=True),
                             field_with_caption("Day of the month (1 to 31)", day_field, on_white=True),
                             ft.Text("If a month is shorter (e.g. day 31 in February), it is added on the last day.",
@@ -9639,6 +9846,7 @@ async def build_ui(page: ft.Page):
 
         def share_ajo_round(group):
             st = ajo_round_status(group)
+            _naira, fmt_money = money_of(group)
             if not st:
                 snack("This group has no running round to share yet.")
                 return
@@ -9708,6 +9916,7 @@ async def build_ui(page: ft.Page):
             """The whole order in one picture, for the group's chat right after the draw. (Its letters are as large
             for everybody, whatever size the phone uses: there has to be room for the names.)"""
             order, big, planets = list(group.get("order") or []), draw_stage["letters"], logic.ajo_planets(group)
+            _naira, fmt_money = money_of(group)
             labels = [logic.ajo_round_label(group, i) for i in range(len(order))]
             each = float(group.get("contribution_amount") or 0)
             about = f"{len(order)} members" + (f"  ·  {fmt_money(each, 0)} each" if each else "")
@@ -9731,7 +9940,7 @@ async def build_ui(page: ft.Page):
             """The card of one member, to send to him or her: the planet, and when it is their turn."""
             m, big, count = logic.ajo_member(group, name), draw_stage["letters"], len(group.get("order") or [])
             number, label, planet = m["round"], logic.ajo_round_label(group, m["round"] - 1), logic.ajo_planets(group).get(name, 0)
-            pot = naira(m["amount"])
+            pot = money_of(group)[0](m["amount"])
             says = {"now": f"collects {pot} now", "later": f"will collect {pot}", "collected": f"has collected {pot}", "skipped": "can still collect"}[m["state"]]
             about = f"Round {number} of {count}" + (f", {label}" if label else "")
             star = "Always pays on time" if m["of"] > 1 and m["paid"] == m["of"] and not m["late"] else ""
@@ -9753,6 +9962,7 @@ async def build_ui(page: ft.Page):
             """The whole cycle in one picture, when its last round is over."""
             order, big, planets = list(group.get("order") or []), draw_stage["letters"], logic.ajo_planets(group)
             done, skipped = logic.ajo_rounds_over(group)
+            naira, _full = money_of(group)
             by_round = {h.get("round"): h for h in done}
             heading = "All rounds are over" if skipped else "Cycle complete"
             about = collected_words(len(done), len(order))
@@ -9779,18 +9989,18 @@ async def build_ui(page: ft.Page):
         def share_payslip(result, copy_text):
             children = [
                 brand_header("Payslip estimate"),
-                share_line("Basic salary", fmt_money(result["basic"])),
-                share_line("Housing allowance", fmt_money(result["housing"])),
-                share_line("Transport allowance", fmt_money(result["transport"])),
-                share_line("Other allowances", fmt_money(result["other"])),
+                share_line("Basic salary", ngn_full(result["basic"])),
+                share_line("Housing allowance", ngn_full(result["housing"])),
+                share_line("Transport allowance", ngn_full(result["transport"])),
+                share_line("Other allowances", ngn_full(result["other"])),
                 ft.Divider(height=1, color=ft.Colors.with_opacity(0.3, ft.Colors.WHITE)),
-                share_line("Gross pay (monthly)", fmt_money(result["gross_monthly"]), MONEY_GREEN),
-                *([share_line("Pension (8%)", f"-{fmt_money(result['pension_monthly'])}", MONEY_RED)] if result["pension_monthly"] else []),
-                *([share_line("NHF (2.5%)", f"-{fmt_money(result['nhf_monthly'])}", MONEY_RED)] if result["nhf_monthly"] else []),
-                share_line("PAYE tax", f"-{fmt_money(result['paye_monthly'])}", MONEY_RED),
+                share_line("Gross pay (monthly)", ngn_full(result["gross_monthly"]), MONEY_GREEN),
+                *([share_line("Pension (8%)", f"-{ngn_full(result['pension_monthly'])}", MONEY_RED)] if result["pension_monthly"] else []),
+                *([share_line("NHF (2.5%)", f"-{ngn_full(result['nhf_monthly'])}", MONEY_RED)] if result["nhf_monthly"] else []),
+                share_line("PAYE tax", f"-{ngn_full(result['paye_monthly'])}", MONEY_RED),
                 ft.Container(
                     content=ft.Column([ft.Text("Net pay (monthly)", color=SOFT_TEXT, size=12),
-                                       ft.Text(fmt_money(result["net_monthly"]), color="#FFD54F", size=26, weight=ft.FontWeight.BOLD)],
+                                       ft.Text(ngn_full(result["net_monthly"]), color="#FFD54F", size=26, weight=ft.FontWeight.BOLD)],
                                       spacing=2, tight=True),
                     padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE),
                 ),
@@ -9799,18 +10009,18 @@ async def build_ui(page: ft.Page):
             ]
             plain = [
                 ("Naira Finance Hub", "brand"), ("Payslip estimate", "sub"), ("", "gap"),
-                ("Basic salary", fmt_money(result["basic"]), "text"),
-                ("Housing allowance", fmt_money(result["housing"]), "text"),
-                ("Transport allowance", fmt_money(result["transport"]), "text"),
-                ("Other allowances", fmt_money(result["other"]), "text"),
+                ("Basic salary", ngn_full(result["basic"]), "text"),
+                ("Housing allowance", ngn_full(result["housing"]), "text"),
+                ("Transport allowance", ngn_full(result["transport"]), "text"),
+                ("Other allowances", ngn_full(result["other"]), "text"),
                 ("", "gap"),
-                ("Gross pay (monthly)", fmt_money(result["gross_monthly"]), "good"),
-                *([("Pension (8%)", f"-{fmt_money(result['pension_monthly'])}", "bad")] if result["pension_monthly"] else []),
-                *([("NHF (2.5%)", f"-{fmt_money(result['nhf_monthly'])}", "bad")] if result["nhf_monthly"] else []),
-                ("PAYE tax", f"-{fmt_money(result['paye_monthly'])}", "bad"),
+                ("Gross pay (monthly)", ngn_full(result["gross_monthly"]), "good"),
+                *([("Pension (8%)", f"-{ngn_full(result['pension_monthly'])}", "bad")] if result["pension_monthly"] else []),
+                *([("NHF (2.5%)", f"-{ngn_full(result['nhf_monthly'])}", "bad")] if result["nhf_monthly"] else []),
+                ("PAYE tax", f"-{ngn_full(result['paye_monthly'])}", "bad"),
                 ("", "gap"),
                 ("Net pay (monthly)", "soft"),
-                (fmt_money(result["net_monthly"]), "big"),
+                (ngn_full(result["net_monthly"]), "big"),
                 ("", "gap"),
                 ("Estimate for guidance only, using the Nigeria Tax Act 2025 bands. Not an official payslip. "
                  "Made with the Naira Finance Hub app.", "soft"),
@@ -10051,7 +10261,7 @@ async def build_ui(page: ft.Page):
             now = debt or {}
             mine = kind == "owed_to_me"
             person_field = dlg_field(value=now.get("person", ""), hint_text="e.g. Tunde", max_length=40, capitalization=ft.TextCapitalization.WORDS)
-            amount_field = dlg_field(value=plain_number(now.get("amount")), hint_text="e.g. 20000",
+            amount_field = dlg_field(value=plain_number(now.get("amount")), hint_text=f"e.g. {countries.example(20_000)}",
                                      keyboard_type=ft.KeyboardType.NUMBER, max_length=15)
             note_field = dlg_field(value=now.get("note", ""), hint_text="e.g. for school fees", max_length=60, capitalization=ft.TextCapitalization.SENTENCES)
             due_state = {"d": logic.debt_due(now)}
@@ -10117,7 +10327,7 @@ async def build_ui(page: ft.Page):
                 title=ft.Text("Change debt" if editing else ("Someone owes you" if mine else "You owe someone"), color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(ft.Column([
                     field_with_caption("Who?", person_field, on_white=True),
-                    field_with_caption("How much? (₦)", amount_field, on_white=True),
+                    field_with_caption(f"How much? ({SIGN})", amount_field, on_white=True),
                     field_with_caption("When will it be paid back?", ft.ElevatedButton(content=date_text, on_click=lambda e: show_dialog(picker), style=ft.ButtonStyle(bgcolor="#FFD700")), on_white=True),
                     field_with_caption("Note (optional)", note_field, on_white=True),
                     *([] if editing else [also_box]), error_text], tight=True, spacing=12), width=300),
@@ -10219,7 +10429,7 @@ async def build_ui(page: ft.Page):
                 body += [ft.Text("Paid so far", color=PURPLE_TEXT, size=13, weight=ft.FontWeight.BOLD)] + payments
             if left > 0:
                 body += [ft.Divider(height=1, color="#DDDDDD"),
-                         field_with_caption("Record a payment (₦)", pay_field, on_white=True), also_box, error_text,
+                         field_with_caption(f"Record a payment ({SIGN})", pay_field, on_white=True), also_box, error_text,
                          ft.ElevatedButton("They paid me" if mine else "I paid", on_click=record, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))]
                 if mine:
                     body.append(ft.OutlinedButton(
@@ -10402,8 +10612,9 @@ async def build_ui(page: ft.Page):
                 await open_page("My Year")
             tools_body.controls = [
                 panel([
-                    nav_row(ft.Icons.WORK_ROUNDED, "#FF8A80", "Salary and PAYE", "Your take-home pay after tax, pension and NHF", page_opener("Salary")),
-                    nav_row(ft.Icons.HOME_WORK_ROUNDED, "#FFB74D", "Housing upfront", "Your housing money for the year, at once", page_opener("Housing")),
+                    # These two follow Nigerian law and practice, so they are only shown there.
+                    *([nav_row(ft.Icons.WORK_ROUNDED, "#FF8A80", "Salary and PAYE", "Your take-home pay after tax, pension and NHF", page_opener("Salary")),
+                       nav_row(ft.Icons.HOME_WORK_ROUNDED, "#FFB74D", "Housing upfront", "Your housing money for the year, at once", page_opener("Housing"))] if countries.at_home() else []),
                     nav_row(ft.Icons.HANDSHAKE_ROUNDED, "#CE93D8", "Debts", (debt_text if debt_text and not hidden else "") or "Who owes you, and who you owe", page_opener("Debts")),
                 ], spacing=8),
                 panel([
@@ -10480,9 +10691,20 @@ async def build_ui(page: ft.Page):
                 except Exception:
                     snack(f"Adverts: {told}", color="#2E8B57", seconds=6)
 
+            def choose_country(e):
+                async def done():
+                    build_gen["stay_unlocked"] = True
+                    await check_name()
+
+                async def back():
+                    build_gen["then"] = "Settings"
+                    await done()
+                show_country_screen(countries.country(), done, "Only the sign in front of your amounts changes. Nothing is converted: 5,000 stays 5,000.", back, CODE)
+
             settings_body.controls = [
                 panel([
                     nav_row(ft.Icons.PERSON_ROUNDED, GOLD, "Your name", saved_name_state["value"] or "Not set yet", open_name_dialog),
+                    nav_row(ft.Icons.PUBLIC_ROUNDED, "#4DD0E1", "Country and currency", countries.words(), choose_country),
                     nav_row(ft.Icons.SWITCH_ACCOUNT_ROUNDED, "#64B5F6", "Profile", f"{profile_name()} is open (3 separate books)", open_profile_picker),
                 ], spacing=8),
                 panel([
@@ -10614,7 +10836,10 @@ async def build_ui(page: ft.Page):
             await opening_popups()
 
         def lock_app():
-            if not pin_state["hash"] or lock_state["locked"]:
+            if not pin_state["hash"] or lock_state["locked"] or build_gen["n"] != my_gen:
+                return
+            if build_gen["covered"]:  # the tour or the countries, opened from Settings: the app comes back, locked
+                asyncio.create_task(build_main_app())
                 return
             lock_state.update({"locked": True, "entered": ""})
             paint_lock_dots()
@@ -10941,6 +11166,7 @@ async def build_ui(page: ft.Page):
             cold: there was no window before it in which the phone could get the pictures ready."""
             order, number, who = group["order"], entry["round"], entry["collector"]
             planets, each, today_d = logic.ajo_planets(group), logic.ajo_each(group), datetime.date.today()
+            naira, _full = money_of(group)
             pot = naira(each * len(order))
             shorts = [logic.ajo_round_label(group, i, short=True) for i in range(len(order))]
             done, skipped = logic.ajo_rounds_over(group)
@@ -11266,7 +11492,10 @@ async def build_ui(page: ft.Page):
                                     left=0, right=0, top=0)
         bottom_holder = ft.Container(ft.Stack([bottom_inner], clip_behavior=ft.ClipBehavior.HARD_EDGE), clip_behavior=ft.ClipBehavior.HARD_EDGE)
         room_box = ft.Container(ft.Column([top_bar, page_area, bottom_holder], spacing=0, horizontal_alignment=ft.CrossAxisAlignment.STRETCH))
-        main_layer = ft.Container(room_box, left=0, top=0, right=0, bottom=0)
+        # (0.9999 is drawn as 1, without any extra work for the phone. With the 1 that every control has from the start, the
+        # page would be built anew each time the app is locked, and forget how far you had scrolled.)
+        SEEN = 0.9999
+        main_layer = ft.Container(room_box, left=0, top=0, right=0, bottom=0, opacity=SEEN)
         screen_state = {"typing": False, "sig": None, "room": None}
 
         def screen_space():
@@ -11282,6 +11511,7 @@ async def build_ui(page: ft.Page):
         def place_bottom():
             """The buttons and the advert step aside while you type, while the app is locked and
             during the Ajo draw. (The advert stays loaded; it is only out of sight.)"""
+            main_layer.opacity = 0 if lock_state["locked"] else SEEN  # a screen reader finds nothing behind the PIN page
             _top, phone_buttons, _typing = screen_space()
             ad_strip.height = AD_HEIGHT if ad_state["room"] else 1
             hide = (screen_state["typing"] or lock_state["locked"] or ajo_draw_overlay_container.visible
@@ -11537,6 +11767,10 @@ async def build_ui(page: ft.Page):
             await asyncio.sleep(0.03)
             view_container.opacity = 1
             _refresh(view_container)
+        if build_gen["then"]:
+            then, build_gen["then"] = build_gen["then"], ""
+            if not lock_state["locked"]:
+                await open_page(then)
         start_finger()
         start_phone_alarms()
 

@@ -14,6 +14,8 @@ import zipfile
 import zlib
 from xml.sax.saxutils import escape
 
+import countries
+
 # ---------------------------------------------------------------------------
 # SALARY: PAYE under the Nigeria Tax Act 2025 (in force since January 2026)
 # ---------------------------------------------------------------------------
@@ -146,13 +148,16 @@ def coming_repeats(rules, todo_texts, today):
     return total
 
 
-def safe_to_spend(net, planned, coming, today):
+def safe_to_spend(net, planned, coming, today, step=10):
     """What is left this month after open to-dos and repeating bills, shared over the days left
-    (today included). `per_day` is rounded down to the nearest ₦10."""
+    (today included). `per_day` is rounded down to the nearest ₦10, or to 1 where money has larger notes (step=1)."""
     last = calendar.monthrange(today.year, today.month)[1]
     days = last - today.day + 1
     free = net - planned - coming
-    per_day = math.floor(max(free, 0.0) / days / 10.0) * 10.0
+    per_day = max(free, 0.0) / days
+    if step == 1 and per_day < 10:  # $8.43 a day: the cents count
+        step = 0.1
+    per_day = round(math.floor(per_day / step + 1e-9) * step, 2)
     return {"days": days, "free": free, "per_day": per_day, "planned": planned, "coming": coming,
             "until": datetime.date(today.year, today.month, last)}
 
@@ -595,6 +600,7 @@ def pack_ajo_group(group):
     """The group as a small file for its members. Their copy is always one to look at, not to change."""
     copy = {k: v for k, v in group.items() if k not in ("last_shared_at", "last_sent_on", "by_money", "round_since")}
     copy["is_admin"] = False
+    copy["currency"] = group.get("currency") or countries.money().code  # a member can live in another country
     return GROUP_MARK + zlib.compress(json.dumps(copy, ensure_ascii=False).encode("utf-8"), 9)
 
 
@@ -657,6 +663,8 @@ def clean_ajo_group(raw):
     group["payments"] = {words(k, 6): {words(m): bool(v) for m, v in list(who.items())[:200] if words(m)} for k, who in list(paid.items())[:200] if isinstance(who, dict)}
     ahead = raw.get("paid_ahead") if isinstance(raw.get("paid_ahead"), dict) else {}
     ahead = {words(k): names(v) for k, v in list(ahead.items())[:200] if words(k) and names(v)}
+    if isinstance(raw.get("currency"), str) and raw["currency"] in countries.CURRENCIES:
+        group["currency"] = raw["currency"]
     if ahead:
         group["paid_ahead"] = ahead
     given = raw.get("planets") if isinstance(raw.get("planets"), dict) else {}
@@ -954,8 +962,9 @@ def phone_reminders(todos, debts, groups, after, show_amounts=True, hour=9, limi
     three days before and on the day (the round now running, and the next one)."""
     out = []
 
-    def money(value):
-        return f"₦{value:,.0f}"
+    def money(value, code=None):
+        with countries.using(code):
+            return countries.write(value, 0)
 
     def add(key, when, title, body, page, todo=""):
         if when > after:
@@ -997,7 +1006,7 @@ def phone_reminders(todos, debts, groups, after, show_amounts=True, hour=9, limi
             each = float(g.get("contribution_amount") or 0)
         except (TypeError, ValueError):
             continue
-        name, admin = str(g.get("name") or "Ajo"), g.get("is_admin", True)
+        name, admin, code = str(g.get("name") or "Ajo"), g.get("is_admin", True), g.get("currency")
         for number in range(max(now_on, 1), min(now_on + 1, len(order)) + 1):
             due = ajo_due_date(g, number - 1)
             if due is None:
@@ -1008,14 +1017,14 @@ def phone_reminders(todos, debts, groups, after, show_amounts=True, hour=9, limi
             for days, word in ((3, "in 3 days"), (0, "today")):
                 if not admin:
                     # A member's copy doesn't know who has paid by now.
-                    body = f"Send your {money(each)}. " if show_amounts and each else "Time to send your money. "
+                    body = f"Send your {money(each, code)}. " if show_amounts and each else "Time to send your money. "
                     body += f"{collector} collects this time."
                 elif number > now_on:
                     body = f"{collector} collects. Time to remind everyone."
                 elif unpaid:
                     body = f"Not paid yet: {_some_names(unpaid)}."
                 elif days == 0:
-                    pot = f"the {money(each * len(order))}" if show_amounts and each else "the money"
+                    pot = f"the {money(each * len(order), code)}" if show_amounts and each else "the money"
                     body = f"Everyone has paid. Give {collector} {pot} today."
                 else:
                     continue
@@ -1191,7 +1200,7 @@ def transactions_workbook(transactions, title, person=""):
     total_in = sum(m[0] for m in months.values())
     total_out = sum(m[1] for m in months.values())
     total_fee = sum(m[2] for m in months.values())
-    summary = [[(title, "title")], [(f"Naira Finance Hub{' for ' + person if person else ''}. Amounts in naira.", "text")], [],
+    summary = [[(title, "title")], [(f"Naira Finance Hub{' for ' + person if person else ''}. Amounts in {countries.money_name()}.", "text")], [],
                [("Month", "head"), ("Money in", "head_r"), ("Money out", "head_r"), ("Bank charges", "head_r"), ("Left", "head_r")]]
     for (y, mo), (a, b, c) in sorted(months.items()):
         summary.append([(f"{MONTH_NAMES[mo - 1]} {y}", "text"), (a, "money"), (b, "money"), (c, "money"), (a - b - c, "money")])

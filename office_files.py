@@ -9,6 +9,7 @@ undo() and can_undo. Everything that goes wrong is an OfficeError with words a p
 """
 import csv
 import datetime
+import functools
 import io
 import math
 import posixpath
@@ -17,6 +18,8 @@ import time
 import zipfile
 from xml.parsers import expat
 from xml.sax.saxutils import escape
+
+import countries
 
 MAX_FILE = 30 * 1024 * 1024      # what a phone can still handle
 MAX_PART = 60 * 1024 * 1024      # one sheet or document, unpacked
@@ -508,7 +511,13 @@ def format_value(value, code="General", date1904=False):
 # WHAT YOU TYPE IN A CELL
 # ---------------------------------------------------------------------------
 _MONTH_NUMBER = {m[:3].lower(): i for i, m in enumerate(_MONTHS, 1)}
-_NUMBER_TYPED = re.compile(r"\(?\s*([-+]?)\s*(₦|NGN|N|\$|£|€)?\s*([-+]?)\s*(\d[\d,]*\.?\d*|\.\d+)([eE][-+]?\d+)?\s*(%?)\s*\)?$", re.I)
+
+
+@functools.lru_cache(maxsize=4)
+def _number_typed(sign, code):
+    """A number as people type it, also with a money sign in front: ₦5,000, and KSh 5,000 or KES 5,000 in Kenya."""
+    marks = "|".join(re.escape(m) for m in sorted({"₦", "NGN", "N", "$", "£", "€", sign, code}, key=len, reverse=True))
+    return re.compile(rf"\(?\s*([-+]?)\s*({marks})?\s*([-+]?)\s*(\d[\d,]*\.?\d*|\.\d+)([eE][-+]?\d+)?\s*(%?)\s*\)?$", re.I)
 
 
 def read_date(text, this_year=None):
@@ -564,12 +573,13 @@ def read_typed(text, code="General"):
     if plain.upper() in ("TRUE", "FALSE"):
         return plain.upper() == "TRUE", None
     digits = re.sub(r"\D", "", plain)
-    m = _NUMBER_TYPED.match(plain)
+    own = countries.money()
+    m = _number_typed(own.sign, own.code).match(plain)
     # Phone and account numbers keep their first 0, and long ones keep every digit.
     if m and not (re.match(r"0\d", plain) and "." not in plain and "%" not in plain) and len(digits) <= 15:
         sign, money, sign2, number, power, percent = m.groups()
         whole = number.split(".")[0]
-        if (money or "").upper() == "N" and "," not in number and len(whole) < 4:
+        if len(money or "") == 1 and money.isalpha() and "," not in number and len(whole) < 4:
             return text, None  # N95 is a name, N5,000 is money
         if ("," not in number or re.match(r"\d{1,3}(,\d{3})+$", whole)) and plain.count("(") == plain.count(")"):
             value = float(number.replace(",", "") + (power or ""))
@@ -579,7 +589,7 @@ def read_typed(text, code="General"):
                 return value / 100, "0.00%" if "." in number else "0%"
             tail = "#,##0.00" if "." in number else "#,##0"
             if money:
-                mark = {"N": "₦", "NGN": "₦"}.get(money.upper(), money)
+                mark = own.front if money.upper() in (own.sign.upper(), own.code) else {"N": "₦", "NGN": "₦"}.get(money.upper(), money)
                 return value, f'"{mark}"{tail}'
             return value, tail if "," in number else None
     is_date = is_date_format(code)
@@ -3247,7 +3257,7 @@ class CsvTable(Table):
 
     def is_number(self, r, c):
         cell = self.grids[0].cell(r, c)
-        return bool(cell and re.match(r"\s*[-+(]?\s*[₦$£€]?\s*-?[\d,]*\.?\d+\)?\s*%?\s*$", cell.value) and not re.match(r"0\d", cell.value))
+        return bool(cell and re.match(rf"\s*[-+(]?\s*(?:[₦$£€]|{re.escape(countries.money().sign)})?\s*-?[\d,]*\.?\d+\)?\s*%?\s*$", cell.value) and not re.match(r"0\d", cell.value))
 
     def total_row(self):
         return 0

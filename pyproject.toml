@@ -1,7 +1,7 @@
 [project]
 name = "naira-finance-hub"
-version = "2.0.1"
-description = "Track your money, run your Ajo, see your pay after tax and keep count of debts. Made for Nigeria; everything stays on your phone."
+version = "2.1.0"
+description = "Track your money, run your Ajo, see your pay after tax and keep count of debts, in your own money. Everything stays on your phone."
 # The app's Python packages. (Listed here because the Android-only package below
 # makes "flet build" read this list instead of requirements.txt.)
 dependencies = [
