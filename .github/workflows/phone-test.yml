@@ -95,6 +95,12 @@ jobs:
         if: needs.plan.outputs.apk_run != ''
         with: { pattern: "apk-*", path: phone_test/apks, run-id: "${{ needs.plan.outputs.apk_run }}", github-token: "${{ github.token }}" }
         continue-on-error: true
+      - name: The apps of that earlier run are the ones people have now
+        if: needs.plan.outputs.apk_run != ''
+        working-directory: phone_test/apks
+        run: |
+          for pair in "play oldplay" "new old"; do set -- $pair; if [ -d apk-$1 ]; then rm -rf "./apk-$2"; mv "apk-$1" "apk-$2"; fi; done; ls -R .
+        continue-on-error: true
       - uses: actions/download-artifact@v4
         with: { pattern: "apk-*", path: phone_test/apks }
         continue-on-error: true

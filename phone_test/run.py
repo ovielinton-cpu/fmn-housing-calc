@@ -6,6 +6,7 @@ from seed import data
 what = sys.argv[1]
 p.state["name"] = what
 PERSONAL, PLAY = "com.linton.naira_finance_hub.personal", "com.linton.naira_finance_hub"
+PIN_HASH = "6d271c9130a075d5fc7ee0e5f5d160c8d88b84dd89899192f96e21c1b383985f"  # 2580, an invented one
 
 
 def prepare():
@@ -453,12 +454,24 @@ def advert(pkg, name, times=4):
     say(f"{name}: {len(waits)} of {times} adverts came, waiting", " ".join(f"{w:.1f}" for w in waits), "s")
 
 
+def agree(country="", after=2.5):
+    """The terms, then the country (the emulator's network is American)."""
+    for _ in range(12):
+        if find("I agree", exact=True):
+            break
+        wait(1.5)
+    tap("I agree", exact=True, after=2)
+    if country:
+        tap("Search a country", after=1.2); sh(f"input text '{country}'"); wait(1.5); back(1.2)
+    tap("Continue with", after=after)
+
+
 def new_user(pkg=PLAY):
     section("a new user")
     sh(f"pm clear {pkg}")
     start(pkg, "first", (0.5, 1, 2, 3, 4, 5, 6, 8, 12))
     texts("first")
-    tap("I agree", exact=True); shot("first_tour")
+    agree(); shot("first_tour")
     tap("Next", exact=True); shot("first_tour2")
     tap("Skip", exact=True, after=4); shot("first_home"); texts("first home")
     sh("input text 'Ada'"); wait(1); shot("first_name")
@@ -907,11 +920,7 @@ def newcomer_run():
         section(f"new user {n + 1}, {how}")
         sh(f"pm clear {PLAY}"); sh(f"pm grant {PLAY} android.permission.POST_NOTIFICATIONS")
         sh(f"am start -n {PLAY}/.MainActivity"); wait(9)
-        for _ in range(10):
-            if find("I agree", exact=True):
-                break
-            wait(1.5)
-        tap("I agree", exact=True, after=1.2); tap("Skip", exact=True, after=2.5)
+        agree(after=1.2); tap("Skip", exact=True, after=2.5)
         if how == "Save":
             sh("input text 'Ada'"); wait(0.6)
         tap(how, exact=True, after=0.1)
@@ -939,11 +948,7 @@ def row_run():
         section(f"Update app: {name}")
         install(apk(name), pkg)
         sh(f"am start -n {pkg}/.MainActivity"); wait(12)
-        for _ in range(12):
-            if find("I agree", exact=True):
-                break
-            wait(2)
-        tap("I agree", exact=True, after=1.5); tap("Skip", exact=True, after=3); tap("Not now", exact=True, after=2)
+        agree(); tap("Skip", exact=True, after=3); tap("Not now", exact=True, after=2)
         adb("logcat", "-c")
 
         def row(page, label, tag):
@@ -966,6 +971,137 @@ def row_run():
         guarded(lambda: row("Settings", "Rate the app", "rate"), "rate row")
         logs(f"{name}_rows")
         sh(f"am force-stop {pkg}")
+
+
+def frames(pkg, seconds, label):
+    """How smooth the app is while nothing (or something) happens: the pictures of the screen per second."""
+    sh(f"rm -f /data/data/{pkg}/cache/console.log"); wait(seconds)
+    rows = [l.split() for l in sh(f"cat /data/data/{pkg}/cache/console.log").splitlines() if l.startswith("NFH-FRAMES")]
+    stalls = [int(l.split()[1]) for l in sh(f"cat /data/data/{pkg}/cache/console.log").splitlines() if l.startswith("NFH-STALL")]
+    n = [int(r[1]) for r in rows]
+    say(f"{label}: {sum(n) / max(1, seconds):.0f} pictures a second |", "making one takes (ms, middle second):", " ".join(sorted((" ".join(r[3:6]) + " / " + " ".join(r[7:10])) for r in rows)[len(rows) // 2:len(rows) // 2 + 1]), "| stood still:", stalls[:8])
+    say(f"{label}: processor", sh(f"top -b -n 1 -d 1 | grep {pkg[:12]} | head -3").replace("\n", " | ")[:300])
+
+
+def abroad_run():
+    """Version 2.1: the app asks for the country. A new user, somebody who used it before in another country, Settings,
+    pictures and reminders with another money sign, the app lock on top of the country page, and the new standard look."""
+    name, pkg = ("new", PERSONAL) if what == "abroad_new" else ("play", PLAY)
+    prepare()
+    say(sh("grep MemTotal /proc/meminfo"))
+    install(apk(name), pkg)
+    today = str(now_on_phone().date())
+    quiet = {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": today}
+
+    def newcomer():
+        section("a new user in Ghana")
+        sh(f"pm clear {pkg}"); sh(f"pm grant {pkg} android.permission.POST_NOTIFICATIONS")
+        start(pkg, "first", (12,))
+        for _ in range(12):
+            if find("I agree", exact=True):
+                break
+            wait(1.5)
+        tap("I agree", exact=True, after=2.5); shot("country"); texts("country")
+        swipe_up(900); swipe_up(900); shot("country_further"); swipe_up(900); swipe_up(900); swipe_up(900); shot("country_further2")
+        tap("Search a country", after=1.5); shot("country_keyboard"); sh("input text 'ghan'"); wait(1.5); shot("country_typed"); texts("typed"); back(1.5)
+        tap("Continue with", after=2.5); shot("tour")
+        for _ in range(4):
+            tap("Next", exact=True, after=1.0)
+        shot("tour_ajo"); tap("Skip", exact=True, after=5); shot("welcome"); tap("Not now", exact=True, after=2.5)
+        shot("home_ghana"); texts("home")
+        say("saved: country", saved(pkg, "country"), "currency", repr(saved(pkg, "currency")), "look", saved(pkg, "theme_override"), "motion", saved(pkg, "motion_effects"), "told", saved(pkg, "look_told"))
+        for n in range(4):
+            wait(1.6); shot(f"alive_{n}")
+        frames(pkg, 12, "new standard look, Home at rest")
+        tap("Tools", exact=True, after=2.5); shot("tools_ghana"); texts("tools")
+        tap("Money", exact=True, after=2); shot("money_ghana")
+        logs("first")
+
+    def before():
+        section("somebody who used the app before, in another country")
+        old = data(now_on_phone(), quiet); old.pop("country")
+        seed(pkg, old); start(pkg, "before", (10,)); texts("asked")
+        tap("Kenya", after=1.2); shot("kenya"); tap("Continue with", after=8); shot("home_kenya"); texts("home")
+        for page in ("Money", "Ajo", "Tools"):
+            tap(page, exact=True, after=2.5); shot(f"{page.lower()}_kenya"); texts(page)
+        tap("Money", exact=True, after=2); tap("Charts", exact=True, after=3); shot("charts_kenya")
+        tap("Add income or expense", after=2.5)
+        for d in "987654321":
+            tap_again(d) if d in p.state.get("spots", {}) else tap(d, exact=True, after=0.3)
+        shot("add_kenya"); back(1.5)
+        sh(f"am force-stop {pkg}"); start(pkg, "kenya_again", (12,)); texts("opened again")
+        logs("before")
+
+    def in_settings():
+        section("Settings: country and currency")
+        seed(pkg, data(now_on_phone(), dict(quiet, country="GH", currency="")))
+        start(pkg, "ghana", (10,)); texts("home")
+        def there():
+            tap("Tools", exact=True, after=2)
+            for _ in range(3):
+                at = find("Settings")
+                if at and at[1][1] < p.size()[1] * .8:
+                    break
+                swipe_up(500)
+            tap("Settings", after=2.5)
+        there(); shot("settings_ghana"); tap("Country and currency", after=2.5); shot("settings_country")
+        back(5); shot("settings_back"); texts("after the phone's back button")
+        tap("Country and currency", after=2.5); tap("I use another currency", after=2); shot("settings_money"); back(2); texts("one step back")
+        tap("I use another currency", after=2); tap("Search a currency", after=1.2); sh("input text 'euro'"); wait(1.5); back(1.2)
+        tap("Continue with", after=8); shot("home_euro"); texts("home in euro")
+        there(); tap("How to use the app", after=2.5); tap("Next", exact=True, after=1.2); shot("tour_settings"); back(1.5); shot("tour_back"); back(6); shot("tour_left"); texts("after the tour")
+        logs("settings")
+
+    def pictures():
+        section("a picture and a reminder in GH₵")
+        seed(pkg, data(now_on_phone(), dict(quiet, country="GH", currency=""), todo_minutes=3))
+        start(pkg, "pictures", (9,))
+        tap("Ajo", exact=True, after=2.5); swipe_up(700); tap("Share picture", after=3); shot("round_card")
+        tap("Share", exact=True, after=5); shot("round_sheet"); back(1.5); back(1.5)
+        found = sh(f"find /data/data/{pkg} -name '*.png' -path '*share*' | head -3").split()
+        say("pictures made:", found)
+        for n, f in enumerate(found[:2]):
+            raw = adb("exec-out", "cat", f, binary=True)
+            open(f"{p.OUT}/r_{what}_made_{n}.png", "wb").write(raw)
+        key(3, 2)
+        end = time.time() + 900
+        while time.time() < end:
+            got = sh("dumpsys notification --noredact | grep -E 'android.text='")
+            if "DSTV" in got:
+                say("RANG at", now_on_phone(), "|", [l.strip() for l in got.splitlines() if "DSTV" in l][:2]); break
+            wait(8)
+        shade("reminder_ghana"); sh("cmd statusbar collapse")
+
+    def locked():
+        section("the country page and the app lock")
+        seed(pkg, data(now_on_phone(), dict(quiet, app_pin_hash=PIN_HASH, app_pin_salt="abcd", app_pin_recovery="70adbc25d0a484eca45648a7855a946c993c2ec4729a68dda6c35cd1695569e9")))
+        start(pkg, "locked", (9,)); texts("while it is locked")
+        for d in "2580":
+            tap(d, exact=True, after=0.5)
+        wait(3); shot("unlocked"); texts("unlocked")
+        tap("Money", exact=True, after=2); swipe_up(500); shot("scrolled")
+        key(3, 66); start(pkg, "came_back", (3,)); texts("a minute later")
+        for d in "2580":
+            tap(d, exact=True, after=0.5)
+        wait(2); shot("scrolled_still")
+        tap("Tools", exact=True, after=2); swipe_up(500); tap("Settings", after=2.5); tap("Country and currency", after=2.5); shot("country_open")
+        key(3, 66); start(pkg, "came_back_there", (3, 7)); texts("a minute later, from the country page")
+        logs("locked")
+
+    def smooth():
+        section("the new standard look and the old one")
+        for label, more in (("bright, nothing moves", {"theme_override": "light", "motion_effects": "off"}), ("galaxy, all moves", {})):
+            seed(pkg, data(now_on_phone(), dict({k: v for k, v in quiet.items() if k != "motion_effects"}, **more)))
+            start(pkg, "look", (9,))
+            frames(pkg, 10, f"{label}: Home at rest")
+            speed(pkg, label)
+            sh(f"rm -f /data/data/{pkg}/cache/console.log")
+            tap("Money", exact=True, after=2)
+            for _ in range(4):
+                swipe_up(500, after=0.6)
+            rows = [l.split() for l in sh(f"cat /data/data/{pkg}/cache/console.log").splitlines() if l.startswith("NFH-FRAMES")]
+            say(f"{label}: while scrolling", [(r[1], "/".join(r[3:6]), "/".join(r[7:10])) for r in rows][-6:])
+    guarded(newcomer); guarded(before); guarded(in_settings); guarded(pictures); guarded(locked); guarded(smooth)
 
 
 def store_run():
@@ -1046,5 +1182,5 @@ def store_run():
     logs("store_tablet")
 
 
-guarded({"row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")

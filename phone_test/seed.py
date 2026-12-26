@@ -40,7 +40,7 @@ def data(now, extra=None, todo_minutes=None):
                "payments": {"3": {"Chidi": True, "Ada": True, "Bola": False, "Efe": True, "Dayo": False}},
                "history": [{"round": 1, "collector": "Chidi", "amount": 300000, "date": "2026-10-28"}, {"round": 2, "collector": "Ada", "amount": 300000, "date": "2026-11-27"}],
                "rules": "Pay before the 28th.", "is_admin": True, "updated_at": "2026-12-20T10:00:00", "last_shared_at": "2026-12-01T10:00:00"}]
-    out = {"terms_accepted": True, "user_name": "Tester", "tutorial_seen": "1", "money_transactions_1": json.dumps(tx), "money_transactions_2": "[]",
+    out = {"terms_accepted": True, "country": "NG", "user_name": "Tester", "tutorial_seen": "1", "money_transactions_1": json.dumps(tx), "money_transactions_2": "[]",
            "category_budgets_1": json.dumps({"Food": 120000, "Transport": 60000, "Airtime/Data": 15000}),
            "quick_add_shortcuts_1": json.dumps([{"label": "Home Lunch", "type": "expense", "category": "Food", "amount": 1500, "note": ""}]),
            "profile_names": json.dumps({"1": "Personal", "2": "Shop", "3": "Profile 3"}), "active_profile": "1", "ajo_groups": json.dumps(groups),
