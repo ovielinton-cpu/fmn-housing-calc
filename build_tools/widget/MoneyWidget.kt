@@ -95,6 +95,7 @@ class MoneyWidget : AppWidgetProvider() {
             streak >= 2 && last == today -> "\uD83D\uDD25 $streak days in a row"
             last == today -> "\uD83D\uDD25 Today is written down"
             streak >= 2 && last == day(-1) -> "\uD83D\uDD25 $streak days in a row. And today?"
+            streak == 1 && last == day(-1) -> "\uD83D\uDD25 Make it 2 days in a row"
             else -> "Start a new streak today"
         })
         val high = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0
