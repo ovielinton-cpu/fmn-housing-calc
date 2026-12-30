@@ -117,7 +117,7 @@ class MoneyWidget : AppWidgetProvider() {
             val worth = if (wide in 1..249) emptyList() else worths(context, news)
             if (worth.isNotEmpty() && (high == 0 || high > 71)) {  // the rates in one line; the streak moves up to the title
                 val space = ((if (wide > 0) wide else 340) - 108) / (letters * 1.08f)  // as many as really have room, also with large letters
-                look.setTextViewText(R.id.nfh_line, inOneLine((worth.size downTo 1).map { worth.take(it) }.firstOrNull { some -> some.sumOf { short(it).length * 6.7 + 34 } - 8 <= space } ?: worth.take(1)))
+                look.setTextViewText(R.id.nfh_line, inOneLine((worth.size downTo 1).map { worth.take(it) }.firstOrNull { some -> some.sumOf { short(it).length * 6.0 + 33 } - 8 <= space } ?: worth.take(1)))
                 val streak = news.optInt("streak", 0)
                 if (streak >= 2 && news.optString("last") in listOf(day(0), day(-1))) look.setTextViewText(R.id.nfh_title, "$title   \uD83D\uDD25 $streak")
             }
