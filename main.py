@@ -8403,7 +8403,7 @@ async def build_ui(page: ft.Page):
                       line(sign(ft.Icons.SAVINGS_ROUNDED, "#2E8B57"), "Savings challenges", "A little every day, 52 weeks and more. They are in Tools."),
                       line(sign(ft.Icons.FLAG_CIRCLE_ROUNDED, "#1E88E5"), "The money of the world", f"Your own sign is {countries.money().sign}; for another country, look in Settings. What dollars, pounds and others cost today is in Tools.")]
             if widget["it"] is not None:
-                lines.append(line(sign(ft.Icons.WIDGETS_ROUNDED, "#B8860B"), "A widget for your phone's screen", "What is safe to spend today, without opening the app. It is in Tools."))
+                lines.append(line(sign(ft.Icons.WIDGETS_ROUNDED, "#B8860B"), "A widget for your phone's screen", "Safe to spend today, the rates, and what comes next, in front of a living galaxy. It is in Tools."))
             if saved_theme not in ("dark", "light"):
                 lines.append(line(sign(ft.Icons.NIGHTLIGHT_ROUNDED, "#3949AB"), "The night galaxy is the new look", "Do you prefer it bright? Tap the moon at the top."))
             show_dialog(ft.AlertDialog(
@@ -10782,7 +10782,7 @@ async def build_ui(page: ft.Page):
                 panel([
                     nav_row(ft.Icons.REPEAT_ROUNDED, "#4DD0E1", "Repeating entries", "Rent, salary and bills, added by themselves", manage_recurring_dialog),
                     *([nav_row(ft.Icons.SYNC_ROUNDED, "#81C784", "Bank alerts", "Read from your SMS and notifications", open_notification_sync_dialog)] if is_personal_build() else []),
-                    *([nav_row(ft.Icons.WIDGETS_ROUNDED, GOLD, "Widget", "Safe to spend today, on your phone's own screen", put_widget_on_screen)] if widget["it"] is not None else []),
+                    *([nav_row(ft.Icons.WIDGETS_ROUNDED, GOLD, "Widget", "Your money, the rates and what comes next, on your phone's own screen", put_widget_on_screen)] if widget["it"] is not None else []),
                     nav_row(ft.Icons.BACKUP_ROUNDED, "#64B5F6", "Backup & restore", "Keep your records safe", open_backup_dialog),
                     nav_row(ft.Icons.SETTINGS_ROUNDED, "#B0BEC5", "Settings", "Galaxy mode, app lock, your name", page_opener("Settings")),
                     nav_row(ft.Icons.SYSTEM_UPDATE_ROUNDED, "#AED581", "Update app", version_text, update_app),
@@ -11640,7 +11640,8 @@ async def build_ui(page: ft.Page):
 
         # -------------------- THE WIDGET ON THE PHONE'S SCREEN --------------------
         widget = {"it": None, "at": 0.0, "task": None}
-        WIDGET_KEYS = ("money_transactions_", "recurring_rules_", "month_todos", "quiet_days", "hide_amounts", "active_profile", "country", "currency", "app_pin_hash")
+        WIDGET_KEYS = ("money_transactions_", "recurring_rules_", "month_todos", "quiet_days", "hide_amounts", "active_profile", "country", "currency", "app_pin_hash",
+                       "ajo_groups", "debts", "worlds_found", "rates_now", "rates_mine", "motion_effects")
 
         def widget_later(key="money_transactions_"):
             """Something changed that the widget shows: write it a new note, when everything of this round is saved."""
@@ -11661,13 +11662,24 @@ async def build_ui(page: ft.Page):
                 remember_problem("Widget", ex)
 
         async def widget_note():
-            """The same sum as on Home. Whoever hides the amounts or locks the app doesn't want them on the phone's screen either."""
-            today_d = datetime.date.today()
+            """The same sum as on Home, and what comes next. Whoever hides the amounts or locks the app doesn't want them on
+            the phone's screen either; with a PIN the names stay away too."""
+            today_d, own = datetime.date.today(), countries.money().code
             this = month_stats(await load_transactions(), today_d.year, today_d.month)
             row = habits.in_a_row(await all_days(), today_d)
             last = (today_d if row["today"] else today_d - habits.DAY) if row["now"] else None
-            return phone_widget.note(this["net"], this["count"], await safe_now(today_d, this["net"]), (row["now"], last), countries.money().front,
-                                     (await prefs.get("hide_amounts")) == "1" or bool(await prefs.get("app_pin_hash")))
+            locked = bool(await prefs.get("app_pin_hash"))
+            hide = locked or (await prefs.get("hide_amounts")) == "1"
+            lines, worth = [], {}
+            try:
+                lines = phone_widget.what_comes(reminder_todos(await load_todos()), await load_debts(), await load_ajo_groups(), today_d, not hide, not locked)
+                if todays.kept is None:
+                    await todays.load()
+                worth = phone_widget.three_rates(todays.kept, todays.history, todays.mine, own)
+            except Exception as ex:
+                remember_problem("Widget", ex)
+            return phone_widget.note(this["net"], this["count"], await safe_now(today_d, this["net"]), (row["now"], last), countries.money().front, hide, this["income"], this["spent"],
+                                     f"{len(await my.found())} of {len(habits.WORLDS)} worlds", not motion["wanted"] or motion["still"], lines, worth)
 
         def start_widget():
             if on_android(page):

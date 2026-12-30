@@ -1,19 +1,97 @@
-"""The widget for the phone's own screen: what is safe to spend today, your streak, and a + for a new entry.
+"""The widget for the phone's own screen: what is safe to spend today, the rates of the day, what comes next, your
+streak, and a + for a new entry, in front of a galaxy that turns.
 
 The painting is done by a small part in Android's own language, build_tools/widget/MoneyWidget.kt, also while the app
 is closed. The app writes a note for it whenever something changes."""
+import datetime
 import json
+
+import countries
+import finance_logic as logic
+import rates
 
 WIDGET = ".MoneyWidget"
 TAPS = "nfh_reminders"  # where MainActivity.kt keeps the page that a tap asked for (phone_alarms.py reads it too)
 
 
-def note(net, count, safe, streak, front, hide):
+def note(net, count, safe, streak, front, hide, income=0.0, spent=0.0, worlds="", still=False, lines=(), worth=None):
     """What the widget has to know. (It works out the amount a day itself, so that a new day has the right one.)
-    net, count: this month so far. safe: see safe_to_spend(). streak: see habits.in_a_row(), "now" and the last day."""
+    net, count: this month so far. safe: see safe_to_spend(). streak: see habits.in_a_row(), "now" and the last day.
+    lines: see what_comes(). worth: see three_rates(). still: nothing moves."""
     n, last = streak
     return {"state": "none" if not count else "over" if net < 0 else "ok", "net": round(net, 2), "free": round(safe["free"], 2), "until": safe["until"].isoformat(),
-            "step": safe["step"], "front": front, "hide": bool(hide), "streak": int(n), "last": last.isoformat() if last else ""}
+            "step": safe["step"], "front": front, "hide": bool(hide), "streak": int(n), "last": last.isoformat() if last else "",
+            "used": max(0, min(100, round(spent / income * 100))) if income > 0 else -1, "worlds": worlds, "still": bool(still), "lines": [list(x) for x in lines], "rates": worth or {}}
+
+
+def three_rates(kept, history, mine, own):
+    """The first three currencies of your list, and how much they moved since the day before: {"day", "own", "list":
+    [[code, flag, worth, change], ...]}. (The widget gets the new rates itself on a day when the app stays closed.)"""
+    if not kept or own not in kept["rates"]:
+        return {}
+    out = []
+    for code in [c for c in mine if c != own]:
+        worth = rates.worth(kept["rates"], code, own)
+        if worth is None:
+            continue
+        moved = rates.change(history, kept["day"], code, own)
+        before = worth - moved[1] if moved else 0
+        out.append([code, countries.flag(code[:2]) if code[:2] == "EU" or countries.COUNTRIES.get(code[:2], ("", ""))[1] == code else "", float(f"{worth:.8g}"), round(moved[1] / before, 5) if before > 0 else 0.0])
+        if len(out) == 3:
+            break
+    return {"day": kept["day"], "own": own, "list": out} if out else {}
+
+
+def what_comes(todos, debts, groups, today, amounts=True, names=True, me=None, most=4):
+    """What is due next: [[picture, words, day, hour, page], ...]. amounts: may they be seen? names: may the people and
+    the to-dos be named? (Not on a phone whose app is locked with a PIN.) me: {group: your own name in it}."""
+    def money(value, code=None):
+        with countries.using(code):
+            return countries.write(value, 0)
+
+    out = []
+    for t in todos or []:
+        try:
+            when = datetime.datetime.fromisoformat(str(t.get("due") or "")).replace(tzinfo=None)
+        except ValueError:
+            continue
+        words = " ".join(str(t.get("text") or "").split()) or "To do"
+        out.append((when.date(), when.hour * 60 + when.minute, ["⏰", words[:60] if names else "A reminder", when.date().isoformat(), when.strftime("%I:%M %p").lstrip("0"), "Home"]))
+    for d in debts or []:
+        due, left = logic.debt_due(d), logic.debt_left(d)
+        if due is None or left <= 0:
+            continue
+        who, theirs = str(d.get("person") or "").strip()[:30] or "Someone", d.get("kind") == "owed_to_me"
+        if not names:
+            words = "Money comes back to you" if theirs else "Money to pay back"
+        elif amounts:
+            words = f"{who} owes you {money(left)}" if theirs else f"Pay {who} back {money(left)}"
+        else:
+            words = f"{who} pays you back" if theirs else f"Pay {who} back"
+        out.append((due, 1441, ["🤝", words, due.isoformat(), "", "Debts"]))
+    for g in groups or []:
+        try:
+            order, number = list(g.get("order") or []), int(g.get("current_round") or 1)
+            due = logic.ajo_due_date(g, number - 1) if 1 <= number <= len(order) else None
+        except (TypeError, ValueError):
+            continue
+        if due is None:
+            continue
+        name, collector, mine = str(g.get("name") or countries.circle())[:30], order[number - 1], (me or {}).get(g.get("id"))
+        paid = bool(((g.get("payments") or {}).get(str(number)) or {}).get(mine))
+        if not names:
+            a_circle = countries.circle(True)
+            words = f"{a_circle[0].upper()}{a_circle[1:]} payment"
+        elif mine == collector:
+            words = f"{name}: you collect!"
+        elif mine and not paid:
+            words = f"{name}: you pay" + (f" {money(logic.ajo_each(g), g.get('currency'))}" if amounts else "")
+        else:
+            words = f"{name}: {collector} collects"
+        out.append((due, 1440, ["👑", words, due.isoformat(), "", "Ajo Groups"]))
+    out = [x for x in out if -14 <= (x[0] - today).days <= 60]
+    out.sort(key=lambda x: (x[0], x[1], x[2][1]))
+    return [x[2] for x in out[:most]]
 
 
 class PhoneWidget:

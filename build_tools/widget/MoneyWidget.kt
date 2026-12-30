@@ -15,6 +15,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
@@ -95,15 +96,17 @@ class MoneyWidget : AppWidgetProvider() {
             // the plain dark ground stays
         }
 
-        money(look, news, big)
+        money(look, news, big, wide in 1..219)
         if (big) {
             val rates = room >= 178 && rates(context, look, news)
+            look.setViewVisibility(R.id.nfh_rates, if (rates) View.VISIBLE else View.GONE)
             var left = room - 116 - (if (rates) 68 else 0)
             val foot = left >= 22
+            if (rates && !foot) look.setViewVisibility(R.id.nfh_left, View.GONE)  // the two would touch
             look.setViewVisibility(R.id.nfh_foot, if (foot) View.VISIBLE else View.GONE)
             if (foot) left -= 22
             lines(context, look, news, if (left < 38) 0 else min(4, floor((left - 17) / 21.5).toInt()))
-            look.setTextViewText(R.id.nfh_worlds, news.optString("worlds").let { if (it.isEmpty()) "" else "\uD83E\uDE90 $it" })
+            look.setTextViewText(R.id.nfh_worlds, news.optString("worlds").let { if (it.isEmpty()) "" else (if (Build.VERSION.SDK_INT >= 29) "\uD83E\uDE90 " else "\uD83C\uDF0D ") + it })
             look.setOnClickPendingIntent(R.id.nfh_worlds, opens(context, "My Galaxy", 703))
         } else {
             look.setViewVisibility(R.id.nfh_line, if (high in 1..71) View.GONE else View.VISIBLE)
@@ -113,7 +116,7 @@ class MoneyWidget : AppWidgetProvider() {
         return look
     }
 
-    private fun money(look: RemoteViews, news: JSONObject, big: Boolean) {
+    private fun money(look: RemoteViews, news: JSONObject, big: Boolean, narrow: Boolean) {
         val today = day(0)
         val front = news.optString("front")
         val hide = news.optBoolean("hide")
@@ -150,12 +153,12 @@ class MoneyWidget : AppWidgetProvider() {
             amount = front + written(floor(each / step + 1e-9) * step, step)
             under = front + written(net, 1.0) + " left this month"
         }
-        look.setTextViewText(R.id.nfh_title, title)
+        look.setTextViewText(R.id.nfh_title, if (narrow && title == "Safe to spend today") "Safe today" else title)
         look.setTextViewText(R.id.nfh_amount, amount)
         val streak = news.optInt("streak", 0)
         val last = news.optString("last")
         look.setTextViewText(R.id.nfh_line, when {
-            streak >= 2 && last == today -> "\uD83D\uDD25 $streak days in a row"
+            streak >= 2 && last == today -> "\uD83D\uDD25 $streak days" + (if (narrow) "" else " in a row")
             last == today -> "\uD83D\uDD25 Today is written down"
             streak >= 2 && last == day(-1) -> "\uD83D\uDD25 $streak days in a row. And today?"
             streak == 1 && last == day(-1) -> "\uD83D\uDD25 Make it 2 days in a row"
@@ -192,7 +195,6 @@ class MoneyWidget : AppWidgetProvider() {
             look.setTextViewText(moves[n], if (same) "no change" else (if (moved > 0) "\u25B2 " else "\u25BC ") + String.format(Locale.US, "%.2f%%", abs(moved) * 100))
             look.setTextColor(moves[n], if (same) 0xFF9FC9C2.toInt() else if (moved > 0) 0xFFFFC46B.toInt() else 0xFF7CF5C0.toInt())
         }
-        look.setViewVisibility(R.id.nfh_rates, if (list.length() > 0) View.VISIBLE else View.GONE)
         look.setOnClickPendingIntent(R.id.nfh_rates, opens(context, "Rates", 704))
         return list.length() > 0
     }
