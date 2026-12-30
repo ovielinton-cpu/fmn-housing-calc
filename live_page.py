@@ -15,6 +15,7 @@ from brand import APP_NAME
 GOLD, INK, SOFT, GREEN, ORANGE, RED = "#FFD54F", "#2A0845", "#D9CFE6", "#5DE88C", "#FFB74D", "#FF5252"
 PURPLE, DARK = "#4B0082", "#222222"  # on the white pop-ups; at night main.py turns them light
 CENTRE = ft.CrossAxisAlignment.CENTER
+HELP = "ovielinton@gmail.com"
 READY = 7.0      # seconds between "Start" on the admin's phone and the beginning: until then all phones know about it
 
 
@@ -570,12 +571,13 @@ class Live:
         rows = [ft.Row([self.live_sign(off or bool(entry.get("over"))), ft.Text(line, color=ORANGE if off else "white", size=13, expand=True)], spacing=10, vertical_alignment=CENTRE)]
         if entry.get("over"):
             rows.append(ft.Row([self.quiet_button("I have a new link", lambda e: self.ask_for_link())]))
-        elif rules.members_of(group):
+        elif rules.members_of(group):  # (who has not chosen yet has the question at the top)
             rows.append(ft.Row(([kit.planet(group, me, 26)] if me else []) + [ft.Text(f"You are {me}" if me else "You only look on" if me == "" else "Which one are you?", color=SOFT, size=13, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
                                 self.quiet_button("Change" if me is not None else "Choose", lambda e: self.ask_who(group))], spacing=8, vertical_alignment=CENTRE))
-        draw = entry.get("draw")
+        draw, more = entry.get("draw"), [self.quiet_button("Options", lambda e: self.member_window(group))]
         if draw and "given" in draw and [draw["names"][k] for k in draw["given"]] == group.get("order"):
-            rows.append(self.quiet_button("Watch the draw again", lambda e: asyncio.create_task(self.play(group["id"], draw, None))))
+            more.insert(0, self.quiet_button("Watch the draw again", lambda e: asyncio.create_task(self.play(group["id"], draw, None))))
+        rows.append(ft.Row(more, spacing=8, wrap=True))
         return rows
 
     def front_of(self, group):
@@ -724,8 +726,18 @@ class Live:
                 say = "The admin gets it as soon as there is internet." if self.away.get(group["id"]) else "Sending the receipt..." if slip else "Telling the admin..."
             return row("Waiting for the admin", say, ORANGE, [ft.Row([self.quiet_button("I have not paid yet", i_have_not, SOFT)], alignment=ft.MainAxisAlignment.END)])
         due = logic.ajo_due_date(group, number - 1)
+        account = kit.pay_block(group, collector)
         return row(f"You pay {naira(each)} this round", f"{collector} collects." + (f" Due {due.strftime('%A')}, {due.day} {due.strftime('%B')}." if due else ""), "white",
-                   [kit.wide_button("I have paid", ft.Icons.CHECK_ROUNDED, "#2E8B57", i_have_paid)])
+                   ([account, ft.Text("Check the name in your bank app before you send.", color=SOFT, size=12)] if account else [])
+                   + [kit.wide_button("I have paid", ft.Icons.CHECK_ROUNDED, "#2E8B57", i_have_paid)])
+
+    def asks_to_pay(self, group):
+        """Is there a card for a member who has to pay? Then the bank account stands there."""
+        entry, order, number = self.of(group), group.get("order") or [], group.get("current_round", 1)
+        if entry is None or "pen" in entry or entry.get("over") or not 1 <= number <= len(order):
+            return False
+        me = entry.get("me")
+        return me in order and me != order[number - 1] and not ((group.get("payments") or {}).get(str(number)) or {}).get(me) and not (entry.get("paid") or {}).get(str(number))
 
     def paid_window(self, group, number, amount):
         """ "I have paid": with the receipt, or without one when the admin doesn't want it."""
@@ -837,7 +849,7 @@ class Live:
 
         button.on_click = go
         self.window(f"Make “{group['name']}” live?", [
-            fact(ft.Icons.BOLT_ROUNDED, "#EF6C00", "Your members see every change on their own phone within seconds: the names, the order, who has paid, and the rules."),
+            fact(ft.Icons.BOLT_ROUNDED, "#EF6C00", "Your members see every change on their own phone within seconds: the names, the order, who has paid, the bank accounts, and the rules."),
             fact(ft.Icons.LOCK_ROUNDED, "#2E8B57", "The group is kept online for this, locked. Only somebody with your link can open it: not Google, and not the makers of this app."),
             fact(ft.Icons.EDIT_OFF_ROUNDED, "#1E88E5", "Only you can change it, and you can stop at any time. It is free."), wait],
             [self.close_button("Not now"), button])
@@ -869,7 +881,7 @@ class Live:
             kit.choice_row(ft.Icons.CHAT_ROUNDED, "#2E8B57", "WhatsApp", "To your group chat", whatsapp),
             kit.choice_row(ft.Icons.IOS_SHARE_ROUNDED, "#1E88E5", "Another app", "SMS, Telegram, email...", other),
             kit.choice_row(ft.Icons.LINK_ROUNDED, "#8E24AA", "Copy the link", None, copy),
-            ft.Text("Send it only to members: whoever has the link can see the names and the payments.", color="#666666", size=12)], [self.close_button()])
+            ft.Text("Send it only to members: whoever has the link can see the names, the payments and the bank accounts.", color="#666666", size=12)], [self.close_button()])
 
     def who_window(self, group):
         """Who follows the group on a phone, and who doesn't yet."""
@@ -941,6 +953,31 @@ class Live:
             kit.choice_row(ft.Icons.AUTORENEW_ROUNDED, "#8E24AA", "Make a new link", "When somebody has the link who should not", new_link),
             kit.choice_row(ft.Icons.ATTACH_FILE_ROUNDED, "#1E88E5", "Send a file", "For a member without internet", send_file),
             kit.choice_row(ft.Icons.SENSORS_OFF_ROUNDED, "#C62828", "Stop the live group", "Nothing of it stays online", stop)], [self.close_button()])
+
+    def member_window(self, group):
+        """What a member can do with a live group, besides looking at it."""
+        kit, gid = self.kit, group["id"]
+
+        async def who(e):
+            kit.page.pop_dialog()
+            self.ask_who(group)
+
+        async def leave(e):
+            kit.page.pop_dialog()
+            await kit.leave(gid)
+
+        async def report(e):
+            from urllib.parse import quote
+            kit.page.pop_dialog()
+            entry = self.book.get(gid)
+            if entry:
+                body = f"I want to report the live group with the number {rules.place(entry['key'])}.\n\nWhat is wrong with it:\n"
+                await kit.open_link(f"mailto:{HELP}?subject={quote('Report a live group')}&body={quote(body)}")
+
+        self.window(group["name"], [
+            kit.choice_row(ft.Icons.PERSON_SEARCH_ROUNDED, "#8E24AA", "I am somebody else", None, who),
+            kit.choice_row(ft.Icons.LOGOUT_ROUNDED, "#EF6C00", "Leave this group", "It goes off this phone", leave),
+            kit.choice_row(ft.Icons.FLAG_ROUNDED, "#C62828", "Report this group", "When its names or rules are offensive, or somebody is cheated with it", report)], [self.close_button()])
 
     def ask_who(self, group):
         """Which of the members holds this phone? Only then it can say "it is your turn"."""

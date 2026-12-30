@@ -16,19 +16,19 @@ Linton Finance Hub shows you where your money goes, and makes it a pleasure to k
 • Your own galaxy: every success adds a new world, and there are 22 to discover
 • Savings challenges: a little every day, 52 weeks, a month on a daily amount, or a weekend without spending
 • Your week and your year in one picture, ready to share, with or without the amounts
-• A widget for your phone's screen: what is safe to spend today, and a + to write it down
+• A living widget for your phone's screen: safe to spend today, the rates, and what comes next
 
 🌍 IN YOUR OWN MONEY
 • Choose your country once, and every amount shows your own money sign: ₦, GH₵, KSh, USh, TSh, FRw, FCFA, K, R, $ and many more
 • Today's rates: what dollars, pounds, euros and over 140 others cost in your money, with a converter
 
 🤝 SAVINGS GROUPS: AJO, ESUSU, SUSU, CHAMA, STOKVEL, TONTINE
-• A fair, live draw with music, where every member is a planet. Or set the order yourself
-• Weekly, every 2 weeks or monthly
-• See who has paid, who collects next, and the days left
-• Skip a member for now and let them collect later
+• 🔴 LIVE: send one link, and all members see on their own phones who has paid and who collects, seconds after you tap. Without the app it opens in the browser
+• A fair draw with music, where every member is a planet. Everybody watches it at the same moment
+• Everybody sees where to pay: name, bank and account number, with a Copy button
+• Members tap "I have paid" and add their receipt. You confirm
+• Weekly, every 2 weeks or monthly. Skip a member for now and let them collect later
 • Remind members on WhatsApp in one tap
-• Send the group file, so members can follow the group in the app on their own phone
 The app keeps the records of your group. It never holds or moves money.
 
 💸 DEBTS
@@ -45,7 +45,7 @@ The app keeps the records of your group. It never holds or moves money.
 
 🔒 YOUR RECORDS STAY ON YOUR PHONE
 • No sign-up, no login, no account
-• Your figures are never sent to us
+• Your figures are never sent to us. A live group is locked before it leaves your phone: only people with your link can open it
 • Hide your amounts with one tap, and lock the app with a PIN
 • Your phone's own Google backup can keep a copy for you, and you can back up everything to one file
 

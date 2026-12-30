@@ -379,6 +379,10 @@ def what_changed(old, new, me=""):
         if now > len(order):
             return "All rounds are over."
         return f"Round {now} begins: it is your turn to collect!" if order[now - 1] == me else f"Round {now} begins. {order[now - 1]} collects."
+    for who in ([order[now - 1]] if 0 < now <= len(order) else []) + order:  # money that goes to a wrong account doesn't come back: this comes first
+        a, b = ((x.get("accounts") or {}).get(who) for x in (old, new))
+        if a != b and b and (a or who == order[min(now, len(order)) - 1]):
+            return f"{who}'s bank account was changed. Check the name before you send money." if a else f"{who}'s bank account is there now."
     if now == was and order:
         ticks, after = (old.get("payments") or {}).get(str(now)) or {}, (new.get("payments") or {}).get(str(now)) or {}
         fresh = [m for m in order if after.get(m) and not ticks.get(m)]
