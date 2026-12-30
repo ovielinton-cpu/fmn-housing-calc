@@ -154,6 +154,15 @@ def settle():
     live_ajo.Post.__init__ = made
 
 
+def time_zone():
+    """The name of the phone's time zone, like Africa/Lagos: it tells the country, and is sent nowhere."""
+    try:
+        from js import Intl
+        return str(Intl.DateTimeFormat.new().resolvedOptions().timeZone)
+    except Exception:
+        return ""
+
+
 def ready():
     """Tells the page around the app that it can put the loading picture away."""
     from js import postMessage

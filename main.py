@@ -284,6 +284,8 @@ def _android_activity():
 
 def phone_country():
     """The country of the network the phone is on, else of its SIM card, else of its clock. This needs no permission."""
+    if ONLINE:
+        return countries.guess((), in_browser.time_zone())
     if os.getenv("NFH_COUNTRY") is not None:  # only used in tests
         return os.environ["NFH_COUNTRY"]
     try:

@@ -47,18 +47,22 @@
   }
 
   async function stock() {
-    if (!("serviceWorker" in navigator) || !window.caches) return;
-    const cache = await caches.open("hub"), next = await kept(cache, "next");
+    /* Without a keeper (a private window, for example) the app comes straight from the website every time. */
+    let cache, worker;
+    try {
+      cache = await caches.open("hub");
+      worker = await Promise.race([navigator.serviceWorker.register("sw.js", { scope: BASE }), pause(8)]);
+      if (!worker || !crypto.subtle) throw new Error("refused");
+    } catch (e) { return console.warn("no keeper:", String(e && e.message || e)); }
+    const next = await kept(cache, "next");
     if (next) { await keep(cache, "current", next); await cache.delete(BASE + "next"); }
-    const now = next || await kept(cache, "current");
-    const worker = await navigator.serviceWorker.register("sw.js", { scope: BASE });
-    setTimeout(() => refresh(cache).catch(() => {}), 9000);  // what can come later, and a newer version: that one is there the next time
-    if (!now) {
+    if (!next && !await kept(cache, "current")) {
       const list = await newest();
       await bring(cache, list, (got, all) => say(`Loading ${mb(got)} of ${mb(all)} MB`, got / all, "Only this first time. After that the app also opens without internet."));
       await keep(cache, "current", list);
       navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {});
     }
+    setTimeout(() => refresh(cache).catch(() => {}), 9000);  // what can come later, and a newer version: that one is there the next time
     (worker.active || navigator.serviceWorker.controller || { postMessage() {} }).postMessage("again");
     if (!navigator.serviceWorker.controller) await Promise.race([new Promise(r => navigator.serviceWorker.addEventListener("controllerchange", r, { once: true })), pause(5)]);
   }
@@ -89,7 +93,7 @@
   async function start() {
     door("wait");
     try {
-      await stock();
+      await stock().catch(e => { if (e && e.name === "QuotaExceededError") console.warn("no room to keep the app"); else throw e; });
       say("Opening...");
       const Plain = window.Worker;
       window.Worker = class extends Plain { constructor(...a) { super(...a); this.addEventListener("message", e => { if (e.data === "hub:ready") open(); }); } };
