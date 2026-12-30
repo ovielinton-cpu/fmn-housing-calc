@@ -1102,8 +1102,13 @@ def widget_run():
     prepare()
     install(apk(name), pkg)
 
+    def rates_of_today():
+        now = now_on_phone(); day, before = str(now.date()), str(now.date() - datetime.timedelta(days=1))
+        today = {"USD": 1, "NGN": 1393.86, "EUR": 0.9376, "GBP": 0.7833, "XOF": 615.03, "CNY": 7.01, "AED": 3.6725, "CAD": 1.392, "ZAR": 18.4, "GHS": 11.5, "KES": 129.2}
+        return {"rates_now": json.dumps({"day": day, "next": int(now.timestamp()) + 86400, "by": 2, "rates": today}), "rates_days": json.dumps({before: {"USD": 1, "NGN": 1390.94, "EUR": 0.9350, "GBP": 0.7817, "XOF": 612}, day: today})}
+
     def people(**more):
-        return data(now_on_phone(), dict({"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": str(now_on_phone().date())}, **more))
+        return data(now_on_phone(), dict({"motion_effects": "on", "whats_new_seen": "2.1", "reminders_shown_on": str(now_on_phone().date()), **rates_of_today()}, **more))
 
     def richer(d, amount=250000):  # so that something is left this month
         t = json.loads(d["money_transactions_1"]); today = str(now_on_phone().date())
@@ -1112,7 +1117,7 @@ def widget_run():
 
     def words(label):
         seen = texts(label)
-        say(label, "| the widget says:", [t for t in seen if any(w in t for w in ("Safe to spend", "in a row", "streak", "month", "plans", "came in", "₦", "Tap +", "written down", "Open the app"))])
+        say(label, "| the widget says:", [t for t in seen if any(w in t for w in ("Safe to spend", "in a row", "streak", "month", "plans", "came in", "₦", "Tap +", "written down", "Open the app", "left", "USD", "EUR", "%", "no change", "collects", "in ", "tomorrow", "worlds", "owes", "back", "payment", "reminder", "due"))])
         return seen
 
     def note():
@@ -1133,6 +1138,8 @@ def widget_run():
             if find(label, exact=True):
                 tap(label, exact=True, after=3); break
         shot("w_added"); key(3, 3); shot("w_screen"); words("on the phone's screen")
+        for k in range(4):
+            wait(2); shot(f"w_moves_{k}")
         say("widgets:", sh(f"dumpsys appwidget | grep -A3 'MoneyWidget' | head -14"))
         if not find("Safe to spend"):
             w, h, _k = p.size(); sh(f"input swipe {round(w * .9)} {h // 2} {round(w * .1)} {h // 2} 250"); wait(2); shot("w_screen2"); words("on the next page")
@@ -1153,12 +1160,19 @@ def widget_run():
         tap("Food", after=0.8); tap("Save expense", after=4); note(); there(); shot("w_after_entry"); words("after an entry of 7,000")
         section("a tap on the widget, with the app in the background on another page")
         start(pkg, "w_other", (6,)); tap("Money", exact=True, after=2); there(); tap("Safe to spend", after=5); shot("w_tapped"); texts("after the tap")
+        section("a tap on the rates, on the Ajo, and on the worlds")
+        for words_there, sign in (("1 USD", "rates"), ("collects", "ajo"), ("of 22 worlds", "worlds")):
+            there()
+            if find(words_there):
+                tap(words_there, after=5); shot("w_tap_" + sign); texts("after a tap on " + sign)
+            else:
+                say("NOT on the widget:", words_there)
         section("the + while the app is in the background")
         there(); tap("Add income or expense", after=4); shot("w_plus2"); t = texts("after the +"); say("the + window is open:", any("Save expense" in x for x in t)); back(1.5)
 
     def changes():
         section("hidden amounts, no entries, a new day, a new month")
-        for label, d in (("hidden", dict(richer(people()), hide_amounts="1")), ("over", people()), ("nothing yet", dict(people(), money_transactions_1="[]", quiet_days="[]")), ("euro", dict(richer(people()), country="DE")), ("cfa", dict(richer(people(), 98765432), country="CM"))):
+        for label, d in (("hidden", dict(richer(people()), hide_amounts="1")), ("still", dict(richer(people()), motion_effects="off")), ("over", people()), ("nothing yet", dict(people(), money_transactions_1="[]", quiet_days="[]")), ("euro", dict(richer(people()), country="DE")), ("cfa", dict(richer(people(), 98765432), country="CM"))):
             seed(pkg, d); start(pkg, "w_state", (9,)); wait(3); there(); shot("w_" + label.replace(" ", "_")); words(label)
         seed(pkg, richer(people())); start(pkg, "w_day", (9,)); wait(3); there(); words("today"); note()
         now = now_on_phone()
@@ -1537,7 +1551,7 @@ def mini_run():
         sh(f"date {now_on_phone().strftime('%m%d')}{hour}"); look(f"at_{hour}", "370x300,370x90")
     section("large letters"); sh("settings put system font_scale 1.3"); wait(3); look("letters", "370x300,370x90"); sh("settings put system font_scale 1.0")
     section("the preview"); sh(f"am force-stop {pkg}"); sh(f"am start -W -n {pkg}/.Look --es sizes 370x300"); wait(3); shot("preview")
-    section("cost"); look("cost", "370x300"); say(sh(f"dumpsys gfxinfo {pkg} | grep -E 'Total frames|Janky frames|percentile' | head -8")); say(sh(f"top -b -n 3 -d 2 | grep -E 'linton|surfaceflinger' | head -8")); logs(pkg) if False else None
+    section("cost"); look("cost", "370x300"); say(sh(f"dumpsys gfxinfo {pkg} | grep -E 'Total frames|Janky frames|percentile' | head -8")); say(sh(f"top -b -n 3 -d 2 | grep -E 'linton|surfaceflinger' | head -8"));
     say(sh("logcat -d -t 400 | grep -iE 'RemoteViews|AndroidRuntime|nfh_|VectorDrawable|ProgressBar' | tail -15"))
 
 
