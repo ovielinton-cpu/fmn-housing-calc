@@ -27,6 +27,7 @@ import finance_logic as logic
 from brand import APP_NAME, FILE_NAME, OLD_NAME
 from finance_logic import split_transfer_fee
 import countries
+import guide
 import habit_pages
 import habits
 import moving_amount
@@ -1537,9 +1538,11 @@ async def build_ui(page: ft.Page):
             (ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED, "#64B5F6", "Money",
              "Every entry, day by day. Tap one to change it. Charts show where the money went, and Budgets warn you before you spend too much."),
             (ft.Icons.GROUPS_ROUNDED, "#CE93D8", countries.circle(),
-             ("" if home else countries.circle_words() + " ") + "Draw the order live, tick each member who pays, and remind the others on WhatsApp." + (" Rounds can be weekly or monthly." if home else "")),
+             ("" if home else countries.circle_words() + " ") + "Draw the order, and tick each member who pays. Tap “Go live” and send one link: all members see everything on their own phones, tell you when they have paid, and watch the draw with you."),
+            (ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED, "#FFB74D", "Keep going",
+             "Write your money down every day, and your streak grows. Every success adds a world to your own galaxy. A widget shows it all on your phone's screen."),
             (ft.Icons.GRID_VIEW_ROUNDED, "#81C784", "Tools",
-             ("Your pay after tax, housing upfront, debts" if home else "Debts") + ", your year in one picture, Excel and PDF files, backup, app lock and galaxy mode."),
+             ("Your pay after tax, housing upfront, debts" if home else "Debts") + ", today's rates, Excel and PDF files, backup, app lock and more. “How to use the app” is there too, with simple steps for everything."),
         ]
 
     def show_tutorial_screen():
@@ -6602,6 +6605,7 @@ async def build_ui(page: ft.Page):
                     wide_button("Create a group", ft.Icons.ADD_ROUNDED, "#8E24AA", create_ajo_group_dialog),
                     wide_button("Join with a link from my admin", ft.Icons.SENSORS_ROUNDED, "#FF8A80", lambda e: lively.ask_for_link(), outlined=True),
                     wide_button("Open a group file", ft.Icons.DOWNLOAD_ROUNDED, "#64B5F6", import_ajo_group, outlined=True),
+                    ft.Row([ft.TextButton(content=ft.Text("How does it work?", color=GOLD, size=14, weight=ft.FontWeight.BOLD), on_click=page_opener("Guide"))], alignment=ft.MainAxisAlignment.CENTER),
                 ], spacing=12)]
                 redraw()
                 return
@@ -11016,6 +11020,7 @@ async def build_ui(page: ft.Page):
                     *([nav_row(ft.Icons.WIDGETS_ROUNDED, GOLD, "Widget", "The one on your screen is the small size. Tap for the large one" if small_widget() else "Your money, the rates and what comes next, on your phone's own screen", put_widget_on_screen)] if widget["it"] is not None else []),
                     nav_row(ft.Icons.BACKUP_ROUNDED, "#64B5F6", "Backup & restore", "Keep your records safe", open_backup_dialog),
                     nav_row(ft.Icons.SETTINGS_ROUNDED, "#B0BEC5", "Settings", "Galaxy mode, app lock, your name", page_opener("Settings")),
+                    nav_row(ft.Icons.HELP_ROUNDED, GOLD, "How to use the app", "Simple steps for everything", page_opener("Guide")),
                     nav_row(ft.Icons.SYSTEM_UPDATE_ROUNDED, "#AED581", "Update app", version_text, update_app),
                 ], spacing=8),
             ]
@@ -11111,7 +11116,7 @@ async def build_ui(page: ft.Page):
                 ], spacing=8),
                 *alarm_rows,
                 panel([
-                    nav_row(ft.Icons.SCHOOL_ROUNDED, GOLD, "How to use the app", "A short tour", lambda e: show_tutorial_screen()),
+                    nav_row(ft.Icons.HELP_ROUNDED, GOLD, "How to use the app", "Simple steps for everything", page_opener("Guide")),
                     nav_row(ft.Icons.IOS_SHARE_ROUNDED, "#81C784", "Share the app", "Send the Google Play link to a friend", share_app),
                     nav_row(ft.Icons.STAR_ROUNDED, "#FFD54F", "Rate the app", "It takes a minute and helps a lot", rate_app),
                     nav_row(ft.Icons.PRIVACY_TIP_ROUNDED, "#90A4AE", "Privacy policy", on_click=open_privacy),
@@ -12016,6 +12021,8 @@ async def build_ui(page: ft.Page):
             page=page, prefs=prefs, to_number=to_number, card=card, panel=panel, wide_button=wide_button, page_field=page_field, dlg_field=dlg_field, brand_header=brand_header, share_card_shell=share_card_shell,
             share_line=share_line, open_share_card=open_share_card, show_dialog=show_dialog, snack=snack, redraw=redraw, open_link=lambda url: open_link(url), open_page=lambda name: open_page(name),
             refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names)))
+        help_pages = guide.Guide(SimpleNamespace(page=page, panel=panel, nav_row=nav_row, show_dialog=show_dialog, redraw=redraw, tour=lambda: show_tutorial_screen(), open_page=lambda name: open_page(name),
+                                                 personal=is_personal_build, has_widget=lambda: widget["it"] is not None))
         world_check = {"at": 0.0, "task": None}
         WORLD_KEYS = ("savings_goals", "debts", "ajo_groups", "month_todos", "quiet_days", "last_backup_on")
 
@@ -12153,6 +12160,7 @@ async def build_ui(page: ft.Page):
             "Office": ("Office and PDF files", office_body, refresh_office_ui),
             "Office file": ("File", office_file_body, refresh_office_file),
             "Settings": ("Settings", settings_body, refresh_settings_ui),
+            "Guide": ("How to use the app", help_pages.body, help_pages.refresh),
             "My Week": ("My week", my.week_body, my.refresh_week),
             "Challenges": ("Savings challenges", my.challenge_body, my.refresh_challenges),
             "My Galaxy": ("My galaxy", my.galaxy_body, my.refresh_galaxy),
