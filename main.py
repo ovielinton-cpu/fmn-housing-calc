@@ -34,6 +34,7 @@ import phone_alarms
 import phone_copy
 import phone_live
 import phone_widget
+from phone_text import java_text
 import rates_page
 # Two add-ons that only the newer builds carry: reminders that ring while the app is closed (the Google Play
 # version has its own way for this, phone_alarms.py), and unlocking with a fingerprint.
@@ -354,7 +355,7 @@ def hand_file_to(package, data, name, mime, text=""):
     intent.setPackage(package)
     intent.putExtra("android.intent.extra.STREAM", cast("android.os.Parcelable", place))
     if text:
-        intent.putExtra("android.intent.extra.TEXT", autoclass("java.lang.String")(text))
+        intent.putExtra("android.intent.extra.TEXT", java_text(text))
     intent.addFlags(1)  # it may read this one file
     activity.startActivity(intent)
 
@@ -1453,7 +1454,7 @@ async def build_ui(page: ft.Page):
         ("Disclaimer",
          "The developer is not responsible for any financial or tax decisions made based on these calculations. Please consult your HR department or a tax professional for official confirmation."),
         ("Privacy",
-         "Your salary figures, transactions, savings groups and other entries are stored only on your device and are never sent to the developer. The app shows ads from Google AdMob; to serve and measure ads, Google may collect device information such as your advertising ID and approximate location, as described in Google's privacy policy (policies.google.com/privacy). You can reset or delete your advertising ID in your phone's Settings → Google → Ads."),
+         "Your salary figures, transactions, savings groups and other entries are stored only on your device and are never sent to the developer. The one exception is a savings group that you make live yourself: it is kept online, locked, so that only people with its link can read it. The app shows ads from Google AdMob; to serve and measure ads, Google may collect device information such as your advertising ID and approximate location, as described in Google's privacy policy (policies.google.com/privacy). You can reset or delete your advertising ID in your phone's Settings → Google → Ads."),
     ]
 
     def show_terms_screen():
@@ -1524,7 +1525,7 @@ async def build_ui(page: ft.Page):
         home = countries.at_home()
         return [
             (ft.Icons.WAVING_HAND_ROUNDED, "#FFD54F", "Welcome",
-             f"See where your salary goes, plan the month, run your {countries.circle() if countries.circle() != 'Circle' else 'savings group'} and keep track of who owes who. Everything stays on your phone."),
+             f"See where your salary goes, plan the month, run your {countries.circle() if countries.circle() != 'Circle' else 'savings group'} and keep track of who owes who. Your figures stay on your phone."),
             (ft.Icons.HOME_ROUNDED, "#FFD54F", "Home",
              "What is left this month, how fast the money is going, and how much you can safely spend each day. "
              f"Your to-dos, budgets, {countries.circle()} and savings goals are here too."),
@@ -7138,9 +7139,29 @@ async def build_ui(page: ft.Page):
 
                 discard = [ft.TextButton(content=ft.Text("Clear", color=MONEY_RED, size=13, weight=ft.FontWeight.BOLD), on_click=discard_setup)] \
                     if is_admin and has_something_to_discard else []
+                if not is_admin:  # a member looks at the plan; there is nothing to fill in
+                    each, first = active_group.get("contribution_amount") or 0, due_date_state["value"]
+                    often = {"week": "every week", "2weeks": "every 2 weeks"}.get(active_group.get("every"), "every month")
+                    facts = [(ft.Icons.PAYMENTS_ROUNDED, f"Each member pays {naira(each)} {often}." if each else "The admin has not set the amount yet."),
+                             (ft.Icons.EVENT_ROUNDED, f"The first payment is on {first.strftime('%A')}, {first.day} {first.strftime('%B %Y')}." if first else "The first payment day is not set yet."),
+                             *([(ft.Icons.EMOJI_EVENTS_ROUNDED, plan_text.value)] if plan_text.value else [])]
+                    ajo_cards.controls = [
+                        live_front, live_card,
+                        panel([
+                            ft.Row([ft.Text("Before the draw", color="white", weight=ft.FontWeight.BOLD, size=16, expand=True), member_count_text]),
+                            *[ft.Row([ft.Icon(icon, color=GOLD, size=20), ft.Text(words, color="white", size=14, expand=True)], spacing=10) for icon, words in facts],
+                            ft.Row([ft.Container(ft.Column([planet_of(m, 42), ft.Text(m, color="white", size=12, weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, text_align=ft.TextAlign.CENTER)],
+                                                           spacing=4, horizontal_alignment=ft.CrossAxisAlignment.CENTER), width=76) for m in active_group.get("members") or []],
+                                   wrap=True, spacing=6, run_spacing=12, alignment=ft.MainAxisAlignment.CENTER),
+                            ft.Text("The admin draws who collects when, or types in the order you agreed on.", color=SOFT_TEXT, size=12),
+                            view_only_note(),
+                        ], spacing=12),
+                        delete_group_button(active_group),
+                    ]
+                    redraw()
+                    return
                 ajo_cards.controls = [
                     live_front,
-                    *([live_card, panel([view_only_note()])] if not is_admin else []),
                     panel([
                         ft.Row([ft.Text("Set up your group", color="white", weight=ft.FontWeight.BOLD, size=16, expand=True)] + discard),
                         field_with_caption(f"How much does each member pay? ({countries.CURRENCIES.get(active_group.get('currency'), ('', SIGN))[1]})", contribution_field),
@@ -7151,16 +7172,15 @@ async def build_ui(page: ft.Page):
                     panel([
                         ft.Row([ft.Text("Members", color="white", weight=ft.FontWeight.BOLD, size=16, expand=True), member_count_text]),
                         members_col,
-                        *([ft.Row([new_member_field, ft.IconButton(icon=ft.Icons.ADD_CIRCLE_ROUNDED, icon_color=MONEY_GREEN, icon_size=34, on_click=add_member, tooltip="Add this member")],
-                                  spacing=4)] if is_admin else []),
+                        ft.Row([new_member_field, ft.IconButton(icon=ft.Icons.ADD_CIRCLE_ROUNDED, icon_color=MONEY_GREEN, icon_size=34, on_click=add_member, tooltip="Add this member")], spacing=4),
                     ], spacing=10),
-                    *([live_card] if is_admin and len(active_group.get("members") or []) > 1 else []),
-                    *([panel([
+                    *([live_card] if len(active_group.get("members") or []) > 1 else []),
+                    panel([
                         ft.Text("Who collects first?", color="white", weight=ft.FontWeight.BOLD, size=16),
                         ft.Text("Let the app draw the names live, or type the order your group agreed." + ("" if lively.mine(active_group) else " Make the group live first, and all members watch the draw on their own phones."), color=SOFT_TEXT, size=13),
                         wide_button("Draw the order live", ft.Icons.CASINO_ROUNDED, "#8E24AA", draw_order),
                         wide_button("Set the order myself", ft.Icons.EDIT_NOTE_ROUNDED, "#64B5F6", manual_order_dialog, outlined=True),
-                    ], spacing=10)] if is_admin else []),
+                    ], spacing=10),
                     delete_group_button(active_group),
                 ]
                 redraw()

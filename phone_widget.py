@@ -9,6 +9,7 @@ import json
 import countries
 import finance_logic as logic
 import rates
+from phone_text import java_text
 
 WIDGET = ".MoneyWidget"
 TAPS = "nfh_reminders"  # where MainActivity.kt keeps the page that a tap asked for (phone_alarms.py reads it too)
@@ -122,7 +123,7 @@ class PhoneWidget:
         from jnius import autoclass
         intent = autoclass("android.content.Intent")("nfh.WIDGET")
         intent.setComponent(self._name())
-        intent.putExtra("news", autoclass("java.lang.String")(words))
+        intent.putExtra("news", java_text(words))
         self.activity().sendBroadcast(intent)
         self.told = words
 

@@ -542,7 +542,7 @@ class Live:
             self.moved = time.monotonic()    # somebody opened the page: look at once
             if gid in self.next and time.monotonic() - self.looked.get(gid, 0) > 2:
                 self.next[gid] = 0
-        self.shown = {"gid": gid, "group": group, "front": ft.Container(), "card": ft.Container()}
+        self.shown = {"gid": gid, "group": group, "front": ft.Container(), "card": ft.Container(), "asks": self.asks_to_pay(group)}
         self.tick = self.dot = None
         self.fill()
         return self.shown["front"], self.shown["card"]
@@ -557,6 +557,10 @@ class Live:
     def paint(self, gid=None):
         """The two cards again, without the rest of the page: somebody may be typing there."""
         if self.on_screen(gid):
+            if self.asks_to_pay(self.shown["group"]) != self.shown["asks"]:  # the bank account has another place on the page now
+                self.shown["asks"] = not self.shown["asks"]
+                asyncio.create_task(self.kit.refresh_ajo())
+                return
             self.fill()
             self.kit.refresh(self.shown["front"], self.shown["card"])
 

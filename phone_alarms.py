@@ -7,6 +7,8 @@ import asyncio
 import json
 from types import SimpleNamespace
 
+from phone_text import java_text
+
 RECEIVER = "com.linton.naira_finance_hub.ReminderReceiver"
 LIST = "nfh_reminders"
 
@@ -107,10 +109,9 @@ class PhoneAlarms:
         await asyncio.sleep(0.05)  # everything of one round goes together
         try:
             while self.changes:
-                from jnius import autoclass
                 mine = self.changes[:40]
                 activity, intent = self._receiver("nfh.CHANGE")
-                intent.putExtra("changes", autoclass("java.lang.String")(json.dumps(mine)))
+                intent.putExtra("changes", java_text(json.dumps(mine)))
                 activity.sendBroadcast(intent)
                 del self.changes[:len(mine)]
         except Exception as ex:  # what is left goes along with the next change
