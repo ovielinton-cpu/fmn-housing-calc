@@ -10,7 +10,7 @@ import flet as ft
 
 import finance_logic as logic
 import live_ajo as rules
-from brand import APP_NAME
+from brand import APP_NAME, ONLINE
 
 GOLD, INK, SOFT, GREEN, ORANGE, RED = "#FFD54F", "#2A0845", "#D9CFE6", "#5DE88C", "#FFB74D", "#FF5252"
 PURPLE, DARK = "#4B0082", "#222222"  # on the white pop-ups; at night main.py turns them light
@@ -865,7 +865,7 @@ class Live:
 
         rows = []
         if entry.get("door"):
-            rows.append(kit.choice_row(ft.Icons.RECEIPT_LONG_ROUNDED, "#1E88E5", "Add the receipt", "A screenshot, a photo or a PDF of the transfer. Only the admin can open it.", choose))
+            rows.append(kit.choice_row(ft.Icons.RECEIPT_LONG_ROUNDED, "#1E88E5", "Add the receipt", f"A screenshot{' or a photo' if ONLINE else ', a photo or a PDF'} of the transfer. Only the admin can open it.", choose))
         if not entry.get("must") or not rows:
             rows.append(kit.choice_row(ft.Icons.CHECK_ROUNDED, "#2E8B57", "Without a receipt", "For example when you paid in cash", without))
         self.window(f"You have paid {amount}", [ft.Text("Your admin wants to see a receipt." if len(rows) == 1 and entry.get("must") else "A receipt helps the admin to find your money.", color=DARK, size=14), *rows], [self.close_button("Cancel")])
@@ -1138,7 +1138,7 @@ class Live:
             kit.page.pop_dialog()
             await self.join(key)
 
-        self.window("Join a live group", [ft.Text("Tap the link in WhatsApp and it opens here by itself. Or copy it, and paste it here.", color=DARK, size=14),
+        self.window("Join a live group", [ft.Text("Hold the message with the link in WhatsApp, and tap Copy. Then paste it here." if ONLINE else "Tap the link in WhatsApp and it opens here by itself. Or copy it, and paste it here.", color=DARK, size=14),
                                           kit.choice_row(ft.Icons.CONTENT_PASTE_ROUNDED, "#1E88E5", "Paste the link", "You copied it already", paste), box, problem],
                     [self.close_button("Cancel"), ft.ElevatedButton("Join", on_click=go, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))])
 

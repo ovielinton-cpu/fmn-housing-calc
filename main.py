@@ -1240,7 +1240,7 @@ def opening_page(page: ft.Page):
     and sends the result to the screen by itself, so there is no white page in between."""
     page.title = f"{APP_NAME}"
     page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
-    page.adaptive = True
+    page.adaptive = False  # the app's own look, also on an iPhone (which would make its windows grey and narrow)
     page.padding = 0
     page.bgcolor = "#4B0082"
     page.theme_mode = ft.ThemeMode.LIGHT
@@ -8202,9 +8202,9 @@ async def build_ui(page: ft.Page):
             def build_switcher_controls():
                 more = [
                     line(ft.Icons.ADD_ROUNDED, "#2E8B57", "New group", new_group_from_switcher),
-                    line(ft.Icons.SENSORS_ROUNDED, "#C62828", "Join a live group", join_from_switcher, "Easier: tap the link in WhatsApp"),
+                    line(ft.Icons.SENSORS_ROUNDED, "#C62828", "Join a live group", join_from_switcher, "Copy the link in WhatsApp, and paste it here" if ONLINE else "Easier: tap the link in WhatsApp"),
                     line(ft.Icons.DOWNLOAD_ROUNDED, "#1E88E5", "Open a group file", import_from_switcher,
-                         f"Easier: tap the file in WhatsApp and choose {APP_NAME}"),
+                         "One that you saved on this phone" if ONLINE else f"Easier: tap the file in WhatsApp and choose {APP_NAME}"),
                 ]
                 if not options:
                     return rows + [ft.Divider(height=9, color="#DDDDDD")] + more
@@ -11833,7 +11833,8 @@ async def build_ui(page: ft.Page):
 
         async def pick_receipt():
             """A receipt from the phone: a screenshot, a photo or a PDF, as a small picture. None: nothing was chosen; False: it can't be read."""
-            result = await picker_pick_files(dialog_title="Choose the receipt", file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=["jpg", "jpeg", "png", "webp", "heic", "heif", "pdf"], allow_multiple=False, with_data=True)
+            result = await picker_pick_files(dialog_title="Choose the receipt", file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=["jpg", "jpeg", "png", "webp"] + ([] if ONLINE else ["heic", "heif", "pdf"]),
+                                             allow_multiple=False, with_data=True)  # (an iPhone turns its photos into JPEG when it isn't offered more)
             files = getattr(result, "files", result)
             if not files or not getattr(files[0], "bytes", None):
                 return None

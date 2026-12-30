@@ -56,7 +56,7 @@ def topics(personal=False, widget=True, online=False):
                 else "Tap the link that your admin sent you. It opens in this app, and on an iPhone in the browser.",
                 "Choose your name. Now the page shows when it is your turn, and how much you pay.",
                 "Tap Copy beside the bank account, and paste the number in your bank app. Check the name there before you send.",
-                "When you have paid, tap I have paid. Add the receipt if you like: a screenshot, a photo or a PDF. Only the admin can open it, and it is deleted when your payment is confirmed.",
+                "When you have paid, tap I have paid. Add the receipt if you like: a screenshot" + (" or a photo" if online else ", a photo or a PDF") + ". Only the admin can open it, and it is deleted when your payment is confirmed.",
                 *([] if online else ["Say yes when the app asks whether your phone shall tell you when it is your turn. Later you find this under Options."])], ("Ajo Groups", f"Go to {circle}")),
             ("draw", I.CASINO_ROUNDED, "#FFB74D", "Draw the order together", "Everybody watches it at the same moment", [
                 "Write down the names, the amount and the first payment day. Then tap Draw the order live, and check the names.",
