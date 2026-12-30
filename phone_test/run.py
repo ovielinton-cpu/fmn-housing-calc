@@ -494,7 +494,7 @@ def draw(pkg, prefix):
     sounds("at Home")
     tap("Ajo", exact=True); swipe_up(500)
     tap("Draw the order live", after=2); shot(f"{prefix}_draw_review")
-    tap("Looks good, continue", after=1.5)
+    tap("Looks good, continue", after=1.5); shot(f"{prefix}_draw_who"); tap("Only this phone", after=1.5)
     tap("I'm ready, start the draw", after=3)
     sounds("during the draw"); shot(f"{prefix}_draw_now")
     for _ in range(12):
@@ -1446,7 +1446,7 @@ def store_run():
     def draw_show(tag):
         opened(tag, True, active_ajo_group_id="1790000000022")
         tap("Ajo", exact=True, after=2.5); swipe_up(600); swipe_up(600)
-        tap("Draw the order live", after=2); tap("Looks good, continue", after=1.5); tap("I'm ready, start the draw", after=4)
+        tap("Draw the order live", after=2); tap("Looks good, continue", after=1.5); tap("Only this phone", after=1.5); tap("I'm ready, start the draw", after=4)
         for k in range(26):
             grab(f"{tag}draw{k:02d}")
 
@@ -1626,8 +1626,8 @@ def live_run():
     import datetime, subprocess
     here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(here, "live"))
     import live_ajo as L
-    name, pkg = ("new", PERSONAL) if what in ("live_new", "receipts_new") else ("play", PLAY)
-    real = what in ("live_new", "receipts_new")  # the personal build talks with the real place
+    real = what.endswith("_new")  # the personal build talks with the real place
+    name, pkg = ("new", PERSONAL) if real else ("play", PLAY)
     place = subprocess.Popen([sys.executable, os.path.join(here, "live", "fake_place.py"), "8790", "/tmp/place.json"]); time.sleep(1)
     post, made = L.Post(L.PLACE if real else "http://127.0.0.1:8790/"), []
     say("the place:", post.host)
@@ -1826,7 +1826,43 @@ def live_run():
                 say("the admin sees", L.safe_picture(got), len(got) // 1000, "kB"); open(os.path.join(p.OUT, "got_" + f.split(".")[0] + ".jpg"), "wb").write(got)
             say("the app's memory:", sh(f"dumpsys meminfo {pkg} | grep 'TOTAL PSS'")); wait(2); to_top(); tap("I have not paid yet", after=3)
 
-    for step in (receipts,) if what.startswith("receipts") else (as_admin, as_member, closed, closed_admin):
+    def bells(label):
+        """Has the phone been asked to ring for a draw?"""
+        kept = re.sub(r"&quot;", '"', sh(f"cat /data/data/{pkg}/shared_prefs/nfh_reminders.xml 2>/dev/null; grep -l 'the draw is at' /data/data/{pkg}/shared_prefs/*.xml /data/data/{pkg}/databases/* /data/data/{pkg}/files/* 2>/dev/null"))
+        say(label, "| alarms of the app:", len(re.findall(r"tag=.*" + re.escape(pkg), sh("dumpsys alarm"))), "|", re.findall(r'"title":"[^"]*draw[^"]*"', kept)[:3] or kept[-300:])
+
+    def witness():
+        section("the admin: from the names to the link")
+        seed(pkg, people([group(7, "Office Ajo", order=False)])); start(pkg, "w_app", (9,)); tap("Ajo", exact=True, after=3); to_end(); shot("w_page"); bells("before")
+        tap("Draw the order live", after=2); shot("w_review"); tap("Looks good, continue", after=1.5); shot("w_who"); texts("who shall watch")
+        tap("All members, on their own phones", after=1.5); shot("w_live"); tap("Go live", exact=True, after=6); shot("w_when"); texts("when")
+        entry = until("live", lambda: next(iter(book().values()), None))
+        if not entry:
+            return
+        key = entry["key"]; made.append((key, entry["pen"])); tap("In 15 minutes", after=3.5); shot("w_tell"); texts("tell them"); plan = post.fetch(key).get("draw"); say(f"planned for in {(plan['at'] - post.now()) / 60000:.1f} min, drawn already:", "given" in plan)
+        tap("Another app", after=5); shot("w_sheet"); texts("the phone's sheet"); back(2); wait(2); shot("w_countdown"); texts("the countdown"); bells("planned")
+        tap("Start the draw now", after=2); shot("w_nobody"); texts("nobody is in"); say("not drawn:", "given" not in post.fetch(key)["draw"]); tap("In 5 minutes", after=3.5); shot("w_again"); plan = post.fetch(key)["draw"]; say(f"planned for in {(plan['at'] - post.now()) / 60000:.1f} min"); tap("Close", exact=True, after=1.5); bells("in 5 minutes: nobody is reminded")
+        dev = L.new_key(12); post.say(key, dev, {"me": "Bola", "paid": {}, "app": "2.1"}); until("the admin sees that Bola is in", lambda: find("1 of 6 members are in")); shot("w_bola")
+        tap("Start the draw now", after=0.2); drawn = until("every phone has the draw", lambda: (lambda d: d if "given" in d else None)(post.fetch(key)["draw"]))
+        if drawn:
+            say(f"that is {(drawn['at'] - post.now()) / 1000:.1f} s before it begins"); began = drawn["at"] / 1000
+            for k in range(6):
+                wait(4); shot(f"w_draw_{k}"); say(f"picture {k}: {post.now() / 1000 - began:.1f} s after the beginning")
+            for _ in range(12):
+                if find("Done", exact=True):
+                    break
+                wait(3)
+            shot("w_result"); texts("the result"); want = [names[k] for k in drawn["given"]]; say("the same order here and for everybody:", next(iter(mine()))["order"] == want == post.fetch(key)["group"]["order"], want); tap("Done", exact=True, after=3); shot("w_after"); bells("after the draw")
+        section("a member with the app closed: reminded ten minutes before")
+        h = group(8, "Evening Ajo", order=False, updated_at=now_on_phone().isoformat(timespec="seconds")); key2, pen2 = L.new_key(), L.new_key(); made.append((key2, pen2)); at = post.now() + 11.6 * 60000
+        post.lay_down(key2, pen2, 5, L.state(h, 5, "NGN", L.planned_draw(names, at), L.new_door()[1], False, "₦", "Ajo")); seed(pkg, people([], live_notes="off")); sh(f"am force-stop {pkg}")
+        sh(f"am start -W -a android.intent.action.VIEW -d 'lintonhub://ajo/{key2}' {pkg}"); until("joined", lambda: mine(), 60); wait(3); tap("Emeka", exact=True, after=4); shot("w_member"); texts("a member sees"); bells("planned")
+        __import__("phone").key(3, 2); sh(f"am kill {pkg}"); wait(2); say("the app is", sh(f"pidof {pkg}") or "closed")
+        got = until("the phone rings", lambda: re.search(r"[^\n]*the draw is at[^\n]*", sh("dumpsys notification --noredact")), 720); say(f"{(at - post.now()) / 60000:.1f} min before the draw:", got and got.group(0).strip()[:160]); notices("the shade")
+        sh("cmd statusbar expand-notifications"); wait(2); shot("w_shade"); texts("the shade"); tap("the draw is at", after=9); shot("w_opened"); texts("after a tap")
+        post.lay_down(key2, pen2, 6, L.state(h, 6, "NGN", None, L.new_door()[1], False, "₦", "Ajo")); until("called off, on the phone too", lambda: not next(iter(book().values())).get("draw")); wait(2); shot("w_off"); bells("called off")
+
+    for step in (receipts,) if what.startswith("receipts") else (witness,) if what.startswith("witness") else (as_admin, as_member, closed, closed_admin):
         guarded(step); logs(step.__name__)
     for key, pen in made:  # nothing stays online
         try:
@@ -1860,5 +1896,5 @@ def mini_run():
     say(sh("logcat -d -t 400 | grep -iE 'RemoteViews|AndroidRuntime|nfh_|VectorDrawable|ProgressBar' | tail -15"))
 
 
-guarded({"live": live_run, "live_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")

@@ -134,7 +134,7 @@ def draw(pkg, name, members=8, motion="on", more=""):
     start(pkg, f"{name}_draw{members}_open", (8,)); popup()
     tap("Ajo", exact=True, after=2); swipe_up(900); swipe_up(900)
     tap("Draw the order live", after=2.5); shot(f"{name}_draw{members}_review")
-    tap("Looks good, continue", after=1.5)
+    tap("Looks good, continue", after=1.5); shot(f"{name}_draw{members}_who"); tap("Only this phone", after=1.5)
     adb("logcat", "-c")
     film = f"/data/local/tmp/{name}{members}.mp4"
     cam = subprocess.Popen(["adb", "shell", f"screenrecord --size 540x1200 --bit-rate 3000000 --time-limit 75 {film}"])
@@ -178,7 +178,7 @@ def draw_moving(pkg, name):
     start(pkg, f"{name}_moving_open", (9,))
     tap_again("Ajo", 2.5); swipe_up(900); swipe_up(900)
     tap_again("Draw the order live", 2.5); shot(f"{name}_moving_review")
-    tap_again("Looks good, continue", 2); adb("logcat", "-c")
+    tap_again("Looks good, continue", 2); tap_again("Only this phone", 2); adb("logcat", "-c")
     film = f"/data/local/tmp/{name}moving.mp4"
     cam = subprocess.Popen(["adb", "shell", f"screenrecord --size 540x1200 --bit-rate 3000000 --time-limit 70 {film}"])
     wait(1); tap_again("I'm ready, start the draw", 0.2)
