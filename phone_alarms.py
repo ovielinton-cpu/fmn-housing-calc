@@ -48,11 +48,24 @@ class PhoneAlarms:
                 there.add(str(c["id"]))
         return [SimpleNamespace(id=int(n)) for n in there]
 
-    async def schedule(self, n, when, title, body, **_more):
-        self._change({"id": int(n), "when": int(when.timestamp() * 1000), "title": str(title), "body": str(body)})
+    async def schedule(self, n, when, title, body, opens="", button=None, **_more):
+        self._change({"id": int(n), "when": int(when.timestamp() * 1000), "title": str(title), "body": str(body), **self._extra(opens, button)})
 
-    async def show(self, n, title, body, **_more):
-        self._change({"id": int(n), "now": True, "title": str(title), "body": str(body)})
+    async def show(self, n, title, body, opens="", button=None, **_more):
+        self._change({"id": int(n), "now": True, "title": str(title), "body": str(body), **self._extra(opens, button)})
+
+    @staticmethod
+    def _extra(opens, button):
+        """opens: the page that a tap leads to. button: {"text": what stands on it, "say": what take_taps() tells then}."""
+        return {**({"opens": str(opens)} if opens else {}), **({"button": button} if button else {})}
+
+    def take_taps(self):
+        """What was tapped in reminders since the last time: (the page to open, or "", ["done:1790000", "quiet:2026-12-26"])."""
+        kept = self.activity().getSharedPreferences(LIST, 0)
+        opens, said = kept.getString("opens", "") or "", json.loads(kept.getString("said", "[]") or "[]")
+        if opens or said:
+            kept.edit().remove("opens").remove("said").apply()
+        return opens, [str(x) for x in said]
 
     async def cancel(self, n):
         self._change({"id": int(n), "off": True})

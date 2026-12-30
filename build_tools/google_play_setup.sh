@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Once only: lets this project send updates of Naira Finance Hub to Google Play, without a password or a key file.
+# Once only: lets this project send updates of the app to Google Play, without a password or a key file.
 #
 # Run it in Google Cloud Shell (https://shell.cloud.google.com), signed in with your own Google account:
 #   curl -sL https://raw.githubusercontent.com/ovielinton-cpu/fmn-housing-calc/main/build_tools/google_play_setup.sh | bash

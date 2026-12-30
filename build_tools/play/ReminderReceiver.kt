@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,6 +23,7 @@ class ReminderReceiver : BroadcastReceiver() {
             when (intent.action) {
                 CHANGE -> change(context, JSONArray(intent.getStringExtra("changes") ?: "[]"))
                 RING, RING_TOO -> ring(context, intent.getIntExtra("id", 0))
+                SAID -> said(context, intent.getIntExtra("id", 0), intent.getStringExtra("say") ?: "")
                 // The phone was switched on again, or the app was updated: Android has forgotten the alarms.
                 Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> setAll(context)
             }
@@ -55,6 +57,15 @@ class ReminderReceiver : BroadcastReceiver() {
         write(context, all)
         takeBack(context, id)
         show(context, id, one)
+    }
+
+    // The button on a reminder ("Done", "Nothing today"): kept until the app looks (take_taps in phone_alarms.py).
+    private fun said(context: Context, id: Int, words: String) {
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(id)
+        if (words.isEmpty()) return
+        val kept = context.getSharedPreferences(LIST, Context.MODE_PRIVATE)
+        val all = try { JSONArray(kept.getString("said", null) ?: "[]") } catch (e: Exception) { JSONArray() }
+        kept.edit().putString("said", all.put(words).toString()).commit()
     }
 
     private fun setAll(context: Context) {
@@ -96,6 +107,7 @@ class ReminderReceiver : BroadcastReceiver() {
             Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
         }
         context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+            if (one.has("opens")) it.putExtra(OPENS, one.optString("opens"))  // MainActivity.kt keeps it for the app
             note.setContentIntent(PendingIntent.getActivity(context, id, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         }
         val shield = context.resources.getIdentifier("ic_stat_nfh", "drawable", context.packageName)
@@ -109,6 +121,11 @@ class ReminderReceiver : BroadcastReceiver() {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setShowWhen(true)
             .setAutoCancel(true)
+        one.optJSONObject("button")?.let {
+            val tap = Intent(context, ReminderReceiver::class.java).setAction(SAID).putExtra("id", id).putExtra("say", it.optString("say"))
+            note.addAction(Notification.Action.Builder(null as Icon?, it.optString("text"),
+                PendingIntent.getBroadcast(context, id, tap, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build())
+        }
         shade.notify(id, note.build())
     }
 
@@ -120,7 +137,9 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        private const val LIST = "nfh_reminders"   // phone_alarms.py reads this list too
+        const val LIST = "nfh_reminders"           // phone_alarms.py reads this list too
+        const val OPENS = "nfh_opens"
+        private const val SAID = "nfh.SAID"
         private const val CHANNEL = "reminders"
         private const val CHANGE = "nfh.CHANGE"
         private const val RING = "nfh.RING"

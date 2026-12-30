@@ -24,8 +24,11 @@ import weakref
 from types import SimpleNamespace
 import zlib
 import finance_logic as logic
+from brand import APP_NAME, FILE_NAME, OLD_NAME
 from finance_logic import split_transfer_fee
 import countries
+import habit_pages
+import habits
 import moving_amount
 import phone_alarms
 # Two add-ons that only the newer builds carry: reminders that ring while the app is closed (the Google Play
@@ -1200,15 +1203,15 @@ def darken(control, on_button=False):
 
 
 BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "salary_history", "alert_category_rules", "savings_goals", "month_todos",
-                     "debts")
+                     "debts", "quiet_days", "challenges", "worlds_found")
 # Your app settings, so a restore after reinstalling brings them back too (theme, animations,
 # vibration, hidden amounts, and how far the bank-SMS import had got).
 BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms",
-                       "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency")
+                       "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency", "evening_question")
 
 AJO_ABROAD = "Ajo is a savings group, like a susu, chama, stokvel or tontine: everybody pays in, and each round one member collects."
 
-APP_VERSION = "2.0"  # decides who still has to see "what's new": only a big update changes it
+APP_VERSION = "2.1"  # decides who still has to see "what's new": only a big update changes it
 RELEASE = "2.1.0"  # what Settings shows; the same as in pyproject.toml
 BUILD = ""  # the number of your personal build, filled in by build_tools/prepare.py
 PRIVACY_URL = "https://ovielinton-cpu.github.io/fmn-housing-calc/privacy.html"
@@ -1227,7 +1230,7 @@ def phone_look(bottom_bar):
 def opening_page(page: ft.Page):
     """The very first page: the logo on purple while the saved data loads. Flet runs this before main()
     and sends the result to the screen by itself, so there is no white page in between."""
-    page.title = "Naira Finance Hub"
+    page.title = f"{APP_NAME}"
     page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
     page.adaptive = True
     page.padding = 0
@@ -1237,7 +1240,7 @@ def opening_page(page: ft.Page):
     page.controls = [ft.Container(
         content=ft.Column(
             [ft.Image(src="logo_small.jpg", width=110, height=110, fit=ft.BoxFit.COVER, border_radius=24),
-             ft.Text("Naira Finance Hub", size=20, weight=ft.FontWeight.BOLD, color="white"),
+             ft.Text(f"{APP_NAME}", size=20, weight=ft.FontWeight.BOLD, color="white"),
              ft.ProgressRing(width=22, height=22, stroke_width=3, color="#FFD700")],
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             alignment=ft.MainAxisAlignment.CENTER,
@@ -1443,7 +1446,7 @@ async def build_ui(page: ft.Page):
         ("Accuracy",
          "The salary and housing tools are for Nigeria only. Their calculations, including PAYE tax estimates, are based on the Nigeria Tax Act 2025 as understood at the time of writing and are for guidance only. Verify against your organization's official payroll policy and current tax law. Official sources: Nigeria Revenue Service (www.nrs.gov.ng) for PAYE and the Nigeria Tax Act 2025; National Pension Commission (www.pencom.gov.ng) for pension; Federal Mortgage Bank of Nigeria (www.fmbn.gov.ng) for the National Housing Fund."),
         ("Not a government app",
-         "Naira Finance Hub is an independent app. It is not affiliated with, endorsed by, or representing the Nigerian government or any government agency."),
+         f"{APP_NAME} is an independent app. It is not affiliated with, endorsed by, or representing the Nigerian government or any government agency."),
         ("Disclaimer",
          "The developer is not responsible for any financial or tax decisions made based on these calculations. Please consult your HR department or a tax professional for official confirmation."),
         ("Privacy",
@@ -1465,7 +1468,7 @@ async def build_ui(page: ft.Page):
         first_page(ft.Column(
             [
                 ft.Row([ft.Image(src="logo_small.jpg", width=52, height=52, fit=ft.BoxFit.COVER, border_radius=14),
-                        ft.Column([ft.Text("Welcome to", size=14, color=SOFT_TEXT), ft.Text("Naira Finance Hub", size=22, weight=ft.FontWeight.W_800, color="white")],
+                        ft.Column([ft.Text("Welcome to", size=14, color=SOFT_TEXT), ft.Text(f"{APP_NAME}", size=22, weight=ft.FontWeight.W_800, color="white")],
                                   spacing=0, tight=True, expand=True)], spacing=14),
                 ft.Text("Terms and conditions", size=17, weight=ft.FontWeight.BOLD, color=GOLD),
                 ft.Container(ft.ListView(rows, spacing=4, padding=ft.Padding(left=16, right=16, top=14, bottom=14), on_scroll=on_terms_scroll),
@@ -1632,8 +1635,11 @@ async def build_ui(page: ft.Page):
                 first = [k for k in ((guess, now["country"], *countries.NEAR) if country_list else (currency(), *countries.COMMON)) if k]
                 first = list(dict.fromkeys(first))
                 keys = first + [k for k in keys if k not in first]
-            elif len(keys) == 1:  # you typed until one was left: that is the one
-                choose(keys[0])
+            else:  # you typed until only one begins like that: that is the one
+                names = {k: countries.plain(countries.COUNTRIES[k][0] if country_list else countries.CURRENCIES[k][0]) for k in keys}
+                begins = [k for k in keys if names[k].startswith(countries.plain(words))]
+                if len(begins) == 1 or len(keys) == 1:
+                    choose((begins or keys)[0])
             now["rest"] = keys[40:]
             rows.controls = [one(k) for k in keys[:40]] or [ft.Container(ft.Text("Nothing with this name. Try the English name.", size=14, color=SOFT_TEXT, text_align=ft.TextAlign.CENTER), padding=20)]
 
@@ -1715,8 +1721,6 @@ async def build_ui(page: ft.Page):
             countries.choose(saved, await prefs.get("currency"))
             return True
         guess = phone_country()
-        if tutorial_seen:
-            await prefs.set("look_told", "no")  # see tell_new_look()
         if tutorial_seen and guess in ("", countries.HOME):
             countries.choose(countries.HOME)
             await prefs.set("country", countries.HOME)
@@ -1822,8 +1826,8 @@ async def build_ui(page: ft.Page):
 
         # On, unless you switch it off. (It was off at first, because it made small phones slow. Since the stars move
         # in whole layers that is over, except on phones with little memory: there you switch it on yourself.)
-        motion = {"wanted": await _load_flag("motion_effects", default=not weak_phone()), "still": False}  # still: see look_at_phone_animations
-        motion["on"] = motion["wanted"]
+        # begun: Home comes first, then the sky begins to move (begin_to_move); still: see look_at_phone_animations
+        motion = {"wanted": await _load_flag("motion_effects", default=not weak_phone()), "still": False, "begun": False, "drawn": False, "on": False}
 
         async def _load_choice(key, choices):
             """A saved number, if it is still one of the choices."""
@@ -1993,7 +1997,9 @@ async def build_ui(page: ft.Page):
                 background_layer.content = build_light_background()
                 return
             background_layer.bgcolor = "#020108"
-            sky = ft.Container(content=ft.Image(src="night_sky.jpg", fit=ft.BoxFit.COVER), left=0, top=0, right=0, bottom=0,
+            picture = ft.Image(src="night_sky.jpg", fit=ft.BoxFit.COVER)
+            worlds = my.sky_layer(page.width or 400, page.height or 800)  # the ones you discovered, far away between the stars
+            sky = ft.Container(content=ft.Stack([ft.Container(picture, left=0, top=0, right=0, bottom=0), worlds]) if worlds else picture, left=0, top=0, right=0, bottom=0,
                                scale=1.1, rotate=0, animate_scale=ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT),
                                animate_rotation=ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT))
             if not motion["on"]:
@@ -2272,11 +2278,11 @@ async def build_ui(page: ft.Page):
                     ft.Container(ft.Column([ft.Text("Housing upfront", color=SOFT_TEXT, size=12), ft.Text(ngn(housing_now["upfront"]), color=GOLD, size=28, weight=ft.FontWeight.BOLD)],
                                            spacing=2, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE)),
                     *[share_line(a, b) for a, b in lines],
-                    ft.Text("Estimate for guidance only. Made with the Naira Finance Hub app.", color=SOFT_TEXT, size=10)]
-            plain = [("Naira Finance Hub", "brand"), ("Housing upfront", "sub"), ("", "gap")] + ([(org, "title"), ("", "gap")] if org else []) + \
+                    ft.Text(f"Estimate for guidance only. Made with the {APP_NAME} app.", color=SOFT_TEXT, size=10)]
+            plain = [(f"{APP_NAME}", "brand"), ("Housing upfront", "sub"), ("", "gap")] + ([(org, "title"), ("", "gap")] if org else []) + \
                 [(ngn_full(housing_now["upfront"], 0), "big"), ("", "gap")] + [(a, b, "text") for a, b in lines] + \
-                [("", "gap"), ("Estimate for guidance only. Made with the Naira Finance Hub app.", "soft")]
-            open_share_card("Share this estimate", share_card_shell(kids), "Housing_Upfront", share_text="My housing upfront estimate from Naira Finance Hub", plain_lines=plain)
+                [("", "gap"), (f"Estimate for guidance only. Made with the {APP_NAME} app.", "soft")]
+            open_share_card("Share this estimate", share_card_shell(kids), "Housing_Upfront", share_text=f"My housing upfront estimate from {APP_NAME}", plain_lines=plain)
 
         salary_input = saved_box("last_salary", await load_saved("last_salary", ""), 15, show_housing, hint_text="e.g. 150000", **NUMBER_BOX)
         increment_label_input = saved_box("last_increment_label", await load_saved("last_increment_label", "Salary Increment"), 30, show_housing,
@@ -2476,7 +2482,7 @@ async def build_ui(page: ft.Page):
                     _source_line("PAYE, Nigeria Revenue Service", "https://www.nrs.gov.ng/"),
                     _source_line("Pension, PenCom", "https://www.pencom.gov.ng/"),
                     _source_line("National Housing Fund, FMBN", "https://www.fmbn.gov.ng/"),
-                    ft.Text("Naira Finance Hub is an independent app. It is not affiliated with, endorsed by, or representing the "
+                    ft.Text(f"{APP_NAME} is an independent app. It is not affiliated with, endorsed by, or representing the "
                             "Nigerian government or any government agency.", size=11, color=SOFT_TEXT, italic=True),
                 ], spacing=6, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), padding=16, border_radius=20),
             ],
@@ -3248,8 +3254,8 @@ async def build_ui(page: ft.Page):
                         rows.append(ft.Text("No alert captured for a while. If you did receive bank SMS in that time, the phone "
                                             "put the listener to sleep. Close this app fully and open it again (it reconnects "
                                             "itself on start). If that doesn't help: Settings → Notification access → turn "
-                                            "Naira Finance Hub OFF, then ON. To stop it happening: Settings → Battery → "
-                                            "App launch → Naira Finance Hub → Manage manually, with all 3 switches ON.",
+                                            f"{APP_NAME} OFF, then ON. To stop it happening: Settings → Battery → "
+                                            f"App launch → {APP_NAME} → Manage manually, with all 3 switches ON.",
                                             size=11, color="#C62828"))
                 else:
                     rows.append(ft.Text("✗ The listener hasn't captured anything yet. Check Notification access is ON, "
@@ -3376,7 +3382,7 @@ async def build_ui(page: ft.Page):
                 if not rows:
                     rows = [ft.Text(
                         "Nothing captured from SMS yet. Wait for a bank alert, then tap Check now.\n\n"
-                        "If this stays empty: Settings → Notification access → Naira Finance Hub must be ON.",
+                        f"If this stays empty: Settings → Notification access → {APP_NAME} must be ON.",
                         size=12, color="#555555")]
                 log_view.controls = rows
                 render_health()
@@ -3729,7 +3735,7 @@ async def build_ui(page: ft.Page):
             pdf, PF = make_pdf()
             pdf.add_page()
             pdf.set_font(PF, "B", 16)
-            pdf.cell(0, 10, "Naira Finance Hub", ln=True, align="C")
+            pdf.cell(0, 10, f"{APP_NAME}", ln=True, align="C")
             pdf.set_font(PF, "", 12)
             pdf.cell(0, 8, pdf_text(title, PF), ln=True, align="C")
             pdf.ln(4)
@@ -3871,7 +3877,7 @@ async def build_ui(page: ft.Page):
                 return
             file_path = await picker_save_file(
                 dialog_title="Save Monthly Log",
-                file_name=f"NairaFinanceHub_{safe_filename(active_name)}_{safe_filename(month_name)}.pdf",
+                file_name=f"{FILE_NAME}_{safe_filename(active_name)}_{safe_filename(month_name)}.pdf",
                 file_type=ft.FilePickerFileType.CUSTOM,
                 allowed_extensions=["pdf"],
                 src_bytes=pdf_bytes,
@@ -3899,7 +3905,7 @@ async def build_ui(page: ft.Page):
                 return
             file_path = await picker_save_file(
                 dialog_title="Save Annual Log",
-                file_name=f"NairaFinanceHub_{safe_filename(active_name)}_{view_year}_Annual.pdf",
+                file_name=f"{FILE_NAME}_{safe_filename(active_name)}_{view_year}_Annual.pdf",
                 file_type=ft.FilePickerFileType.CUSTOM,
                 allowed_extensions=["pdf"],
                 src_bytes=pdf_bytes,
@@ -3940,7 +3946,7 @@ async def build_ui(page: ft.Page):
                 extras["settings"] = settings
 
             return {
-                "app": "Naira Finance Hub",
+                "app": f"{APP_NAME}",
                 "backup_version": 3,
                 "extras": extras,
                 "created": datetime.datetime.now().isoformat(),
@@ -4045,7 +4051,7 @@ async def build_ui(page: ft.Page):
 
             file_path = await picker_save_file(
                 dialog_title="Save Backup File",
-                file_name=f"NairaFinanceHub_Backup_{datetime.date.today().isoformat()}.{ext}",
+                file_name=f"{FILE_NAME}_Backup_{datetime.date.today().isoformat()}.{ext}",
                 file_type=ft.FilePickerFileType.CUSTOM,
                 allowed_extensions=[ext],
                 src_bytes=backup_bytes,
@@ -4326,6 +4332,25 @@ async def build_ui(page: ft.Page):
                 cur.extend(d for d in b_debts if d["id"] not in have)
                 await prefs.set("debts", json.dumps(cur))
 
+            # Days marked "nothing today", challenges, and the worlds you discovered: both sides together.
+            b_quiet = [d for d in parse("quiet_days", []) if isinstance(d, str)]
+            if b_quiet:
+                cur = await get_json("quiet_days", [])
+                await prefs.set("quiet_days", json.dumps(sorted(set(b_quiet) | {d for d in cur if isinstance(d, str)})[-800:]))
+            b_challenges = [c for c in parse("challenges", []) if habits.sound_challenge(c)]
+            if b_challenges:
+                cur = [c for c in await get_json("challenges", []) if habits.sound_challenge(c)]
+                have = {c["id"] for c in cur}
+                await prefs.set("challenges", json.dumps(cur + [c for c in b_challenges if c["id"] not in have]))
+            b_worlds = parse("worlds_found", {})
+            if isinstance(b_worlds, dict) and b_worlds:
+                cur = await get_json("worlds_found", {})
+                cur = cur if isinstance(cur, dict) else {}
+                for k, since in b_worlds.items():
+                    if k in habits.WORLDS and isinstance(since, str):
+                        cur[k] = min(since, cur.get(k) or since)
+                await prefs.set("worlds_found", json.dumps(cur))
+
             # Saved salary calculations: only fill in if this phone has none.
             if "salary_history" in extras and not await get_json("salary_history", []):
                 await prefs.set("salary_history", extras["salary_history"])
@@ -4352,7 +4377,7 @@ async def build_ui(page: ft.Page):
                             ),
                             ft.Text("What the file looks like", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
                             ft.Text(
-                                "It looks like a picture with the Naira Finance Hub logo and the word BACKUP. Your records are inside "
+                                "It looks like a picture with the purple h logo and the word BACKUP. Your records are inside "
                                 "that picture. Older .json backups still work too.",
                                 color=DARK_TEXT, size=12
                             ),
@@ -5081,7 +5106,7 @@ async def build_ui(page: ft.Page):
 
         sheet_strip = {"box": None}  # the part of the add window that lies behind the phone's three buttons
 
-        async def open_add_sheet(e=None, kind="expense"):
+        async def open_add_sheet(e=None, kind="expense", day=None):
             dark = ui_theme["dark"]
             sheet_bg, ink, quiet = ("#0F0920", "white", "#B9ACCB") if dark else ("#FFFFFF", INK, "#6B5A7E")
             soft = ft.Colors.with_opacity(0.09 if dark else 0.07, "white" if dark else INK)
@@ -5094,6 +5119,8 @@ async def build_ui(page: ft.Page):
             draft = add_draft if time.monotonic() - add_draft["at"] < 600 and add_draft.get("st") else None
             if draft:
                 st.update(draft["st"], busy=False)
+            if day:
+                st["date"] = day
 
             amount_text = ft.Text(f"{countries.money().front}0", size=30 if tiny else (36 if small else 42), weight=ft.FontWeight.W_800, color=quiet, text_align=ft.TextAlign.CENTER,
                                   max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
@@ -5449,7 +5476,7 @@ async def build_ui(page: ft.Page):
                         snack(f"Couldn't make the Excel file ({type(ex).__name__}). Please try again.", color="#C62828")
                         return
                     path = await picker_save_file(
-                        dialog_title="Save Excel File", file_name=f"NairaFinanceHub_{safe_filename(who)}_{safe_filename(title)}.xlsx",
+                        dialog_title="Save Excel File", file_name=f"{FILE_NAME}_{safe_filename(who)}_{safe_filename(title)}.xlsx",
                         file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=["xlsx"], src_bytes=data)
                     path = path or (page.web and path is None)
                     snack("Excel file saved." if path else "Save cancelled.", color="#2E8B57" if path else PURPLE_TEXT)
@@ -6039,7 +6066,7 @@ async def build_ui(page: ft.Page):
             stand = f"round {st['round']} of {st['rounds']}" if st else f"{len(group.get('members') or [])} members"
             plain_name = re.sub(r"[^\w \-]+", " ", group["name"]).strip() or "Ajo"
             name = f"{plain_name} - {stand}.ajo"
-            text = (f"{group['name']}, {stand}. Tap the file to open it in the Naira Finance Hub app. "
+            text = (f"{group['name']}, {stand}. Tap the file to open it in the {APP_NAME} app. "
                     f"No app yet? {PLAY_PAGE}")
 
             async def sent():
@@ -6296,7 +6323,7 @@ async def build_ui(page: ft.Page):
                 return pdf_text(t, PF)
             pdf.add_page()
             pdf.set_font(PF, "B", 16)
-            pdf.cell(0, 10, "Naira Finance Hub - Ajo Progress Report", ln=True, align="C")
+            pdf.cell(0, 10, f"{APP_NAME} - Ajo Progress Report", ln=True, align="C")
             pdf.set_font(PF, "", 12)
             pdf.cell(0, 8, _san(group.get("name", "Ajo Group")), ln=True, align="C")
             pdf.set_font(PF, "", 9)
@@ -7934,7 +7961,7 @@ async def build_ui(page: ft.Page):
                 more = [
                     line(ft.Icons.ADD_ROUNDED, "#2E8B57", "New group", new_group_from_switcher),
                     line(ft.Icons.DOWNLOAD_ROUNDED, "#1E88E5", "Open a group file", import_from_switcher,
-                         "Easier: tap the file in WhatsApp and choose Naira Finance Hub"),
+                         f"Easier: tap the file in WhatsApp and choose {APP_NAME}"),
                 ]
                 if not options:
                     return rows + [ft.Divider(height=9, color="#DDDDDD")] + more
@@ -8316,7 +8343,7 @@ async def build_ui(page: ft.Page):
             return items
 
         async def opening_popups():
-            """After an update: what moved and what is new, once. Then today's urgent reminders."""
+            """After an update: what is new, once. Then today's urgent reminders."""
             if lock_state["locked"] or build_gen["n"] != my_gen:
                 return
             try:
@@ -8324,44 +8351,58 @@ async def build_ui(page: ft.Page):
             except Exception:
                 seen = APP_VERSION
             if seen == APP_VERSION:
-                if not await maybe_show_reminders_popup():
-                    await tell_new_look()
+                await maybe_show_reminders_popup()
+                return
+            await read_all_books()
+            worlds = await my.already()
+            if build_gen["n"] != my_gen or lock_state["locked"]:
                 return
             await prefs.set("whats_new_seen", APP_VERSION)
 
             async def close(e):
                 page.pop_dialog()
+                my.may_ask = True  # the evening question, when nothing else is on the screen
                 await asyncio.sleep(0.4)
                 await maybe_show_reminders_popup()
+                worlds_later(1.2)
 
-            def line(icon, colour, text, sub):
-                return ft.Row([ft.Icon(icon, color=colour, size=24),
+            async def to_galaxy(e):
+                page.pop_dialog()
+                my.may_ask = True
+                await open_page("My Galaxy")
+                worlds_later(9)
+
+            def line(picture, text, sub):
+                return ft.Row([ft.Container(picture, width=34, alignment=ft.Alignment(0, 0)),
                                ft.Column([ft.Text(text, color=PURPLE_TEXT, size=14, weight=ft.FontWeight.BOLD), ft.Text(sub, color=DARK_TEXT, size=12)],
                                          spacing=0, tight=True, expand=True)], spacing=12, vertical_alignment=ft.CrossAxisAlignment.START)
+
+            def sign(icon, colour):
+                return ft.Icon(icon, color=colour, size=26)
+            n = len(worlds)
+            lines = [line(ft.Container(ft.Image(src="logo_small.jpg", width=34, height=34, fit=ft.BoxFit.COVER), border_radius=9, clip_behavior=ft.ClipBehavior.ANTI_ALIAS),
+                          APP_NAME, f"That is the new name of {OLD_NAME}. Same app, same logo, and all your records are still here.")]
+            if seen != "2.0":  # who comes from the time before the bar at the bottom
+                lines += [line(sign(ft.Icons.SPACE_DASHBOARD_ROUNDED, "#8E24AA"), "The menu is now at the bottom", "Tap + to add income or an expense. Everything else is in Tools"),
+                          line(sign(ft.Icons.EMOJI_EVENTS_ROUNDED, "#EF6C00"), "A new live draw for your Ajo", "Planets, music and a crown")]
+            lines.append(line(sign(ft.Icons.PUBLIC_ROUNDED, "#5E35B1"), f"You own {n} world{'s' if n != 1 else ''} already" if n else "Your own galaxy",
+                              "Every success adds a world to your own galaxy." + ("" if n else " Your first entry gives you the first one.")))
+            if n:
+                lines.append(my.worlds_strip(worlds))
+            lines += [line(sign(ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED, "#EF6C00"), "Your streak on Home", "Write your money down every day, and watch the days add up."),
+                      line(sign(ft.Icons.SAVINGS_ROUNDED, "#2E8B57"), "Savings challenges", "A little every day, 52 weeks and more. They are in Tools."),
+                      line(sign(ft.Icons.FLAG_CIRCLE_ROUNDED, "#1E88E5"), "The money sign of your country", f"Yours is {countries.money().sign}. For another country, look in Settings.")]
+            if saved_theme not in ("dark", "light"):
+                lines.append(line(sign(ft.Icons.NIGHTLIGHT_ROUNDED, "#3949AB"), "The night galaxy is the new look", "Do you prefer it bright? Tap the moon at the top."))
             show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
-                title=ft.Text("The app has a new look", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-                content=ft.Container(ft.Column([
-                    line(ft.Icons.SPACE_DASHBOARD_ROUNDED, "#8E24AA", "The menu is now at the bottom", "Home, Money, Ajo and Tools"),
-                    line(ft.Icons.ADD_CIRCLE_ROUNDED, "#EF6C00", "Tap + to add income or an expense", "From any page"),
-                    line(ft.Icons.GRID_VIEW_ROUNDED, "#1E88E5", "Look in Tools", ("Salary, Housing upfront, " if countries.at_home() else "Debts, ") + "Backup and Settings are there"),
-                    line(ft.Icons.EMOJI_EVENTS_ROUNDED, "#EF6C00", "A new live draw for your Ajo", "Planets, music and a crown. Send the group to WhatsApp and members follow it in their own app. Money from a member ticks the name by itself"),
-                    line(ft.Icons.AUTO_AWESOME_ROUNDED, "#2E8B57", "New for you", "Safe to spend, debts that mark themselves paid, PDF and Office files, search, your year in one picture, weekly Ajo and WhatsApp reminders. Tap your balance to make it move"),
-                    *([line(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#C62828", "Reminders ring with the app closed", "Try one in Settings" + (". You can open the app with your fingerprint too" if fla is not None else ""))]
-                      if alarms["phone"] is not None else []),
-                    ft.Text("All your records are still here.", color=DARK_TEXT, size=13, weight=ft.FontWeight.BOLD),
-                ], spacing=14, tight=True), width=300),
-                actions=[ft.ElevatedButton("Got it", on_click=close, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
+                title=ft.Text("New name, new worlds", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(ft.Column(lines, spacing=14, tight=True), width=300),
+                actions=[ft.TextButton("My galaxy", on_click=to_galaxy, style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                         ft.ElevatedButton("Got it", on_click=close, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
             redraw()
-
-        async def tell_new_look():
-            """Since version 2.1 the night galaxy is the look for everybody who never chose one. Say once how to change it."""
-            if await prefs.get("look_told") == "no" and not lock_state["locked"] and build_gen["n"] == my_gen:
-                await prefs.set("look_told", "yes")
-                if saved_theme not in ("dark", "light"):
-                    snack("The night galaxy is now the look of the app. Do you prefer it bright? Tap the moon at the top.", seconds=9)
 
         async def maybe_show_reminders_popup():
             """Once a day, when the app is opened, list anything urgent. True when there was something."""
@@ -8784,8 +8825,9 @@ async def build_ui(page: ft.Page):
         # The phone itself keeps the alarms (with an add-on of Flet, or with phone_alarms.py in the Google Play
         # version): they ring with the app closed, and also after a restart or an update. Where neither works, the
         # app looks at the clock every minute while it is open.
-        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "hide_amounts")  # a change here changes the alarms
-        alarms = {"phone": None, "known": {}, "task": None, "at": 0.0, "open": ""}
+        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "hide_amounts", "evening_question", "quiet_days", "challenges",  # a change here changes the alarms
+                      *(f"money_transactions_{n}" for n in range(1, PROFILE_COUNT + 1)))
+        alarms = {"phone": None, "known": {}, "task": None, "at": 0.0, "open": "", "evening": False}  # evening: is the evening question on
 
         def alarm_id(key):
             return zlib.crc32(key.encode("utf-8")) & 0x7FFFFFFF
@@ -8794,12 +8836,14 @@ async def build_ui(page: ft.Page):
 
         def alarm_parts(reminder):
             """How a reminder looks in the notification shade, and what it carries back when it is tapped."""
+            todo, day = reminder.get("todo", ""), reminder.get("day", "")
             if ftn is None:
-                return {"title": reminder["title"], "body": reminder["body"]}
+                button = {"text": "Done", "say": f"done:{todo}"} if todo else {"text": "Nothing today", "say": f"quiet:{day}"} if day else None
+                return {"title": reminder["title"], "body": reminder["body"], "opens": reminder["page"], "button": button}
             return dict(
                 title=reminder["title"], body=reminder["body"],
-                payload=json.dumps({"page": reminder["page"], "todo": reminder.get("todo", "")}),
-                actions=[ftn.NotificationAction(id="done", title="Done", foreground=False)] if reminder.get("todo") else None,
+                payload=json.dumps({"page": reminder["page"], "todo": todo, "day": day}),
+                actions=[ftn.NotificationAction(id="done", title="Done", foreground=False)] if todo else [ftn.NotificationAction(id="quiet", title="Nothing today", foreground=False)] if day else None,
                 options=ftn.NotificationOptions(android=ftn.AndroidOptions(
                     channel=ftn.NotificationChannel(id="reminders", name="Reminders", description="To-dos, debts and Ajo rounds",
                                                     importance=ftn.AndroidImportance.HIGH),
@@ -8827,7 +8871,9 @@ async def build_ui(page: ft.Page):
             now = datetime.datetime.now()
             lists = (reminder_todos(await load_todos()), await load_debts(), await load_ajo_groups())
             # (An alarm of the last hour may still be about to ring, so it is left alone.)
-            recent = logic.phone_reminders(*lists, now - datetime.timedelta(minutes=70), (await prefs.get("hide_amounts")) != "1")
+            show_amounts = (await prefs.get("hide_amounts")) != "1"
+            alarms["evening"] = bool((await my.evening())["on"])
+            recent = logic.phone_reminders(*lists, now - datetime.timedelta(minutes=70), show_amounts) + await my.coming_questions(now, show_amounts)
             waiting = {p.id for p in await phone.get_pending()}
             for n in waiting - {alarm_id(r["key"]) for r in recent} - {TEST_ALARM}:
                 await phone.cancel(n)
@@ -8870,6 +8916,8 @@ async def build_ui(page: ft.Page):
             """Something that has a date was saved: hand the new list to the phone."""
             if alarms["phone"] is None or build_gen["n"] != my_gen or (key is not None and key not in ALARM_KEYS):
                 return
+            if key is not None and key.startswith("money_transactions_") and not alarms["evening"]:
+                return  # an entry in Money only matters to the evening question
             alarms["at"] = time.monotonic() + 0.3
             if alarms["task"] is None or alarms["task"].done():
                 alarms["task"] = asyncio.create_task(sync_when_quiet())
@@ -8894,19 +8942,53 @@ async def build_ui(page: ft.Page):
 
         async def on_reminder_tap(e):
             """A reminder was tapped: open the page it is about (after the PIN, if there is one)."""
-            name = alarm_info(e).get("page")
-            if name not in PAGES or build_gen["n"] != my_gen:
+            await reminder_opens(alarm_info(e).get("page"))
+
+        async def reminder_opens(name):
+            if name not in PAGES and name != "Add" or build_gen["n"] != my_gen:
                 return
             if lock_state["locked"]:
                 alarms["open"] = name
             elif not ajo_draw_overlay_container.visible:
+                await open_from_reminder(name)
+
+        async def open_from_reminder(name):
+            """"Add" is the window behind the + button: the evening question leads there."""
+            if name != "Add":
                 await open_page(name)
+            elif not any(getattr(d, "open", False) for d in open_popups):
+                await open_add_sheet()
 
         async def on_reminder_button(e):
-            """"Done" on a to-do reminder. With the app closed, the phone keeps the tap until the app opens."""
-            todo = alarm_info(e).get("todo")
-            if e.action_id == "done" and todo and build_gen["n"] == my_gen:
-                await toggle_todo(todo, True)
+            """The button on a reminder. With the app closed, the phone keeps the tap until the app opens."""
+            info = alarm_info(e)
+            await reminder_answered(f"{e.action_id}:{info.get('todo') if e.action_id == 'done' else info.get('day')}")
+
+        async def reminder_answered(words):
+            """"done:1790000": a to-do is done. "quiet:2026-12-26": nothing was spent that day."""
+            kind, _, what = str(words).partition(":")
+            if build_gen["n"] != my_gen or not what:
+                return
+            if kind == "done":
+                await toggle_todo(what, True)
+            elif kind == "quiet" and re.fullmatch(r"\d{4}-\d\d-\d\d", what):
+                await my.mark_quiet(what)
+                await refresh_if_open("Home", "Challenges", "My Week")
+
+        async def what_was_tapped():
+            """In the Google Play version the phone keeps what was tapped in a reminder until the app looks (phone_alarms.py)."""
+            phone = alarms["phone"]
+            if phone is None or ftn is not None:
+                return
+            try:
+                opens, answers = phone.take_taps()
+            except Exception as ex:
+                remember_problem("Reminders", ex)
+                return
+            for words in answers:
+                await reminder_answered(words)
+            if opens:
+                await reminder_opens(opens)
 
         def start_phone_alarms():
             if not on_android(page):
@@ -8923,8 +9005,8 @@ async def build_ui(page: ft.Page):
                 alarms["phone"] = None
                 remember_problem("Reminders", ex)
                 return
-            prefs.on_saved = alarms_changed
             alarms_changed()
+            asyncio.create_task(what_was_tapped())
 
         async def reminder_rows():
             """Settings: is the phone letting the reminders through?"""
@@ -8974,6 +9056,8 @@ async def build_ui(page: ft.Page):
                     else nav_row(ft.Icons.NOTIFICATIONS_OFF_ROUNDED, MONEY_RED, "Reminders are blocked", "Tap here and allow notifications for this app", open_phone_settings)]
             if not exact and getattr(phone, "exact_can_be_allowed", True):
                 rows.append(nav_row(ft.Icons.TIMER_ROUNDED, "#FFB74D", "Ring exactly on time", "Tap and allow it. Until then they can come up to an hour late", allow_exact))
+            evening = await my.evening()
+            rows.append(nav_row(ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED, "#FFB74D", "Evening question", f"What did you spend? Every evening at {habit_pages.clock(evening['hour'], evening['minute'])}" if evening["on"] else "Off. Your phone can ask what you spent", lambda e: my.open_evening(evening)))
             if allowed:
                 rows.append(nav_row(ft.Icons.PLAY_CIRCLE_ROUNDED, "#64B5F6", "Try a reminder", f"Rings in {'20 seconds' if at_once else 'a minute or two'}, with the app closed", try_it))
             return [panel(rows, spacing=8)]
@@ -9320,6 +9404,14 @@ async def build_ui(page: ft.Page):
                     on_click=open_money, ink=True, border_radius=8, padding=ft.Padding(left=0, right=0, top=4, bottom=4)))
             cards.append(panel(hero, spacing=8))
 
+            # ---- the days in a row, and the world you discovered last
+            try:
+                row_card = await my.strip(today_d)
+                if row_card is not None:
+                    cards.append(row_card)
+            except Exception as ex:
+                remember_problem("Days in a row", ex)
+
             # ---- reminders (only when there is something to say)
             reminders = await compute_reminders(transactions)
             if reminders:
@@ -9337,9 +9429,18 @@ async def build_ui(page: ft.Page):
                         on_click=open_it, ink=r["page"] != "Home", border_radius=10, padding=ft.Padding(left=0, right=0, top=3, bottom=3))
                 cards.append(panel([reminder_row(r) for r in reminders[:5]], spacing=6))
 
+            # ---- the week in one picture (from Saturday evening until Tuesday)
+            week_card = None
+            try:
+                week_card = await my.week_banner(today_d)
+                if week_card is not None:
+                    cards.append(week_card)
+            except Exception as ex:
+                remember_problem("My week", ex)
+
             # ---- the year in one picture (from 20 December until the end of January)
             review_year = today_d.year if (today_d.month, today_d.day) >= (12, 20) else (today_d.year - 1 if today_d.month == 1 else None)
-            if review_year and await prefs.get(f"year_card_hidden_{review_year}") != "1" and \
+            if review_year and week_card is None and await prefs.get(f"year_card_hidden_{review_year}") != "1" and \
                     sum(1 for t in transactions if str(t.get("date", ""))[:4] == str(review_year)) >= 15:
                 async def open_review(e, y=review_year):
                     year_view["year"] = y
@@ -9519,6 +9620,12 @@ async def build_ui(page: ft.Page):
                                         + (f" (+ {len(running) - 1} more group{'s' if len(running) != 2 else ''} running)" if len(running) > 1 else ""),
                                         color=SOFT_TEXT, size=12))
                 cards.append(panel(ajo_rows, spacing=8, on_click=open_this_group, ink=True))
+
+            # ---- savings challenges that are running
+            try:
+                cards += await my.home_challenges(today_d, hidden)
+            except Exception as ex:
+                remember_problem("Challenges", ex)
 
             # ---- savings goals
             goals = await load_goals()
@@ -9731,7 +9838,7 @@ async def build_ui(page: ft.Page):
             return ft.Row(
                 [
                     ft.Image(src="logo_small.jpg", width=38, height=38, fit=ft.BoxFit.COVER, border_radius=10),
-                    ft.Column([ft.Text("Naira Finance Hub", color="white", size=14, weight=ft.FontWeight.BOLD),
+                    ft.Column([ft.Text(f"{APP_NAME}", color="white", size=14, weight=ft.FontWeight.BOLD),
                                ft.Text(subtitle, color="#FFD54F", size=11, weight=ft.FontWeight.BOLD)], spacing=0, tight=True),
                 ],
                 spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -9882,10 +9989,10 @@ async def build_ui(page: ft.Page):
                                         color=MONEY_RED if d <= 0 else ("#FFB74D" if d <= 7 else MONEY_GREEN)))
             children.append(names_block("Paid", st["paid"], MONEY_GREEN, ft.Icons.CHECK_CIRCLE_ROUNDED))
             children.append(names_block("Yet to pay", st["unpaid"], MONEY_RED, ft.Icons.RADIO_BUTTON_UNCHECKED_ROUNDED))
-            children.append(ft.Text(f"As at {datetime.datetime.now().strftime('%d %b %Y, %I:%M %p').lstrip('0')} · from the Naira Finance Hub app",
+            children.append(ft.Text(f"As at {datetime.datetime.now().strftime('%d %b %Y, %I:%M %p').lstrip('0')} · from the {APP_NAME} app",
                                     color=SOFT_TEXT, size=10))
             plain = [
-                ("Naira Finance Hub", "brand"), ("Ajo update", "sub"), ("", "gap"),
+                (f"{APP_NAME}", "brand"), ("Ajo update", "sub"), ("", "gap"),
                 (st["name"], "title"),
                 (f"Round {st['round']} of {st['rounds']}" + (f" · {st['month_label']}" if st["month_label"] else ""), "gold"),
                 ("", "gap"),
@@ -9905,7 +10012,7 @@ async def build_ui(page: ft.Page):
             plain.append((f"Yet to pay ({len(st['unpaid'])})", "bad"))
             plain += [(f"○ {n}", "text") for n in st["unpaid"]] or [("None", "soft")]
             plain.append(("", "gap"))
-            plain.append((f"As at {datetime.datetime.now().strftime('%d %b %Y, %I:%M %p').lstrip('0')} · from the Naira Finance Hub app", "soft"))
+            plain.append((f"As at {datetime.datetime.now().strftime('%d %b %Y, %I:%M %p').lstrip('0')} · from the {APP_NAME} app", "soft"))
             open_share_card(
                 "Share this round", share_card_shell(children), f"Ajo_{safe_filename(st['name'])}_Round_{st['round']}",
                 share_text=f"{st['name']} · Round {st['round']} of {st['rounds']}: {len(st['paid'])} paid, {len(st['unpaid'])} yet to pay.",
@@ -9930,10 +10037,10 @@ async def build_ui(page: ft.Page):
             if each:
                 children.append(ft.Text(f"Each one collects {fmt_money(each * len(order), 0)}", color="white", size=13 / big))
             children += [ft.Container(ft.Column(rows, spacing=7, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE)),
-                         ft.Text(f"{when} · from the Naira Finance Hub app", color=SOFT_TEXT, size=10)]
-            plain = [("Naira Finance Hub", "brand"), ("Ajo order", "sub"), ("", "gap"), (group.get("name", "Ajo"), "title"), (about.replace("  ", " "), "gold")]
+                         ft.Text(f"{when} · from the {APP_NAME} app", color=SOFT_TEXT, size=10)]
+            plain = [(f"{APP_NAME}", "brand"), ("Ajo order", "sub"), ("", "gap"), (group.get("name", "Ajo"), "title"), (about.replace("  ", " "), "gold")]
             plain += [(f"Each one collects {fmt_money(each * len(order), 0)}", "text")] if each else []
-            plain += [("", "gap")] + [(f"{i + 1}. {name}", labels[i], "text") for i, name in enumerate(order)] + [("", "gap"), (f"{when} · from the Naira Finance Hub app", "soft")]
+            plain += [("", "gap")] + [(f"{i + 1}. {name}", labels[i], "text") for i, name in enumerate(order)] + [("", "gap"), (f"{when} · from the {APP_NAME} app", "soft")]
             open_share_card("Share the order", share_card_shell(children), f"Ajo_{safe_filename(group.get('name', 'Ajo'))}_Order", share_text=f"{group.get('name', 'Ajo')}: who collects when. {when}.", plain_lines=plain)
 
         def share_ajo_member(group, name):
@@ -9953,9 +10060,9 @@ async def build_ui(page: ft.Page):
                         ft.Text(says, size=16 / big, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER, color="#FFD54F"),
                         ft.Text(about, size=13 / big, **middle),
                         *([ft.Row([ft.Icon(ft.Icons.STAR_ROUNDED, color="#FFD54F", size=18), ft.Text(star, color="white", size=13 / big, weight=ft.FontWeight.BOLD)], spacing=5, alignment=ft.MainAxisAlignment.CENTER)] if star else []),
-                        ft.Text(f"{group.get('name', 'Ajo')} · from the Naira Finance Hub app", size=10, text_align=ft.TextAlign.CENTER, color=SOFT_TEXT)]
-            plain = [("Naira Finance Hub", "brand"), ("Ajo member", "sub"), ("", "gap"), (name, "title"), (says, "gold"), (about, "text")] \
-                + ([(star, "good")] if star else []) + [("", "gap"), (f"{group.get('name', 'Ajo')} · from the Naira Finance Hub app", "soft")]
+                        ft.Text(f"{group.get('name', 'Ajo')} · from the {APP_NAME} app", size=10, text_align=ft.TextAlign.CENTER, color=SOFT_TEXT)]
+            plain = [(f"{APP_NAME}", "brand"), ("Ajo member", "sub"), ("", "gap"), (name, "title"), (says, "gold"), (about, "text")] \
+                + ([(star, "good")] if star else []) + [("", "gap"), (f"{group.get('name', 'Ajo')} · from the {APP_NAME} app", "soft")]
             open_share_card(f"Card of {name}", share_card_shell(children), f"Ajo_{safe_filename(group.get('name', 'Ajo'))}_{safe_filename(name)}", share_text=f"{name} {says} in the Ajo {group.get('name', '')}. {about}.", plain_lines=plain)
 
         def share_ajo_finish(group):
@@ -9981,9 +10088,9 @@ async def build_ui(page: ft.Page):
                                 crown_pic(48)], vertical_alignment=ft.CrossAxisAlignment.CENTER),
                         ft.Text(f"{about}. {total}.", color="white", size=13 / big),
                         ft.Container(ft.Column(rows, spacing=7, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE)),
-                        ft.Text(f"{when} · from the Naira Finance Hub app", color=SOFT_TEXT, size=10)]
-            plain = [("Naira Finance Hub", "brand"), ("Ajo result", "sub"), ("", "gap"), (group.get("name", "Ajo"), "title"), (heading, "gold"), (about, "text"), (total, "text"), ("", "gap")] \
-                + plain_rows + [("", "gap"), (f"{when} · from the Naira Finance Hub app", "soft")]
+                        ft.Text(f"{when} · from the {APP_NAME} app", color=SOFT_TEXT, size=10)]
+            plain = [(f"{APP_NAME}", "brand"), ("Ajo result", "sub"), ("", "gap"), (group.get("name", "Ajo"), "title"), (heading, "gold"), (about, "text"), (total, "text"), ("", "gap")] \
+                + plain_rows + [("", "gap"), (f"{when} · from the {APP_NAME} app", "soft")]
             open_share_card("Share the result", share_card_shell(children), f"Ajo_{safe_filename(group.get('name', 'Ajo'))}_Complete", share_text=f"{group.get('name', 'Ajo')}: {heading.lower()}. {about}.", plain_lines=plain)
 
         def share_payslip(result, copy_text):
@@ -10005,10 +10112,10 @@ async def build_ui(page: ft.Page):
                     padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE),
                 ),
                 ft.Text("Estimate for guidance only, using the Nigeria Tax Act 2025 bands. Not an official payslip. "
-                        "Made with the Naira Finance Hub app.", color=SOFT_TEXT, size=10),
+                        f"Made with the {APP_NAME} app.", color=SOFT_TEXT, size=10),
             ]
             plain = [
-                ("Naira Finance Hub", "brand"), ("Payslip estimate", "sub"), ("", "gap"),
+                (f"{APP_NAME}", "brand"), ("Payslip estimate", "sub"), ("", "gap"),
                 ("Basic salary", ngn_full(result["basic"]), "text"),
                 ("Housing allowance", ngn_full(result["housing"]), "text"),
                 ("Transport allowance", ngn_full(result["transport"]), "text"),
@@ -10023,10 +10130,10 @@ async def build_ui(page: ft.Page):
                 (ngn_full(result["net_monthly"]), "big"),
                 ("", "gap"),
                 ("Estimate for guidance only, using the Nigeria Tax Act 2025 bands. Not an official payslip. "
-                 "Made with the Naira Finance Hub app.", "soft"),
+                 f"Made with the {APP_NAME} app.", "soft"),
             ]
             open_share_card("Share payslip", share_card_shell(children), "Payslip_Estimate",
-                            share_text="My payslip estimate from Naira Finance Hub", copy_text=copy_text, plain_lines=plain)
+                            share_text=f"My payslip estimate from {APP_NAME}", copy_text=copy_text, plain_lines=plain)
 
         # -------------------- DEBTS: who owes you, and who you owe --------------------
         async def load_debts():
@@ -10499,7 +10606,7 @@ async def build_ui(page: ft.Page):
                 ft.Row([ft.Icon(icon, size=16, color=GOLD), ft.Text(label, size=12, color=SOFT_TEXT, expand=True),
                         ft.Text(value, size=13, color="white", weight=ft.FontWeight.BOLD)], spacing=6) for icon, label, value in year_lines(r, rounds, goals, amounts)],
                 spacing=6, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.12, ft.Colors.WHITE)))
-            kids.append(ft.Text("Made with the Naira Finance Hub app", size=10, color=SOFT_TEXT, text_align=ft.TextAlign.CENTER))
+            kids.append(ft.Text(f"Made with the {APP_NAME} app", size=10, color=SOFT_TEXT, text_align=ft.TextAlign.CENTER))
             return share_card_shell(kids)
 
         async def refresh_year_ui():
@@ -10522,12 +10629,12 @@ async def build_ui(page: ft.Page):
 
             async def share(e):
                 big, small = year_headline(r)
-                plain = [("Naira Finance Hub", "brand"), (f"My {year}", "sub"), ("", "gap"), (big, "big"), (small, "text"), ("", "gap")]
+                plain = [(f"{APP_NAME}", "brand"), (f"My {year}", "sub"), ("", "gap"), (big, "big"), (small, "text"), ("", "gap")]
                 if amounts:
                     plain += [("Money in", fmt_money(r["income"], 0), "good"), ("Money out", fmt_money(r["spent"], 0), "bad"), ("Left", fmt_money(r["net"], 0), "text"), ("", "gap")]
                 plain += [(cat, f"{pct:.0f}%", "text") for cat, _a, pct in r["categories"][:4]] + [("", "gap")]
-                plain += [(label, value, "soft") for _i, label, value in year_lines(r, rounds, goals, amounts)] + [("", "gap"), ("Made with the Naira Finance Hub app", "soft")]
-                open_share_card(f"Share My {year}", year_card(r, rounds, goals, amounts), f"My_{year}", share_text=f"My {year} in one picture. Made with Naira Finance Hub.",
+                plain += [(label, value, "soft") for _i, label, value in year_lines(r, rounds, goals, amounts)] + [("", "gap"), (f"Made with the {APP_NAME} app", "soft")]
+                open_share_card(f"Share My {year}", year_card(r, rounds, goals, amounts), f"My_{year}", share_text=f"My {year} in one picture. Made with {APP_NAME}.",
                                 plain_lines=plain)
 
             head = panel([ft.Row([
@@ -10624,6 +10731,11 @@ async def build_ui(page: ft.Page):
                     nav_row(ft.Icons.FOLDER_OPEN_ROUNDED, "#90CAF9", "Office and PDF files", "Read and change PDF, Word and Excel", page_opener("Office")),
                 ], spacing=8),
                 panel([
+                    nav_row(ft.Icons.PUBLIC_ROUNDED, "#B39DDB", "My galaxy", f"{len(await my.found())} of {len(habits.WORLDS)} worlds discovered", page_opener("My Galaxy")),
+                    nav_row(ft.Icons.EMOJI_EVENTS_ROUNDED, "#FFB74D", "Savings challenges", "A little every day, 52 weeks and more", page_opener("Challenges")),
+                    nav_row(ft.Icons.INSIGHTS_ROUNDED, "#80E8D0", "My week", "How it compares, in one picture", page_opener("My Week")),
+                ], spacing=8),
+                panel([
                     nav_row(ft.Icons.REPEAT_ROUNDED, "#4DD0E1", "Repeating entries", "Rent, salary and bills, added by themselves", manage_recurring_dialog),
                     *([nav_row(ft.Icons.SYNC_ROUNDED, "#81C784", "Bank alerts", "Read from your SMS and notifications", open_notification_sync_dialog)] if is_personal_build() else []),
                     nav_row(ft.Icons.BACKUP_ROUNDED, "#64B5F6", "Backup & restore", "Keep your records safe", open_backup_dialog),
@@ -10664,7 +10776,7 @@ async def build_ui(page: ft.Page):
                 await prefs.set("hide_amounts", "1" if on else "0")
 
             async def share_app(e):
-                await send_text("I use Naira Finance Hub to track my money, my Ajo and my salary. It's free: " + PLAY_PAGE)
+                await send_text(f"I use {APP_NAME} to track my money, my Ajo and my salary. It's free: " + PLAY_PAGE)
 
             async def rate_app(e):
                 await open_play_page()
@@ -10674,7 +10786,7 @@ async def build_ui(page: ft.Page):
 
             async def copy_problems(e):
                 try:
-                    await copy_to_clipboard(f"Naira Finance Hub {RELEASE} {BUILD}\n\n" + "\n\n".join(problem_log))
+                    await copy_to_clipboard(f"{APP_NAME} {RELEASE} {BUILD}\n\n" + "\n\n".join(problem_log))
                     snack("Copied. Paste it in a message to the developer.", color="#2E8B57", seconds=4)
                 except Exception:
                     snack("Could not copy it.", color="#C62828")
@@ -10684,7 +10796,7 @@ async def build_ui(page: ft.Page):
                 told = "not asked yet" if advert_note["at"] is None else (
                     f"{advert_note['came']} came, {advert_note['none']} times none, last answer at {advert_note['at']:%H:%M}"
                     + (f" ({advert_note['why']})" if advert_note["why"] else ""))
-                text = f"Naira Finance Hub {RELEASE} {BUILD}".strip() + f"\nAdverts since the app was opened: {told}"
+                text = f"{APP_NAME} {RELEASE} {BUILD}".strip() + f"\nAdverts since the app was opened: {told}"
                 try:
                     await copy_to_clipboard(text)
                     snack(f"Copied. Adverts: {told}", color="#2E8B57", seconds=6)
@@ -10728,7 +10840,7 @@ async def build_ui(page: ft.Page):
                     nav_row(ft.Icons.STAR_ROUNDED, "#FFD54F", "Rate the app", "It takes a minute and helps a lot", rate_app),
                     nav_row(ft.Icons.PRIVACY_TIP_ROUNDED, "#90A4AE", "Privacy policy", on_click=open_privacy),
                     *([nav_row(ft.Icons.BUG_REPORT_ROUNDED, "#FF8A80", "Copy problem details", "Something failed. Send this to the developer", copy_problems)] if problem_log else []),
-                    ft.GestureDetector(ft.Text(f"Naira Finance Hub {RELEASE}" + (f" (personal build {BUILD})".replace(" )", ")") if is_personal_build() else ""), size=11, color="#F1EAFB", text_align=ft.TextAlign.CENTER, style=ON_SKY),
+                    ft.GestureDetector(ft.Text(f"{APP_NAME} {RELEASE}" + (f" (personal build {BUILD})".replace(" )", ")") if is_personal_build() else ""), size=11, color="#F1EAFB", text_align=ft.TextAlign.CENTER, style=ON_SKY),
                                        on_long_press=copy_version),
                 ], spacing=8),
             ]
@@ -10790,7 +10902,7 @@ async def build_ui(page: ft.Page):
             try:
                 yes = await finger["phone"].authenticate(
                     reason, biometric_only=True, sensitive_transaction=False,
-                    android_messages=fla.AndroidAuthMessages(sign_in_title="Naira Finance Hub", sign_in_hint="Touch the fingerprint sensor", cancel_button="Use PIN"))
+                    android_messages=fla.AndroidAuthMessages(sign_in_title=f"{APP_NAME}", sign_in_hint="Touch the fingerprint sensor", cancel_button="Use PIN"))
                 return "yes" if yes else "no"
             except Exception as ex:
                 return "blocked" if "ockout" in str(getattr(getattr(ex, "code", None), "value", "")) else "no"
@@ -10832,7 +10944,7 @@ async def build_ui(page: ft.Page):
             redraw()
             tapped, alarms["open"] = alarms["open"], ""
             if tapped:
-                await open_page(tapped)
+                await open_from_reminder(tapped)
             await opening_popups()
 
         def lock_app():
@@ -10960,7 +11072,7 @@ async def build_ui(page: ft.Page):
                                 bgcolor=bg, on_click=make_lock_key(key), ink=True)
 
         lock_logo = ft.Image(src="logo_small.jpg", width=76, height=76, fit=ft.BoxFit.COVER, border_radius=18)
-        lock_name = ft.Text("Naira Finance Hub", color="white", size=18, weight=ft.FontWeight.BOLD)
+        lock_name = ft.Text(f"{APP_NAME}", color="white", size=18, weight=ft.FontWeight.BOLD)
         lock_keys = [lock_key_button(k) for k in ("1", "2", "3", "4", "5", "6", "7", "8", "9", "forgot", "0", "back")]
         lock_top = ft.Container(ft.Column([lock_logo, lock_name, lock_message, lock_dots], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=14, tight=True))
         lock_pad = ft.Column([ft.Row(lock_keys[i:i + 3], spacing=22, tight=True) for i in (0, 3, 6, 9)] + [finger_button],
@@ -11091,14 +11203,16 @@ async def build_ui(page: ft.Page):
 
         # -------------------- THE LIVE DRAW OF AN AJO GROUP --------------------
         # The show itself is in draw_show.py. It is loaded when a draw is near.
-        draw_stage = {"show": None, "after": None, "letters": 1.0}  # after: what is said when it is closed
+        draw_stage = {"show": None, "after": None, "letters": 1.0, "world": None}  # after: what is said when it is closed; world: see on_stage
         try:
             draw_stage["letters"] = max(0.8, min(2.0, float(await prefs.get("letters_seen") or 1.0)))
         except Exception:
             pass
 
         def letters_measured(e):
-            """Ten zeros that nobody sees tell how much larger than usual the phone shows its letters."""
+            """Ten zeros that nobody sees tell how much larger than usual the phone shows its letters. (They are measured
+            when the phone draws the first page: so they tell that it is there, too.)"""
+            motion["drawn"] = True
             size = max(0.8, min(2.0, (e.width or 73) / 73))
             if abs(size - draw_stage["letters"]) > 0.03:
                 draw_stage["letters"] = size
@@ -11118,11 +11232,14 @@ async def build_ui(page: ft.Page):
             place_bottom()
             redraw()
 
-        async def end_draw():
-            await draw_stage["show"].close()
+        async def clear_stage():
             background_layer.visible = top_bar.visible = page_area.visible = True
             paint_background()
             place_bottom()
+
+        async def end_draw():
+            await draw_stage["show"].close()
+            await clear_stage()
 
         async def close_draw_overlay(e=None):
             """The show is over: back to the page of the group."""
@@ -11155,11 +11272,15 @@ async def build_ui(page: ft.Page):
         async def draw_show():
             if draw_stage["show"] is None:
                 module = await asyncio.to_thread(__import__, "draw_show")
-                draw_stage["show"] = draw_stage["show"] or module.DrawShow(SimpleNamespace(
-                    page=page, refresh=_refresh, insets=lambda: screen_space()[:2], opened=draw_opened, letter_size=lambda: draw_stage["letters"], motion=lambda: motion["on"], still=lambda: motion["still"], ON_SKY=ON_SKY,
-                    play=play_sound, start_music=start_draw_music, stop_music=stop_draw_music, sound_on=lambda: draw_sound["on"], toggle_sound=toggle_draw_sound, buzz=_on_any_tap,
-                    round_button=round_button, gold_button=gold_button, wide_button=wide_button), ajo_draw_overlay_container)
+                draw_stage["show"] = draw_stage["show"] or module.DrawShow(stage_kit(), ajo_draw_overlay_container)
             return draw_stage["show"]
+
+        def stage_kit():
+            """What a show needs of the app (see draw_show.py and world_show.py)."""
+            return SimpleNamespace(
+                page=page, refresh=_refresh, insets=lambda: screen_space()[:2], opened=draw_opened, letter_size=lambda: draw_stage["letters"], motion=lambda: motion["on"], still=lambda: motion["still"], ON_SKY=ON_SKY,
+                play=play_sound, start_music=start_draw_music, stop_music=stop_draw_music, sound_on=lambda: draw_sound["on"], toggle_sound=toggle_draw_sound, buzz=_on_any_tap,
+                round_button=round_button, gold_button=gold_button, wide_button=wide_button)
 
         async def show_round_over(group, entry, cold=False):
             """The step to the next round as a show (see draw_show.py). It is all written down already.
@@ -11289,7 +11410,7 @@ async def build_ui(page: ft.Page):
                 return False
 
         async def open_waiting_file():
-            """A file that another app handed over ("Open with Naira Finance Hub", see OpenFileActivity.kt).
+            """A file that another app handed over ("Open with ...", see OpenFileActivity.kt).
             Returns True when there was one."""
             async with waiting_file_lock:  # at the start, and when the app comes back: only one of them takes it
                 return await take_waiting_file()
@@ -11314,6 +11435,9 @@ async def build_ui(page: ft.Page):
                     os.remove(os.path.join(folder, n))
                 return names[0], data
             try:
+                if draw_stage["world"] is not None:
+                    draw_stage["world"].leave()  # the party makes room; then it is looked at again (off_stage)
+                    return False
                 if ajo_draw_overlay_container.visible and await asyncio.to_thread(waiting):
                     if not draw_stage["show"].over:
                         return False  # a live draw goes on; the file opens when you close the result (close_draw_overlay)
@@ -11342,6 +11466,132 @@ async def build_ui(page: ft.Page):
         async def refresh_office_file():
             await (await office()).refresh_file()
 
+        # -------------------- HABITS: days in a row, the evening question, your week, challenges, your own galaxy --------------------
+        # The rules are in habits.py, the pages and windows in habit_pages.py.
+        day_lists = {}  # {book: (what was saved, its entries, their days)}, so that nothing is worked out twice
+
+        async def all_books(only_ready=False):
+            """[(entries, their days)] of your three books. only_ready: a book that isn't read from the phone yet stays there
+            (it can be long, and Home has to open at once); then its last known days have to do."""
+            out, known = [], None
+            for n in range(1, PROFILE_COUNT + 1):
+                key = f"money_transactions_{n}"
+                if only_ready and key not in prefs.cache and key in prefs.known_keys and str(n) != str(active_profile_state["value"]):
+                    if known is None:
+                        try:
+                            known = json.loads(await prefs.get("days_of_books") or "{}")
+                        except Exception:
+                            known = {}
+                    out.append(([], set(known.get(str(n)) or [])))
+                    continue
+                try:
+                    raw = await prefs.get(key)
+                    kept = day_lists.get(n)
+                    if kept is None or kept[0] is not raw:
+                        entries = await load_transactions() if str(n) == str(active_profile_state["value"]) else [t for t in (json.loads(raw) if raw else []) if isinstance(t, dict)]
+                        kept = day_lists[n] = (raw, entries, habits.recorded_days([entries]))
+                    out.append(kept[1:])
+                except Exception:
+                    out.append(([], set()))
+            return out
+
+        async def all_days():
+            """The days with something written down in any of your books, or marked "nothing today"."""
+            days = {d for d in await my.quiet() if len(d) == 10}
+            for _entries, its_days in await all_books(only_ready=not home_ready["v"]):
+                days |= its_days
+            return days
+
+        async def read_all_books():
+            """After the first picture of Home: now also the books that aren't open."""
+            before = await all_days()
+            home_ready["v"] = True
+            books = await all_books()
+            index = json.dumps({str(n + 1): sorted(days)[-400:] for n, (_entries, days) in enumerate(books) if days})
+            if index != (await prefs.get("days_of_books") or "{}"):
+                await prefs.set("days_of_books", index)
+            if await all_days() != before:
+                await refresh_if_open("Home")
+        home_ready = {"v": build_gen["n"] > 1}
+
+        def ajo_went_round(group):
+            """Has everybody in this group collected once?"""
+            order = group.get("order") or []
+            return bool(group.get("past_cycles")) or len(order) >= 2 and len(logic.ajo_rounds_over(group)[0]) >= len(order)
+
+        async def habit_facts():
+            books = await all_books()
+            return dict(books=[entries for entries, _days in books], active=await load_transactions(), budgets=await load_budgets(), goals=await load_goals(), debts=await load_debts(),
+                        groups=await load_ajo_groups(), todos=await load_todos(), backed_up=await prefs.get("last_backup_on"), ajo_done=ajo_went_round)
+
+        async def safe_a_day():
+            """What is safe to spend a day, as Home shows it. 0 when nothing is left."""
+            today_d = datetime.date.today()
+            this = month_stats(await load_transactions(), today_d.year, today_d.month)
+            todos = [t for t in await load_todos() if t.get("month") == month_key(today_d) and not t.get("done")]
+            coming = logic.coming_repeats(await load_recurring(), [t.get("text", "") for t in todos], today_d)
+            return logic.safe_to_spend(this["net"], sum(todo_amount(t) for t in todos), coming, today_d, countries.day_step())["per_day"] if this["net"] > 0 else 0
+
+        def nothing_on_top():
+            """Is this a good moment for a party?"""
+            return (build_gen["n"] == my_gen and not build_gen["covered"] and app_active["value"] and not lock_state["locked"] and not ajo_draw_overlay_container.visible
+                    and page_now["name"] != "Office file" and not screen_state["typing"] and not any(getattr(d, "open", False) for d in open_popups))
+
+        def on_stage(show):
+            draw_stage["world"] = show
+
+        async def off_stage():
+            show, draw_stage["world"] = draw_stage["world"], None
+            await show.close()
+            await clear_stage()
+            redraw()
+            asyncio.create_task(open_waiting_file())
+
+        async def add_on_day(day):
+            await open_add_sheet(day=None if day == datetime.date.today() else day)
+
+        async def write_it_down(e=None):
+            await open_add_sheet()
+
+        def ask_for_notifications():
+            asyncio.create_task(prefs.set("notify_asked", "1"))
+            request_notify_permission()
+
+        my = habit_pages.Habits(SimpleNamespace(
+            page=page, prefs=prefs, box=lambda: ajo_draw_overlay_container, stage=stage_kit, on_stage=on_stage, off_stage=off_stage, free=nothing_on_top, facts=habit_facts, all_days=all_days,
+            load_transactions=load_transactions, safe_a_day=safe_a_day, open_add=write_it_down, open_add_on=add_on_day, ask_permission=ask_for_notifications,
+            can_ring=lambda: alarms["phone"] is not None or os.getenv("NFH_RING") == "1", new_sky=lambda: paint_background(), motion=lambda: motion["on"], side=lambda: side_pad["v"], letters=lambda: draw_stage["letters"],
+            mask=hide_amounts_in, naira=naira, fmt_money=fmt_money, to_number=to_number, panel=panel, nav_row=nav_row, wide_button=wide_button, dlg_field=dlg_field, field_with_caption=field_with_caption,
+            brand_header=brand_header, share_card_shell=share_card_shell, share_line=share_line, open_share_card=open_share_card, show_dialog=show_dialog, snack=snack, redraw=redraw, refresh=_refresh,
+            open_page=lambda name: open_page(name), refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names), problem=remember_problem))
+
+        await my.found()  # (for the sky)
+        world_check = {"at": 0.0, "task": None}
+        WORLD_KEYS = ("savings_goals", "debts", "ajo_groups", "month_todos", "quiet_days", "last_backup_on")
+
+        def worlds_later(seconds=3.3):
+            """Something was saved that can make a new world yours: look when nothing else is on the screen."""
+            world_check["at"] = time.monotonic() + seconds
+            if world_check["task"] is None or world_check["task"].done():
+                world_check["task"] = asyncio.create_task(look_when_quiet())
+
+        async def look_when_quiet():
+            until = time.monotonic() + 120
+            while build_gen["n"] == my_gen and time.monotonic() < until:
+                left = world_check["at"] - time.monotonic()
+                if left > 0 or not nothing_on_top():
+                    await asyncio.sleep(max(0.4, min(left, 2)))
+                    continue
+                if not await my.close_finished():
+                    await my.look()
+                return
+
+        def something_saved(key):
+            """prefs tells about everything that is saved."""
+            alarms_changed(key)
+            if key in WORLD_KEYS or key.startswith("money_transactions_"):
+                worlds_later()
+
         # -------------------- PAGES, TOP BAR AND BOTTOM BAR --------------------
         # Four main pages in the bar at the bottom. Everything else opens from them, with a back arrow.
         MAIN_PAGES = ("Home", "Money Tracker", "Ajo Groups", "Tools")
@@ -11358,6 +11608,9 @@ async def build_ui(page: ft.Page):
             "Office": ("Office and PDF files", office_body, refresh_office_ui),
             "Office file": ("File", office_file_body, refresh_office_file),
             "Settings": ("Settings", settings_body, refresh_settings_ui),
+            "My Week": ("My week", my.week_body, my.refresh_week),
+            "Challenges": ("Savings challenges", my.challenge_body, my.refresh_challenges),
+            "My Galaxy": ("My galaxy", my.galaxy_body, my.refresh_galaxy),
         }
         trail = []  # the pages the back arrow returns to
         NAV_HEIGHT, AD_HEIGHT = 62, 66
@@ -11404,7 +11657,7 @@ async def build_ui(page: ft.Page):
                     top_text.on_click, top_text.ink = open_ajo_switcher, True
                     top_actions.controls = [round_button(ft.Icons.TUNE_ROUNDED, open_ajo_options, "Group options", GOLD)]
             elif name in ("Tools", "Settings"):
-                top_sub.value = "Naira Finance Hub"
+                top_sub.value = f"{APP_NAME}"
             elif name in ("Search", "My Year"):
                 top_sub.value = profile_name()
             elif name == "Office file" and office_ui["it"] is not None:
@@ -11680,6 +11933,9 @@ async def build_ui(page: ft.Page):
                     back_state["we_leave"] = False
                     set_back_button()
                     redraw()
+            elif draw_stage["world"] is not None:
+                if draw_stage["world"].back():
+                    draw_stage["world"].leave()
             elif ajo_draw_overlay_container.visible:
                 if draw_stage["show"] is not None and draw_stage["show"].back():
                     await close_draw_overlay()
@@ -11702,7 +11958,7 @@ async def build_ui(page: ft.Page):
         paint_background()
 
         def show_motion():
-            motion["on"] = motion["wanted"] and not motion["still"]
+            motion["on"] = motion["wanted"] and motion["begun"] and not motion["still"]
             if not motion["on"]:
                 logo_container.scale = 1.0
                 wave_hand.rotate = 0
@@ -11772,7 +12028,19 @@ async def build_ui(page: ft.Page):
             if not lock_state["locked"]:
                 await open_page(then)
         start_finger()
+        prefs.on_saved = something_saved
         start_phone_alarms()
+
+        async def begin_to_move():
+            """The first page is there: now the sky comes alive. Together they kept a small phone busy for seconds."""
+            until = time.monotonic() + 7
+            while not motion["drawn"] and time.monotonic() < until:
+                await asyncio.sleep(0.1)
+            await asyncio.sleep(0.7)
+            if build_gen["n"] == my_gen:
+                motion["begun"] = True
+                if motion["wanted"] and not motion["still"]:
+                    show_motion()
 
         async def after_first_screen():
             # Heavy extras wait until the app is already usable.
@@ -11785,6 +12053,7 @@ async def build_ui(page: ft.Page):
             file_opened = await open_waiting_file() or await open_chosen_file()
             await after_the_chooser(file_opened)
             await look_at_phone_animations()
+            asyncio.create_task(begin_to_move())
             await asyncio.sleep(1.7)
             if build_gen["n"] != my_gen:
                 return
@@ -11799,6 +12068,7 @@ async def build_ui(page: ft.Page):
                 asyncio.create_task(capture_loop())
             if not file_opened:
                 await opening_popups()
+            await read_all_books()
             try:
                 paid = await settle_debts()  # money that was already in Money, for a debt written down before
                 ticked = await settle_ajo()
@@ -11810,6 +12080,7 @@ async def build_ui(page: ft.Page):
                     await say_ticked(ticked)
             except Exception as ex:
                 remember_problem("Debts and Money", ex)
+            worlds_later(1.0)
             await asyncio.sleep(1.5)
             if build_gen["n"] == my_gen:
                 load_banner_ad()
@@ -11866,7 +12137,7 @@ async def build_ui(page: ft.Page):
                 if away > 60 or page_now["day"] != datetime.date.today():
                     paint_top_bar()  # the greeting follows the clock
                     _refresh(top_bar)
-                    await asyncio.wait_for(refresh_if_open("Home", "Money Tracker", "Tools", "Debts", "Settings"), timeout=10)
+                    await asyncio.wait_for(refresh_if_open("Home", "Money Tracker", "Tools", "Debts", "Settings", "My Week", "Challenges"), timeout=10)
             except Exception:
                 pass
             if alerts_on and app_active["value"]:
@@ -11898,6 +12169,7 @@ async def build_ui(page: ft.Page):
                 if hidden_at is not None and time.time() - hidden_at > 60 and not in_chooser:
                     lock_app()  # away for over a minute: ask for the PIN again (if one is set)
                 asyncio.create_task(open_waiting_file())  # also when the app was in view all the time (two apps side by side)
+                asyncio.create_task(what_was_tapped())
                 if not app_active["value"]:
                     app_active["value"] = True
                     running = resume_state["task"]

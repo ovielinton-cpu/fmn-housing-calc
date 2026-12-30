@@ -37,7 +37,7 @@ LISTENER = """        <!-- Bank alerts: reads the notifications of other apps, o
 """
 GOES_BEFORE = "        <!-- Don't delete the meta-data below."
 
-# "Open with Naira Finance Hub" for Excel, Word, PowerPoint, PDF and .csv files, and for the group files of an
+# "Open with Linton Finance Hub" for Excel, Word, PowerPoint, PDF and .csv files, and for the group files of an
 # Ajo (.ajo): "application/octet-stream" is what WhatsApp says about a file it doesn't know (see OpenFileActivity.kt).
 OFFICE = ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
           "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/csv", "text/comma-separated-values", "application/pdf",
@@ -199,8 +199,18 @@ def play(folder):
     text = swap(text, "import 'package:flutter/foundation.dart';\n", "import 'package:flutter/foundation.dart';\nimport 'package:audioplayers/audioplayers.dart' show AudioContextConfig, AudioContextConfigFocus;\nimport 'package:flet_audio/src/audio.dart' show AudioService;\n", "main.dart")
     text = swap(text, "List<FletExtension> extensions = [\n", "List<FletExtension> extensions = [\nSoundsTogether(),\n", "main.dart")
     text = two_fingers(project, adverts_later(project, text))
-    path.write_text(text + read(HERE / "play" / "opening_screen.dart") + read(HERE / "play" / "sounds_together.dart"), encoding="utf-8")
+    path.write_text(text + read(HERE / "play" / "opening_screen.dart").replace("@APP_NAME@", app_name()) + read(HERE / "play" / "sounds_together.dart"), encoding="utf-8")
     print("Added: the opening screen, adverts after the app, zoom with two fingers, music under other sounds, \"Open with\" for Office files and Ajo groups, a clean start after Android closes the app, the start on Android 8 and older, and reminders that ring while it is closed")
+
+
+def app_name():
+    """The app's name is written in brand.py; the name under the icon and the one in the store must be the same."""
+    name = re.search(r'^APP_NAME = "([^"]+)"', read(APP / "brand.py"), re.M).group(1)
+    icon = re.search(r'^product = "([^"]+)"', read(APP / "pyproject.toml"), re.M).group(1)
+    store = (HERE / "store" / "title.txt").read_text(encoding="utf-8").strip() if (HERE / "store" / "title.txt").exists() else name
+    if icon != name or not store.startswith(name):
+        sys.exit(f"brand.py says {name!r}, pyproject.toml says {icon!r}, the store's title is {store!r}")
+    return name
 
 
 def personal(folder):
@@ -250,4 +260,5 @@ if __name__ == "__main__":
     named = [re.search(p, read(APP / f), re.M).group(1) for p, f in ((r'^version = "([^"]+)"', "pyproject.toml"), (r'^RELEASE = "([^"]+)"', "main.py"))]
     if named[0] != named[1]:
         sys.exit(f"pyproject.toml says version {named[0]}, main.py says {named[1]}")
+    app_name()
     kinds[sys.argv[1]](Path(sys.argv[2]).resolve())

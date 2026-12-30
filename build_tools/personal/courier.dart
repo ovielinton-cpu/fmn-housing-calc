@@ -1,6 +1,6 @@
 
 // ---------------------------------------------------------------------------------------------
-// Naira Finance Hub: in this version of Flet, Python runs inside the app, and everything that happens
+// Linton Finance Hub: in this version of Flet, Python runs inside the app, and everything that happens
 // on the screen was handed to it from the screen's own thread. On that one thread, Python 3.14 looks
 // through the app's whole list of memory (/proc/self/maps) every single time, and it also has to wait
 // while Python is busy. Coming back to the app after a while, the screen stood still for so long that

@@ -1,6 +1,6 @@
 
 // ---------------------------------------------------------------------------------------------
-// Naira Finance Hub: getting the adverts ready starts a whole web browser inside the app, and that
+// Linton Finance Hub: getting the adverts ready starts a whole web browser inside the app, and that
 // used to come before the app itself. Now it waits until Home is on the screen. Home asks for its
 // first advert a moment later. Added by build_tools/prepare.py.
 // ---------------------------------------------------------------------------------------------

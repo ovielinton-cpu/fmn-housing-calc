@@ -1,5 +1,5 @@
 """
-The money rules behind Naira Finance Hub: tax, bank fees, "safe to spend", the year review,
+The money rules behind the app: tax, bank fees, "safe to spend", the year review,
 Ajo dates, debts and the Excel file. There is no screen code in here, so every rule can be
 tested on its own.
 """
@@ -15,6 +15,7 @@ import zlib
 from xml.sax.saxutils import escape
 
 import countries
+from brand import APP_NAME
 
 # ---------------------------------------------------------------------------
 # SALARY: PAYE under the Nigeria Tax Act 2025 (in force since January 2026)
@@ -1200,7 +1201,7 @@ def transactions_workbook(transactions, title, person=""):
     total_in = sum(m[0] for m in months.values())
     total_out = sum(m[1] for m in months.values())
     total_fee = sum(m[2] for m in months.values())
-    summary = [[(title, "title")], [(f"Naira Finance Hub{' for ' + person if person else ''}. Amounts in {countries.money_name()}.", "text")], [],
+    summary = [[(title, "title")], [(f"{APP_NAME}{' for ' + person if person else ''}. Amounts in {countries.money_name()}.", "text")], [],
                [("Month", "head"), ("Money in", "head_r"), ("Money out", "head_r"), ("Bank charges", "head_r"), ("Left", "head_r")]]
     for (y, mo), (a, b, c) in sorted(months.items()):
         summary.append([(f"{MONTH_NAMES[mo - 1]} {y}", "text"), (a, "money"), (b, "money"), (c, "money"), (a - b - c, "money")])
