@@ -47,7 +47,10 @@ try:
             break
         say("not yet, once more"); open_page(URL, "Put it on your Home Screen"); tap("More", True, 2.5, 4) if find("More", True) else None; tap("Share", True, 3, 8); press("View More", 2) if find("View More", True) else None
         n = rest("Add to Home Screen", True); say("it says", n); touch(n[1], n[2] + down, 3) if n else None; shot(f"add_{down}")
-    tap("Add", True, 4, 12) or press("Add", 4); shot("home_screen"); at = icon(); shot("icon"); say("the icon:", at)
+    for _ in range(6):  # (the button is grey until the phone has fetched the picture)
+        if not tap("Add", True, 5, 12):
+            break
+    shot("added"); ask("home"); time.sleep(3); shot("home_screen"); at = icon(); shot("icon"); say("the icon:", at)
     if not at:
         raise RuntimeError("no icon on the Home Screen")
     began = time.time()
