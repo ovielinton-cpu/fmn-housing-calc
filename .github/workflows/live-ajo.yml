@@ -1,0 +1,44 @@
+name: Live Ajo
+
+# The online place where live Ajo groups lie, locked (see live_ajo.py): sets up the free Firebase database and its rules.
+# No password is kept anywhere: Google gives this workflow a key for one hour, and only on the main branch.
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "look: show what is there. set up: make the database, and write its rules. rules: only the rules. clean: groups without a change for a year"
+        type: choice
+        options: [look, set up, rules, clean]
+        default: look
+
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: live-ajo
+
+jobs:
+  place:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Which robot
+        id: who
+        run: |
+          read -r number project < build_tools/store/google_project.txt
+          echo "provider=projects/$number/locations/global/workloadIdentityPools/github/providers/naira-hub" >> "$GITHUB_OUTPUT"
+          echo "robot=play-release@$project.iam.gserviceaccount.com" >> "$GITHUB_OUTPUT"
+      - name: A key for one hour
+        id: google
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ steps.who.outputs.provider }}
+          service_account: ${{ steps.who.outputs.robot }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/cloud-platform, https://www.googleapis.com/auth/firebase.database, https://www.googleapis.com/auth/userinfo.email
+          create_credentials_file: false
+      - name: The place
+        env:
+          GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
+          WHAT: ${{ inputs.what }}
+        run: python3 build_tools/live/place.py
