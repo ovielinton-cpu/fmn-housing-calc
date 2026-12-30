@@ -48,6 +48,7 @@ class Live:
         self.looked = {}                     # by group: when it was asked for the last time
         self.raw, self.push_at, self.kept = None, None, None
         self.busy = asyncio.Lock()           # one conversation with the place at a time
+        self.turns = {}                      # by group: one sending after the other
         self.moved = time.monotonic()        # when something happened the last time: then it is asked more often
         self.shown = {"gid": None, "group": None, "front": None, "card": None}
         self.dot, self.tick, self.beat = None, None, 0
@@ -227,9 +228,21 @@ class Live:
                 continue
             entry.pop("gone", None)
             if "pen" in entry and group.get("is_admin", True):
-                await self.push(gid, group)
+                async with self.turn(gid):
+                    newest = await self.group(gid)  # (it can have changed while another sending was on its way)
+                    if newest is not None and gid in self.book:
+                        await self.push_now(gid, newest)
+
+    def turn(self, gid):
+        """One sending at a time for each group."""
+        return self.turns.setdefault(gid, asyncio.Lock())
 
     async def push(self, gid, group):
+        """The group goes to its place. One after the other: a change that began earlier must not arrive after a newer one."""
+        async with self.turn(gid):
+            return await self.push_now(gid, group) if gid in self.book else False
+
+    async def push_now(self, gid, group):
         entry = self.book[gid]
         draw, now = entry.get("draw"), self.now()
         if draw and not group.get("order") and "given" in draw and now > entry.get("hold", 0) + 60_000:
@@ -1364,6 +1377,8 @@ class Live:
         """The admin's phone has drawn: every phone gets the order and the moment when the show begins. None: there is
         no internet, so nobody would see it."""
         gid = group["id"]
+        async with self.turn(gid):  # what is on its way arrives first: the show begins a few seconds from here
+            pass
         entry = self.book[gid]
         had, hold = entry.get("draw"), entry.get("hold")
         entry["draw"] = rules.held_draw(had if had and "given" not in had else None, names, given, self.now() + READY * 1000, labels, shorts, kinds, amount, when, self.kit.draw_times(names, given))
