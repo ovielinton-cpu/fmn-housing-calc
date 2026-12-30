@@ -86,7 +86,7 @@ with sync_playwright() as p:
         if drawn:
             for n in range(7):
                 time.sleep(3.2); shot(f"draw_{n}"); say(f"picture {n}: {post.now() / 1000 - drawn['at'] / 1000:.1f} s after the beginning")
-            until("the result", lambda: find("Done", True), 70); time.sleep(1); shot("result"); texts("the result"); want = [names[n] for n in drawn["given"]]; say("the same order here and for everybody:", prefs("ajo_groups")[0]["order"] == want == post.fetch(key)["group"]["order"], want)
+            until("the result", lambda: find("Done", True), 70); time.sleep(1); shot("result"); texts("the result"); want = [names[n] for n in drawn["given"]]; say("the order here:", prefs("ajo_groups")[0]["order"] == want, want); until("the same order for everybody", lambda: post.fetch(key)["group"]["order"] == want, 25)
             tap("Done", exact=True, after=3); shot("after"); texts("after the draw")
         post.take_away(key, entry["pen"], L.next_number(0, post.now()) + 5)
     say("--- tools"); tap("Tools", exact=True, after=2); shot("tools"); scroll(3000); shot("tools_end"); tap("Backup & restore", after=2.5); shot("backup"); texts("backup"); tap("Save a backup file", after=4) or tap("Save", after=4); shot("backup_saved"); texts("after the backup"); tap("Go on", exact=True, after=2.5, most=5)
