@@ -1173,6 +1173,67 @@ def widget_run():
         guarded(step); logs(step.__name__)
 
 
+def online_run():
+    """Today's rates from the real service, and the phone's own backup: away with the app, and back again."""
+    name, pkg = ("new", PERSONAL) if what == "online_new" else ("play", PLAY)
+    prepare()
+    install(apk(name), pkg)
+
+    def people(**more):
+        return data(now_on_phone(), dict({"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": str(now_on_phone().date())}, **more))
+
+    def tool(label, down=0):
+        tap("Tools", exact=True, after=2)
+        for _ in range(4):
+            at = find(label)
+            if at and at[1][1] < p.size()[1] * .8:
+                break
+            swipe_up(400)
+        tap(label, after=4)
+
+    def todays_rates():
+        section("today's rates")
+        say("the phone's clock:", now_on_phone(), "| internet:", sh("ping -c 1 -W 3 8.8.8.8 | tail -2").replace("\n", " ")[:160])
+        seed(pkg, people()); start(pkg, "rates_home", (12,))
+        for _ in range(14):
+            if saved(pkg, "rates_now"):
+                break
+            wait(3)
+        say("kept:", (saved(pkg, "rates_now") or "nothing")[:160], "|", (saved(pkg, "rates_days") or "")[:260]); wait(2); shot("rates_on_home"); texts("Home")
+        tool("Today's rates"); shot("rates_page"); texts("the page"); swipe_up(500); shot("rates_page2"); texts("further down")
+        tap("Share today's rates", after=3); shot("rates_share"); tap("Close", after=1.5)
+        logs("rates")
+        section("without internet")
+        say(sh("cmd connectivity airplane-mode enable")); wait(4)
+        sh(f"am force-stop {pkg}"); start(pkg, "rates_offline", (10,)); tool("Today's rates"); shot("rates_offline_page"); swipe_up(500); tap("Look for newer ones", after=6); shot("rates_offline_asked"); texts("asked without internet")
+        seed(pkg, people()); start(pkg, "rates_never", (10,)); tool("Today's rates"); shot("rates_never_page"); texts("never had any"); tap("Get them now", after=9); texts("asked"); shot("rates_never_asked")
+        say(sh("cmd connectivity airplane-mode disable")); wait(12); tap("Get them now", after=9); shot("rates_there"); texts("with internet again")
+        logs("rates_offline")
+
+    def note():
+        x = sh(f"cat /data/data/{pkg}/shared_prefs/nfh_copy.xml"); say("the small part wrote:", x.replace("\n", " ")[-260:])
+
+    def own_copy():
+        section("the phone's own backup")
+        say("backup is", sh("bmgr enabled"), "| places:", sh("bmgr list transports").replace("\n", " | ")[:300]); sh("bmgr enable true")
+        say(sh("bmgr transport com.android.localtransport/.LocalTransport")); sh("settings put secure backup_local_transport_parameters 'is_encrypted=true'")
+        seed(pkg, people(app_pin_hash="", quiet_days=json.dumps(["2026-12-05"]))); start(pkg, "copy_before", (9,))
+        tool("Backup & restore"); shot("copy_none_yet"); texts("before the first copy"); key(3, 2)
+        before = saved(pkg, "money_transactions_1")
+        say(sh(f"bmgr backupnow {pkg}", timeout=240)[-600:]); note()
+        start(pkg, "copy_made", (9,)); tool("Backup & restore"); shot("copy_made_window"); texts("after the copy"); logs("copy")
+        section("the app is deleted, and installed again")
+        say(adb("uninstall", pkg)); wait(3); install(apk(name), pkg); wait(8)
+        after = saved(pkg, "money_transactions_1")
+        say("the records came back by themselves:", bool(before) and before == after)
+        if not after:
+            say(sh("bmgr list sets")); say(sh(f"bmgr restore 1 {pkg}", timeout=120)); wait(4); after = saved(pkg, "money_transactions_1"); say("after asking for it:", bool(before) and before == after)
+        note(); say("what is there:", sh(f"ls -la /data/data/{pkg} /data/data/{pkg}/shared_prefs").replace("\n", " | ")[:700])
+        start(pkg, "copy_back", (6, 12)); texts("welcome back"); tap("Good", exact=True, after=2.5); shot("copy_back_home"); texts("Home")
+        sh(f"am force-stop {pkg}"); start(pkg, "copy_back_again", (9,)); texts("once more"); logs("copy_back")
+    guarded(todays_rates); guarded(own_copy)
+
+
 def abroad_run():
     """Version 2.1: the app asks for the country. A new user, somebody who used it before in another country, Settings,
     pictures and reminders with another money sign, the app lock on top of the country page, and the new standard look."""
@@ -1431,5 +1492,5 @@ def store_run():
     logs("store_tablet")
 
 
-guarded({"widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
