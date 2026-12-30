@@ -1517,5 +1517,29 @@ def store_run():
     logs("store_tablet")
 
 
-guarded({"online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+def mini_run():
+    """The widget alone (phone_test/mini): how it looks in several sizes, and whether it moves."""
+    import datetime
+    prepare(); pkg = "com.linton.mini"; install(apk("mini"), pkg)
+    today = now_on_phone().date(); later = lambda n: str(today + datetime.timedelta(days=n))
+    news = {"state": "ok", "net": 273300.0, "free": 212760.0, "until": str((today.replace(day=28) + datetime.timedelta(days=4)).replace(day=1) - datetime.timedelta(days=1)), "step": 10.0, "front": "₦", "hide": False, "streak": 10, "last": str(today), "used": 50,
+            "rates": {"day": later(-1), "own": "NGN", "list": [["USD", "🇺🇸", 1393.86, 0.0021], ["EUR", "🇪🇺", 1486.66, -0.0008], ["GBP", "🇬🇧", 1780.36, 0.0]]}, "worlds": "13 of 22 worlds", "still": False,
+            "lines": [["👑", "Family Ajo: Emeka collects", later(3), "", "Ajo Groups"], ["⏰", "Send money to mum", later(1), "9:00 AM", "Home"], ["🤝", "Sani owes you ₦12,500", later(-2), "", "Debts"], ["⏰", "Service the generator", later(6), "", "Home"]]}
+    def look(tag, sizes, n=1, **more):
+        words = json.dumps({**news, **more}, ensure_ascii=False)
+        sh(f"am force-stop {pkg}"); adb("shell", f"am start -W -n {pkg}/.Look --es sizes '{sizes}' --es news '{words}'"); wait(3)
+        for k in range(n):
+            shot(f"{tag}_{k}" if n > 1 else tag); wait(1.5)
+    section("sizes"); look("sizes_big", "370x300,370x255"); look("sizes_more", "370x212,370x180,370x118,370x92,200x92"); look("moves", "370x300", 7)
+    section("hidden, nothing yet, plans, over"); look("hidden", "370x300,370x255", hide=True, net=0, free=0, used=-1); look("nothing", "370x300", state="none", net=0, free=0, lines=[], used=-1, streak=0, last=""); look("still", "370x300,370x90", still=True)
+    section("times of the day")
+    for hour in ("0730", "1830", "2230"):
+        sh(f"date {now_on_phone().strftime('%m%d')}{hour}"); look(f"at_{hour}", "370x300,370x90")
+    section("large letters"); sh("settings put system font_scale 1.3"); wait(3); look("letters", "370x300,370x90"); sh("settings put system font_scale 1.0")
+    section("the preview"); sh(f"am force-stop {pkg}"); sh(f"am start -W -n {pkg}/.Look --es sizes 370x300"); wait(3); shot("preview")
+    section("cost"); look("cost", "370x300"); say(sh(f"dumpsys gfxinfo {pkg} | grep -E 'Total frames|Janky frames|percentile' | head -8")); say(sh(f"top -b -n 3 -d 2 | grep -E 'linton|surfaceflinger' | head -8")); logs(pkg) if False else None
+    say(sh("logcat -d -t 400 | grep -iE 'RemoteViews|AndroidRuntime|nfh_|VectorDrawable|ProgressBar' | tail -15"))
+
+
+guarded({"mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
