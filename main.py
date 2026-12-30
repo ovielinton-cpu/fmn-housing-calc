@@ -952,7 +952,7 @@ def ajo_round_status(group, today=None):
         return None
     due = logic.ajo_due_date(group, cur - 1)
     month_label = logic.ajo_round_label(group, cur - 1)
-    return {"name": group.get("name", "Ajo Group"), "round": cur, "rounds": len(order), "collector": collector,
+    return {"name": group.get("name", f"{countries.circle()} Group"), "round": cur, "rounds": len(order), "collector": collector,
             "paid": paid, "unpaid": unpaid, "contribution": contribution,
             "pot": contribution * (1 + len(paid)), "full_pot": contribution * len(order),
             "due": due, "days_left": (due - today).days if due else None, "month_label": month_label, "planets": logic.ajo_planets(group)}
@@ -1210,7 +1210,6 @@ BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "s
 BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms",
                        "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency", "evening_question")
 
-AJO_ABROAD = "Ajo is a savings group, like a susu, chama, stokvel or tontine: everybody pays in, and each round one member collects."
 
 APP_VERSION = "2.1"  # decides who still has to see "what's new": only a big update changes it
 RELEASE = "2.1.0"  # what Settings shows; the same as in pyproject.toml
@@ -1451,7 +1450,7 @@ async def build_ui(page: ft.Page):
         ("Disclaimer",
          "The developer is not responsible for any financial or tax decisions made based on these calculations. Please consult your HR department or a tax professional for official confirmation."),
         ("Privacy",
-         "Your salary figures, transactions, Ajo groups and other entries are stored only on your device and are never sent to the developer. The app shows ads from Google AdMob; to serve and measure ads, Google may collect device information such as your advertising ID and approximate location, as described in Google's privacy policy (policies.google.com/privacy). You can reset or delete your advertising ID in your phone's Settings → Google → Ads."),
+         "Your salary figures, transactions, savings groups and other entries are stored only on your device and are never sent to the developer. The app shows ads from Google AdMob; to serve and measure ads, Google may collect device information such as your advertising ID and approximate location, as described in Google's privacy policy (policies.google.com/privacy). You can reset or delete your advertising ID in your phone's Settings → Google → Ads."),
     ]
 
     def show_terms_screen():
@@ -1522,17 +1521,17 @@ async def build_ui(page: ft.Page):
         home = countries.at_home()
         return [
             (ft.Icons.WAVING_HAND_ROUNDED, "#FFD54F", "Welcome",
-             f"See where your salary goes, plan the month, run your {'Ajo' if home else 'savings group'} and keep track of who owes who. Everything stays on your phone."),
+             f"See where your salary goes, plan the month, run your {countries.circle() if countries.circle() != 'Circle' else 'savings group'} and keep track of who owes who. Everything stays on your phone."),
             (ft.Icons.HOME_ROUNDED, "#FFD54F", "Home",
              "What is left this month, how fast the money is going, and how much you can safely spend each day. "
-             "Your to-dos, budgets, Ajo and savings goals are here too."),
+             f"Your to-dos, budgets, {countries.circle()} and savings goals are here too."),
             (ft.Icons.ADD_CIRCLE_ROUNDED, "#FFD54F", "The + button",
              "Tap it on any page to add what you spent or received: type the amount, tap a category, save. "
              "What you buy often can be one tap, with Quick Add shortcuts."),
             (ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED, "#64B5F6", "Money",
              "Every entry, day by day. Tap one to change it. Charts show where the money went, and Budgets warn you before you spend too much."),
-            (ft.Icons.GROUPS_ROUNDED, "#CE93D8", "Ajo",
-             ("" if home else AJO_ABROAD + " ") + "Draw the order live, tick each member who pays, and remind the others on WhatsApp." + (" Rounds can be weekly or monthly." if home else "")),
+            (ft.Icons.GROUPS_ROUNDED, "#CE93D8", countries.circle(),
+             ("" if home else countries.circle_words() + " ") + "Draw the order live, tick each member who pays, and remind the others on WhatsApp." + (" Rounds can be weekly or monthly." if home else "")),
             (ft.Icons.GRID_VIEW_ROUNDED, "#81C784", "Tools",
              ("Your pay after tax, housing upfront, debts" if home else "Debts") + ", your year in one picture, Excel and PDF files, backup, app lock and galaxy mode."),
         ]
@@ -4211,7 +4210,7 @@ async def build_ui(page: ft.Page):
                 content=ft.Text(
                     (f"Made on {made}, with {entries} entries.\n\n" if made else "") +
                     "Your money entries, budgets, Quick Add shortcuts and repeating entries on this phone will be "
-                    "REPLACED by the ones in it. Ajo groups, debts, categories, to-dos and savings goals are added to what "
+                    f"REPLACED by the ones in it. {countries.circle()} groups, debts, categories, to-dos and savings goals are added to what "
                     "you already have.",
                     color=DARK_TEXT, size=13),
                 actions=[
@@ -4371,7 +4370,7 @@ async def build_ui(page: ft.Page):
                             ),
                             ft.Text("Saving a backup file", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
                             ft.Text(
-                                "One file holds everything: all 3 profiles, your Ajo groups, debts, savings goals, to-dos, categories "
+                                f"One file holds everything: all 3 profiles, your {countries.circle()} groups, debts, savings goals, to-dos, categories "
                                 "and saved salary calculations. Your app lock PIN is not in it. Save it to Google Drive or email it to "
                                 "yourself, not only to this phone.",
                                 color=DARK_TEXT, size=12
@@ -6065,7 +6064,7 @@ async def build_ui(page: ft.Page):
             data = logic.pack_ajo_group(group)
             st = ajo_round_status(group)
             stand = f"round {st['round']} of {st['rounds']}" if st else f"{len(group.get('members') or [])} members"
-            plain_name = re.sub(r"[^\w \-]+", " ", group["name"]).strip() or "Ajo"
+            plain_name = re.sub(r"[^\w \-]+", " ", group["name"]).strip() or countries.circle()
             name = f"{plain_name} - {stand}.ajo"
             text = (f"{group['name']}, {stand}. Tap the file to open it in the {APP_NAME} app. "
                     f"No app yet? {PLAY_PAGE}")
@@ -6324,9 +6323,9 @@ async def build_ui(page: ft.Page):
                 return pdf_text(t, PF)
             pdf.add_page()
             pdf.set_font(PF, "B", 16)
-            pdf.cell(0, 10, f"{APP_NAME} - Ajo Progress Report", ln=True, align="C")
+            pdf.cell(0, 10, f"{APP_NAME} - {countries.circle()} Progress Report", ln=True, align="C")
             pdf.set_font(PF, "", 12)
-            pdf.cell(0, 8, _san(group.get("name", "Ajo Group")), ln=True, align="C")
+            pdf.cell(0, 8, _san(group.get("name", f"{countries.circle()} Group")), ln=True, align="C")
             pdf.set_font(PF, "", 9)
             pdf.cell(0, 6, f"Generated: {datetime.date.today().isoformat()}", ln=True, align="C")
             pdf.ln(6)
@@ -6422,7 +6421,7 @@ async def build_ui(page: ft.Page):
                     pdf.ln(4)
                 else:
                     pdf.set_font(PF, "B", 12)
-                    pdf.cell(0, 8, "This Ajo cycle is complete.", ln=True)
+                    pdf.cell(0, 8, f"This {countries.circle()} cycle is complete.", ln=True)
                     pdf.ln(4)
 
             owing = logic.ajo_still_owing(group)
@@ -6469,8 +6468,8 @@ async def build_ui(page: ft.Page):
                 paint_top_bar()
                 ajo_cards.controls = [panel([
                     ft.Row([ft.Icon(ft.Icons.GROUPS_ROUNDED, color="#CE93D8", size=40)], alignment=ft.MainAxisAlignment.CENTER),
-                    ft.Text("You're not in any Ajo group yet", color="white", size=17, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER),
-                    ft.Text(("Start a group for your Ajo, Esusu or Adashe." if countries.at_home() else AJO_ABROAD) +
+                    ft.Text(f"You're not in any {countries.circle()} group yet", color="white", size=17, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER),
+                    ft.Text((f"Start a group for your {countries.circle()}, Esusu or Adashe." if countries.at_home() else countries.circle_words()) +
                             " The app draws the order, keeps count of who has paid, and reminds you when a round is due.", color=SOFT_TEXT, size=13, text_align=ft.TextAlign.CENTER),
                     wide_button("Create a group", ft.Icons.ADD_ROUNDED, "#8E24AA", create_ajo_group_dialog),
                     wide_button("Open a group file from my admin", ft.Icons.DOWNLOAD_ROUNDED, "#64B5F6", import_ajo_group, outlined=True),
@@ -6911,7 +6910,7 @@ async def build_ui(page: ft.Page):
 
                 async def show_result(show, order, labels, shorts, when, again=None):
                     try:
-                        await show.result(active_group.get("name", "Ajo"), when, order, labels, shorts, every_pot(len(order)),
+                        await show.result(active_group.get("name", countries.circle()), when, order, labels, shorts, every_pot(len(order)),
                                           share=lambda e: share_ajo_order(active_group, when), again=again, done=close_draw_overlay)
                     except Exception as ex:  # the order is kept already: the Ajo page shows it
                         remember_problem("Result of the draw", ex)
@@ -6925,9 +6924,9 @@ async def build_ui(page: ft.Page):
                     when = datetime.datetime.now().strftime("%d %b %Y, %I:%M %p").lstrip("0").replace(", 0", ", ")
                     show, theirs = await draw_show(), logic.ajo_planets(active_group, names)
                     try:
-                        order = await show.live(active_group.get("name", "Ajo"), f"Live draw, {when}", names, labels, shorts, [theirs[m] for m in names], every_pot(len(names)))
+                        order = await show.live(active_group.get("name", countries.circle()), f"Live draw, {when}", names, labels, shorts, [theirs[m] for m in names], every_pot(len(names)))
                     except Exception as ex:
-                        remember_problem("Ajo draw", ex)
+                        remember_problem("Draw", ex)
                         order = random.SystemRandom().sample(names, len(names))  # just as fair, without the show
                     if order is None:
                         return
@@ -6944,9 +6943,9 @@ async def build_ui(page: ft.Page):
                     await keep_order(order, plan)
                     show, theirs = await draw_show(), logic.ajo_planets(active_group, order)
                     try:
-                        await show.agreed(active_group.get("name", "Ajo"), f"{len(order)} members", order, labels, shorts, [theirs[m] for m in order])
+                        await show.agreed(active_group.get("name", countries.circle()), f"{len(order)} members", order, labels, shorts, [theirs[m] for m in order])
                     except Exception as ex:
-                        remember_problem("Ajo order", ex)
+                        remember_problem("Order", ex)
                     await show_result(show, order, labels, shorts, "Agreed on " + datetime.datetime.now().strftime("%d %b %Y").lstrip("0"))
 
                 async def discard_setup(e):
@@ -7038,7 +7037,7 @@ async def build_ui(page: ft.Page):
                             due_day = logic.ajo_due_date(active_group, number - 1)
                             lines.append(f"{naira(logic.ajo_each(active_group))} for round {number}, {active_group['order'][number - 1]} collects" + (f" (due {due_day.day} {due_day.strftime('%B')})" if due_day else ""))
                         lines += [f"{naira(o['amount'])} for round {o['round']}, to {o['collector']}" for o in logic.ajo_still_owing(active_group) if o["member"] == name]
-                        await send_on_whatsapp(f"{sign_of(name)} Hello {name}, a reminder from the Ajo *{active_group['name']}*:\n" + "\n".join(f"• {x}" for x in lines).replace("\u2009", "") + "\n\nThank you.")
+                        await send_on_whatsapp(f"{sign_of(name)} Hello {name}, a reminder from the {countries.circle()} *{active_group['name']}*:\n" + "\n".join(f"• {x}" for x in lines).replace("\u2009", "") + "\n\nThank you.")
 
                     def rename(ev):
                         page.pop_dialog()
@@ -7259,7 +7258,7 @@ async def build_ui(page: ft.Page):
                 ajo_cards.controls = [
                     panel([
                         ft.Row([crown_pic(66)], alignment=ft.MainAxisAlignment.CENTER),
-                        ft.Text("All rounds are over" if left_out else "This Ajo cycle is complete!", color=GOLD, weight=ft.FontWeight.W_800, size=21, text_align=ft.TextAlign.CENTER),
+                        ft.Text("All rounds are over" if left_out else f"This {countries.circle()} cycle is complete!", color=GOLD, weight=ft.FontWeight.W_800, size=21, text_align=ft.TextAlign.CENTER),
                         ft.Text(f"{left_out} {'was' if len(skipped_rounds) == 1 else 'were'} skipped and {'has' if len(skipped_rounds) == 1 else 'have'} not collected." if left_out
                                 else collected_words(len(order), len(order)) + ".", color="white", size=14, text_align=ft.TextAlign.CENTER),
                         ft.Row([planet_of(m, 26) for m in order], spacing=4, run_spacing=4, wrap=True, alignment=ft.MainAxisAlignment.CENTER),
@@ -7604,7 +7603,7 @@ async def build_ui(page: ft.Page):
                 return
             group = logic.clean_ajo_group(raw)
             if group is None:
-                snack("That's a backup of your records, not an Ajo group. Open it from Tools → Backup & restore." if isinstance(raw, dict) and "profiles" in raw
+                snack(f"That's a backup of your records, not {countries.circle(True)} group. Open it from Tools → Backup & restore." if isinstance(raw, dict) and "profiles" in raw
                       else "This is not a group file. Ask your admin to send it again.", color="#C62828", seconds=6)
                 return
             group.setdefault("currency", "NGN")  # a file from before version 2.1: then every group was in ₦
@@ -7668,7 +7667,7 @@ async def build_ui(page: ft.Page):
 
             dlg = ft.AlertDialog(scrollable=True, 
                 modal=True, bgcolor="#FFFFFF",
-                title=ft.Text("New Ajo group", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                title=ft.Text(f"New {countries.circle()} group", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(content=ft.Column([name_field, rules_field, error_text], tight=True, spacing=10), width=300),
                 actions=[
                     ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
@@ -7920,8 +7919,8 @@ async def build_ui(page: ft.Page):
                     try:
                         pdf_bytes = build_ajo_pdf_bytes(current_active_group, note=(note_field.value or "").strip())
                         file_path = await picker_save_file(
-                            dialog_title="Save Ajo Progress Report",
-                            file_name=f"Ajo_{safe_filename(current_active_group['name'])}_Progress.pdf",
+                            dialog_title=f"Save {countries.circle()} Progress Report",
+                            file_name=f"{countries.circle()}_{safe_filename(current_active_group['name'])}_Progress.pdf",
                             file_type=ft.FilePickerFileType.CUSTOM,
                             allowed_extensions=["pdf"],
                             src_bytes=pdf_bytes,
@@ -7980,7 +7979,7 @@ async def build_ui(page: ft.Page):
                 ]
 
             switcher_body = ft.Column(build_switcher_controls(), spacing=2, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
-            title = next((g["name"] for g in groups if g["id"] == active_id), "Ajo") if options else "Your Ajo groups"
+            title = next((g["name"] for g in groups if g["id"] == active_id), countries.circle()) if options else f"Your {countries.circle()} groups"
             show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
                 title=ft.Text(title, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
@@ -8385,7 +8384,7 @@ async def build_ui(page: ft.Page):
                           APP_NAME, f"That is the new name of {OLD_NAME}. Same app, same logo, and all your records are still here.")]
             if seen != "2.0":  # who comes from the time before the bar at the bottom
                 lines += [line(sign(ft.Icons.SPACE_DASHBOARD_ROUNDED, "#8E24AA"), "The menu is now at the bottom", "Tap + to add income or an expense. Everything else is in Tools"),
-                          line(sign(ft.Icons.EMOJI_EVENTS_ROUNDED, "#EF6C00"), "A new live draw for your Ajo", "Planets, music and a crown")]
+                          line(sign(ft.Icons.EMOJI_EVENTS_ROUNDED, "#EF6C00"), f"A new live draw for your {countries.circle()}", "Planets, music and a crown")]
             lines.append(line(sign(ft.Icons.PUBLIC_ROUNDED, "#5E35B1"), f"You own {n} world{'s' if n != 1 else ''} already" if n else "Your own galaxy",
                               "Every success adds a world to your own galaxy." + ("" if n else " Your first entry gives you the first one.")))
             if n:
@@ -8848,7 +8847,7 @@ async def build_ui(page: ft.Page):
                 payload=json.dumps({"page": reminder["page"], "todo": todo, "day": day}),
                 actions=[ftn.NotificationAction(id="done", title="Done", foreground=False)] if todo else [ftn.NotificationAction(id="quiet", title="Nothing today", foreground=False)] if day else None,
                 options=ftn.NotificationOptions(android=ftn.AndroidOptions(
-                    channel=ftn.NotificationChannel(id="reminders", name="Reminders", description="To-dos, debts and Ajo rounds",
+                    channel=ftn.NotificationChannel(id="reminders", name="Reminders", description="To-dos, debts and savings groups",
                                                     importance=ftn.AndroidImportance.HIGH),
                     style=ftn.AndroidBigTextStyle(text=reminder["body"] or " "), category=ftn.AndroidCategory.REMINDER,
                     visibility=ftn.AndroidVisibility.PRIVATE, color="#6A1BB0")))
@@ -9973,7 +9972,7 @@ async def build_ui(page: ft.Page):
                 return ft.Column(rows, spacing=3, tight=True)
 
             children = [
-                brand_header("Ajo update"),
+                brand_header(f"{countries.circle()} update"),
                 ft.Text(st["name"], color="white", size=20, weight=ft.FontWeight.BOLD),
                 ft.Text(f"Round {st['round']} of {st['rounds']}" + (f" · {st['month_label']}" if st["month_label"] else ""),
                         color="#FFD54F", size=12, weight=ft.FontWeight.BOLD),
@@ -9998,7 +9997,7 @@ async def build_ui(page: ft.Page):
             children.append(ft.Text(f"As at {datetime.datetime.now().strftime('%d %b %Y, %I:%M %p').lstrip('0')} · from the {APP_NAME} app",
                                     color=SOFT_TEXT, size=10))
             plain = [
-                (f"{APP_NAME}", "brand"), ("Ajo update", "sub"), ("", "gap"),
+                (f"{APP_NAME}", "brand"), (f"{countries.circle()} update", "sub"), ("", "gap"),
                 (st["name"], "title"),
                 (f"Round {st['round']} of {st['rounds']}" + (f" · {st['month_label']}" if st["month_label"] else ""), "gold"),
                 ("", "gap"),
@@ -10020,7 +10019,7 @@ async def build_ui(page: ft.Page):
             plain.append(("", "gap"))
             plain.append((f"As at {datetime.datetime.now().strftime('%d %b %Y, %I:%M %p').lstrip('0')} · from the {APP_NAME} app", "soft"))
             open_share_card(
-                "Share this round", share_card_shell(children), f"Ajo_{safe_filename(st['name'])}_Round_{st['round']}",
+                "Share this round", share_card_shell(children), f"{countries.circle()}_{safe_filename(st['name'])}_Round_{st['round']}",
                 share_text=f"{st['name']} · Round {st['round']} of {st['rounds']}: {len(st['paid'])} paid, {len(st['unpaid'])} yet to pay.",
                 plain_lines=plain,
             )
@@ -10039,15 +10038,15 @@ async def build_ui(page: ft.Page):
                             planet_pic(planets[name], 24),
                             ft.Text(name, color="white", size=14 / big, weight=ft.FontWeight.BOLD, expand=True, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
                             ft.Text(logic.ajo_round_label(group, i, short=True) if long_names else labels[i], color=SOFT_TEXT, size=12 / big)], spacing=8) for i, name in enumerate(order)]
-            children = [brand_header("Ajo order"), ft.Text(group.get("name", "Ajo"), color="white", size=20 / big, weight=ft.FontWeight.BOLD), ft.Text(about, color="#FFD54F", size=12 / big, weight=ft.FontWeight.BOLD)]
+            children = [brand_header(f"{countries.circle()} order"), ft.Text(group.get("name", countries.circle()), color="white", size=20 / big, weight=ft.FontWeight.BOLD), ft.Text(about, color="#FFD54F", size=12 / big, weight=ft.FontWeight.BOLD)]
             if each:
                 children.append(ft.Text(f"Each one collects {fmt_money(each * len(order), 0)}", color="white", size=13 / big))
             children += [ft.Container(ft.Column(rows, spacing=7, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE)),
                          ft.Text(f"{when} · from the {APP_NAME} app", color=SOFT_TEXT, size=10)]
-            plain = [(f"{APP_NAME}", "brand"), ("Ajo order", "sub"), ("", "gap"), (group.get("name", "Ajo"), "title"), (about.replace("  ", " "), "gold")]
+            plain = [(f"{APP_NAME}", "brand"), (f"{countries.circle()} order", "sub"), ("", "gap"), (group.get("name", countries.circle()), "title"), (about.replace("  ", " "), "gold")]
             plain += [(f"Each one collects {fmt_money(each * len(order), 0)}", "text")] if each else []
             plain += [("", "gap")] + [(f"{i + 1}. {name}", labels[i], "text") for i, name in enumerate(order)] + [("", "gap"), (f"{when} · from the {APP_NAME} app", "soft")]
-            open_share_card("Share the order", share_card_shell(children), f"Ajo_{safe_filename(group.get('name', 'Ajo'))}_Order", share_text=f"{group.get('name', 'Ajo')}: who collects when. {when}.", plain_lines=plain)
+            open_share_card("Share the order", share_card_shell(children), f"{countries.circle()}_{safe_filename(group.get('name', countries.circle()))}_Order", share_text=f"{group.get('name', countries.circle())}: who collects when. {when}.", plain_lines=plain)
 
         def share_ajo_member(group, name):
             """The card of one member, to send to him or her: the planet, and when it is their turn."""
@@ -10058,7 +10057,7 @@ async def build_ui(page: ft.Page):
             about = f"Round {number} of {count}" + (f", {label}" if label else "")
             star = "Always pays on time" if m["of"] > 1 and m["paid"] == m["of"] and not m["late"] else ""
             middle = dict(text_align=ft.TextAlign.CENTER, color="white")
-            children = [brand_header("Ajo member"),
+            children = [brand_header(f"{countries.circle()} member"),
                         ft.Row([ft.Stack([ft.Container(ft.Image(src="draw_rays.webp", width=250, height=250, opacity=0.75), left=0, top=-14),
                                           ft.Container(crowned_planet(planet, 128) if m["state"] in ("now", "collected") else planet_pic(planet, 128), left=61, top=11 if m["state"] in ("now", "collected") else 47)], width=250, height=210)],
                                alignment=ft.MainAxisAlignment.CENTER),
@@ -10066,10 +10065,10 @@ async def build_ui(page: ft.Page):
                         ft.Text(says, size=16 / big, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER, color="#FFD54F"),
                         ft.Text(about, size=13 / big, **middle),
                         *([ft.Row([ft.Icon(ft.Icons.STAR_ROUNDED, color="#FFD54F", size=18), ft.Text(star, color="white", size=13 / big, weight=ft.FontWeight.BOLD)], spacing=5, alignment=ft.MainAxisAlignment.CENTER)] if star else []),
-                        ft.Text(f"{group.get('name', 'Ajo')} · from the {APP_NAME} app", size=10, text_align=ft.TextAlign.CENTER, color=SOFT_TEXT)]
-            plain = [(f"{APP_NAME}", "brand"), ("Ajo member", "sub"), ("", "gap"), (name, "title"), (says, "gold"), (about, "text")] \
-                + ([(star, "good")] if star else []) + [("", "gap"), (f"{group.get('name', 'Ajo')} · from the {APP_NAME} app", "soft")]
-            open_share_card(f"Card of {name}", share_card_shell(children), f"Ajo_{safe_filename(group.get('name', 'Ajo'))}_{safe_filename(name)}", share_text=f"{name} {says} in the Ajo {group.get('name', '')}. {about}.", plain_lines=plain)
+                        ft.Text(f"{group.get('name', countries.circle())} · from the {APP_NAME} app", size=10, text_align=ft.TextAlign.CENTER, color=SOFT_TEXT)]
+            plain = [(f"{APP_NAME}", "brand"), (f"{countries.circle()} member", "sub"), ("", "gap"), (name, "title"), (says, "gold"), (about, "text")] \
+                + ([(star, "good")] if star else []) + [("", "gap"), (f"{group.get('name', countries.circle())} · from the {APP_NAME} app", "soft")]
+            open_share_card(f"Card of {name}", share_card_shell(children), f"{countries.circle()}_{safe_filename(group.get('name', countries.circle()))}_{safe_filename(name)}", share_text=f"{name} {says} in the {countries.circle()} {group.get('name', '')}. {about}.", plain_lines=plain)
 
         def share_ajo_finish(group):
             """The whole cycle in one picture, when its last round is over."""
@@ -10089,15 +10088,15 @@ async def build_ui(page: ft.Page):
                                     ft.Text(value, color=GOLD if h else SOFT_TEXT, size=13 / big, weight=ft.FontWeight.BOLD)], spacing=8))
                 plain_rows.append((f"{'✔' if h else '○'} {name}", value, "text"))
             when = datetime.datetime.now().strftime("%d %b %Y").lstrip("0")
-            children = [brand_header("Ajo result"),
-                        ft.Row([ft.Column([ft.Text(group.get("name", "Ajo"), color="white", size=20 / big, weight=ft.FontWeight.BOLD), ft.Text(heading, color="#FFD54F", size=14 / big, weight=ft.FontWeight.BOLD)], spacing=0, tight=True, expand=True),
+            children = [brand_header(f"{countries.circle()} result"),
+                        ft.Row([ft.Column([ft.Text(group.get("name", countries.circle()), color="white", size=20 / big, weight=ft.FontWeight.BOLD), ft.Text(heading, color="#FFD54F", size=14 / big, weight=ft.FontWeight.BOLD)], spacing=0, tight=True, expand=True),
                                 crown_pic(48)], vertical_alignment=ft.CrossAxisAlignment.CENTER),
                         ft.Text(f"{about}. {total}.", color="white", size=13 / big),
                         ft.Container(ft.Column(rows, spacing=7, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE)),
                         ft.Text(f"{when} · from the {APP_NAME} app", color=SOFT_TEXT, size=10)]
-            plain = [(f"{APP_NAME}", "brand"), ("Ajo result", "sub"), ("", "gap"), (group.get("name", "Ajo"), "title"), (heading, "gold"), (about, "text"), (total, "text"), ("", "gap")] \
+            plain = [(f"{APP_NAME}", "brand"), (f"{countries.circle()} result", "sub"), ("", "gap"), (group.get("name", countries.circle()), "title"), (heading, "gold"), (about, "text"), (total, "text"), ("", "gap")] \
                 + plain_rows + [("", "gap"), (f"{when} · from the {APP_NAME} app", "soft")]
-            open_share_card("Share the result", share_card_shell(children), f"Ajo_{safe_filename(group.get('name', 'Ajo'))}_Complete", share_text=f"{group.get('name', 'Ajo')}: {heading.lower()}. {about}.", plain_lines=plain)
+            open_share_card("Share the result", share_card_shell(children), f"{countries.circle()}_{safe_filename(group.get('name', countries.circle()))}_Complete", share_text=f"{group.get('name', countries.circle())}: {heading.lower()}. {about}.", plain_lines=plain)
 
         def share_payslip(result, copy_text):
             children = [
@@ -10214,12 +10213,12 @@ async def build_ui(page: ft.Page):
                     d["before"], d["after"] = before[d["id"]], now[d["id"]]
                 return ticked
             except Exception as ex:
-                remember_problem("Ajo and Money", ex)
+                remember_problem("Groups and Money", ex)
                 return []
 
         def ticked_words(ticked):
             """'Ese paid ₦50,000 into the Ajo “Ovie”.'"""
-            words = [f"{d['member']} paid {naira(d['amount'])} into the Ajo “{d['group']}”.".replace("\u2009", "") for d in ticked[:3]]
+            words = [f"{d['member']} paid {naira(d['amount'])} into the {countries.circle()} “{d['group']}”.".replace("\u2009", "") for d in ticked[:3]]
             return " ".join(words) + (f" And {len(ticked) - 3} more." if len(ticked) > 3 else "")
 
         async def say_ticked(ticked):
@@ -10243,7 +10242,7 @@ async def build_ui(page: ft.Page):
                 await say_paid(paid)
             if ticked:
                 words = ticked_words(ticked)
-                native_notify("Ajo payment ✓", words, notif_id=zlib.crc32(("ajopaid" + words).encode("utf-8")))
+                native_notify(f"{countries.circle()} payment ✓", words, notif_id=zlib.crc32(("ajopaid" + words).encode("utf-8")))
             await refresh_if_open("Debts", "Home", "Tools", *(["Ajo Groups"] if any(d["id"] == ajo_now["id"] for d in ticked) else []))
             if ticked:
                 await say_ticked(ticked)
@@ -10582,7 +10581,7 @@ async def build_ui(page: ft.Page):
             if r["biggest"]:
                 out.append((ft.Icons.SHOPPING_BAG_ROUNDED, "Biggest expense", r["biggest"]["note"][:22] + (f", {naira(r['biggest']['amount'])}" if amounts else "")))
             if rounds:
-                out.append((ft.Icons.GROUPS_ROUNDED, "Ajo rounds done", str(rounds)))
+                out.append((ft.Icons.GROUPS_ROUNDED, f"{countries.circle()} rounds done", str(rounds)))
             if goals:
                 out.append((ft.Icons.FLAG_ROUNDED, "Savings goals reached", str(goals)))
             out.append((ft.Icons.EDIT_NOTE_ROUNDED, "Entries recorded", f"{r['count']:,}"))
@@ -10783,7 +10782,7 @@ async def build_ui(page: ft.Page):
                 await prefs.set("hide_amounts", "1" if on else "0")
 
             async def share_app(e):
-                await send_text(f"I use {APP_NAME} to track my money, my Ajo and my salary. It's free: " + PLAY_PAGE)
+                await send_text(f"I use {APP_NAME} to track my money, my {countries.circle()} and my {'salary' if countries.at_home() else 'savings'}. It's free: " + PLAY_PAGE)
 
             async def rate_app(e):
                 await open_play_page()
@@ -11658,7 +11657,7 @@ async def build_ui(page: ft.Page):
         PAGES = {  # name: (title, what is on the page, how it is brought up to date)
             "Home": ("Home", home_body, refresh_home_ui),
             "Money Tracker": ("Money", money_tab_content, refresh_money_ui),
-            "Ajo Groups": ("Ajo", ajo_tab_content, refresh_ajo_ui),
+            "Ajo Groups": (countries.circle(), ajo_tab_content, refresh_ajo_ui),
             "Tools": ("Tools", tools_body, refresh_tools_ui),
             "Salary": ("Salary and PAYE", salary_tab_content, refresh_calculators),
             "Housing": ("Housing upfront", housing_tab_content, refresh_calculators),
@@ -11741,7 +11740,7 @@ async def build_ui(page: ft.Page):
             return go
 
         nav_items = [nav_item("Home", ft.Icons.HOME_ROUNDED, "Home"), nav_item("Money Tracker", ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED, "Money"),
-                     nav_item("Ajo Groups", ft.Icons.GROUPS_ROUNDED, "Ajo"), nav_item("Tools", ft.Icons.GRID_VIEW_ROUNDED, "Tools")]
+                     nav_item("Ajo Groups", ft.Icons.GROUPS_ROUNDED, countries.circle()), nav_item("Tools", ft.Icons.GRID_VIEW_ROUNDED, "Tools")]
         add_button = ft.Container(ft.Icon(ft.Icons.ADD_ROUNDED, color=INK, size=32), width=54, height=54, border_radius=27, bgcolor=GOLD,
                                   alignment=ft.Alignment(0, 0), on_click=open_add_sheet, ink=True, tooltip="Add income or expense")
         nav_bar = ft.Container(
