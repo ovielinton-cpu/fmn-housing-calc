@@ -8,22 +8,32 @@ Only the admin's phone has the pen, a second secret, and without it nothing in t
 
   a/<place>          the newest state of the group, locked: {v: number of the change, t: when, d: the group}
   p/<place>          the pen (nobody can read it): {k: the pen, n: number of the last change}
-  m/<place>/<phone>  what one member's phone says: who it belongs to, and "I have paid", locked as well"""
+  m/<place>/<phone>  what one member's phone says: who it belongs to, and "I have paid", locked as well
+  r/<place>/<phone>  a member's receipt, a small picture. Only the admin can open it, not the other members; when the
+                     payment is confirmed it is deleted
+
+(The rules of the place itself are in build_tools/live/rules.json; the page for phones without the app reads the same.)"""
 import base64
 import datetime
 import hashlib
 import hmac
+import io
 import json
 import os
 import re
+import secrets
 import time
 import zlib
 
+PLACE = os.getenv("NFH_LIVE_PLACE") or ""   # the address of the place
 LINK = "https://ovielinton-cpu.github.io/ajo/#"
 SCHEME = "lintonhub://ajo/"
-KEY = re.compile(r"[A-Za-z0-9_-]{22}")
-MOST = 60_000                   # letters that fit in one state (see build_tools/live/rules.json)
+SIGNS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+KEY = re.compile(r"[A-Za-z0-9]{22}")
+MOST = 60_000                   # letters that fit in one state
+RECEIPT = 105_000               # the largest receipt, in bytes (as letters it is a third longer)
 SAYS_KEEP = 3                   # rounds a member's phone remembers "I have paid" for
+BEGAN = 1_767_225_600           # 1 January 2026: the changes are numbered by the seconds since then
 
 
 # ---------------------------------------------------------------------------
@@ -37,18 +47,17 @@ def _long(text):
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
-def new_key():
-    """22 letters and digits that nobody can guess (128 bits of chance)."""
-    return _short(os.urandom(16))
+def new_key(length=22):
+    """22 letters and digits that nobody can guess (131 bits of chance)."""
+    return "".join(secrets.choice(SIGNS) for _ in range(length))
 
 
-def phone_name():
-    """What this phone is called in one group: 12 letters by chance, nothing about the phone or its owner."""
-    return _short(os.urandom(9))
+def _mac(key, data):
+    return hmac.digest(key, data, "sha256")
 
 
 def _part(key, what):
-    return hmac.new(_long(key), b"linton live ajo: " + what, hashlib.sha256).digest()
+    return _mac(key.encode("ascii"), b"linton live ajo: " + what)
 
 
 def place(key):
@@ -56,35 +65,135 @@ def place(key):
     return _short(_part(key, b"place")[:16])
 
 
-def _stream(key, nonce, length):
-    out = bytearray()
-    for n in range(0, (length + 31) // 32):
-        out += hmac.new(key, nonce + n.to_bytes(4, "big"), hashlib.sha256).digest()
-    return bytes(out[:length])
+def _mixed(key, nonce, data):
+    """The data with a stream of chance over it that only the key can make again: HMAC-SHA256 of 0, 1, 2 ..."""
+    stream = b"".join(_mac(key, nonce + n.to_bytes(4, "big")) for n in range((len(data) + 31) // 32))[:len(data)]
+    return (int.from_bytes(data, "little") ^ int.from_bytes(stream, "little")).to_bytes(len(data), "little")
+
+
+def _close(lock_key, seal_key, kind, data):
+    """Mixed, and then sealed with a second key: whoever changes one letter of it breaks the seal."""
+    nonce = os.urandom(12)
+    body = _mixed(lock_key, nonce, data)
+    return nonce + body + _mac(seal_key, kind + b"|" + nonce + body)[:16]
+
+
+def _open(lock_key, seal_key, kind, raw):
+    nonce, body, seal = raw[:12], raw[12:-16], raw[-16:]
+    if len(raw) < 29 or not hmac.compare_digest(seal, _mac(seal_key, kind + b"|" + nonce + body)[:16]):
+        raise ValueError("the seal is broken")
+    return _mixed(lock_key, nonce, body)
 
 
 def lock(key, kind, value):
-    """Anything that JSON can hold, locked. kind: what it is for, so that nothing can be put in another's place.
-    (A stream from HMAC-SHA256 in counter mode, sealed with a second HMAC: both are in every Python and in every browser.)"""
+    """Anything that JSON can hold, locked. kind: what it is for, so that nothing can be put in another's place."""
     data = zlib.compress(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 9)
-    nonce = os.urandom(12)
-    body = bytes(a ^ b for a, b in zip(data, _stream(_part(key, b"lock"), nonce, len(data))))
-    seal = hmac.new(_part(key, b"seal"), kind.encode("ascii") + b"|" + nonce + body, hashlib.sha256).digest()[:16]
-    return _short(b"\x01" + nonce + body + seal)
+    return _short(b"\x01" + _close(_part(key, b"lock"), _part(key, b"seal"), kind.encode("ascii"), data))
 
 
 def unlock(key, kind, text, most=2_000_000):
     """What was locked, or None when the key doesn't fit or something was changed on the way."""
     try:
         raw = _long(str(text))
-        nonce, body, seal = raw[1:13], raw[13:-16], raw[-16:]
-        if raw[:1] != b"\x01" or len(raw) < 30:
-            return None
-        if not hmac.compare_digest(seal, hmac.new(_part(key, b"seal"), kind.encode("ascii") + b"|" + nonce + body, hashlib.sha256).digest()[:16]):
+        if raw[:1] != b"\x01":
             return None
         opener = zlib.decompressobj()
-        out = opener.decompress(bytes(a ^ b for a, b in zip(body, _stream(_part(key, b"lock"), nonce, len(body)))), most)
+        out = opener.decompress(_open(_part(key, b"lock"), _part(key, b"seal"), kind.encode("ascii"), raw[1:]), most)
         return None if opener.unconsumed_tail else json.loads(out.decode("utf-8"))
+    except Exception:
+        return None
+
+
+# ---------------------------------------------------------------------------
+# RECEIPTS: ALL MEMBERS HAVE THE KEY OF THE GROUP, SO THESE NEED A LOCK OF THEIR OWN
+# ---------------------------------------------------------------------------
+# The admin's phone keeps a secret number and tells the group what comes out of it (its "door"). Whoever knows the door
+# can lock something that only the secret opens again. This is X25519, exactly as in RFC 7748.
+_P, _NINE = 2 ** 255 - 19, b"\x09" + bytes(31)
+
+
+def _x25519(secret, point):
+    k = bytearray(secret)
+    k[0] &= 248
+    k[31] = k[31] & 127 | 64
+    k, x1 = int.from_bytes(k, "little"), int.from_bytes(point, "little") & (1 << 255) - 1
+    x2, z2, x3, z3, swap = 1, 0, x1, 1, 0
+    for t in range(254, -1, -1):
+        bit = k >> t & 1
+        if swap != bit:
+            x2, x3, z2, z3 = x3, x2, z3, z2
+        swap = bit
+        a, b, c, d = x2 + z2, x2 - z2, x3 + z3, x3 - z3
+        aa, bb, da, cb = a * a % _P, b * b % _P, d * a % _P, c * b % _P
+        e = aa - bb
+        x3, z3 = (da + cb) ** 2 % _P, x1 * (da - cb) ** 2 % _P
+        x2, z2 = aa * bb % _P, e * (aa + 121665 * e) % _P
+    if swap:
+        x2, z2 = x3, z3
+    return (x2 * pow(z2, _P - 2, _P) % _P).to_bytes(32, "little")
+
+
+def new_door():
+    """(the secret, the door)"""
+    secret = os.urandom(32)
+    return _short(secret), _short(_x25519(secret, _NINE))
+
+
+def _both(shared, mine, door):
+    key = _mac(shared, b"linton live ajo: receipt" + mine + door)
+    return _mac(key, b"lock"), _mac(key, b"seal")
+
+
+def lock_receipt(door, picture):
+    """A receipt, locked for the admin alone."""
+    once, door = os.urandom(32), _long(door)
+    mine = _x25519(once, _NINE)
+    return _short(b"\x02" + mine + _close(*_both(_x25519(once, door), mine, door), b"r", picture))
+
+
+def open_receipt(secret, text):
+    """The picture, or None."""
+    try:
+        raw, secret = _long(str(text)), _long(secret)
+        if raw[:1] != b"\x02" or len(raw) > 2 * RECEIPT:
+            return None
+        return _open(*_both(_x25519(secret, raw[1:33]), raw[1:33], _x25519(secret, _NINE)), b"r", raw[33:])
+    except Exception:
+        return None
+
+
+def small_picture(data):
+    """A photo or a screenshot of a receipt, as a small JPEG that can still be read. Raises ValueError when it is none."""
+    from PIL import Image, ImageOps
+    try:
+        im = Image.open(io.BytesIO(data))
+        if im.size[0] * im.size[1] > 120_000_000:
+            raise ValueError("too large")
+        im.draft("RGB", (1700, 1700))
+        im = ImageOps.exif_transpose(im)
+        if im.mode != "RGB":  # what is see-through becomes white paper
+            im = im.convert("RGBA")
+            paper = Image.new("RGB", im.size, "white")
+            paper.paste(im, mask=im.getchannel("A"))
+            im = paper
+    except Exception as ex:
+        raise ValueError(str(ex)) from None
+    for longest, quality in ((1600, 62), (1600, 46), (1400, 40), (1200, 36), (1000, 32), (800, 28)):
+        small = im.copy()
+        small.thumbnail((longest * 0.75, longest))
+        out = io.BytesIO()
+        small.save(out, "JPEG", quality=quality, optimize=True)
+        if out.tell() <= RECEIPT:
+            return out.getvalue()
+    raise ValueError("too large")
+
+
+def safe_picture(data):
+    """(width, height) of a receipt that came from somebody else's phone, or None: a strange file is never shown."""
+    from PIL import Image
+    try:
+        im = Image.open(io.BytesIO(data))
+        return im.size if im.format == "JPEG" and 0 < im.size[0] <= 3000 and 0 < im.size[1] <= 6000 else None
     except Exception:
         return None
 
@@ -101,96 +210,155 @@ def key_in(text):
     """The key in a link (or in a message with the link in it), or None."""
     text = str(text or "")
     for start in (r"ovielinton-cpu\.github\.io/ajo/?(?:index\.html)?#", r"lintonhub://ajo/", r"^\s*"):
-        found = re.search(start + r"([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])", text)
+        found = re.search(start + r"([A-Za-z0-9]{22})(?![A-Za-z0-9])", text)
         if found:
             return found.group(1)
     return None
 
 
 # ---------------------------------------------------------------------------
-# WHAT IS LAID DOWN
+# WHAT THIS PHONE KNOWS ABOUT ITS LIVE GROUPS: {id of the group: {...}}
 # ---------------------------------------------------------------------------
-LEFT_OUT = ("last_shared_at", "last_sent_on", "by_money", "round_since", "live")  # only the admin's own phone needs these
+def new_place():
+    """A group of yours goes live. (Again: a new place, and who should not see it any more stays behind.)"""
+    secret, door = new_door()
+    return {"key": new_key(), "pen": new_key(), "secret": secret, "door": door, "v": 0, "sent": "", "since": datetime.date.today().isoformat()}
 
 
-def state(group, number, code, draw=None):
-    """What the members' phones get: the group itself, and a draw that is planned or was held."""
-    copy = {k: v for k, v in group.items() if k not in LEFT_OUT}
-    copy["is_admin"] = False
-    copy["currency"] = group.get("currency") or code
-    out = {"v": number, "group": copy}
-    if draw:
-        out["draw"] = draw
+def new_member(key):
+    """This phone follows a group. dev: what the phone is called there, by chance: nothing about it or its owner."""
+    return {"key": key, "dev": new_key(12), "me": None, "v": 0, "paid": {}, "slip": {}, "told": ""}
+
+
+def sound(saved):
+    """What was kept, without anything that isn't in order."""
+    try:
+        book = json.loads(saved) if isinstance(saved, str) else saved or {}
+    except ValueError:
+        return {}
+    out = {}
+    for gid, e in book.items() if isinstance(book, dict) else ():
+        if not isinstance(e, dict) or not KEY.fullmatch(str(e.get("key") or "")):
+            continue
+        e["v"] = e["v"] if isinstance(e.get("v"), int) else 0
+        if "pen" in e:
+            if not KEY.fullmatch(str(e["pen"])):
+                continue
+            if not e.get("secret"):
+                e["secret"], e["door"] = new_door()
+        else:
+            e["dev"] = e["dev"] if re.fullmatch(r"[A-Za-z0-9]{12}", str(e.get("dev") or "")) else new_key(12)
+            e["paid"], e["slip"] = (e[k] if isinstance(e.get(k), dict) else {} for k in ("paid", "slip"))
+        out[str(gid)] = e
     return out
 
 
-def print_of(group):
-    """Tells one state of the group from another."""
-    copy = {k: v for k, v in group.items() if k not in LEFT_OUT and k != "updated_at"}
-    draw = (group.get("live") or {}).get("draw")
-    return hashlib.sha256(json.dumps([copy, draw], sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:20]
+# ---------------------------------------------------------------------------
+# WHAT IS LAID DOWN
+# ---------------------------------------------------------------------------
+LEFT_OUT = ("last_shared_at", "last_sent_on", "by_money", "round_since", "is_admin")  # only the admin's own phone needs these
 
 
-def is_live(group):
-    live = group.get("live") if isinstance(group, dict) else None
-    return isinstance(live, dict) and bool(KEY.fullmatch(str(live.get("key") or ""))) and not live.get("over")
+def before_the_draw(group):
+    """The group as the members may see it while a draw is still running: the order is not told yet."""
+    return {**group, "order": [], "current_round": 1, "payments": {}, "history": [], "paid_ahead": {}}
 
 
-def is_mine(group):
-    """Does this phone have the pen?"""
-    return is_live(group) and bool(group.get("is_admin", True)) and bool(KEY.fullmatch(str(group["live"].get("pen") or "")))
+def state(group, number, code, draw=None, door="", must=False, front="", circle=""):
+    """What the members' phones get: the group itself, a draw that is planned or was held, and how to lock a receipt.
+    must: nobody can say "I have paid" without a receipt. front, circle: "₦" and "Ajo", for the page in the browser."""
+    out = {"v": number, "group": {**{k: v for k, v in group.items() if k not in LEFT_OUT}, "currency": group.get("currency") or code}}
+    return {**out, **{k: v for k, v in (("draw", draw), ("door", door), ("must", must), ("front", front), ("circle", circle)) if v}}
 
 
-def go_live(group):
-    """A group gets its place. (Again: a new place, and who should not see it any more stays behind.)"""
-    group["live"] = {"key": new_key(), "pen": new_key(), "v": 0, "sent": "", "since": datetime.date.today().isoformat(), "says": {}}
-    return group["live"]
+def print_of(group, *more):
+    """Tells one state of a group from another."""
+    copy = {k: v for k, v in group.items() if k not in LEFT_OUT and k not in ("updated_at", "planets")}
+    return hashlib.sha256(json.dumps([copy, *more], sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:20]
+
+
+def next_number(last, now_ms):
+    """Later changes have larger numbers, whichever phone they come from (the pen can be on two phones after a restore)."""
+    return max(int(last) + 1, int(now_ms / 1000) - BEGAN)
 
 
 # ---------------------------------------------------------------------------
 # WHAT A MEMBER'S PHONE SAYS
 # ---------------------------------------------------------------------------
-def says(me, paid=None, app=""):
-    """paid: {"4": "2026-12-30T10:12"}, the rounds this member says to have paid for."""
-    paid = {k: v for k, v in (paid or {}).items() if re.fullmatch(r"\d{1,3}", str(k)) and isinstance(v, str)}
-    return {"me": str(me or "")[:60], "paid": dict(sorted(paid.items(), key=lambda x: int(x[0]))[-SAYS_KEEP:]), "app": app}
+def _rounds(raw):
+    """{"4": "2026-12-30T10:12"}, and nothing else."""
+    return {str(k): str(v)[:19] for k, v in list(raw.items())[-9:] if re.fullmatch(r"\d{1,3}", str(k))} if isinstance(raw, dict) else {}
+
+
+def says(entry, app=""):
+    """paid: the rounds this member says to have paid for, and when. slip: the same for those with a receipt."""
+    last = lambda what: dict(sorted(_rounds(entry.get(what)).items(), key=lambda x: int(x[0]))[-SAYS_KEEP:])
+    out = {"me": str(entry.get("me") or "")[:60], "paid": last("paid"), "app": app}
+    return {**out, "slip": last("slip")} if entry.get("slip") else out
 
 
 def heard(key, answers):
     """{phone: what it says} from what lies in m/<place>. What can't be read is left out: anybody can write there who
     knows the place, but not in our words."""
     out = {}
-    for phone, note in (answers or {}).items() if isinstance(answers, dict) else ():
-        said = unlock(key, "m", note.get("d"), 20_000) if isinstance(note, dict) and isinstance(phone, str) else None
+    for phone, note in list(answers.items())[:400] if isinstance(answers, dict) else ():
+        said = unlock(key, "m", note.get("d"), 20_000) if isinstance(note, dict) else None
         if isinstance(said, dict):
-            paid = said.get("paid") if isinstance(said.get("paid"), dict) else {}
-            out[phone] = {"me": " ".join(str(said.get("me") or "").split())[:60], "at": int(note.get("t") or 0),
-                          "paid": {str(k): str(v)[:16] for k, v in list(paid.items())[:9] if re.fullmatch(r"\d{1,3}", str(k))}}
+            out[str(phone)] = {"me": " ".join(str(said.get("me") or "").split())[:60], "at": int(note["t"]) if isinstance(note.get("t"), (int, float)) else 0,
+                               "paid": _rounds(said.get("paid")), "slip": _rounds(said.get("slip"))}
     return out
+
+
+def members_of(group):
+    return list(group.get("order") or group.get("members") or [])
 
 
 def who_is_in(group, said):
     """(members whose phone follows the group, how many phones only look on)."""
-    names = set(group.get("order") or group.get("members") or [])
-    there = {s["me"] for s in said.values() if s["me"] in names}
-    return [m for m in (group.get("order") or group.get("members") or []) if m in there], sum(1 for s in said.values() if s["me"] not in names)
+    names = members_of(group)
+    there = {s["me"] for s in (said or {}).values()}
+    return [m for m in names if m in there], sum(1 for s in (said or {}).values() if s["me"] not in names)
 
 
 def claims(group, said, dismissed=()):
     """{member: when}: who says to have paid for this round, and is not ticked yet."""
     round_now = str(group.get("current_round", 1))
-    ticks = (group.get("payments") or {}).get(round_now) or {}
+    ticks, order = (group.get("payments") or {}).get(round_now) or {}, group.get("order") or []
+    collector = order[int(round_now) - 1] if 0 < int(round_now) <= len(order) else None
     out = {}
-    for s in said.values():
-        when = s["paid"].get(round_now)
-        if when and s["me"] in ticks and not ticks[s["me"]] and f"{round_now}|{s['me']}|{when}" not in dismissed:
+    for s in (said or {}).values():
+        when = (s.get("paid") or {}).get(round_now)
+        if when and s["me"] in order and s["me"] != collector and not ticks.get(s["me"]) and claim_name(round_now, s["me"], when) not in (dismissed or ()):
             out[s["me"]] = max(when, out.get(s["me"], ""))
     return out
 
 
+def slip_of(group, said, member):
+    """The phone that has laid down this member's receipt for the running round, or None."""
+    number = str(group.get("current_round", 1))
+    there = [(s["slip"][number], phone) for phone, s in (said or {}).items() if s["me"] == member and s.get("slip", {}).get(number)]
+    return max(there)[1] if there else None
+
+
+def claim_name(number, member, when):
+    return f"{number}|{member}|{when}"
+
+
 # ---------------------------------------------------------------------------
-# WHAT IS NEW, IN WORDS
+# WHO AM I, AND WHAT IS NEW, IN WORDS
 # ---------------------------------------------------------------------------
+def still_me(old, new, me):
+    """The member's name in the new state. The admin can write a name differently: then it stands in the same place."""
+    before, after = members_of(old or {}), members_of(new)
+    if not me or me in after:
+        return me
+    if me in before and len(before) == len(after):
+        k = before.index(me)
+        if [n for i, n in enumerate(before) if i != k] == [n for i, n in enumerate(after) if i != k]:
+            return after[k]
+    return None  # ask again
+
+
 def names_in_words(names, most=3):
     if len(names) > most:
         return f"{', '.join(names[:most - 1])} and {len(names) - most + 1} more"
@@ -201,64 +369,74 @@ def what_changed(old, new, me=""):
     """One sentence about the difference between two states of a group, for the members. "" when there is nothing to say."""
     if not old:
         return ""
-    if (old.get("order") or []) != (new.get("order") or []) and new.get("order") and not old.get("order"):
-        order = new["order"]
-        return f"The order is set. You collect in round {order.index(me) + 1}." if me in order else f"The order is set. {order[0]} collects first."
+    before, order = old.get("order") or [], new.get("order") or []
     was, now = int(old.get("current_round") or 1), int(new.get("current_round") or 1)
-    order = new.get("order") or []
+    if order and (not before or len(new.get("past_cycles") or []) > len(old.get("past_cycles") or [])):
+        return f"The order is set. You collect in round {order.index(me) + 1} of {len(order)}." if me in order else f"The order is set. {order[0]} collects first."
+    if before and not order:
+        return "A new cycle is being prepared."
     if now > was and order:
         if now > len(order):
             return "All rounds are over."
-        return f"Round {now}: it is your turn to collect!" if order[now - 1] == me else f"Round {now} begins. {order[now - 1]} collects."
-    if now == was:
-        before, after = (old.get("payments") or {}).get(str(now)) or {}, (new.get("payments") or {}).get(str(now)) or {}
-        fresh = [m for m, paid in after.items() if paid and not before.get(m)]
+        return f"Round {now} begins: it is your turn to collect!" if order[now - 1] == me else f"Round {now} begins. {order[now - 1]} collects."
+    if now == was and order:
+        ticks, after = (old.get("payments") or {}).get(str(now)) or {}, (new.get("payments") or {}).get(str(now)) or {}
+        fresh = [m for m in order if after.get(m) and not ticks.get(m)]
         if me and me in fresh:
             return "Your payment is confirmed." + (f" {len(fresh) - 1} more paid too." if len(fresh) > 1 else "")
         if fresh:
             return f"{names_in_words(fresh)} {'has' if len(fresh) == 1 else 'have'} paid."
-    if sorted(old.get("members") or []) != sorted(new.get("members") or []):
-        joined = [m for m in new.get("members") or [] if m not in (old.get("members") or [])]
-        if joined:
-            return f"{names_in_words(joined)} {'is' if len(joined) == 1 else 'are'} in the group now."
-    if order != (old.get("order") or []):
+        back = [m for m in order if ticks.get(m) and not after.get(m)]
+        if back:
+            return f"{names_in_words(back)} {'has' if len(back) == 1 else 'have'} not paid yet: the admin took the tick{'' if len(back) == 1 else 's'} back."
+    a, b = old.get("members") or [], new.get("members") or []
+    came = [m for m in b if m not in a]
+    if came and len(b) > len(a):
+        return f"{names_in_words(came)} {'is' if len(came) == 1 else 'are'} in the group now."
+    if order != before:
         return "The order was changed."
+    if (old.get("rules") or "") != (new.get("rules") or ""):
+        return "The rules were changed."
     return ""
 
 
 # ---------------------------------------------------------------------------
 # A DRAW FOR EVERYBODY AT THE SAME TIME
 # ---------------------------------------------------------------------------
-def plan_draw(names, at_ms, plan, shown):
-    """The order is drawn when the draw is planned, by the admin's phone and its own source of chance, and nobody gets to
-    see it before the time comes. plan: the dates of the rounds; shown: what the show needs (see draw_show.live)."""
-    import random
-    given = list(range(len(names)))
-    random.SystemRandom().shuffle(given)
-    return {"id": _short(os.urandom(6)), "at": int(at_ms), "names": list(names), "given": given, "plan": plan, "shown": shown}
+def planned_draw(names, at_ms):
+    """A draw at a time that everybody knows. Who collects when is drawn only then, so nobody can know it before."""
+    return {"id": new_key(8), "at": int(at_ms), "names": list(names)}
+
+
+def held_draw(before, names, given, at_ms, labels, shorts, kinds, amount, when, times):
+    """The draw itself, for all the phones: given is the order (numbers in names), at the moment when the show begins,
+    times: when each place begins and when its name is there, in seconds (for the page in the browser)."""
+    return {"id": (before or {}).get("id") or new_key(8), "at": int(at_ms), "names": list(names), "given": list(given),
+            "labels": list(labels), "shorts": list(shorts), "kinds": list(kinds), "amount": amount, "when": when,
+            "times": [[round(a, 2), round(b, 2)] for a, b in times]}
 
 
 def draw_of(raw):
-    """A planned draw from the group's place, checked. None when there is none."""
+    """A draw from the group's place, checked: planned (without "given") or held. None when there is none."""
     try:
-        names, given = [str(n)[:60] for n in raw["names"]], [int(k) for k in raw["given"]]
-        shown = raw["shown"]
-        if sorted(given) != list(range(len(names))) or not 2 <= len(names) <= 200:
+        names = [" ".join(str(n).split())[:60] for n in raw["names"]][:200]
+        out = {"id": str(raw["id"])[:12], "at": int(raw["at"]), "names": names}
+        if len(names) < 2 or not 0 <= out["at"] < 4e12:
             return None
-        labels, shorts, kinds = ([str(x)[:40] for x in shown[k]] for k in ("labels", "shorts", "kinds"))
-        kinds = [max(0, min(11, int(k))) for k in kinds]
-        if not len(labels) == len(shorts) == len(kinds) == len(names):
+        if "given" not in raw:
+            return out
+        given = [int(k) for k in raw["given"]]
+        labels, shorts, kinds = [str(x)[:40] for x in raw["labels"]], [str(x)[:40] for x in raw["shorts"]], [max(0, min(11, int(k))) for k in raw["kinds"]]
+        if sorted(given) != list(range(len(names))) or not len(labels) == len(shorts) == len(kinds) == len(names):
             return None
-        plan = raw.get("plan") if isinstance(raw.get("plan"), dict) else {}
-        return {"id": str(raw["id"])[:20], "at": int(raw["at"]), "names": names, "given": given, "plan": plan,
-                "shown": {"labels": labels, "shorts": shorts, "kinds": kinds, "amount": str(shown.get("amount") or "")[:40]}}
+        return {**out, "given": given, "labels": labels, "shorts": shorts, "kinds": kinds, "amount": str(raw.get("amount") or "")[:40], "when": str(raw.get("when") or "")[:40]}
     except (KeyError, TypeError, ValueError):
         return None
 
 
-def draw_seconds(count):
-    """About how long the show takes: the ring turns once for every member but the last."""
-    return 4.5 + sum(7.2 if k == 0 else 5.6 if k <= (5 if count <= 7 else 3 if count <= 12 else 1) else 4.0 for k in range(count))
+def pace_of(place, count):
+    """The first ones are drawn slowly, the later ones faster (as in draw_show.py)."""
+    return "a" if place == 0 else "b" if place <= (5 if count <= 7 else 3 if count <= 12 else 1) else "c"
 
 
 # ---------------------------------------------------------------------------
@@ -275,12 +453,11 @@ class No(Exception):
 class Post:
     """Lays down and fetches. Every call runs in a thread beside the app; the line stays open for the next one."""
 
-    def __init__(self, base, seconds=12):
+    def __init__(self, base=None, seconds=12):
         from urllib.parse import urlsplit
-        cut = urlsplit(base)
+        cut = urlsplit(base or PLACE)
         self.safe, self.host, self.port, self.query = cut.scheme == "https", cut.hostname, cut.port, cut.query
-        self.seconds, self.lines, self.ahead = seconds, [], 0.0   # ahead: how far the place's clock is before ours, in seconds
-        self.seen_clock = False
+        self.seconds, self.lines, self.early, self.late = seconds, [], None, None
 
     def _new_line(self):
         import http.client
@@ -296,9 +473,11 @@ class Post:
 
     def ask(self, method, path, value=None, more=""):
         """One question. Returns what JSON says. Raises Away or No."""
+        if not self.host:
+            raise Away("no place yet")
         body = None if value is None else json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         asked = "&".join(x for x in (self.query, more) if x)
-        for again in (True, False):
+        while True:
             old = bool(self.lines)
             line = self.lines.pop() if old else self._new_line()
             began = time.time()
@@ -308,10 +487,10 @@ class Post:
                 data = answer.read(3_000_000)
             except Exception as ex:
                 line.close()
-                if old and again:
+                if old:
                     continue  # a line that was open for a while is often dead: a new one
                 raise Away(str(ex)[:120]) from None
-            self._clock(answer.getheader("Date"), began)
+            self._clock(answer.getheader("Date"), began, time.time())
             if answer.status in (200, 204):
                 self.lines.append(line)
                 if not data:
@@ -321,25 +500,26 @@ class Post:
                 except ValueError:
                     raise Away("not JSON") from None
             line.close()
-            if answer.status in (400, 401, 403, 412):
-                raise No(f"{answer.status} {data[:120].decode('utf-8', 'replace')}")
-            raise Away(f"{answer.status} {data[:120].decode('utf-8', 'replace')}")
-        raise Away("no line")
+            what = f"{answer.status} {data[:120].decode('utf-8', 'replace')}"
+            raise No(what) if answer.status in (400, 401, 403, 412) else Away(what)
 
-    def _clock(self, words, began):
-        """Phones are often a minute off. A draw has to begin at the same moment everywhere."""
+    def _clock(self, words, began, ended):
+        """Phones are often a minute off, and a draw has to begin at the same moment everywhere. Every answer says the
+        second it was given in: a few of them together tell the time of the place to a part of a second."""
         from email.utils import parsedate_to_datetime
         try:
-            theirs = parsedate_to_datetime(words).timestamp() + 0.5
+            second = parsedate_to_datetime(words).timestamp()
         except (TypeError, ValueError):
             return
-        off = theirs - (began + time.time()) / 2
-        self.ahead = off if not self.seen_clock or abs(off - self.ahead) > 3 else self.ahead * 0.7 + off * 0.3
-        self.seen_clock = True
+        early, late = second - ended, second + 1 - began
+        if self.early is None or early > self.late or late < self.early:  # the first one, or the phone's clock was changed
+            self.early, self.late = early, late
+        else:
+            self.early, self.late = max(early, self.early), min(late, self.late)
 
     def now(self):
         """The time at the place, in milliseconds."""
-        return int((time.time() + self.ahead) * 1000)
+        return int((time.time() + ((self.early + self.late) / 2 if self.early is not None else 0)) * 1000)
 
     # ---- the admin
     def lay_down(self, key, pen, number, value):
@@ -352,7 +532,7 @@ class Post:
     def take_away(self, key, pen, number):
         """Not live any more: nothing stays there."""
         at = place(key)
-        self.ask("PATCH", "", {f"a/{at}": None, f"m/{at}": None, f"p/{at}": {"k": pen, "n": number}}, "print=silent")
+        self.ask("PATCH", "", {f"a/{at}": None, f"m/{at}": None, f"r/{at}": None, f"p/{at}": {"k": pen, "n": number}}, "print=silent")
 
     def listen(self, key):
         """What the members' phones say."""
@@ -380,6 +560,19 @@ class Post:
 
     def say_goodbye(self, key, phone):
         self.ask("DELETE", f"m/{place(key)}/{phone}", None, "print=silent")
+        self.drop(key, phone)
+
+    # ---- receipts
+    def give(self, key, phone, locked):
+        self.ask("PUT", f"r/{place(key)}/{phone}", {"t": {".sv": "timestamp"}, "d": locked}, "print=silent")
+
+    def receipt(self, key, phone):
+        """The locked receipt, or None when there is none."""
+        got = self.ask("GET", f"r/{place(key)}/{phone}")
+        return got.get("d") if isinstance(got, dict) else None
+
+    def drop(self, key, phone):
+        self.ask("DELETE", f"r/{place(key)}/{phone}", None, "print=silent")
 
     def close(self):
         while self.lines:

@@ -8,6 +8,7 @@ cd code || exit 1
 {
   date
   python "$ROOT/tests/phone_test/marks.py" main.py
+  [ -f live_ajo.py ] && sed -i 's#^PLACE = .*#PLACE = "http://10.0.2.2:8790/"  \# the stand-in on the test computer#' live_ajo.py && grep -n "^PLACE" live_ajo.py
   if [ $APP = fixedlist ]; then
     python - <<'L'
 s = open("main.py", encoding="utf-8").read()

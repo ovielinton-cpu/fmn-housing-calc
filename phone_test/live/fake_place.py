@@ -23,10 +23,10 @@ def allowed(changes):
             if v is None or set(v) != {"k", "n"} or not KEY.fullmatch(str(v["k"])) or not 1 <= v["n"] < 1e9 or o and (o["k"] != v["k"] or v["n"] <= o["n"]): return None
         elif p[0] == "a" and len(p) == 2:
             if not used or v is not None and (set(v) != {"v", "t", "d"} or v["v"] != n["n"] or v["t"] != {".sv": "timestamp"} or not words(v["d"], 60000)): return None
-        elif p[0] == "m" and len(p) == 2:
+        elif p[0] in "mr" and len(p) == 2:
             if v is not None or not used: return None
-        elif p[0] == "m" and len(p) == 3:
-            if not PHONE.fullmatch(p[2]) or v is not None and (not get(DB, ["a", g]) or set(v) != {"t", "d"} or v["t"] != {".sv": "timestamp"} or not words(v["d"], 1500)): return None
+        elif p[0] in "mr" and len(p) == 3:
+            if not PHONE.fullmatch(p[2]) or v is not None and (not get(DB, ["a", g]) or set(v) != {"t", "d"} or v["t"] != {".sv": "timestamp"} or not words(v["d"], 1500 if p[0] == "m" else 145000)): return None
         else: return None
     return new
 class H(http.server.BaseHTTPRequestHandler):
@@ -41,7 +41,7 @@ class H(http.server.BaseHTTPRequestHandler):
         path = [p for p in self.path.split("?")[0].removesuffix(".json").split("/") if p]; m = self.command
         with LOCK:
             if m == "GET":
-                ok = len(path) >= 2 and path[0] in "am" and KEY.fullmatch(path[1]); return self.reply(200, get(DB, path)) if ok else self.reply(401, {"error": "Permission denied"})
+                ok = len(path) >= 2 and path[0] in "amr" and KEY.fullmatch(path[1]); return self.reply(200, get(DB, path)) if ok else self.reply(401, {"error": "Permission denied"})
             value = json.loads(body) if body else None
             changes = [(path + [p for p in k.split("/") if p], v) for k, v in value.items()] if m == "PATCH" else [(path, None if m == "DELETE" else value)]
             try: new = allowed(changes)
@@ -50,5 +50,9 @@ class H(http.server.BaseHTTPRequestHandler):
             DB.clear(); DB.update(new)
             if FILE: json.dump(DB, open(FILE, "w"))
         self.reply(204) if "print=silent" in self.path else self.reply(200, value)
+    def do_OPTIONS(self):
+        self.send_response(200)
+        for k, v in (("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, PATCH"), ("Access-Control-Max-Age", "3600"), ("Content-Length", "0")): self.send_header(k, v)
+        self.end_headers()
     do_GET = do_PUT = do_PATCH = do_DELETE = do
 if __name__ == "__main__": http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()

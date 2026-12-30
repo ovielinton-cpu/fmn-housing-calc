@@ -9,3 +9,4 @@ echo "rules: $(curl -s -X PUT -H 'Authorization: Bearer owner' --data-binary @ph
 CODE=phone_test/live python3 phone_test/live/test_place.py 'http://127.0.0.1:9000/?ns=demo-live'; echo "exit $?"
 curl -s -D - -o /dev/null 'http://127.0.0.1:9000/a/xxxxxxxxxxxxxxxxxxxxxx/v.json?ns=demo-live' | head -20
 tail -20 out/db.log | cut -c1-300; date
+echo "--- what a browser asks before it writes"; curl -s -D - -o /dev/null -X OPTIONS -H 'Origin: https://ovielinton-cpu.github.io' -H 'Access-Control-Request-Method: PUT' -H 'Access-Control-Request-Headers: content-type' 'http://127.0.0.1:9000/m/xxxxxxxxxxxxxxxxxxxxxx/yyyyyyyyyyyy.json?ns=demo-live&print=silent' | head -20
