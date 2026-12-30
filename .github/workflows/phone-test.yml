@@ -57,25 +57,24 @@ jobs:
   iphone:
     needs: [plan, site]
     if: always() && needs.plan.outputs.iphone != '[]'
-    runs-on: macos-15
+    runs-on: ${{ matrix.phone.on }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
-        what: ${{ fromJson(needs.plan.outputs.iphone) }}
+        phone: ${{ fromJson(needs.plan.outputs.iphone) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - uses: actions/download-artifact@v4
-        if: contains(matrix.what, 'hub')
+        if: contains(matrix.phone.what, 'hub')
         with: { name: site, path: site }
-      - run: bash phone_test/iphone.sh ${{ matrix.what }}
+      - run: bash phone_test/iphone.sh ${{ matrix.phone.what }}
         continue-on-error: true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "out-iphone-${{ matrix.what }}", path: out }
+        with: { name: "out-iphone-${{ matrix.phone.what }}", path: out }
   zoom:
     needs: plan
     if: needs.plan.outputs.zoom != '[]'

@@ -1,1 +1,1 @@
-{"builds": [], "phones": [], "apk_run": "", "facts": "facts_hub.sh", "zoom": [], "iphone": ["hub_26", "page_26", "hub_18"]}
+{"builds": [], "phones": [], "apk_run": "", "facts": "facts_hubnet.sh", "zoom": [], "iphone": [{"what": "hub_26", "on": "macos-26"}, {"what": "page_26", "on": "macos-15"}, {"what": "hub_18", "on": "macos-latest"}]}
