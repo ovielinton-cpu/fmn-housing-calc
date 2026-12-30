@@ -6312,9 +6312,10 @@ async def build_ui(page: ft.Page):
                 return ft.Container(ft.Row([ft.Icon(ft.Icons.ACCOUNT_BALANCE_ROUNDED, color=GOLD, size=18), ft.Text(f"Write down {name}'s bank account", color=GOLD, size=13, weight=ft.FontWeight.BOLD, expand=True),
                                             ft.Icon(ft.Icons.CHEVRON_RIGHT_ROUNDED, color=GOLD, size=18)], spacing=8), on_click=write, ink=True, border_radius=12,
                                     padding=ft.Padding(left=12, right=8, top=9, bottom=9), border=ft.Border.all(1, ft.Colors.with_opacity(0.45, GOLD)))
+            room = (page.width or 400) - 2 * side_pad["v"] - 28 - 22 - 24 - 24 - 45 - 38 * draw_stage["letters"]  # the icon, the button and the air around them
             return ft.Container(
                 ft.Row([ft.Icon(ft.Icons.ACCOUNT_BALANCE_ROUNDED, color=GOLD, size=24),
-                        ft.Column([ft.Text(account["number"], color="white", size=20, weight=ft.FontWeight.W_800, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                        ft.Column([ft.Text(account["number"], color="white", size=fit_size(account["number"], room, 20, 10), weight=ft.FontWeight.W_800),  # (never cut: every digit counts)
                                    ft.Text(", ".join(x for x in (account["bank"], account["name"]) if x), color=SOFT_TEXT, size=13, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS)], spacing=0, tight=True, expand=True),
                         ft.Container(ft.Row([ft.Icon(ft.Icons.CONTENT_COPY_ROUNDED, color=INK, size=15), ft.Text("Copy", color=INK, size=13, weight=ft.FontWeight.BOLD)], spacing=5, tight=True),
                                      on_click=copy, ink=True, bgcolor=GOLD, border_radius=16, padding=ft.Padding(left=12, right=13, top=8, bottom=8))], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
