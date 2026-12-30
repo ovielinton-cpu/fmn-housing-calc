@@ -1194,7 +1194,21 @@ def widget_run():
         section("on a phone with large letters")
         sh("settings put system font_scale 1.5"); wait(6); there(); shot("w_large_letters"); words("large letters")
         sh(f"am broadcast -a nfh.NEW_DAY -n {pkg}/{pkg}.MoneyWidget"); wait(5); shot("w_large_painted"); words("large letters, painted again"); sh("settings put system font_scale 1.0"); wait(3)
-    for step in (pin, taps, changes, larger, moving):
+    def small():
+        """The widget in one row (as from an older version): the app says so, and offers the large one."""
+        import re as _re
+        section("the small size"); there(); at = find("Safe to spend"); w, h, k = p.size()
+        box = next((b for t, _c, b in p.nodes() if t == "Safe to spend"), None) or (at[2] if at else None); say("the widget stands at", box)
+        if not box:
+            return
+        x, y = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2; sh(f"input swipe {x} {y} {x} {y} 1100"); wait(1.5); shot("w_frame")
+        for hold in (box[3], box[3] - round(4 * k), box[3] + round(4 * k)):  # the round handle in the middle of the lower edge
+            sh(f"input swipe {x} {hold} {x} {box[1] + round(70 * k)} 900"); wait(1.2)
+        sh(f"input tap {w // 2} {round(h * .72)}"); wait(2); shot("w_small"); words("the small size"); say("sizes:", _re.findall(r"appWidgetMaxHeight=\d+", sh("dumpsys appwidget | grep -A12 MoneyWidget | grep -i options"))[:4])
+        sh(f"am force-stop {pkg}"); start(pkg, "w_told", (14,)); shot("w_told"); texts("the app says"); tap("Large one", after=4); shot("w_large_asked"); texts("the phone asks")
+        back(2); tap("Tools", exact=True, after=2); swipe_up(500); swipe_up(500); texts("tools"); shot("w_tools_small")
+
+    for step in (pin, taps, changes, larger, moving, small):
         guarded(step); logs(step.__name__)
 
 
