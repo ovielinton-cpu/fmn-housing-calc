@@ -8,6 +8,9 @@ main.py loads this only when a draw or a next round is near. The phone makes eve
 things go and how long it takes, so it stays smooth on small phones too. What was drawn is decided here, one
 member at a time and by the phone's own random source, before the ring starts to turn.
 
+When the group is live, everybody watches the same draw at the same moment, on all their phones: then the admin's phone
+has drawn the order right before it, and "clock" tells how long the show has been on (see live_ajo.py).
+
 On a phone whose animations are switched off every movement is one quick jump. There ("still") the ring goes from
 planet to planet, in time with the clicks, and nothing else moves.
 """
@@ -71,6 +74,29 @@ def spin_plan(n, steps_to_winner, pace):
     return passes, seconds * math.sqrt(passes / planned)
 
 
+def timetable(names, given):
+    """When each place is drawn, in seconds since the beginning, when everybody watches together. Every phone works out
+    the same: the ring stands the same everywhere. (With some air in it, for phones that are slow.) The last one: the end."""
+    ring, at, out = list(range(len(names))), OPENING, []
+    for place, who in enumerate(given):
+        out.append(at)
+        pace = pace_of(place, len(names))
+        if len(ring) > 1:
+            steps = ring.index(who)
+            at += spin_plan(len(ring), steps, pace)[1] + PACE[pace][2] + 1.45
+            ring = ring[steps + 1:] + ring[:steps]
+        else:
+            at += 1.5 + 1.35
+    return out + [at]
+
+
+def pace_of(place, count):
+    return "a" if place == 0 else "b" if place <= (5 if count <= 7 else 3 if count <= 12 else 1) else "c"
+
+
+OPENING = 4.4        # the planets come out, 3, 2, 1
+
+
 class DrawShow:
     def __init__(self, app, box):
         """app: the parts of main.py this needs; box: the layer over the whole screen where it happens."""
@@ -78,6 +104,7 @@ class DrawShow:
         self.alive = self.skip = self.fast = self.still = False
         self.over = False                        # the result is on the screen
         self.brief = False                       # a next round: nothing is lost when somebody is in a hurry
+        self.guest = False                       # somebody who looks on may leave at any time
         self.turn = self.strips = 0
         self.tasks = []
 
@@ -303,9 +330,9 @@ class DrawShow:
 
     # ---------------------------------------------------------------- it begins
     async def open(self, title, line, names, shorts, kinds, count):
-        """The planets come out of the galaxy, 3, 2, 1."""
+        """The planets come out of the galaxy, 3, 2, 1. count None: the planets only, and quickly."""
         self.close_quietly()
-        self.alive, self.skip, self.fast, self.over, self.brief, self.still = True, False, False, False, False, self.app.still()
+        self.alive, self.skip, self.fast, self.over, self.brief, self.guest, self.still = True, False, False, False, False, False, self.app.still()
         self.box.content = self.build(title, line, names, shorts, kinds)
         self.box.visible = True
         self.app.opened()
@@ -333,32 +360,49 @@ class DrawShow:
             self.count.animate_scale, self.count.scale = go(0.15), 0
         else:
             self.show()
-            await self.wait(1.3)
+            await self.wait(1.3 if count is not None else 0.9)
         self.show()
 
     # ---------------------------------------------------------------- the draw
-    async def live(self, title, line, names, labels, shorts, kinds, amount):
-        """Draws the order in front of everybody. Returns the names in their order, or None when it was closed."""
+    async def live(self, title, line, names, labels, shorts, kinds, amount, given=None, clock=None, guest=False):
+        """Draws the order in front of everybody. Returns the names in their order, or None when it was closed.
+        given: the order is drawn already (numbers in names). clock: seconds since the show began, the same on all phones.
+        guest: somebody who only looks on."""
         rng = random.SystemRandom()  # the phone's own source of chance: nobody can know or steer it
         n = len(names)
         pool = list(range(n))        # by number, because two members may have the same name
         order = []
-        await self.open(title, line, names, shorts, kinds, True)
+        begins = timetable(names, given) if clock else None
+        if clock:
+            await self.gather(title, line, names, shorts, kinds, clock, guest)
+        if not clock or self.alive and clock() < OPENING - 2.2:
+            await self.open(title, line, names, shorts, kinds, True)
+        elif self.alive:             # too late for 3, 2, 1
+            await self.open(title, line, names, shorts, kinds, None)
+        self.guest = guest
+        if not self.alive:
+            return None
         await self.app.start_music("draw_music")
         self.disc.scale, self.reel.scale, self.mark.scale = 1, 1, 1
         self.crown.offset, self.crown.scale = ft.Offset(0, 0), 1
         self._names([self.ring[0].name], self.ring[-1].name, self.ring[1 % n].name)
         self.show()
-        await self.wait(0.75)
+        if not clock:
+            await self.wait(0.75)
         while pool and self.alive:
             place = len(order)
-            who = pool[0] if len(pool) == 1 else rng.choice(pool)   # decided now, from everybody who is still in
+            who = given[place] if given else pool[0] if len(pool) == 1 else rng.choice(pool)   # decided now, from everybody who is still in
+            if clock and not self.skip:
+                await self.wait(begins[place] - clock())
             pool.remove(who)
             order.append(who)
             if self.skip:
                 continue
             planet = self.planets[who]
-            pace = "a" if place == 0 else "b" if place <= (5 if n <= 7 else 3 if n <= 12 else 1) else "c"
+            if clock and clock() > begins[place + 1] - 1.6:  # it was drawn before this phone came to it: at once to its place
+                self.put_down(planet, place)
+                continue
+            pace = pace_of(place, n)
             self.ask[0].value = f"Who collects {nth(place + 1)}?" if pool else f"And {nth(place + 1)}, the last one"
             self.ask[1].value = labels[place]
             if pool:
@@ -366,6 +410,38 @@ class DrawShow:
             await self.come_forward(planet, place, labels[place], amount, big=place == 0 or not pool, hold=PACE[pace][2] if pool else 1.5)
             await self.take_place(planet, place)
         return [names[k] for k in order] if self.alive else None
+
+    async def gather(self, title, line, names, shorts, kinds, clock, guest):
+        """A few seconds before it begins: everybody is there, and counts along."""
+        if clock() > -1.2:
+            return
+        self.close_quietly()
+        self.alive, self.skip, self.still, self.guest = True, False, self.app.still(), guest
+        self.box.content = self.build(title, line, names, shorts, kinds)
+        self.box.visible = True
+        self.app.opened()
+        self.ask[0].value, self.ask[1].value = "Get ready!", "Everybody sees the same draw"
+        self.skipper.visible = False
+        self.show()
+        await asyncio.sleep(0.2)
+        self.galaxy.scale, self.orbit.scale = 1, 1
+        self.drift()
+        self.show()
+        while self.alive and clock() < -0.35:
+            await asyncio.sleep(0.08)
+
+    def put_down(self, planet, place):
+        """This place was drawn already: the planet stands there without a show."""
+        self._fill(self.slots[place], planet)
+        if planet in self.ring:
+            steps = self.ring.index(planet)
+            self.ring = self.ring[steps:] + self.ring[:steps]
+            for k, p in enumerate(self.ring):
+                p.angle = 2 * math.pi * k / len(self.ring)
+            self.ring.remove(planet)
+            self.arms.controls.remove(planet.arm)
+            self._close_gap()
+        self.show()
 
     def _names(self, passing, before, after):
         """The strip of names in the middle: it shows who is under the crown. passing: from the one that is there
@@ -767,7 +843,7 @@ class DrawShow:
         """The phone's back key. True: the show can be closed. A live draw always goes on to its end."""
         if self.brief:
             self.skip = True
-        return self.over
+        return self.over or self.guest
 
     async def toggle_sound(self, e=None):
         on = await self.app.toggle_sound()

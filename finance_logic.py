@@ -597,10 +597,13 @@ def ajo_keep_planets(group):
 GROUP_MARK = b"NFHAJO1\n"
 
 
-def pack_ajo_group(group):
-    """The group as a small file for its members. Their copy is always one to look at, not to change."""
-    copy = {k: v for k, v in group.items() if k not in ("last_shared_at", "last_sent_on", "by_money", "round_since")}
+def pack_ajo_group(group, key=None):
+    """The group as a small file for its members. Their copy is always one to look at, not to change.
+    key: the group is live, and with this they follow it (see live_ajo.py)."""
+    copy = {k: v for k, v in group.items() if k not in ("last_shared_at", "last_sent_on", "by_money", "round_since", "live")}
     copy["is_admin"] = False
+    if key:
+        copy["live"] = {"key": key}
     copy["currency"] = group.get("currency") or countries.money().code  # a member can live in another country
     return GROUP_MARK + zlib.compress(json.dumps(copy, ensure_ascii=False).encode("utf-8"), 9)
 
