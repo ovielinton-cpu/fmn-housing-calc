@@ -1791,8 +1791,10 @@ def live_run():
             doc.cell(0, 11, line, new_x="LMARGIN", new_y="NEXT")
         doc.add_page(); doc.cell(0, 11, "Page two: conditions"); doc.output("/tmp/bank.pdf")
         table = Image.effect_noise((4032, 3024), 60).convert("RGB"); small = paper.resize((1300, 2600)).rotate(90, expand=True); table.paste(small, (700, 860))  # the phone was held upright: turned by its EXIF note
-        table.save("/tmp/photo.heic", quality=70); e = Image.Exif(); e[0x0112] = 6; table.save("/tmp/sideways.jpg", quality=92, exif=e)
-        files = ("screenshot.png", "bank.pdf", "photo.heic", "sideways.jpg")
+        table.save("/tmp/photo.heic", quality=70)
+        import pillow_heif.as_plugin as ap
+        ap._get_orientation_for_encoder = lambda info: 6; table.save("/tmp/turned.heic", quality=70); say("the turned HEIC:", Image.open("/tmp/turned.heic").size, open("/tmp/turned.heic", "rb").read().count(b"irot")); e = Image.Exif(); e[0x0112] = 6; table.save("/tmp/sideways.jpg", quality=92, exif=e)
+        files = ("photo.heic", "turned.heic", "sideways.jpg", "bank.pdf")
         for f in files:
             say(f, os.path.getsize("/tmp/" + f) // 1000, "kB"); adb("push", "/tmp/" + f, "/sdcard/Download/" + f); sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/{f}")
         key, pen, (secret, door), n = L.new_key(), L.new_key(), L.new_door(), 100; made.append((key, pen))
