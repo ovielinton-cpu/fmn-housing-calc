@@ -152,14 +152,14 @@ def coming_repeats(rules, todo_texts, today):
 def safe_to_spend(net, planned, coming, today, step=10):
     """What is left this month after open to-dos and repeating bills, shared over the days left
     (today included). `per_day` is rounded down to the nearest ₦10, or to 1 where money has larger notes (step=1)."""
-    last = calendar.monthrange(today.year, today.month)[1]
+    last, given = calendar.monthrange(today.year, today.month)[1], step
     days = last - today.day + 1
     free = net - planned - coming
     per_day = max(free, 0.0) / days
     if step == 1 and per_day < 10:  # $8.43 a day: the cents count
         step = 0.1
     per_day = round(math.floor(per_day / step + 1e-9) * step, 2)
-    return {"days": days, "free": free, "per_day": per_day, "planned": planned, "coming": coming,
+    return {"days": days, "free": free, "per_day": per_day, "planned": planned, "coming": coming, "step": given,
             "until": datetime.date(today.year, today.month, last)}
 
 

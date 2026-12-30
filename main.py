@@ -31,6 +31,7 @@ import habit_pages
 import habits
 import moving_amount
 import phone_alarms
+import phone_widget
 # Two add-ons that only the newer builds carry: reminders that ring while the app is closed (the Google Play
 # version has its own way for this, phone_alarms.py), and unlocking with a fingerprint.
 try:
@@ -8392,6 +8393,8 @@ async def build_ui(page: ft.Page):
             lines += [line(sign(ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED, "#EF6C00"), "Your streak on Home", "Write your money down every day, and watch the days add up."),
                       line(sign(ft.Icons.SAVINGS_ROUNDED, "#2E8B57"), "Savings challenges", "A little every day, 52 weeks and more. They are in Tools."),
                       line(sign(ft.Icons.FLAG_CIRCLE_ROUNDED, "#1E88E5"), "The money sign of your country", f"Yours is {countries.money().sign}. For another country, look in Settings.")]
+            if widget["it"] is not None:
+                lines.append(line(sign(ft.Icons.WIDGETS_ROUNDED, "#B8860B"), "A widget for your phone's screen", "What is safe to spend today, without opening the app. It is in Tools."))
             if saved_theme not in ("dark", "light"):
                 lines.append(line(sign(ft.Icons.NIGHTLIGHT_ROUNDED, "#3949AB"), "The night galaxy is the new look", "Do you prefer it bright? Tap the moon at the top."))
             show_dialog(ft.AlertDialog(
@@ -8976,12 +8979,16 @@ async def build_ui(page: ft.Page):
                 await refresh_if_open("Home", "Challenges", "My Week")
 
         async def what_was_tapped():
-            """In the Google Play version the phone keeps what was tapped in a reminder until the app looks (phone_alarms.py)."""
-            phone = alarms["phone"]
-            if phone is None or ftn is not None:
-                return
+            """The phone keeps what was tapped on the widget until the app looks (phone_widget.py), and in the Google Play
+            version also what was tapped in a reminder (phone_alarms.py)."""
+            phone, answers = alarms["phone"], []
             try:
-                opens, answers = phone.take_taps()
+                if phone is not None and ftn is None:
+                    opens, answers = phone.take_taps()
+                elif widget["it"] is not None:
+                    opens = widget["it"].page_asked_for()
+                else:
+                    return
             except Exception as ex:
                 remember_problem("Reminders", ex)
                 return
@@ -9006,7 +9013,6 @@ async def build_ui(page: ft.Page):
                 remember_problem("Reminders", ex)
                 return
             alarms_changed()
-            asyncio.create_task(what_was_tapped())
 
         async def reminder_rows():
             """Settings: is the phone letting the reminders through?"""
@@ -10738,6 +10744,7 @@ async def build_ui(page: ft.Page):
                 panel([
                     nav_row(ft.Icons.REPEAT_ROUNDED, "#4DD0E1", "Repeating entries", "Rent, salary and bills, added by themselves", manage_recurring_dialog),
                     *([nav_row(ft.Icons.SYNC_ROUNDED, "#81C784", "Bank alerts", "Read from your SMS and notifications", open_notification_sync_dialog)] if is_personal_build() else []),
+                    *([nav_row(ft.Icons.WIDGETS_ROUNDED, GOLD, "Widget", "Safe to spend today, on your phone's own screen", put_widget_on_screen)] if widget["it"] is not None else []),
                     nav_row(ft.Icons.BACKUP_ROUNDED, "#64B5F6", "Backup & restore", "Keep your records safe", open_backup_dialog),
                     nav_row(ft.Icons.SETTINGS_ROUNDED, "#B0BEC5", "Settings", "Galaxy mode, app lock, your name", page_opener("Settings")),
                     nav_row(ft.Icons.SYSTEM_UPDATE_ROUNDED, "#AED581", "Update app", version_text, update_app),
@@ -11528,9 +11535,12 @@ async def build_ui(page: ft.Page):
             """What is safe to spend a day, as Home shows it. 0 when nothing is left."""
             today_d = datetime.date.today()
             this = month_stats(await load_transactions(), today_d.year, today_d.month)
+            return (await safe_now(today_d, this["net"]))["per_day"] if this["net"] > 0 else 0
+
+        async def safe_now(today_d, net):
             todos = [t for t in await load_todos() if t.get("month") == month_key(today_d) and not t.get("done")]
             coming = logic.coming_repeats(await load_recurring(), [t.get("text", "") for t in todos], today_d)
-            return logic.safe_to_spend(this["net"], sum(todo_amount(t) for t in todos), coming, today_d, countries.day_step())["per_day"] if this["net"] > 0 else 0
+            return logic.safe_to_spend(net, sum(todo_amount(t) for t in todos), coming, today_d, countries.day_step())
 
         def nothing_on_top():
             """Is this a good moment for a party?"""
@@ -11586,9 +11596,59 @@ async def build_ui(page: ft.Page):
                     await my.look()
                 return
 
+        # -------------------- THE WIDGET ON THE PHONE'S SCREEN --------------------
+        widget = {"it": None, "at": 0.0, "task": None}
+        WIDGET_KEYS = ("money_transactions_", "recurring_rules_", "month_todos", "quiet_days", "hide_amounts", "active_profile", "country", "currency", "app_pin_hash")
+
+        def widget_later(key="money_transactions_"):
+            """Something changed that the widget shows: write it a new note, when everything of this round is saved."""
+            if widget["it"] is None or not key.startswith(WIDGET_KEYS):
+                return
+            widget["at"] = time.monotonic() + 1.5
+            if widget["task"] is None or widget["task"].done():
+                widget["task"] = asyncio.create_task(tell_widget())
+
+        async def tell_widget():
+            while build_gen["n"] == my_gen and widget["at"] > time.monotonic():
+                await asyncio.sleep(max(0.05, widget["at"] - time.monotonic()))
+            if build_gen["n"] != my_gen:
+                return
+            try:
+                widget["it"].tell(await widget_note())
+            except Exception as ex:
+                remember_problem("Widget", ex)
+
+        async def widget_note():
+            """The same sum as on Home. Whoever hides the amounts or locks the app doesn't want them on the phone's screen either."""
+            today_d = datetime.date.today()
+            this = month_stats(await load_transactions(), today_d.year, today_d.month)
+            row = habits.in_a_row(await all_days(), today_d)
+            last = (today_d if row["today"] else today_d - habits.DAY) if row["now"] else None
+            return phone_widget.note(this["net"], this["count"], await safe_now(today_d, this["net"]), (row["now"], last), countries.money().front,
+                                     (await prefs.get("hide_amounts")) == "1" or bool(await prefs.get("app_pin_hash")))
+
+        def start_widget():
+            if on_android(page):
+                widget["it"] = phone_widget.for_this_app(_android_activity, lambda ex: remember_problem("Widget", ex))
+                widget_later()
+
+        async def put_widget_on_screen(e):
+            """The phone asks, and puts it there by itself. Some phones can't: then by hand."""
+            try:
+                if widget["it"].ask():
+                    return
+            except Exception as ex:
+                remember_problem("Widget", ex)
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("Put the widget on your screen", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(ft.Text(f"1. Go to your phone's own screen, and hold your finger on an empty place.\n2. Choose Widgets.\n3. Look for {APP_NAME}, hold the widget and pull it to its place.",
+                                             color=DARK_TEXT, size=14), width=300),
+                actions=[ft.TextButton("OK", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))], actions_alignment=ft.MainAxisAlignment.END))
+
         def something_saved(key):
             """prefs tells about everything that is saved."""
             alarms_changed(key)
+            widget_later(key)
             if key in WORLD_KEYS or key.startswith("money_transactions_"):
                 worlds_later()
 
@@ -12029,7 +12089,9 @@ async def build_ui(page: ft.Page):
                 await open_page(then)
         start_finger()
         prefs.on_saved = something_saved
+        start_widget()
         start_phone_alarms()
+        asyncio.create_task(what_was_tapped())
 
         async def begin_to_move():
             """The first page is there: now the sky comes alive. Together they kept a small phone busy for seconds."""

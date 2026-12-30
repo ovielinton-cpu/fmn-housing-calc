@@ -1,6 +1,7 @@
 package {{ cookiecutter.org_name_2 }}.{{ cookiecutter.package_name }}
 
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
@@ -23,6 +24,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) pageAskedFor(intent)
         // Phones like Honor/Huawei quietly disconnect the bank-alert listener. Switching the
         // listener component off and on again forces Android to reconnect it - the same as
         // turning Notification access OFF/ON by hand, but done for you every time the app opens.
@@ -30,6 +32,20 @@ class MainActivity : FlutterFragmentActivity() {
         Handler(Looper.getMainLooper()).postDelayed({
             thread { if (hasNotificationAccess()) restartListener() }
         }, 4000)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        pageAskedFor(intent)
+    }
+
+    // A tap on the widget says which page it wants (MoneyWidget.kt). It is kept until the app looks (phone_widget.py).
+    // From the list of open apps Android hands over the same intent once more: that is not a tap.
+    private fun pageAskedFor(intent: Intent?) {
+        val page = intent?.getStringExtra(MoneyWidget.OPENS) ?: return
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        getSharedPreferences("nfh_reminders", MODE_PRIVATE).edit().putString("opens", page).commit()
+        intent.removeExtra(MoneyWidget.OPENS)
     }
 
     private fun restartListener() {

@@ -1,62 +1,62 @@
-Naira Finance Hub is a money app for workers, traders and savings groups. See what you can spend today, track every naira, cedi or shilling, run your Ajo (esusu, susu, chama, stokvel, tontine), and keep count of who owes you.
+Linton Finance Hub shows you where your money goes, and makes it a pleasure to keep going. Write down what you spend in ten seconds, see how much a day is safe to spend, save together with people you trust, and keep count of who owes you. Amounts carry the money sign of your country, and your records stay on your phone.
 
-⚠️ NOT A GOVERNMENT APP
-Naira Finance Hub is an independent app. It is not affiliated with, endorsed by, or representing the Nigerian government or any government agency. All results are estimates for guidance only.
-
-📚 OFFICIAL SOURCES FOR THE TAX, PENSION AND NHF RULES USED
-• PAYE tax bands (Nigeria Tax Act 2025): Nigeria Revenue Service – https://www.nrs.gov.ng/
-• Pension 8% (Pension Reform Act 2014): National Pension Commission – https://www.pencom.gov.ng/
-• NHF 2.5% (National Housing Fund): Federal Mortgage Bank of Nigeria – https://www.fmbn.gov.ng/
-These links are also shown inside the app on the Salary page.
-
-🌍 IN YOUR OWN MONEY
-• Choose your country once, and every amount shows your own money sign: ₦, GH₵, KSh, USh, TSh, FRw, FCFA, K, R, $ and many more
-• The salary, PAYE and housing tools follow the law in Nigeria and are only shown there
+(Until December 2026 this app was called Naira Finance Hub.)
 
 📊 MONEY
 • See what is left this month, and how much a day is safe to spend
-• Add income and expenses with categories, notes, dates and bank or POS charges
+• Add income and expenses with categories, notes, dates and bank charges
 • See where your money went, and compare the months side by side
 • Set budgets with warnings, and entries that repeat by themselves
 • Search every month, and export to Excel or PDF
 • Keep up to 3 separate books, e.g. Personal, Shop, Family
 
-🤝 AJO / ESUSU / SUSU GROUPS
+🌌 KEEP GOING
+• Your streak: write your money down every day and watch the days add up
+• One question every evening, if you like: what did you spend today? "Nothing today" counts too
+• Your own galaxy: every success adds a new world, and there are 22 to discover
+• Savings challenges: a little every day, 52 weeks, a month on a daily amount, or a weekend without spending
+• Your week and your year in one picture, ready to share, with or without the amounts
+
+🌍 IN YOUR OWN MONEY
+• Choose your country once, and every amount shows your own money sign: ₦, GH₵, KSh, USh, TSh, FRw, FCFA, K, R, $ and many more
+
+🤝 SAVINGS GROUPS: AJO, ESUSU, SUSU, CHAMA, STOKVEL, TONTINE
 • A fair, live draw with music, where every member is a planet. Or set the order yourself
 • Weekly, every 2 weeks or monthly
 • See who has paid, who collects next, and the days left
 • Skip a member for now and let them collect later
 • Remind members on WhatsApp in one tap
 • Send the group file, so members can follow the group in the app on their own phone
-
-💼 SALARY AND PAYE (NIGERIA)
-• Your take-home pay after pension, NHF and PAYE
-• Uses the Nigeria Tax Act 2025 bands, with the ₦800,000 tax-free threshold and rent relief
-• Save your payslips to compare, or share them as a picture
-
-🏠 HOUSING UPFRONT (NIGERIA)
-• Work out your upfront housing money from your basic salary, increment and your organisation's rate
+The app keeps the records of your group. It never holds or moves money.
 
 💸 DEBTS
 • Write down who owes you and who you owe, with dates and reminders
 • When the money shows up in your records with the same name and amount, the app marks the debt as paid
 
+✅ TO-DO LIST AND SAVINGS GOALS
+• Plan what to do with your salary, with amounts, dates and reminders
+• Watch your savings goals fill up
+
 📄 PDF, EXCEL, WORD AND POWERPOINT FILES
 • Open files from your phone and read them
 • Change words and numbers, add rows, fill in PDF forms, then save or send the file
 
-✅ TO-DO LIST, SAVINGS GOALS AND YOUR YEAR
-• Plan what to do with your salary, with amounts, dates and reminders
-• Watch your savings goals fill up
-• Share your year in one picture, without your amounts
-
-🌌 YOUR WAY
-• A bright day look, or a night sky with stars
-• Hide your amounts with one tap, and lock the app with a PIN
-
 🔒 YOUR RECORDS STAY ON YOUR PHONE
 • No sign-up, no login, no account
 • Your figures are never sent to us
+• Hide your amounts with one tap, and lock the app with a PIN
 • Back up everything to one file and restore it on a new phone
 
-Calculations are for guidance only. Always confirm with your HR department, your pension fund administrator or a tax professional.
+💼 FOR NIGERIA: SALARY, PAYE AND HOUSING UPFRONT
+• Your take-home pay after pension, NHF and PAYE, with the Nigeria Tax Act 2025 bands, the ₦800,000 tax-free threshold and rent relief
+• Your upfront housing money from your basic salary, increment and your organisation's rate
+These tools are only shown when your country is Nigeria.
+
+⚠️ NOT A GOVERNMENT APP
+Linton Finance Hub is an independent app. It is not affiliated with, endorsed by, or representing the Nigerian government or any government agency. All results are estimates for guidance only.
+
+📚 OFFICIAL SOURCES FOR THE TAX, PENSION AND NHF RULES USED
+• PAYE tax bands (Nigeria Tax Act 2025): Nigeria Revenue Service – https://www.nrs.gov.ng/
+• Pension 8% (Pension Reform Act 2014): National Pension Commission – https://www.pencom.gov.ng/
+• NHF 2.5% (National Housing Fund): Federal Mortgage Bank of Nigeria – https://www.fmbn.gov.ng/
+These links are also shown inside the app on the Salary page.

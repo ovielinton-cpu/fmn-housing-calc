@@ -1,1 +1,1 @@
-Track your money, run your Ajo or susu, and see what is safe to spend each day.
+Money and expense tracker with streaks, savings challenges, Ajo and susu groups.
