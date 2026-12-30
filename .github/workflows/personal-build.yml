@@ -28,7 +28,7 @@ jobs:
       - name: Decode keystore from secret
         run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
 
-      # Own package name, so it installs next to the Google Play version and Play never
+      # Own package name (the name under the icon is the same), so it installs next to the Google Play version and Play never
       # tries to "update" it. It shows Google's test ads (see is_personal_build in main.py).
       # --build-number keeps rising, so Android always accepts the new APK as an update.
       - name: Build the app
@@ -37,7 +37,7 @@ jobs:
           --template "$RUNNER_TEMP/template/build"
           --arch arm64-v8a armeabi-v7a
           --bundle-id com.linton.naira_finance_hub.personal
-          --product "Linton Hub (Personal)"
+          --product "Linton Finance Hub"
           --build-number ${{ github.run_number }}
           --android-signing-key-store "$RUNNER_TEMP/upload-keystore.jks"
           --android-signing-key-alias "${{ secrets.KEY_ALIAS }}"

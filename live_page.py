@@ -904,8 +904,23 @@ class Live:
     def close_button(self, text="Close"):
         return ft.TextButton(text, on_click=lambda e: self.kit.page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE))
 
-    def ask_to_go_live(self, group):
-        """The one question before anything leaves the phone."""
+    def ask_who_watches(self, group, alone):
+        """ "Draw the order live", and the group is not live yet: the members should be witnesses."""
+        kit = self.kit
+
+        async def everybody(e):
+            kit.page.pop_dialog()
+            self.ask_to_go_live(group, then=self.when_window)
+
+        async def only_here(e):
+            kit.page.pop_dialog()
+            await alone()
+        self.window("Who shall watch the draw?", [
+            kit.choice_row(ft.Icons.SENSORS_ROUNDED, "#C62828", "All members, on their own phones", "You send one link to your group chat. The draw then runs on every phone at the same moment, also on an iPhone.", everybody),
+            kit.choice_row(ft.Icons.SMARTPHONE_ROUNDED, "#1E88E5", "Only this phone", "For example when everybody is with you", only_here)], [self.close_button("Cancel")])
+
+    def ask_to_go_live(self, group, then=None):
+        """The one question before anything leaves the phone. then: what comes after it, instead of the invitation."""
         kit, gid = self.kit, group["id"]
         wait = ft.Row([ft.ProgressRing(width=20, height=20, stroke_width=3, color=PURPLE), ft.Text("Going live...", color=DARK, size=14)], spacing=12, visible=False)
         button = ft.ElevatedButton("Go live", style=ft.ButtonStyle(bgcolor="#C62828", color="white"))
@@ -925,7 +940,9 @@ class Live:
                 return
             await kit.refresh_ajo()
             fresh = await self.group(gid)
-            if fresh:
+            if fresh and then:
+                then(fresh)
+            elif fresh:
                 self.invite_window(fresh, first=True)
 
         button.on_click = go
@@ -938,7 +955,7 @@ class Live:
 
     def invite_text(self, group):
         circle, entry = self.kit.circle(), self.book[group["id"]]
-        return (f"👥 *{group['name']}* is live!\nTap the link to follow our {circle} on your own phone: who collects, who has paid, and when it is your turn.\n\n{rules.invitation(entry['key'])}")
+        return (f"👥 *{group['name']}* is live!\nTap the link to follow our {circle} on your own phone: who collects, who has paid, and when it is your turn. Android and iPhone.\n\n{rules.invitation(entry['key'])}")
 
     def invite_window(self, group, first=False):
         kit = self.kit
@@ -959,7 +976,7 @@ class Live:
             kit.snack("The link is copied.", color="#2E8B57")
 
         self.window("Your group is live" if first else "Invite your members", [
-            ft.Text("Send this link to your group chat. Who taps it follows the group in the app, or in the browser when the app is not there.", color=DARK, size=14),
+            ft.Text("Send this link to your group chat. Who taps it follows the group in the app. Without the app, and on an iPhone, it opens in the browser.", color=DARK, size=14),
             kit.choice_row(ft.Icons.CHAT_ROUNDED, "#2E8B57", "WhatsApp", "To your group chat", whatsapp),
             kit.choice_row(ft.Icons.IOS_SHARE_ROUNDED, "#1E88E5", "Another app", "SMS, Telegram, email...", other),
             kit.choice_row(ft.Icons.LINK_ROUNDED, "#8E24AA", "Copy the link", None, copy),
@@ -1150,16 +1167,47 @@ class Live:
             return self.kit.panel([head, self.tick, ft.Text("Stay on this page: it begins by itself, on all phones at the same moment." if left > 0 else "Waiting for the admin to begin...", color=SOFT, size=13, text_align=ft.TextAlign.CENTER)], spacing=8)
 
         async def now(e):
-            await self.begin(group["id"])
+            if await self.nobody(group):
+                self.nobody_window(group["id"])
+            else:
+                await self.begin(group["id"])
 
         async def off(e):
             await self.plan(group["id"], None)
 
-        return self.kit.panel([head, self.tick, ft.Text("It begins by itself when you are on this page." if left > 0 else "Everybody is waiting for you.", color=SOFT, size=13, text_align=ft.TextAlign.CENTER),
-                               self.kit.wide_button("Start the draw now", ft.Icons.PLAY_ARROW_ROUNDED, "#8E24AA", now),
+        inside, others = rules.who_is_in(group, self.said.get(group["id"]) or {})
+        count = len(rules.members_of(group))
+        who = "Nobody has opened your link yet" if not inside and not others else f"{len(inside)} of {count} members are in" + (f", {others} look{'s' if others == 1 else ''} on" if others else "")
+        return self.kit.panel([head, self.tick, ft.Text("It begins by itself, on all phones. Stay on this page until then." if left > 0 else "Everybody is waiting for you.", color=SOFT, size=13, text_align=ft.TextAlign.CENTER),
+                               ft.Row(([self.faces(group, inside)] if inside else []) + [ft.Text(who, color=GOLD, size=13, weight=ft.FontWeight.BOLD)], spacing=10, alignment=ft.MainAxisAlignment.CENTER, vertical_alignment=CENTRE),
+                               self.kit.wide_button("Send the link to everybody", ft.Icons.SEND_ROUNDED, "#2E8B57", lambda e: self.tell_window(group["id"])),
+                               self.kit.wide_button("Start the draw now", ft.Icons.PLAY_ARROW_ROUNDED, "#CE93D8", now, outlined=True),
                                ft.Row([self.quiet_button("Call it off", off, SOFT)], alignment=ft.MainAxisAlignment.CENTER)], spacing=8)
 
-    def when_window(self, group, start):
+    async def nobody(self, group):
+        """Is there no witness yet?"""
+        if self.said.get(group["id"]) is None:  # just went live, or the app was just opened: look first
+            await self.look(group["id"])
+        inside, others = rules.who_is_in(group, self.said.get(group["id"]) or {})
+        return self.said.get(group["id"]) is not None and not inside and not others
+
+    def nobody_window(self, gid):
+        """The draw should begin, and no member has opened the link."""
+        kit = self.kit
+
+        async def wait(e):
+            kit.page.pop_dialog()
+            if await self.plan(gid, int(self.now() + 5 * 60_000)):
+                self.tell_window(gid)
+
+        async def anyway(e):
+            kit.page.pop_dialog()
+            await asyncio.sleep(0.3)
+            await self.begin(gid)
+        self.window("Nobody is in yet", [ft.Text("No member has opened your link so far. If you draw now, nobody can watch it.", color=DARK, size=14)],
+                    [ft.TextButton("Draw anyway", on_click=anyway, style=ft.ButtonStyle(color=PURPLE)), ft.ElevatedButton("In 5 minutes", on_click=wait, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))])
+
+    def when_window(self, group):
         """The names are checked. When shall it begin?"""
         kit, gid = self.kit, group["id"]
         inside, _others = rules.who_is_in(group, self.said.get(gid) or {})
@@ -1169,11 +1217,16 @@ class Live:
                 kit.page.pop_dialog()
                 if await self.plan(gid, int(self.now() + minutes * 60_000)):
                     self.tell_window(gid)
+                    await kit.to_top()
             return go
 
         async def at_once(e):
             kit.page.pop_dialog()
-            await start()
+            if await self.nobody(group):
+                self.nobody_window(gid)
+                return
+            await asyncio.sleep(0.3)
+            await self.begin(gid)
 
         async def choose(e):
             kit.page.pop_dialog()
@@ -1188,16 +1241,19 @@ class Live:
                     at += datetime.timedelta(days=1)
                 if await self.plan(gid, int(self.now() + (at - datetime.datetime.now()).total_seconds() * 1000)):
                     self.tell_window(gid)
+                    await kit.to_top()
             picker.on_change = picked
             kit.show_dialog(picker)
             kit.redraw()
 
+        rows = [kit.choice_row(ft.Icons.TIMER_ROUNDED, "#EF6C00", "In 5 minutes", "Time to call them together", later(5)),
+                kit.choice_row(ft.Icons.TIMER_ROUNDED, "#EF6C00", "In 15 minutes", None, later(15)),
+                kit.choice_row(ft.Icons.SCHEDULE_ROUNDED, "#1E88E5", "At a time you choose", None, choose)]
+        if inside:
+            rows.insert(0, kit.choice_row(ft.Icons.PLAY_ARROW_ROUNDED, "#8E24AA", "Now", "When everybody is looking already", at_once))
         self.window("When shall it begin?", [
-            ft.Text("The draw runs on all phones at the same moment. " + (f"{rules.names_in_words(inside)} {'is' if len(inside) == 1 else 'are'} in already." if inside else "Nobody is in yet: send them the link first."), color=DARK, size=14),
-            kit.choice_row(ft.Icons.PLAY_ARROW_ROUNDED, "#8E24AA", "Now", "When everybody is looking already", at_once),
-            kit.choice_row(ft.Icons.TIMER_ROUNDED, "#EF6C00", "In 5 minutes", "Time to call them together", later(5)),
-            kit.choice_row(ft.Icons.TIMER_ROUNDED, "#EF6C00", "In 15 minutes", None, later(15)),
-            kit.choice_row(ft.Icons.SCHEDULE_ROUNDED, "#1E88E5", "At a time you choose", None, choose)], [self.close_button("Cancel")])
+            ft.Text(f"{rules.names_in_words(inside)} {'is' if len(inside) == 1 else 'are'} in already. The draw runs on all phones at the same moment." if inside
+                    else "Choose the time first. Then you send the link to your group chat, and everybody sees the countdown.", color=DARK, size=14), *rows], [self.close_button("Cancel")])
 
     async def plan(self, gid, at):
         """Tells all phones when the draw begins. at None: it is called off."""
@@ -1224,14 +1280,28 @@ class Live:
         if not draw:
             return
 
-        async def send(e):
-            kit.page.pop_dialog()
+        async def words():
             group = await self.group(gid)
-            if group:
-                await kit.send_on_whatsapp(f"🎲 *{group['name']}*: we draw the order live {self.when_words(draw)}.\nOpen the link and watch it on your own phone, all at the same moment:\n\n{rules.invitation(self.book[gid]['key'])}")
+            return f"🎲 *{group['name'] if group else kit.circle()}*: we draw the order live {self.when_words(draw)}.\nOpen the link and watch it on your own phone (Android or iPhone), all at the same moment:\n\n{rules.invitation(self.book[gid]['key'])}"
 
-        self.window(f"The draw is {self.when_words(draw)}", [ft.Text("Your members see the countdown. Tell the group chat as well?", color=DARK, size=14)],
-                    [self.close_button("Not now"), ft.ElevatedButton("WhatsApp", on_click=send, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))])
+        async def whatsapp(e):
+            kit.page.pop_dialog()
+            await kit.send_on_whatsapp(await words())
+
+        async def other(e):
+            kit.page.pop_dialog()
+            await kit.send_text(await words())
+
+        async def copy(e):
+            kit.page.pop_dialog()
+            await kit.copy(rules.invitation(self.book[gid]["key"]))
+            kit.snack("The link is copied.", color="#2E8B57")
+
+        self.window(f"The draw is {self.when_words(draw)}", [
+            ft.Text("Now send the link to your group chat. Who taps it sees the countdown and watches the draw. Without the app, and on an iPhone, it opens in the browser.", color=DARK, size=14),
+            kit.choice_row(ft.Icons.CHAT_ROUNDED, "#2E8B57", "WhatsApp", "To your group chat", whatsapp),
+            kit.choice_row(ft.Icons.IOS_SHARE_ROUNDED, "#1E88E5", "Another app", "SMS, Telegram, email...", other),
+            kit.choice_row(ft.Icons.LINK_ROUNDED, "#8E24AA", "Copy the link", None, copy)], [self.close_button()])
 
     async def begin(self, gid):
         """The admin starts the draw that was planned."""
@@ -1257,7 +1327,11 @@ class Live:
                 if "pen" in entry and -20 < left <= 0 and draw["id"] not in self.told_draw:
                     self.told_draw.add(draw["id"])
                     if self.on_screen(gid) and self.starter[0] == gid and self.kit.free():
-                        await self.begin(gid)
+                        group = await self.group(gid)
+                        if group and await self.nobody(group):
+                            self.nobody_window(gid)
+                        else:
+                            await self.begin(gid)
                     else:
                         self.kit.news(gid, "It is time for the draw. Everybody is waiting for you.")
                 elif "pen" not in entry and 0 < left <= 60 and draw["id"] not in self.told_draw and not self.on_screen(gid):

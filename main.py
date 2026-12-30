@@ -7019,9 +7019,9 @@ async def build_ui(page: ft.Page):
                             return
                         page.pop_dialog()
                         if lively.mine(active_group):  # everybody can watch: when shall it begin?
-                            lively.when_window(active_group, lambda: run_the_draw(due_date))
+                            lively.when_window(active_group)
                         else:
-                            await show_recording_reminder()
+                            lively.ask_who_watches(active_group, show_recording_reminder)
 
                     review_dlg = ft.AlertDialog(scrollable=True, 
                         modal=True, bgcolor="#FFFFFF",
@@ -7183,7 +7183,7 @@ async def build_ui(page: ft.Page):
                     *([live_card] if len(active_group.get("members") or []) > 1 else []),
                     panel([
                         ft.Text("Who collects first?", color="white", weight=ft.FontWeight.BOLD, size=16),
-                        ft.Text("Let the app draw the names live, or type the order your group agreed." + ("" if lively.mine(active_group) else " Make the group live first, and all members watch the draw on their own phones."), color=SOFT_TEXT, size=13),
+                        ft.Text("Let the app draw the names, and all members watch it on their own phones at the same moment. Or type the order that your group agreed on.", color=SOFT_TEXT, size=13),
                         wide_button("Draw the order live", ft.Icons.CASINO_ROUNDED, "#8E24AA", draw_order),
                         wide_button("Set the order myself", ft.Icons.EDIT_NOTE_ROUNDED, "#64B5F6", manual_order_dialog, outlined=True),
                     ], spacing=10),
@@ -9132,7 +9132,8 @@ async def build_ui(page: ft.Page):
             # (An alarm of the last hour may still be about to ring, so it is left alone.)
             show_amounts = (await prefs.get("hide_amounts")) != "1"
             alarms["evening"] = bool((await my.evening())["on"])
-            recent = logic.phone_reminders(*lists, now - datetime.timedelta(minutes=70), show_amounts, me=await names_in_groups()) + await my.coming_questions(now, show_amounts)
+            lately, fast = now - datetime.timedelta(minutes=70), time.time() * 1000 - live_ui["it"].now() if live_ui["it"] else 0
+            recent = logic.phone_reminders(*lists, lately, show_amounts, me=await names_in_groups()) + logic.draw_reminders(lists[2], await known_live(), lately, fast) + await my.coming_questions(now, show_amounts)
             waiting = {p.id for p in await phone.get_pending()}
             for n in waiting - {alarm_id(r["key"]) for r in recent} - {TEST_ALARM}:
                 await phone.cancel(n)
@@ -11761,7 +11762,7 @@ async def build_ui(page: ft.Page):
                         planet=lambda group, name, size: planet_pic(logic.ajo_planets(group).get(name, 0), size), crowned=lambda group, name, size: crowned_planet(logic.ajo_planets(group).get(name, 0), size),
                         circle=countries.circle, code=lambda: countries.money().code, front=front_of, draw_times=draw_times, version=lambda: APP_VERSION, panel=panel, wide_button=wide_button, gold_button=gold_button, choice_row=choice_row, dlg_field=dlg_field,
                         show_dialog=show_dialog, snack=snack, redraw=redraw, refresh=_refresh, send_on_whatsapp=send_on_whatsapp, send_text=send_text, copy=copy_to_clipboard, read_clipboard=read_clipboard,
-                        watch_draw=watch_draw, draw_length=draw_length, show_is_on=lambda: ajo_draw_overlay_container.visible, clear_result=clear_result, pick_receipt=pick_receipt, share_file=share_file, problem=remember_problem,
+                        to_top=lambda: to_page_top(), watch_draw=watch_draw, draw_length=draw_length, show_is_on=lambda: ajo_draw_overlay_container.visible, clear_result=clear_result, pick_receipt=pick_receipt, share_file=share_file, problem=remember_problem,
                         watch=phone_live.for_this_app(_android_activity, lambda ex: remember_problem("Notices", ex)) if on_android(page) else None, ask_permission=ask_for_notifications))
                     await it.load()
                     live_ui["it"] = it
@@ -12066,12 +12067,16 @@ async def build_ui(page: ft.Page):
             except Exception as ex:
                 remember_problem("Widget", ex)
 
-        async def names_in_groups():
-            """{group: your own name in it}, for the live groups that you follow."""
+        async def known_live():
+            """{group: what this phone keeps about it}, for the live groups."""
             try:
-                return {gid: e["me"] for gid, e in json.loads(await prefs.get("ajo_live") or "{}").items() if e.get("me")}
+                return {gid: e for gid, e in json.loads(await prefs.get("ajo_live") or "{}").items() if isinstance(e, dict)}
             except Exception:
                 return {}
+
+        async def names_in_groups():
+            """{group: your own name in it}, for the live groups that you follow."""
+            return {gid: e["me"] for gid, e in (await known_live()).items() if e.get("me")}
 
         async def widget_note():
             """The same sum as on Home, and what comes next. Whoever hides the amounts or locks the app doesn't want them on
