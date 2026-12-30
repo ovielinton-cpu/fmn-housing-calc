@@ -8,6 +8,9 @@ if not hasattr(ft, "ElevatedButton"):
 
 import asyncio
 import math
+import sys
+if sys.platform == "emscripten":  # the app online, inside a browser
+    import in_browser  # noqa: F401
 import flet_ads as fta
 import flet_audio as fta_audio
 import json
@@ -12258,7 +12261,7 @@ async def build_ui(page: ft.Page):
         # -------------------- BANNER AD --------------------
         # Always in the same place under the buttons, with a clear gap, so it never covers anything
         # and nobody taps it by mistake. The space is given back when there is no advert to show.
-        on_phone = page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS)
+        on_phone = page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS) and not page.web  # (an advert needs the phone app)
         fake_ad = os.getenv("NFH_FAKE_AD") == "1"  # only used in tests
         ad_state = {"room": on_phone or fake_ad}
         banner_ad_slot = ft.Container(width=320, height=50, alignment=ft.Alignment(0, 0),

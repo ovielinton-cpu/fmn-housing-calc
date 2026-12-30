@@ -1118,7 +1118,7 @@ def draw_reminders(groups, live, after, fast=0, ahead=10):
         when = at.replace(second=0, microsecond=0) - datetime.timedelta(minutes=ahead)
         if when > after:
             hour = at.strftime("%I:%M %p").lstrip("0")
-            out.append({"key": f"draw:{draw.get('id')}", "when": when, "title": f"{g.get('name') or countries.circle()}: the draw is at {hour}",
+            out.append({"key": f"draw:{draw.get('id')}", "when": when, "title": f"{g.get('name') or countries.circle()}: draw at {hour}",
                         "body": "Your members will be waiting. Open the app and stay on the page of the group." if "pen" in known
                         else "Open the app and watch who collects first, together with everybody.",
                         "page": f"Ajo Groups:{g.get('id')}", "todo": ""})
