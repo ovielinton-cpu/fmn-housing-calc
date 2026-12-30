@@ -1612,8 +1612,8 @@ def live_run():
     import datetime, subprocess
     here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(here, "live"))
     import live_ajo as L
-    name, pkg = ("new", PERSONAL) if what == "live_new" else ("play", PLAY)
-    real = what == "live_new"  # the personal build talks with the real place
+    name, pkg = ("new", PERSONAL) if what in ("live_new", "receipts_new") else ("play", PLAY)
+    real = what in ("live_new", "receipts_new")  # the personal build talks with the real place
     place = subprocess.Popen([sys.executable, os.path.join(here, "live", "fake_place.py"), "8790", "/tmp/place.json"]); time.sleep(1)
     post, made = L.Post(L.PLACE if real else "http://127.0.0.1:8790/"), []
     say("the place:", post.host)
@@ -1764,9 +1764,6 @@ def live_run():
         for k in range(5):
             wait(1.6); shot(f"m_round_{k}")
         wait(4); tap("Done", exact=True, after=2); shot("m_round_3"); texts("round 3")
-        section("a receipt as a PDF"); to_top(); tap("I have paid", after=2); tap("Add the receipt", after=5); shot("m_pdf_chooser")
-        tap("receipt.pdf", after=6); shot("m_pdf_preview"); texts("send it?"); tap("Send", exact=True, after=2)
-        got = until("the PDF has arrived as a picture", lambda: next(iter(post.listen(key).values()))["slip"].get("3") and L.open_receipt(secret, post.receipt(key, next(iter(post.listen(key))))), 60); say("and the admin can open it:", bool(got) and L.safe_picture(got)); wait(1); shot("m_pdf_sent")
         section("a draw that everybody watches")
         h = group(3, "Draw Ajo", order=False, updated_at=now_on_phone().isoformat(timespec="seconds")); key2, pen2 = L.new_key(), L.new_key(); made.append((key2, pen2))
         post.lay_down(key2, pen2, 5, L.state(h, 5, "NGN", L.planned_draw(names, post.now() + 40000), door)); say(sh(f"am start -W -a android.intent.action.VIEW -d 'https://ovielinton-cpu.github.io/ajo/#{key2}' -n {pkg}/{pkg}.OpenFileActivity").replace("\n", " ")[:300]); until("joined by the https link", lambda: any(x["name"] == "Draw Ajo" for x in mine())); wait(3); tap("I only look on", after=2); shot("m_countdown"); texts("the countdown")
@@ -1782,7 +1779,38 @@ def live_run():
         say(sh("cmd connectivity airplane-mode enable")); wait(3); sh(f"am force-stop {pkg}"); key3, pen3 = L.new_key(), L.new_key(); made.append((key3, pen3)); post.lay_down(key3, pen3, 1, L.state(group(4, "Later Ajo"), 1, "NGN", None, door))
         sh(f"am start -W -a android.intent.action.VIEW -d 'lintonhub://ajo/{key3}' {pkg}"); wait(14); shot("m_link_offline"); texts("offline"); say(sh("cmd connectivity airplane-mode disable")); until("it opens as soon as there is internet", lambda: any(x["name"] == "Later Ajo" for x in mine()), 90); wait(2); shot("m_link_later")
 
-    for step in (as_admin, as_member, closed, closed_admin):
+    def receipts():
+        """What people really have: a screenshot, a PDF from the bank, a photo of an iPhone (HEIC), and a large photo that was taken sideways."""
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "pillow-heif", "fpdf2"])
+        import pillow_heif
+        from fpdf import FPDF
+        pillow_heif.register_heif_opener(); paper = Image.open(os.path.join(here, "live", "receipt.jpg")).convert("RGB")
+        paper.resize((1080, 2160)).save("/tmp/screenshot.png")
+        doc = FPDF(); doc.add_page(); doc.set_font("Helvetica", "B", 22); doc.cell(0, 16, "Transaction Receipt", new_x="LMARGIN", new_y="NEXT"); doc.set_font("Helvetica", "", 14)
+        for line in ("Amount: NGN 20,000.00", "Sender: EMEKA TESTER", "Beneficiary: ADA TESTER", "Bank: Example Bank", "Status: Successful", "Reference: 000013261230104122"):
+            doc.cell(0, 11, line, new_x="LMARGIN", new_y="NEXT")
+        doc.add_page(); doc.cell(0, 11, "Page two: conditions"); doc.output("/tmp/bank.pdf")
+        table = Image.effect_noise((4032, 3024), 60).convert("RGB"); small = paper.resize((1300, 2600)).rotate(90, expand=True); table.paste(small, (700, 860))  # the phone was held upright: turned by its EXIF note
+        table.save("/tmp/photo.heic", quality=70); e = Image.Exif(); e[0x0112] = 6; table.save("/tmp/sideways.jpg", quality=92, exif=e)
+        files = ("screenshot.png", "bank.pdf", "photo.heic", "sideways.jpg")
+        for f in files:
+            say(f, os.path.getsize("/tmp/" + f) // 1000, "kB"); adb("push", "/tmp/" + f, "/sdcard/Download/" + f); sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/{f}")
+        key, pen, (secret, door), n = L.new_key(), L.new_key(), L.new_door(), 100; made.append((key, pen))
+        g = group(2, "Family Ajo", updated_at=now_on_phone().isoformat(timespec="seconds")); post.lay_down(key, pen, L.next_number(n, post.now()), L.state(g, L.next_number(n, post.now()), "NGN", None, door, False, "₦", "Ajo"))
+        seed(pkg, people([], live_notes="off")); sh(f"am force-stop {pkg}"); sh(f"am start -W -a android.intent.action.VIEW -d 'lintonhub://ajo/{key}' {pkg}"); until("joined", lambda: mine(), 60); wait(3); tap("Emeka", exact=True, after=4)
+        for f in files:
+            section(f); to_top(); tap("I have paid", after=2); tap("Add the receipt", after=5); shot("r_chooser_" + f.split(".")[0])
+            if not find(f):
+                for way in ("Show roots", "Downloads"):
+                    tap(way, after=2.5)
+            began = time.time(); tap(f, after=1); until("the preview", lambda: find("Send", exact=True), 40); wait(1); shot("r_preview_" + f.split(".")[0]); texts("preview")
+            had = (next(iter(post.listen(key).values()), None) or {}).get("slip", {}).get("2"); tap("Send", exact=True, after=1)
+            got = until("it has arrived", lambda: (next(iter(post.listen(key).values())).get("slip", {}).get("2") or had) != had and L.open_receipt(secret, post.receipt(key, next(iter(post.listen(key))))), 60)
+            if got:
+                say("the admin sees", L.safe_picture(got), len(got) // 1000, "kB"); open(os.path.join(p.OUT, "got_" + f.split(".")[0] + ".jpg"), "wb").write(got)
+            say("the app's memory:", sh(f"dumpsys meminfo {pkg} | grep 'TOTAL PSS'")); wait(2); to_top(); tap("I have not paid yet", after=3)
+
+    for step in (receipts,) if what.startswith("receipts") else (as_admin, as_member, closed, closed_admin):
         guarded(step); logs(step.__name__)
     for key, pen in made:  # nothing stays online
         try:
@@ -1816,5 +1844,5 @@ def mini_run():
     say(sh("logcat -d -t 400 | grep -iE 'RemoteViews|AndroidRuntime|nfh_|VectorDrawable|ProgressBar' | tail -15"))
 
 
-guarded({"live": live_run, "live_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"live": live_run, "live_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
