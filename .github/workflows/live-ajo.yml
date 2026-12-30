@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: "look: show what is there. set up: make the database, and write its rules. rules: only the rules. clean: groups without a change for a year"
+        description: "look: show what is there. set up: make the database, and write its rules. rules: only the rules. clean: groups without a change for a year. links: the fingerprints for assetlinks.json"
         type: choice
-        options: [look, set up, rules, clean]
+        options: [look, set up, rules, clean, links]
         default: look
 
 permissions:
@@ -35,9 +35,22 @@ jobs:
           workload_identity_provider: ${{ steps.who.outputs.provider }}
           service_account: ${{ steps.who.outputs.robot }}
           token_format: access_token
-          access_token_scopes: https://www.googleapis.com/auth/cloud-platform, https://www.googleapis.com/auth/firebase.database, https://www.googleapis.com/auth/userinfo.email
+          access_token_scopes: https://www.googleapis.com/auth/cloud-platform, https://www.googleapis.com/auth/firebase.database, https://www.googleapis.com/auth/userinfo.email, https://www.googleapis.com/auth/androidpublisher
           create_credentials_file: false
+      - name: Fingerprints for the links
+        if: inputs.what == 'links'
+        env:
+          GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
+          KEYSTORE: ${{ secrets.KEYSTORE_BASE64 }}
+          ALIAS: ${{ secrets.KEY_ALIAS }}
+          STORE: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/k.jks"
+          echo "signed by us: $(keytool -exportcert -keystore "$RUNNER_TEMP/k.jks" -alias "$ALIAS" -storepass:env STORE 2>/dev/null | openssl dgst -sha256 -c | sed 's/.*= //')"
+          rm -f "$RUNNER_TEMP/k.jks"
+          python3 build_tools/live/links.py
       - name: The place
+        if: inputs.what != 'links'
         env:
           GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
           WHAT: ${{ inputs.what }}

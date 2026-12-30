@@ -57,6 +57,20 @@ OPEN_WITH = """        <!-- "Open with": shows nothing, copies the file into the
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
 """ + "".join(f'                <data android:mimeType="{m}" />\n' for m in OFFICE) + """            </intent-filter>
+            <!-- The link to a live Ajo group: from the page in the browser, and directly from WhatsApp (that needs
+                 https://ovielinton-cpu.github.io/.well-known/assetlinks.json, which says that the page and the app belong together). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="lintonhub" android:host="ajo" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="ovielinton-cpu.github.io" android:pathPrefix="/ajo" />
+            </intent-filter>
         </activity>
 """
 

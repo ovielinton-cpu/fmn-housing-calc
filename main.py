@@ -1206,7 +1206,7 @@ def darken(control, on_button=False):
 
 
 BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "salary_history", "alert_category_rules", "savings_goals", "month_todos",
-                     "debts", "quiet_days", "challenges", "worlds_found")
+                     "debts", "quiet_days", "challenges", "worlds_found", "ajo_live")
 # Your app settings, so a restore after reinstalling brings them back too (theme, animations,
 # vibration, hidden amounts, and how far the bank-SMS import had got).
 BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms",
@@ -4290,6 +4290,16 @@ async def build_ui(page: ft.Page):
                 if not await prefs.get("active_ajo_group_id") and cur:
                     await save_active_ajo_id(cur[0]["id"])
 
+            # Live groups: with their keys this phone goes on where the other one stopped.
+            b_live = parse("ajo_live", {})
+            if isinstance(b_live, dict) and b_live:
+                cur, here = await get_json("ajo_live", {}), {g["id"] for g in await load_ajo_groups()}
+                await prefs.set("ajo_live", json.dumps({**{k: v for k, v in b_live.items() if k in here}, **(cur if isinstance(cur, dict) else {})}))
+                if live_ui["it"] is not None:
+                    await live_ui["it"].load()
+                else:
+                    await live()
+
             # Custom categories
             b_cats = parse("category_changes", None)
             if isinstance(b_cats, dict):
@@ -6052,8 +6062,14 @@ async def build_ui(page: ft.Page):
             except Exception:
                 old = {}
             now_iso = datetime.datetime.now().isoformat(timespec="seconds")
-            for g in give_planets(groups):
-                if not isinstance(g, dict) or not g.get("is_admin", True):
+            for i, g in enumerate(give_planets(groups)):
+                if not isinstance(g, dict):
+                    continue
+                if not g.get("is_admin", True):
+                    # Somebody else's group: a page that was drawn earlier must not bring back an older state of it.
+                    kept = old.get(g.get("id"))
+                    if kept and not kept.get("is_admin", True) and str(kept.get("updated_at") or "") > str(g.get("updated_at") or ""):
+                        groups[i] = kept
                     continue
                 if g.get("order") and not g.get("round_since"):
                     g["round_since"] = now_iso[:16]  # a round begins: money from now on counts for it (logic.ajo_follow_money)
@@ -6071,7 +6087,8 @@ async def build_ui(page: ft.Page):
                 return
             if not group.get("updated_at"):
                 group["updated_at"] = datetime.datetime.now().isoformat(timespec="seconds")
-            data = logic.pack_ajo_group(group)
+            lively = await live()
+            data = logic.pack_ajo_group(group, lively.key_of(group))
             st = ajo_round_status(group)
             stand = f"round {st['round']} of {st['rounds']}" if st else f"{len(group.get('members') or [])} members"
             plain_name = re.sub(r"[^\w \-]+", " ", group["name"]).strip() or countries.circle()
@@ -6121,33 +6138,6 @@ async def build_ui(page: ft.Page):
                 redraw()
             else:
                 await with_any_app()
-
-        def group_sync_row(group, is_admin):
-            """Admin: reminds you to send members the latest file. Member: shows how fresh your copy is."""
-            if not is_admin:
-                when = fmt_stamp(group.get("updated_at"))
-                return ft.Text(
-                    f"Admin's update from {when}. Ask the admin for a new file to see later payments." if when
-                    else "Ask the admin for a new group file to see the latest payments.",
-                    color="#DDDDDD", size=11, italic=True, text_align=ft.TextAlign.CENTER)
-            shared = group.get("last_shared_at")
-            fresh = shared and shared >= (group.get("updated_at") or "")
-
-            async def send(e):
-                await send_group_file(group["id"])
-
-            if fresh:
-                label, button = f"Sent on {fmt_stamp(group.get('last_sent_on') or shared)}. Nothing has changed since.", "Send again"
-            elif shared:
-                label, button = "You have changes your members haven't received.", "Send update"
-            else:
-                label, button = "Send this group to your members. They tap the file in WhatsApp and follow it in their own app.", "Send"
-            return ft.Row(
-                [ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED if fresh else ft.Icons.SYNC_ROUNDED, color="#5DE88C" if fresh else "#FFB74D", size=20),
-                 ft.Text(label, color="white", size=13, expand=True),
-                 ft.ElevatedButton(content=ft.Row([ft.Icon(ft.Icons.SEND_ROUNDED, size=15, color="white"), ft.Text(button, color="white", weight=ft.FontWeight.BOLD, size=13)], spacing=5, tight=True),
-                                   on_click=send, style=ft.ButtonStyle(bgcolor="#2E8B57", padding=ft.Padding(left=12, right=14, top=0, bottom=0)))],
-                spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
         async def load_active_ajo_id():
             try:
@@ -6236,7 +6226,7 @@ async def build_ui(page: ft.Page):
                     known = {r.get("entry") for r in old.get("by_money") or []}  # money that was seen stays seen: it must not tick anybody again
                     old["by_money"] = (old.get("by_money") or []) + [dict(r, who=[]) for r in groups[now].get("by_money") or [] if r.get("entry") not in known]
                     groups[now] = old
-                if sent:  # the members have the newer state: this one has to count as newer again
+                if sent or live_ui["it"] is not None and live_ui["it"].of(old):  # the members have the newer state: this one has to count as newer again
                     await save_ajo_groups(groups)
                 else:
                     await prefs.set("ajo_groups", json.dumps(groups))
@@ -6288,6 +6278,8 @@ async def build_ui(page: ft.Page):
             say = f"“{name}” goes off this phone, with all its members, payments and past cycles." if mine else f"“{name}” goes off this phone. The group itself goes on: your admin keeps it."
             if mine and st:
                 say += f"\n\nRound {st['round']} of {st['rounds']} is still running."
+            if mine and (await live()).mine(group):
+                say += "\n\nThe group is live: your members keep what they see now, but get no more changes."
             show_dialog(ft.AlertDialog(
                 modal=True, bgcolor="#FFFFFF",
                 title=ft.Text("Delete this group?" if mine else "Remove this group?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
@@ -6461,6 +6453,7 @@ async def build_ui(page: ft.Page):
             return bytes(pdf.output())
 
         async def refresh_ajo_ui():
+            lively = await live()
             groups = await load_ajo_groups()
             active_id = await load_active_ajo_id()
 
@@ -6482,7 +6475,8 @@ async def build_ui(page: ft.Page):
                     ft.Text((f"Start a group for your {countries.circle()}, Esusu or Adashe." if countries.at_home() else countries.circle_words()) +
                             " The app draws the order, keeps count of who has paid, and reminds you when a round is due.", color=SOFT_TEXT, size=13, text_align=ft.TextAlign.CENTER),
                     wide_button("Create a group", ft.Icons.ADD_ROUNDED, "#8E24AA", create_ajo_group_dialog),
-                    wide_button("Open a group file from my admin", ft.Icons.DOWNLOAD_ROUNDED, "#64B5F6", import_ajo_group, outlined=True),
+                    wide_button("Join with a link from my admin", ft.Icons.SENSORS_ROUNDED, "#FF8A80", lambda e: lively.ask_for_link(), outlined=True),
+                    wide_button("Open a group file", ft.Icons.DOWNLOAD_ROUNDED, "#64B5F6", import_ajo_group, outlined=True),
                 ], spacing=12)]
                 redraw()
                 return
@@ -6495,6 +6489,7 @@ async def build_ui(page: ft.Page):
 
             planets = logic.ajo_planets(active_group)
             naira, fmt_money = money_of(active_group)
+            live_front, live_card = lively.cards(active_group)
 
             def planet_of(name, size=28, **more):
                 if name not in planets:  # somebody was added just now
@@ -6888,7 +6883,10 @@ async def build_ui(page: ft.Page):
                             redraw()
                             return
                         page.pop_dialog()
-                        await show_recording_reminder()
+                        if lively.mine(active_group):  # everybody can watch: when shall it begin?
+                            lively.when_window(active_group, lambda: run_the_draw(due_date))
+                        else:
+                            await show_recording_reminder()
 
                     review_dlg = ft.AlertDialog(scrollable=True, 
                         modal=True, bgcolor="#FFFFFF",
@@ -6926,21 +6924,41 @@ async def build_ui(page: ft.Page):
                         remember_problem("Result of the draw", ex)
                         await close_draw_overlay()
 
-                async def run_the_draw(due_date):
-                    """The live draw (see draw_show.py). The order is kept as soon as it is known."""
+                async def run_the_draw(due_date, alone=False):
+                    """The live draw (see draw_show.py). The order is kept as soon as it is known.
+                    When the group is live, every member's phone shows the same draw at the same moment. alone: only this one."""
                     names = list(active_group.get("members", []))
                     plan, labels = plan_rounds(due_date, len(names))
                     shorts = [logic.ajo_round_label(plan, i, short=True) for i in range(len(names))]
                     when = datetime.datetime.now().strftime("%d %b %Y, %I:%M %p").lstrip("0").replace(", 0", ", ")
                     show, theirs = await draw_show(), logic.ajo_planets(active_group, names)
+                    kinds, order, how = [theirs[m] for m in names], None, {}
+                    if lively.mine(active_group) and not alone:
+                        given = random.SystemRandom().sample(range(len(names)), len(names))  # drawn now, by the phone's own source of chance
+                        together = await lively.hand_out(active_group, names, given, labels, shorts, kinds, every_pot(len(names)), when)
+                        if together is None:
+                            async def without_them(e):
+                                page.pop_dialog()
+                                await run_the_draw(due_date, alone=True)
+                            show_dialog(ft.AlertDialog(
+                                modal=True, bgcolor="#FFFFFF", title=ft.Text("No internet just now", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                                content=ft.Text("Your members can't watch the draw on their phones. They get the order as soon as you are online again.", color=DARK_TEXT, size=14),
+                                actions=[ft.TextButton("Wait", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                                         ft.ElevatedButton("Draw without them", on_click=without_them, style=ft.ButtonStyle(bgcolor="#8E24AA", color="white"))], actions_alignment=ft.MainAxisAlignment.END))
+                            redraw()
+                            return
+                        order, how = [names[k] for k in given], dict(given=given, clock=lively.clock_of(together))
+                        await keep_order(order, plan)
                     try:
-                        order = await show.live(active_group.get("name", countries.circle()), f"Live draw, {when}", names, labels, shorts, [theirs[m] for m in names], every_pot(len(names)))
+                        drawn = await show.live(active_group.get("name", countries.circle()), f"Live draw, {when}", names, labels, shorts, kinds, every_pot(len(names)), **how)
                     except Exception as ex:
                         remember_problem("Draw", ex)
-                        order = random.SystemRandom().sample(names, len(names))  # just as fair, without the show
-                    if order is None:
+                        drawn = order or random.SystemRandom().sample(names, len(names))  # just as fair, without the show
+                    if drawn is None:
                         return
-                    await keep_order(order, plan)
+                    if order is None:
+                        order = drawn
+                        await keep_order(order, plan)
 
                     async def again(e):
                         await run_the_draw(due_date)
@@ -6979,12 +6997,22 @@ async def build_ui(page: ft.Page):
                         actions_alignment=ft.MainAxisAlignment.END,
                     ))
 
+                async def planned_draw():
+                    """The time has come that was told to everybody."""
+                    first = due_date_state.get("value")
+                    if len(active_group.get("members") or []) < 2 or not active_group.get("contribution_amount") or not first:
+                        snack("The draw needs at least 2 members, the amount and the first payment day.", color="#C62828", seconds=5)
+                        return
+                    await run_the_draw(first)
+                lively.starter = (active_group["id"], planned_draw if is_admin else None)
+
                 has_something_to_discard = bool(active_group.get("members")) or bool(active_group.get("contribution_amount"))
 
                 discard = [ft.TextButton(content=ft.Text("Clear", color=MONEY_RED, size=13, weight=ft.FontWeight.BOLD), on_click=discard_setup)] \
                     if is_admin and has_something_to_discard else []
                 ajo_cards.controls = [
-                    *([panel([view_only_note(), group_sync_row(active_group, is_admin)])] if not is_admin else []),
+                    live_front,
+                    *([live_card, panel([view_only_note()])] if not is_admin else []),
                     panel([
                         ft.Row([ft.Text("Set up your group", color="white", weight=ft.FontWeight.BOLD, size=16, expand=True)] + discard),
                         field_with_caption(f"How much does each member pay? ({countries.CURRENCIES.get(active_group.get('currency'), ('', SIGN))[1]})", contribution_field),
@@ -6998,9 +7026,10 @@ async def build_ui(page: ft.Page):
                         *([ft.Row([new_member_field, ft.IconButton(icon=ft.Icons.ADD_CIRCLE_ROUNDED, icon_color=MONEY_GREEN, icon_size=34, on_click=add_member, tooltip="Add this member")],
                                   spacing=4)] if is_admin else []),
                     ], spacing=10),
+                    *([live_card] if is_admin and len(active_group.get("members") or []) > 1 else []),
                     *([panel([
                         ft.Text("Who collects first?", color="white", weight=ft.FontWeight.BOLD, size=16),
-                        ft.Text("Let the app draw the names live, or type the order your group agreed.", color=SOFT_TEXT, size=13),
+                        ft.Text("Let the app draw the names live, or type the order your group agreed." + ("" if lively.mine(active_group) else " Make the group live first, and all members watch the draw on their own phones."), color=SOFT_TEXT, size=13),
                         wide_button("Draw the order live", ft.Icons.CASINO_ROUNDED, "#8E24AA", draw_order),
                         wide_button("Set the order myself", ft.Icons.EDIT_NOTE_ROUNDED, "#64B5F6", manual_order_dialog, outlined=True),
                     ], spacing=10)] if is_admin else []),
@@ -7276,7 +7305,7 @@ async def build_ui(page: ft.Page):
                       + ([
                         wide_button("Save it and start a new cycle", ft.Icons.REPLAY_ROUNDED, "#8E24AA", save_history),
                         ft.Text("The finished cycle moves to Past cycles, where you can use the same arrangement again.", color=SOFT_TEXT, size=12,
-                                text_align=ft.TextAlign.CENTER)] if is_admin else [group_sync_row(active_group, is_admin)])
+                                text_align=ft.TextAlign.CENTER)] if is_admin else [])
                       + [wide_button("Share picture", ft.Icons.IOS_SHARE_ROUNDED, "#2E8B57", lambda e: share_ajo_finish(active_group))], spacing=10),
                     *[c for c in (owing_card(), skipped_card()) if c],
                     collected_card(),
@@ -7561,6 +7590,7 @@ async def build_ui(page: ft.Page):
             tick_all = [ft.TextButton(content=ft.Text("All have paid", color=MONEY_GREEN, weight=ft.FontWeight.BOLD, size=13), on_click=everyone_has_paid,
                                       style=ft.ButtonStyle(padding=ft.Padding(left=8, right=8, top=0, bottom=0)))] if is_admin and len(unpaid_rows) > 1 else []
             ajo_cards.controls = [
+                live_front,
                 panel(([view_only_note()] if not is_admin else []) + hero, spacing=8),
                 panel([
                     ft.Row([ft.Text("Everyone has paid!" if everyone_paid else f"Yet to pay ({len(unpaid_rows)})", color=MONEY_GREEN if everyone_paid else MONEY_RED, weight=ft.FontWeight.BOLD, size=15, expand=True)] + tick_all),
@@ -7574,7 +7604,7 @@ async def build_ui(page: ft.Page):
                 ft.Row([wide_button("Share picture", ft.Icons.IOS_SHARE_ROUNDED, "#8E24AA", lambda e: share_ajo_round(active_group), expand=True)]
                        + ([wide_button("Edit order", ft.Icons.SWAP_VERT_ROUNDED, "#1E88E5", edit_order_dialog, expand=True)] if is_admin else []), spacing=10),
                 *[c for c in (owing_card(),) if c],
-                panel([group_sync_row(active_group, is_admin)]),
+                live_card,
                 *[c for c in (skipped_card(),) if c],
                 collected_card(),
                 delete_group_button(active_group),
@@ -7595,6 +7625,13 @@ async def build_ui(page: ft.Page):
         def looks_like_group(name, data):
             """Is this file from another app an Ajo group? (The older ones were pictures with the group inside.)"""
             return name.lower().endswith(".ajo") or data.startswith(logic.GROUP_MARK) or data.startswith(_PNG_SIG) and _DATA_CHUNK in data
+
+        def round_begun(old, new):
+            """The round that is over now, when a new one has begun between these two states of a group."""
+            last = new["history"][-1] if new.get("history") else None
+            if last and set(new["order"]) == set(old.get("order") or []) and new["current_round"] == last["round"] + 1 > (old.get("current_round") or 1) and last.get("collector") == new["order"][last["round"] - 1]:
+                return last
+            return None
 
         async def take_in_group(data):
             """A group file from the admin: this phone gets the group, or its newest state, and shows it."""
@@ -7617,6 +7654,7 @@ async def build_ui(page: ft.Page):
                       else "This is not a group file. Ask your admin to send it again.", color="#C62828", seconds=6)
                 return
             group.setdefault("currency", "NGN")  # a file from before version 2.1: then every group was in ₦
+            key = raw["live"].get("key") if isinstance(raw.get("live"), dict) else None
             mine = await load_ajo_groups()
             at = next((i for i, g in enumerate(mine) if g["id"] == group["id"]), None)
             if at is not None and mine[at].get("is_admin", True):
@@ -7634,12 +7672,14 @@ async def build_ui(page: ft.Page):
                     snack(f"You already have a newer copy, from {fmt_stamp(have_t)}. This file is from {fmt_stamp(new_t)}, so nothing was changed.", color="#8E24AA", seconds=7)
                     return
                 old, mine[at] = mine[at], group
-                if group["history"] and set(group["order"]) == set(old.get("order") or []) and group["current_round"] == group["history"][-1]["round"] + 1 > (old.get("current_round") or 1):
-                    begun = group["history"][-1]
+                begun = round_begun(old, group)
                 say = f"{group['name']} is up to date." if have_t and new_t == have_t else f"{group['name']} is up to date, with the admin's changes from {fmt_stamp(new_t)}." if new_t else f"{group['name']} is up to date."
             await save_ajo_groups(mine)
+            lively = await live()
+            if key and lively.key_of(group) != key and await lively.follow(group, key):  # the group is live: from now on every change comes by itself
+                return
             await look_at(group["id"])
-            if begun and begun.get("collector") == group["order"][begun["round"] - 1]:  # a new round since the last file: the members see it too
+            if begun:  # a new round since the last file: the members see it too
                 draw_stage["after"] = lambda: snack(say, color="#2E8B57", seconds=5)
                 await show_round_over(group, begun, cold=True)
             else:
@@ -7907,6 +7947,10 @@ async def build_ui(page: ft.Page):
                 page.pop_dialog()
                 await import_ajo_group(e)
 
+            async def join_from_switcher(e):
+                page.pop_dialog()
+                (await live()).ask_for_link()
+
             async def export_ajo_pdf(e):
                 page.pop_dialog()
                 current_active_group = next((g for g in groups if g["id"] == active_id), None)
@@ -7970,6 +8014,7 @@ async def build_ui(page: ft.Page):
             def build_switcher_controls():
                 more = [
                     line(ft.Icons.ADD_ROUNDED, "#2E8B57", "New group", new_group_from_switcher),
+                    line(ft.Icons.SENSORS_ROUNDED, "#C62828", "Join a live group", join_from_switcher, "Easier: tap the link in WhatsApp"),
                     line(ft.Icons.DOWNLOAD_ROUNDED, "#1E88E5", "Open a group file", import_from_switcher,
                          f"Easier: tap the file in WhatsApp and choose {APP_NAME}"),
                 ]
@@ -8857,7 +8902,7 @@ async def build_ui(page: ft.Page):
         # The phone itself keeps the alarms (with an add-on of Flet, or with phone_alarms.py in the Google Play
         # version): they ring with the app closed, and also after a restart or an update. Where neither works, the
         # app looks at the clock every minute while it is open.
-        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "hide_amounts", "evening_question", "quiet_days", "challenges",  # a change here changes the alarms
+        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "ajo_live", "hide_amounts", "evening_question", "quiet_days", "challenges",  # a change here changes the alarms
                       *(f"money_transactions_{n}" for n in range(1, PROFILE_COUNT + 1)))
         alarms = {"phone": None, "known": {}, "task": None, "at": 0.0, "open": "", "evening": False}  # evening: is the evening question on
 
@@ -8905,7 +8950,7 @@ async def build_ui(page: ft.Page):
             # (An alarm of the last hour may still be about to ring, so it is left alone.)
             show_amounts = (await prefs.get("hide_amounts")) != "1"
             alarms["evening"] = bool((await my.evening())["on"])
-            recent = logic.phone_reminders(*lists, now - datetime.timedelta(minutes=70), show_amounts) + await my.coming_questions(now, show_amounts)
+            recent = logic.phone_reminders(*lists, now - datetime.timedelta(minutes=70), show_amounts, me=await names_in_groups()) + await my.coming_questions(now, show_amounts)
             waiting = {p.id for p in await phone.get_pending()}
             for n in waiting - {alarm_id(r["key"]) for r in recent} - {TEST_ALARM}:
                 await phone.cancel(n)
@@ -11341,7 +11386,7 @@ async def build_ui(page: ft.Page):
                 for h in rounds:
                     if 1 <= (h.get("round") or 0) <= len(order):
                         marks[h["round"] - 1] = mark
-            if entry["skipped"]:
+            if entry.get("skipped"):
                 was = [who, "is skipped this time", "and can still collect later"]
             elif entry.get("unpaid"):
                 was = [who, "has collected", f"{naira(entry['amount'])} of {pot} so far"]
@@ -11491,6 +11536,10 @@ async def build_ui(page: ft.Page):
                 if not found:
                     return False
                 name, data = found
+                if name.endswith(".live"):  # the link to a live group (see OpenFileActivity.kt)
+                    import live_ajo
+                    await (await live()).join(live_ajo.key_in(data.decode("utf-8", "replace")) or "")
+                    return True
                 if looks_like_group(name, data):
                     await take_in_group(data)
                     return True
@@ -11504,6 +11553,156 @@ async def build_ui(page: ft.Page):
             except Exception as ex:
                 remember_problem("File from another app", ex)
                 return False
+
+        # -------------------- LIVE AJO: the members see every change on their own phones --------------------
+        live_ui = {"it": None, "lock": asyncio.Lock()}
+
+        async def live():
+            """Everything about live groups is in live_page.py and live_ajo.py. Loaded when this phone has a live group, or
+            when the Ajo page is opened."""
+            async with live_ui["lock"]:
+                if live_ui["it"] is None:
+                    live_page = await asyncio.to_thread(__import__, "live_page")
+                    it = live_page.Live(SimpleNamespace(
+                        page=page, prefs=prefs, alive=lambda: build_gen["n"] == my_gen, awake=lambda: app_active["value"], motion=lambda: motion["on"], free=nothing_on_top,
+                        on_ajo_page=lambda: page_now["name"] == "Ajo Groups" and not ajo_draw_overlay_container.visible, load_groups=load_ajo_groups, save_groups=keep_groups_as_they_are, change_group=change_ajo_group,
+                        open_group=open_group, refresh_ajo=lambda: refresh_if_open("Ajo Groups"), new_state=group_moved_on, news=group_news, send_file=send_group_file, money_of=money_of,
+                        planet=lambda group, name, size: planet_pic(logic.ajo_planets(group).get(name, 0), size), crowned=lambda group, name, size: crowned_planet(logic.ajo_planets(group).get(name, 0), size),
+                        circle=countries.circle, code=lambda: countries.money().code, front=front_of, draw_times=draw_times, version=lambda: APP_VERSION, panel=panel, wide_button=wide_button, gold_button=gold_button, choice_row=choice_row, dlg_field=dlg_field,
+                        show_dialog=show_dialog, snack=snack, redraw=redraw, refresh=_refresh, send_on_whatsapp=send_on_whatsapp, send_text=send_text, copy=copy_to_clipboard, read_clipboard=read_clipboard,
+                        watch_draw=watch_draw, draw_length=draw_length, show_is_on=lambda: ajo_draw_overlay_container.visible, clear_result=clear_result, pick_receipt=pick_receipt, share_file=share_file, problem=remember_problem))
+                    await it.load()
+                    live_ui["it"] = it
+                    it.start()
+                return live_ui["it"]
+
+        async def keep_groups_as_they_are(groups):
+            """A state from the group's admin keeps his time, so that it stays clear which one is the newest."""
+            return (await prefs.set("ajo_groups", json.dumps(give_planets(groups)))) is not False
+
+        async def open_group(gid):
+            await save_active_ajo_id(gid)
+            await open_page("Ajo Groups")
+            await to_page_top()
+
+        async def group_moved_on(old, new, news):
+            """A live group has changed: onto the screen, with a word about it."""
+            here = page_now["name"] == "Ajo Groups" and await load_active_ajo_id() == new["id"]
+            begun = round_begun(old, new)
+            if here and begun and nothing_on_top():
+                asyncio.create_task(show_round_over(new, begun, cold=True))
+                return
+            if not ajo_draw_overlay_container.visible:
+                await refresh_if_open("Ajo Groups", "Home")
+            if news:
+                group_news(new["id"], news, new["name"])
+
+        def group_news(gid, words, name=""):
+            """Something happened in a live group: one line at the bottom, that leads there."""
+            if lock_state["locked"] or not app_active["value"] or ajo_draw_overlay_container.visible:
+                return
+            here = page_now["name"] == "Ajo Groups" and ajo_now["id"] == gid
+
+            async def look(e):
+                await open_group(gid)
+
+            async def tell():
+                title = name or next((g["name"] for g in await load_ajo_groups() if g["id"] == gid), "")
+                show_dialog(ft.SnackBar(ft.Text(words if here else f"{title}: {words}", color="white"), bgcolor="#2E8B57", duration=ft.Duration(seconds=6), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN,
+                                        persist=False, **({} if here else {"action": ft.SnackBarAction(label="Look", text_color="#FFD54F", on_click=look)})))
+                redraw()
+            asyncio.create_task(tell())
+
+        def draw_times(names, given):
+            import draw_show as module
+            return module.moments(names, given)[:-1]
+
+        def front_of(group):
+            """The sign in front of the group's money."""
+            with countries.using(group.get("currency")):
+                return countries.money().front
+
+        async def clear_result():
+            """Makes room for a new draw, when only the result of the last one is on the screen."""
+            if draw_stage["show"] is None or not draw_stage["show"].over or lock_state["locked"] or not app_active["value"]:
+                return False
+            await close_draw_overlay()
+            return nothing_on_top()
+
+        async def pick_receipt():
+            """A receipt from the phone: a screenshot, a photo or a PDF, as a small picture. None: nothing was chosen; False: it can't be read."""
+            result = await picker_pick_files(dialog_title="Choose the receipt", file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=["jpg", "jpeg", "png", "webp", "heic", "heif", "pdf"], allow_multiple=False, with_data=True)
+            files = getattr(result, "files", result)
+            if not files or not getattr(files[0], "bytes", None):
+                return None
+            data = bytes(files[0].bytes)
+
+            def make_small():
+                import live_ajo
+                if data[:1024].lstrip()[:5] == b"%PDF-":
+                    import pdf_page
+                    pages = pdf_page.Drawer()
+                    try:
+                        return live_ajo.small_picture(pages.draw(pages.write("receipt.pdf", data), 0, 1100)[0])
+                    finally:
+                        pages.close()
+                try:
+                    return live_ajo.small_picture(data)
+                except ValueError:
+                    return live_ajo.small_picture(phone_reads_picture(data))  # HEIC: only the phone itself knows it
+            try:
+                return await asyncio.to_thread(make_small)
+            except Exception as ex:
+                remember_problem("Receipt", ex)
+                return False
+
+        def phone_reads_picture(data):
+            """A picture as a JPEG, read by Android."""
+            import tempfile
+            from jnius import autoclass
+            folder = tempfile.mkdtemp(dir=os.getenv("FLET_APP_STORAGE_TEMP") or None)
+            try:
+                there, out = os.path.join(folder, "in"), os.path.join(folder, "out.jpg")
+                with open(there, "wb") as f:
+                    f.write(data)
+                Factory, Options = autoclass("android.graphics.BitmapFactory"), autoclass("android.graphics.BitmapFactory$Options")
+                how = Options()
+                how.inJustDecodeBounds = True
+                Factory.decodeFile(there, how)
+                size = max(how.outWidth, how.outHeight)
+                how = Options()
+                how.inSampleSize = max(1, size // 2400)
+                picture = Factory.decodeFile(there, how)
+                if picture is None:
+                    raise ValueError("no picture")
+                stream = autoclass("java.io.FileOutputStream")(out)
+                picture.compress(autoclass("android.graphics.Bitmap$CompressFormat").JPEG, 90, stream)
+                stream.close()
+                picture.recycle()
+                with open(out, "rb") as f:
+                    return f.read()
+            finally:
+                shutil.rmtree(folder, ignore_errors=True)
+
+        def draw_length(draw):
+            """How many seconds a draw takes on all phones."""
+            import draw_show as module
+            return module.timetable(draw["names"], draw["given"])[-1]
+
+        async def watch_draw(group, draw, clock=None):
+            """The draw of a live group on a member's phone. clock: at the same moment as everybody; None: once more, later."""
+            names, title = draw["names"], group.get("name", countries.circle())
+            order = [names[k] for k in draw["given"]]
+            show = await draw_show()
+            await draw_warm_up()
+            await look_at_phone_animations()
+            try:
+                drawn = await show.live(title, f"Live draw, {draw['when']}", names, draw["labels"], draw["shorts"], draw["kinds"], draw["amount"], given=draw["given"], clock=clock, guest=True)
+                if drawn is not None:
+                    await show.result(title, f"Drawn live on {draw['when']}", order, draw["labels"], draw["shorts"], draw["amount"], done=close_draw_overlay)
+            except Exception as ex:
+                remember_problem("Watching the draw", ex)
+                await close_draw_overlay()
 
         async def refresh_office_ui():
             await (await office()).refresh_list()
@@ -11641,7 +11840,7 @@ async def build_ui(page: ft.Page):
         # -------------------- THE WIDGET ON THE PHONE'S SCREEN --------------------
         widget = {"it": None, "at": 0.0, "task": None}
         WIDGET_KEYS = ("money_transactions_", "recurring_rules_", "month_todos", "quiet_days", "hide_amounts", "active_profile", "country", "currency", "app_pin_hash",
-                       "ajo_groups", "debts", "worlds_found", "rates_now", "rates_mine", "motion_effects")
+                       "ajo_groups", "ajo_live", "debts", "worlds_found", "rates_now", "rates_mine", "motion_effects")
 
         def widget_later(key="money_transactions_"):
             """Something changed that the widget shows: write it a new note, when everything of this round is saved."""
@@ -11661,6 +11860,13 @@ async def build_ui(page: ft.Page):
             except Exception as ex:
                 remember_problem("Widget", ex)
 
+        async def names_in_groups():
+            """{group: your own name in it}, for the live groups that you follow."""
+            try:
+                return {gid: e["me"] for gid, e in json.loads(await prefs.get("ajo_live") or "{}").items() if e.get("me")}
+            except Exception:
+                return {}
+
         async def widget_note():
             """The same sum as on Home, and what comes next. Whoever hides the amounts or locks the app doesn't want them on
             the phone's screen either; with a PIN the names stay away too."""
@@ -11672,7 +11878,7 @@ async def build_ui(page: ft.Page):
             hide = locked or (await prefs.get("hide_amounts")) == "1"
             lines, worth = [], {}
             try:
-                lines = phone_widget.what_comes(reminder_todos(await load_todos()), await load_debts(), await load_ajo_groups(), today_d, not hide, not locked)
+                lines = phone_widget.what_comes(reminder_todos(await load_todos()), await load_debts(), await load_ajo_groups(), today_d, not hide, not locked, await names_in_groups())
                 if todays.kept is None:
                     await todays.load()
                 worth = phone_widget.three_rates(todays.kept, todays.history, todays.mine, own)
@@ -12183,6 +12389,8 @@ async def build_ui(page: ft.Page):
             asyncio.create_task(todo_reminder_loop())
             if alerts_on:
                 asyncio.create_task(capture_loop())
+            if (await prefs.get("ajo_live") or "{}") != "{}" or await prefs.get("ajo_join"):
+                await live()
             if not file_opened:
                 await opening_popups()
             await read_all_books()
@@ -12251,6 +12459,8 @@ async def build_ui(page: ft.Page):
                 except Exception:
                     pass
             await asyncio.sleep(0.8)
+            if live_ui["it"] is not None:
+                live_ui["it"].wake()
             for step in (look_at_phone_animations, check_todo_reminders, apply_recurring_all):
                 if not app_active["value"] or build_gen["n"] != my_gen:
                     return  # gone again already

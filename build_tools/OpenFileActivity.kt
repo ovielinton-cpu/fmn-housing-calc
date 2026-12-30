@@ -13,7 +13,8 @@ import kotlin.concurrent.thread
 
 // "Open with Linton Finance Hub": WhatsApp, the phone's file list or Google Drive hands over an Excel,
 // Word, PowerPoint or PDF file, or the group file of an Ajo (.ajo). This screen shows nothing. It copies the file into the app's own folder and
-// brings the app to the front, which finds the file there (see open_waiting_file in main.py).
+// brings the app to the front, which finds the file there (see open_waiting_file in main.py). The link to a live Ajo
+// group (https://ovielinton-cpu.github.io/ajo/#... or lintonhub://ajo/...) goes the same way, as a file with the link in it.
 class OpenFileActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -24,15 +25,22 @@ class OpenFileActivity : Activity() {
         }
         val uri = if (intent.action == Intent.ACTION_SEND) sentFile() else intent.data
         val type = intent.type
-        Toast.makeText(this, "Opening the file...", Toast.LENGTH_SHORT).show()
+        val link = if (intent.action == Intent.ACTION_VIEW && (uri?.scheme == "https" || uri?.scheme == "lintonhub")) uri.toString().take(200) else null
+        Toast.makeText(this, if (link == null) "Opening the file..." else "Opening the group...", Toast.LENGTH_SHORT).show()
         thread {
             val folder = File(filesDir, "office_open")
             try {
                 folder.deleteRecursively()
                 folder.mkdirs()
-                // Only files that another app really hands over: never a plain path.
-                if (uri == null || uri.scheme != "content") throw IOException("no file")
-                keep(uri, type, folder)
+                if (link != null) {
+                    val part = File(folder, "part")
+                    part.writeText(link)
+                    if (!part.renameTo(File(folder, "invite.live"))) throw IOException("could not keep the link")
+                } else {
+                    // Only files that another app really hands over: never a plain path.
+                    if (uri == null || uri.scheme != "content") throw IOException("no file")
+                    keep(uri, type, folder)
+                }
             } catch (e: Exception) {
                 try { File(folder, "failed").writeText(e.toString().take(300)) } catch (e: Exception) { }
             }
