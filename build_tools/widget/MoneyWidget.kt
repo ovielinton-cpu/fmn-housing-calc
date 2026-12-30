@@ -23,7 +23,7 @@ class MoneyWidget : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         try {
-            if (intent.action == NEWS || intent.action == NEW_DAY) {
+            if (intent.action in listOf(NEWS, NEW_DAY, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)) {
                 intent.getStringExtra("news")?.let { kept(context).edit().putString("news", it).commit() }
                 paintAll(context)
             } else {
@@ -51,7 +51,7 @@ class MoneyWidget : AppWidgetProvider() {
         next.set(Calendar.HOUR_OF_DAY, 0)
         next.set(Calendar.MINUTE, 0)
         next.set(Calendar.SECOND, 20)
-        clock(context).set(AlarmManager.RTC, next.timeInMillis, newDay(context))
+        clock(context).setWindow(AlarmManager.RTC, next.timeInMillis, 10 * 60 * 1000L, newDay(context))
     }
 
     private fun paint(context: Context, options: Bundle?): RemoteViews {
