@@ -36,20 +36,26 @@ try:
     if find("Close", True):  # what a new iPhone says about itself
         tap("Close", True, 1.5, 3); shot("door2")
     say("--- to the Home Screen"); tap("More", True, 2.5, 4) if find("More", True) else None; shot("menu"); texts("the menu"); tap("Share", True, 3, 8); shot("share"); texts("the share list")
+    if not find("Add to Home Screen", True) and find("View More", True):
+        tap("View More", True, 2, 4)
     for _ in range(5):
-        n = find("Add to Home Screen", True)
+        n = rest("Add to Home Screen", True)
         if n and n[2] < 800:
             break
         pull(200, 700, 200, 330)
-    shot("share_2"); tap("Add to Home Screen", True, 3, 6); shot("add"); texts("the question"); tap("Add", True, 4, 8); shot("home_screen"); at = icon(); shot("icon"); say("the icon:", at)
+    shot("share_2"); tap("Add to Home Screen", True, 3, 6); shot("add"); texts("the question"); tap("Add", True, 4, 12); shot("home_screen"); at = icon(); shot("icon"); say("the icon:", at)
+    if not at:
+        raise RuntimeError("no icon on the Home Screen")
     began = time.time()
     if at:
         touch(at[1], at[2], 1); say("running:", in_the_app())
         for s in range(4):
             shot(f"opening_{s}"); time.sleep(2)
     until("the app is open", lambda: find("I agree", True), 150); say(f"from the tap on the icon until the first page: {time.time() - began:.1f} s"); shot("terms"); texts("the first page")
-    tap("I agree", True, 3); shot("country"); texts("the country"); tap("Search a country", False, 2, 6); shot("keyboard"); write("Nigeria"); shot("typed"); texts("found"); tap("Nigerian naira", False, 2, 8); shot("chosen"); tap("Continue with", False, 3, 10); shot("tour"); tap("Skip", True, 3, 10)
-    texts("the name"); shot("name"); write("Ada"); shot("name_typed"); tap("Save", True, 3, 8); shot("home"); texts("home")
+    tap("I agree", True, 3); shot("country"); texts("the country"); wide = find("Where are you?", True); say("the title:", wide)
+    tap("Search a country", False, 2.5, 6); shot("keyboard"); say("the title now (as wide as before? else Safari has zoomed in):", find("Where are you?", True)); write("Ghana"); shot("typed"); texts("found")
+    tap("Ghanaian cedi", False, 2, 8); shot("chosen"); texts("chosen"); tap("Continue with", False, 3, 10); shot("tour"); tap("Skip", True, 3, 10)
+    texts("the name"); shot("name"); tap("Your name", False, 2, 4) if not find("space", True) else None; write("Ada"); shot("name_typed"); (tap("Save", True, 3, 4) or tap("Done", True, 3, 4)); shot("home"); texts("home")
     say("--- an expense"); tap("Add income or expense", False, 3, 10); shot("sheet")
     for c in "2500":
         tap(c, True, .3, 4)

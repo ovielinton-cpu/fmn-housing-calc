@@ -72,10 +72,23 @@ def find(words, exact=False):
 def touch(x, y, after=1.0): ask("tap", x=float(x), y=float(y)); time.sleep(after)
 
 
+def rest(words, exact=False):
+    """Where it stands when it has come to rest (lists slide in)."""
+    n = find(words, exact)
+    for _ in range(12):
+        if n is None:
+            return None
+        time.sleep(.3); m = find(words, exact)
+        if m and abs(m[1] - n[1]) < 2 and abs(m[2] - n[2]) < 2:
+            return m
+        n = m
+    return n
+
+
 def tap(words, exact=False, after=1.5, most=25):
     end = time.time() + most
     while True:
-        n = find(words, exact)
+        n = rest(words, exact)
         if n:
             say(f"tap {words!r} ({n[1]:.0f}, {n[2]:.0f})"); touch(n[1], n[2], after); return True
         if time.time() > end:
@@ -83,7 +96,26 @@ def tap(words, exact=False, after=1.5, most=25):
         time.sleep(1)
 
 
-def write(words): say("type", words); ask("type", text=words); time.sleep(1)
+def write(words):
+    """On the phone's own keyboard, key by key (typeText waits a minute for a page that never stands still)."""
+    began = time.time(); keys = {}
+    for n in nodes():
+        name = n[0].split(" / ")[0]
+        if n[2] > 440 and 20 < n[4] < 80 and (len(name) == 1 or name in ("space", "shift", "Shift")):
+            keys[name.lower()] = (n[1], n[2], name)
+    if "e" not in keys:
+        say("NO KEYBOARD for", words, "|", " ".join(keys)); return False
+    capital = keys["e"][2] == "E"
+    for c in words:
+        k = keys.get("space" if c == " " else c.lower())
+        if k is None:
+            say("no key for", c); continue
+        if c.isupper() and not capital and "shift" in keys:
+            touch(*keys["shift"][:2], .25)
+        touch(k[0], k[1], .12); capital = False
+    time.sleep(1); say(f"typed {words!r} in {time.time() - began:.1f} s"); return True
+
+
 def pull(x1, y1, x2, y2, s=0.5): ask("drag", x1=float(x1), y1=float(y1), x2=float(x2), y2=float(y2)); time.sleep(1.2)
 
 
