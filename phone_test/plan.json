@@ -1,1 +1,1 @@
-{"builds": [], "phones": [{"run": "store4", "api": 34, "target": "google_apis", "profile": "pixel_6"}], "apk_run": "52744252138", "facts": "facts_real.sh", "zoom": []}
+{"builds": [], "phones": [], "apk_run": "", "facts": "facts_web.sh", "zoom": []}
