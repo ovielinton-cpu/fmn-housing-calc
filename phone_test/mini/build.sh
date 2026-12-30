@@ -9,7 +9,7 @@ $BT/aapt2 link -o base.apk -I "$JAR" --manifest "$HERE/AndroidManifest.xml" --ja
 sed 's/^package {{.*/package com.linton.mini/' "$CODE/build_tools/widget/MoneyWidget.kt" > MoneyWidget.kt; cp "$HERE/Look.kt" .
 javac -d classes -classpath "$JAR" $(find gen -name '*.java')
 kotlinc MoneyWidget.kt Look.kt -classpath "$JAR:classes" -d classes -jvm-target 1.8 -no-reflect 2>&1 | grep -v "^warning: unable to find kotlin-" || true
-STD=$(find / -name "kotlin-stdlib.jar" -path "*lib*" 2>/dev/null | head -1); echo "$STD"
+K=$(dirname "$(dirname "$(readlink -f "$(which kotlinc)")")"); STD=$(find "$K" /usr/share /usr/local -name "kotlin-stdlib.jar" 2>/dev/null | head -1 || true); echo "$K $STD"; ls classes/com/linton/mini | head -30
 $BT/d8 --min-api 24 --lib "$JAR" --output . $(find classes -name '*.class') "$STD"
 cp base.apk mini.apk; zip -q -j mini.apk classes*.dex; $BT/zipalign -f 4 mini.apk aligned.apk
 $BT/apksigner sign --ks "$HERE/../test.jks" --ks-key-alias test --ks-pass pass:testtest --key-pass pass:testtest --out "$OUT/mini.apk" aligned.apk

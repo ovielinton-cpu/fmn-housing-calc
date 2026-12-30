@@ -1,1 +1,1 @@
-{"builds": ["mini"], "phones": [{"run": "mini", "api": 34, "target": "google_apis", "profile": "pixel_6"}, {"run": "mini", "api": 28, "target": "google_apis", "profile": "pixel"}], "apk_run": "", "facts": "", "zoom": []}
+{"builds": ["mini"], "phones": [{"run": "mini", "api": 34, "target": "google_apis", "profile": "pixel_6"}, {"run": "mini", "api": 28, "target": "google_apis", "profile": "pixel"}], "apk_run": "", "facts": "facts_live.sh", "zoom": []}
