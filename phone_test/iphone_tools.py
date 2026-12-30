@@ -27,7 +27,7 @@ def shot(name):
 
 # ---- the finger: an XCUITest that waits for orders (finger/)
 BRIDGE = os.path.expanduser("~/hubbridge"); shutil.rmtree(BRIDGE, ignore_errors=True); os.makedirs(BRIDGE)
-FINGER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "finger"); order_no = [0]
+FINGER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "finger"); order_no = [0]; trouble = [None]
 SAFARI, BOARD, WEBAPP = "com.apple.mobilesafari", "com.apple.springboard", "com.apple.webapp"; front = [SAFARI]
 say(sh("xcodegen", "generate", "--spec", os.path.join(FINGER, "project.yml"), "--project", FINGER)[-200:])
 finger = subprocess.Popen(["xcodebuild", "test", "-project", os.path.join(FINGER, "Finger.xcodeproj"), "-scheme", "Finger", "-destination", f"platform=iOS Simulator,id={udid}", "-derivedDataPath", "/tmp/fingerdata"], stdout=open(f"{OUT}/finger.log", "w"), stderr=subprocess.STDOUT)
@@ -49,8 +49,8 @@ def ask(what, most=120, **more):
     while time.time() < end:
         if os.path.exists(f"{BRIDGE}/res_{n}.json"):
             got = json.load(open(f"{BRIDGE}/res_{n}.json"))
-            if not got.get("ok"):
-                say("the finger says:", what, str(got.get("why"))[:300])
+            if not got.get("ok") and str(got.get("why"))[-120:] != trouble[0]:
+                trouble[0] = str(got.get("why"))[-120:]; say("the finger says:", what, str(got.get("why"))[:300])
             return got
         time.sleep(.05)
     say("no answer from the finger:", what); return {}
@@ -117,6 +117,16 @@ def write(words):
 
 
 def pull(x1, y1, x2, y2, s=0.5): ask("drag", x1=float(x1), y1=float(y1), x2=float(x2), y2=float(y2)); time.sleep(1.2)
+
+
+def no_tip():
+    """A new iPhone explains Safari in a small window over the page: away with it."""
+    for k in range(6):
+        n = find("Close", True)
+        if not n:
+            return
+        touch(*((n[1], n[2]) if k % 2 == 0 else (60, 120)), 2.5)
+    say("the small window stays")
 
 
 def until(label, f, most=120):
