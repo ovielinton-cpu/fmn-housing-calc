@@ -8,7 +8,7 @@ cd code || exit 1
 {
   date
   python "$ROOT/tests/phone_test/marks.py" main.py
-  [ -f live_ajo.py ] && sed -i 's#^PLACE = .*#PLACE = "http://10.0.2.2:8790/"  \# the stand-in on the test computer#' live_ajo.py && grep -n "^PLACE" live_ajo.py
+  if [ $APP = play ] && [ -f live_ajo.py ]; then sed -i 's#^PLACE = .*#PLACE = "http://10.0.2.2:8790/"  \# the stand-in on the test computer#' live_ajo.py; fi; grep -n "^PLACE" live_ajo.py
   if [ $APP = fixedlist ]; then
     python - <<'L'
 s = open("main.py", encoding="utf-8").read()
@@ -34,6 +34,7 @@ L
     play|fixedplay) pip install -q flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
           python build_tools/prepare.py play "$RUNNER_TEMP/template"
           python "$ROOT/tests/phone_test/frames.py" "$RUNNER_TEMP/template/build/{{cookiecutter.out_dir}}/lib/main.dart"
+          sed -i 's#android:backupAgent=".RecordsCopy"#android:usesCleartextTraffic="true" android:backupAgent=".RecordsCopy"#' "$RUNNER_TEMP/template/build/{{cookiecutter.out_dir}}/android/app/src/main/AndroidManifest.xml"  # (the stand-in speaks http)
           for try in 1 2 3; do flet build apk --yes --verbose --arch x86_64 --template "$RUNNER_TEMP/template/build" --build-number 21 "${SIGN[@]}"; ls build/apk/*.apk && break; echo "AGAIN after try $try"; sleep 20; done ;;
     mini) mkdir -p build/apk && bash "$ROOT/tests/phone_test/mini/build.sh" "$PWD" "$PWD/build/apk" ;;
     aab)  # exactly the steps of release-aab.yml, with the throw-away key

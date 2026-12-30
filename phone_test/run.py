@@ -1547,8 +1547,10 @@ def live_run():
     here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(here, "live"))
     import live_ajo as L
     name, pkg = ("new", PERSONAL) if what == "live_new" else ("play", PLAY)
+    real = what == "live_new"  # the personal build talks with the real place
     place = subprocess.Popen([sys.executable, os.path.join(here, "live", "fake_place.py"), "8790", "/tmp/place.json"]); time.sleep(1)
-    post = L.Post("http://127.0.0.1:8790/")
+    post, made = L.Post(L.PLACE if real else "http://127.0.0.1:8790/"), []
+    say("the place:", post.host)
     prepare(); install(apk(name), pkg)
     names = ["Ada", "Bola", "Chidi", "Emeka", "Funmi", "Sani"]
     receipt = open(os.path.join(here, "live", "receipt.jpg"), "rb").read()
@@ -1592,6 +1594,48 @@ def live_run():
     book = lambda: json.loads(saved(pkg, "ajo_live") or "{}")
     stamp = lambda: now_on_phone().isoformat(timespec="minutes")
 
+    def notices(label):
+        """What the phone shows about live groups."""
+        x = sh("dumpsys notification --noredact"); seen = re.findall(r"android\.(title|text)=(?:String|SpannableString) \((.*?)\)\n", x.split("Archive")[0]); say(label, "| notices:", [t for _k, t in seen if "Ajo" in t or "round" in t.lower() or "paid" in t.lower() or "draw" in t.lower() or "bank" in t.lower()][:12])
+
+    def look_now(label):
+        say(sh(f"cmd jobscheduler run -f {pkg} 7407").strip()[:160]); wait(9); notices(label)
+
+    def closed():
+        section("notices while the app is closed: a member")
+        key, pen, (secret, door), n = L.new_key(), L.new_key(), L.new_door(), [100]; made.append((key, pen))
+        g = group(5, "Quiet Ajo", updated_at=now_on_phone().isoformat(timespec="seconds"), accounts={"Ada": {"bank": "GTBank", "number": "0123456789", "name": "ADA TESTER"}})
+
+        def lay(draw=None, **more):
+            n[0] = L.next_number(n[0], post.now()); g["updated_at"] = now_on_phone().isoformat(timespec="seconds"); g.update(more)
+            post.lay_down(key, pen, n[0], L.state(g, n[0], "NGN", draw, door, False, "₦", "Ajo"))
+        lay(); seed(pkg, people([])); sh(f"am force-stop {pkg}"); sh(f"am start -W -a android.intent.action.VIEW -d 'lintonhub://ajo/{key}' {pkg}"); until("joined", lambda: any(x["name"] == "Quiet Ajo" for x in mine()), 60); wait(2)
+        tap("Bola", exact=True, after=3); shot("q_asked"); texts("shall the phone tell you"); tap("Yes, tell me", after=4); shot("q_yes")
+        say("handed over:", sh(f"cat /data/data/{pkg}/shared_prefs/nfh_live.xml")[-700:]); say("the job:", sh("dumpsys jobscheduler | grep -A12 '7407' | head -16"))
+        __import__("phone").key(3, 2); sh(f"am kill {pkg}"); wait(2); say("the app is", sh(f"pidof {pkg}") or "closed")
+        lay(payments={"2": {"Chidi": True, "Funmi": True}}); look_now("somebody else paid (nothing to say)")
+        lay(payments={"2": {"Chidi": True, "Funmi": True, "Bola": True}}); look_now("my payment is confirmed")
+        lay(current_round=3, payments={"3": {}}, history=g["history"] + [{"round": 2, "collector": "Ada", "amount": 120000, "date": str(now_on_phone().date()), "skipped": False}]); look_now("the next round")
+        lay(current_round=4, payments={"4": {}}, history=g["history"] + [{"round": 3, "collector": "Funmi", "amount": 120000, "date": str(now_on_phone().date()), "skipped": False}]); look_now("my turn")
+        sh("cmd statusbar expand-notifications"); wait(2); shot("q_shade"); texts("the shade"); tap("your turn to collect", after=8); shot("q_opened"); texts("after a tap on the notice")
+        wait(3); notices("the app is open"); say("handed over:", sh(f"cat /data/data/{pkg}/shared_prefs/nfh_live.xml")[-500:])
+
+    def closed_admin():
+        section("notices while the app is closed: the admin")
+        seed(pkg, people([group(6, "Office Ajo")], live_notes="on")); start(pkg, "q_admin", (9,)); tap("Ajo", exact=True, after=3)
+        for _ in range(5):
+            if find("Go live", exact=True):
+                break
+            swipe_up(420)
+        tap("Go live", exact=True, after=2); tap("Go live", exact=True, after=6); entry = until("live", lambda: next(iter(book().values()), None))
+        if not entry:
+            return
+        made.append((entry["key"], entry["pen"])); tap("Close", exact=True, after=4); say("handed over:", sh(f"cat /data/data/{pkg}/shared_prefs/nfh_live.xml")[-500:])
+        __import__("phone").key(3, 2); sh(f"am kill {pkg}"); wait(2); say("the app is", sh(f"pidof {pkg}") or "closed")
+        look_now("nothing yet"); dev = L.new_key(12); post.say(entry["key"], dev, {"me": "Bola", "paid": {}, "app": "2.1"}); look_now("Bola came in (nothing to say)")
+        post.say(entry["key"], dev, {"me": "Bola", "paid": {"2": stamp()}, "slip": {"2": stamp() + ":01"}, "app": "2.1"}); look_now("Bola says so, with a receipt"); look_now("not twice")
+        sh("cmd statusbar expand-notifications"); wait(2); shot("q_admin_shade"); tap("I have paid", after=9); shot("q_admin_opened"); texts("after a tap")
+
     def as_admin():
         section("the app is the admin's phone")
         seed(pkg, people([group(1, "Office Ajo")])); start(pkg, "l_app", (9,)); tap("Ajo", exact=True, after=3); shot("l_ajo")
@@ -1603,7 +1647,7 @@ def live_run():
         entry = until("the group has its place", lambda: next(iter(book().values()), None))
         if not entry:
             return
-        key = entry["key"]; got = post.fetch(key); say("what lies there:", got["group"]["name"], got["group"]["order"], "| door", bool(got.get("door")), "| front", got.get("front"), "| the pen is not in it:", entry["pen"] not in json.dumps(got))
+        key = entry["key"]; made.append((key, entry["pen"])); got = post.fetch(key); say("what lies there:", got["group"]["name"], got["group"]["order"], "| door", bool(got.get("door")), "| front", got.get("front"), "| the pen is not in it:", entry["pen"] not in json.dumps(got))
         tap("Copy the link", after=2); shot("l_copied")
         dev = L.new_key(12); post.give(key, dev, L.lock_receipt(got["door"], receipt)); post.say(key, dev, {"me": "Bola", "paid": {"2": stamp()}, "slip": {"2": stamp() + ":01"}, "app": "2.1"})
         began = time.time(); to_top()
@@ -1612,20 +1656,24 @@ def live_run():
         say(f"the admin sees it after {time.time() - began:.0f} s"); shot("l_claim"); texts("Bola has paid"); tap("See the receipt", after=3); shot("l_receipt"); texts("the receipt"); tap("Confirm", exact=True, after=0.2)
         until("Bola is ticked in the place", lambda: post.fetch(key)["group"]["payments"]["2"].get("Bola")); until("the receipt is deleted", lambda: post.receipt(key, dev) is None, 60); shot("l_confirmed")
         section("without internet, and back"); say(sh("cmd connectivity airplane-mode enable")); wait(4)
-        tap("Funmi", after=3); to_end(); wait(6); shot("l_offline"); texts("offline"); say(sh("cmd connectivity airplane-mode disable")); until("what was done without internet goes out", lambda: len([m for m, x in post.fetch(key)["group"]["payments"]["2"].items() if x]) > 2, 90); shot("l_online_again")
+        swipe_up(300); at = [n for n in p.nodes() if str(n[0]).startswith("Funmi")]; say("Funmi stands at", at)
+        if at:
+            x, y = max((n[1] for n in at), key=lambda c: c[1]); sh(f"input tap {x} {y}"); wait(3)
+        shot("l_offline_tick"); to_end(); wait(6); shot("l_offline"); texts("offline"); say(sh("cmd connectivity airplane-mode disable")); until("what was done without internet goes out", lambda: len([m for m, x in post.fetch(key)["group"]["payments"]["2"].items() if x]) > 2, 90); shot("l_online_again")
         say("the app's memory:", sh(f"dumpsys meminfo {pkg} | grep 'TOTAL PSS'"))
 
     def as_member():
         section("the app is a member's phone: a tap on the link")
-        key, pen, (secret, door), n = L.new_key(), L.new_key(), L.new_door(), [100]
+        key, pen, (secret, door), n = L.new_key(), L.new_key(), L.new_door(), [100]; made.append((key, pen))
         g = group(2, "Family Ajo", updated_at=now_on_phone().isoformat(timespec="seconds"))
 
         def lay(**more):
             n[0] += 1; g["updated_at"] = now_on_phone().isoformat(timespec="seconds"); draw = more.pop("draw", None); g.update(more)
             post.lay_down(key, pen, n[0], L.state(g, n[0], "NGN", draw, door, False, "₦", "Ajo"))
+        g["accounts"] = {"Ada": {"bank": "GTBank", "number": "0123456789", "name": "ADA TESTER"}, "Funmi": {"bank": "OPay", "number": "8012345678", "name": "FUNMI TESTER"}}
         lay(); seed(pkg, people([])); sh(f"am force-stop {pkg}")
         say(sh(f"am start -W -a android.intent.action.VIEW -d 'lintonhub://ajo/{key}' {pkg}").replace("\n", " ")[:300]); until("the app has joined", lambda: any(x["name"] == "Family Ajo" for x in mine()), 60); wait(3); shot("m_joined"); texts("who am I")
-        tap("Emeka", exact=True, after=2); shot("m_emeka"); texts("my page"); until("the admin sees Emeka", lambda: [s["me"] for s in post.listen(key).values()] == ["Emeka"])
+        tap("Emeka", exact=True, after=3); shot("m_shall_it_tell"); texts("shall it tell"); tap("Not now", exact=True, after=1.5); shot("m_emeka"); texts("my page"); until("the admin sees Emeka", lambda: [s["me"] for s in post.listen(key).values()] == ["Emeka"])
         section("changes come by themselves")
         lay(payments={"2": {"Chidi": True, "Funmi": True}}); until("Funmi's tick is on the phone", lambda: mine()[0]["payments"]["2"].get("Funmi")); wait(1); shot("m_tick")
         section("I have paid"); to_top(); tap("I have paid", after=2); shot("m_paid_window"); texts("the window"); tap("Without a receipt", after=2); until("the admin hears it", lambda: next(iter(post.listen(key).values()))["paid"]); shot("m_waiting"); texts("waiting")
@@ -1639,6 +1687,8 @@ def live_run():
         tap("receipt.jpg", after=5); shot("m_preview"); texts("send it?"); tap("Send", exact=True, after=2)
         got = until("the receipt has arrived", lambda: L.open_receipt(secret, post.receipt(key, next(iter(post.listen(key))))), 60); say("and the admin can open it:", bool(got) and L.safe_picture(got)); wait(1); shot("m_sent"); texts("sent")
         lay(payments={"2": {"Chidi": True, "Funmi": True, "Emeka": True}}); until("confirmed", lambda: mine()[0]["payments"]["2"].get("Emeka")); wait(1); shot("m_confirmed"); texts("confirmed")
+        section("the bank account"); to_top(); shot("m_account"); tap("Copy", exact=True, after=2); shot("m_copied"); texts("copied")
+        lay(accounts={**g["accounts"], "Ada": {"bank": "GTBank", "number": "0123456780", "name": "ADA TESTER"}}); until("the new number is on the phone", lambda: mine()[0]["accounts"]["Ada"]["number"] == "0123456780"); wait(1); shot("m_account_changed"); texts("changed")
         section("the next round begins by itself")
         lay(current_round=3, payments={"2": {m: True for m in names if m != "Ada"}, "3": {}}, history=g["history"] + [{"round": 2, "collector": "Ada", "amount": 120000, "date": str(now_on_phone().date()), "skipped": False}])
         until("round 3 is on the phone", lambda: mine()[0]["current_round"] == 3)
@@ -1646,7 +1696,7 @@ def live_run():
             wait(1.6); shot(f"m_round_{k}")
         wait(4); tap("Done", exact=True, after=2); shot("m_round_3"); texts("round 3")
         section("a draw that everybody watches")
-        h = group(3, "Draw Ajo", order=False, updated_at=now_on_phone().isoformat(timespec="seconds")); key2, pen2 = L.new_key(), L.new_key()
+        h = group(3, "Draw Ajo", order=False, updated_at=now_on_phone().isoformat(timespec="seconds")); key2, pen2 = L.new_key(), L.new_key(); made.append((key2, pen2))
         post.lay_down(key2, pen2, 5, L.state(h, 5, "NGN", L.planned_draw(names, post.now() + 40000), door)); say(sh(f"am start -W -a android.intent.action.VIEW -d 'https://ovielinton-cpu.github.io/ajo/#{key2}' -n {pkg}/{pkg}.OpenFileActivity").replace("\n", " ")[:300]); until("joined by the https link", lambda: any(x["name"] == "Draw Ajo" for x in mine())); wait(3); tap("I only look on", after=2); shot("m_countdown"); texts("the countdown")
         given = [3, 0, 5, 1, 4, 2]; draw = L.held_draw({"id": "drawdraw"}, names, given, post.now() + 7000, ["January 2027", "February 2027", "March 2027", "April 2027", "May 2027", "June 2027"], ["Jan 2027", "Feb 2027", "Mar 2027", "Apr 2027", "May 2027", "Jun 2027"], [0, 1, 2, 3, 4, 5], "₦120,000", "30 Dec 2026, 1:00 PM", [(4.4 + 7 * k, 7.7 + 7 * k) for k in range(6)])
         post.lay_down(key2, pen2, 6, L.state(h, 6, "NGN", draw, door)); began = draw["at"] / 1000
@@ -1657,11 +1707,16 @@ def live_run():
         section("the admin stops"); post.take_away(key2, pen2, 9); wait(16); to_end(); shot("m_stopped"); texts("stopped")
         section("a link that is wrong, and one without internet")
         say(sh(f"am start -W -a android.intent.action.VIEW -d 'lintonhub://ajo/{L.new_key()}' {pkg}").replace("\n", " ")[:200]); wait(4); shot("m_wrong_link")
-        say(sh("cmd connectivity airplane-mode enable")); wait(3); sh(f"am force-stop {pkg}"); key3 = L.new_key(); post.lay_down(key3, L.new_key(), 1, L.state(group(4, "Later Ajo"), 1, "NGN", None, door))
+        say(sh("cmd connectivity airplane-mode enable")); wait(3); sh(f"am force-stop {pkg}"); key3, pen3 = L.new_key(), L.new_key(); made.append((key3, pen3)); post.lay_down(key3, pen3, 1, L.state(group(4, "Later Ajo"), 1, "NGN", None, door))
         sh(f"am start -W -a android.intent.action.VIEW -d 'lintonhub://ajo/{key3}' {pkg}"); wait(14); shot("m_link_offline"); texts("offline"); say(sh("cmd connectivity airplane-mode disable")); until("it opens as soon as there is internet", lambda: any(x["name"] == "Later Ajo" for x in mine()), 90); wait(2); shot("m_link_later")
 
-    for step in (as_admin, as_member):
+    for step in (as_admin, as_member, closed, closed_admin):
         guarded(step); logs(step.__name__)
+    for key, pen in made:  # nothing stays online
+        try:
+            post.take_away(key, pen, L.next_number(0, post.now()) + 5)
+        except Exception as ex:
+            say("could not clear", ex)
     place.kill()
 
 
