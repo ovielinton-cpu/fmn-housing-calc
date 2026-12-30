@@ -8401,7 +8401,7 @@ async def build_ui(page: ft.Page):
                 lines.append(my.worlds_strip(worlds))
             lines += [line(sign(ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED, "#EF6C00"), "Your streak on Home", "Write your money down every day, and watch the days add up."),
                       line(sign(ft.Icons.SAVINGS_ROUNDED, "#2E8B57"), "Savings challenges", "A little every day, 52 weeks and more. They are in Tools."),
-                      line(sign(ft.Icons.FLAG_CIRCLE_ROUNDED, "#1E88E5"), "The money sign of your country", f"Yours is {countries.money().sign}. For another country, look in Settings.")]
+                      line(sign(ft.Icons.FLAG_CIRCLE_ROUNDED, "#1E88E5"), "The money of the world", f"Your own sign is {countries.money().sign}; for another country, look in Settings. What dollars, pounds and others cost today is in Tools.")]
             if widget["it"] is not None:
                 lines.append(line(sign(ft.Icons.WIDGETS_ROUNDED, "#B8860B"), "A widget for your phone's screen", "What is safe to spend today, without opening the app. It is in Tools."))
             if saved_theme not in ("dark", "light"):

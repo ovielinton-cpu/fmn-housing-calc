@@ -16,9 +16,11 @@ Linton Finance Hub shows you where your money goes, and makes it a pleasure to k
 • Your own galaxy: every success adds a new world, and there are 22 to discover
 • Savings challenges: a little every day, 52 weeks, a month on a daily amount, or a weekend without spending
 • Your week and your year in one picture, ready to share, with or without the amounts
+• A widget for your phone's screen: what is safe to spend today, and a + to write it down
 
 🌍 IN YOUR OWN MONEY
 • Choose your country once, and every amount shows your own money sign: ₦, GH₵, KSh, USh, TSh, FRw, FCFA, K, R, $ and many more
+• Today's rates: what dollars, pounds, euros and over 140 others cost in your money, with a converter
 
 🤝 SAVINGS GROUPS: AJO, ESUSU, SUSU, CHAMA, STOKVEL, TONTINE
 • A fair, live draw with music, where every member is a planet. Or set the order yourself
@@ -45,7 +47,7 @@ The app keeps the records of your group. It never holds or moves money.
 • No sign-up, no login, no account
 • Your figures are never sent to us
 • Hide your amounts with one tap, and lock the app with a PIN
-• Back up everything to one file and restore it on a new phone
+• Your phone's own Google backup can keep a copy for you, and you can back up everything to one file
 
 💼 FOR NIGERIA: SALARY, PAYE AND HOUSING UPFRONT
 • Your take-home pay after pension, NHF and PAYE, with the Nigeria Tax Act 2025 bands, the ₦800,000 tax-free threshold and rent relief
