@@ -8,10 +8,13 @@ import math
 
 import countries
 
-# The first service asks for its name, with a link, on every page that shows its rates.
-SERVICE, SERVICE_PAGE = "Exchange Rate API", "https://www.exchangerate-api.com"
-FIRST = "https://open.er-api.com/v6/latest/USD"
-SECOND = "https://latest.currency-api.pages.dev/v1/currencies/usd.json"  # when the first doesn't answer; free for every use
+# currency-api: free for every use, also for a picture that somebody shares (CC0), from two places. The other one is
+# asked when neither answers; it wants its name, with a link, on every page that shows its rates.
+FIRST = "https://latest.currency-api.pages.dev/v1/currencies/usd.json"
+AGAIN = "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json"
+OTHER = "https://open.er-api.com/v6/latest/USD"
+SOURCES = {1: ("Rates By Exchange Rate API", "https://www.exchangerate-api.com"), 2: ("Rates: currency-api", "https://github.com/fawazahmed0/exchange-api")}
+NOT_SURE = {"SYP", "KPW"}  # the services don't agree about these at all
 FAVOURITES = ("USD", "EUR", "GBP", "CNY", "AED", "CAD", "ZAR", "XOF", "GHS", "NGN", "KES")
 # "$" stands for twenty kinds of money: these are the ones that may carry their sign alone.
 WELL_KNOWN = {"$": "USD", "£": "GBP", "¥": "JPY", "₹": "INR", "kr": "SEK", "R$": "BRL", "FCFA": "XOF"}
@@ -33,14 +36,16 @@ def read(text, now):
         day = datetime.datetime.fromtimestamp(at, datetime.timezone.utc).date() if isinstance(at, (int, float)) and at > 1.6e9 else datetime.date.fromtimestamp(now)
         later = later if isinstance(later, (int, float)) and now < later < now + 3 * 86400 else now + 12 * 3600
     elif isinstance(got.get("usd"), dict):
-        raw, by, later = {str(k).upper(): v for k, v in got["usd"].items()}, 2, now + 12 * 3600
+        raw, by, today = {str(k).upper(): v for k, v in got["usd"].items()}, 2, datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date()
         try:
-            day = datetime.date.fromisoformat(str(got.get("date")))
+            day = min(datetime.date.fromisoformat(str(got.get("date"))), today)
         except ValueError:
-            day = datetime.date.fromtimestamp(now)
+            day = today
+        # tomorrow there are newer ones; when these are from yesterday, today's come in a few hours
+        later = (datetime.datetime.combine(today + datetime.timedelta(days=1), datetime.time(1), datetime.timezone.utc).timestamp() if day == today else now + 5 * 3600)
     else:
         return None
-    good = {c: float(v) for c, v in raw.items() if c in countries.CURRENCIES and isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0}
+    good = {c: float(v) for c, v in raw.items() if c in countries.CURRENCIES and c not in NOT_SURE and isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0}
     good["USD"] = 1.0
     if len(good) < 50:
         return None
@@ -138,7 +143,7 @@ def ask(url, seconds=12):
 
 def newest(now, asking=ask):
     """New rates from the first service that has them, or None."""
-    for url in (FIRST, SECOND):
+    for url in (FIRST, AGAIN, OTHER):
         try:
             got = read(asking(url), now)
         except Exception:

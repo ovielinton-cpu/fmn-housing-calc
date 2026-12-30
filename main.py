@@ -32,6 +32,7 @@ import habits
 import moving_amount
 import phone_alarms
 import phone_widget
+import rates_page
 # Two add-ons that only the newer builds carry: reminders that ring while the app is closed (the Google Play
 # version has its own way for this, phone_alarms.py), and unlocking with a fingerprint.
 try:
@@ -9417,6 +9418,14 @@ async def build_ui(page: ft.Page):
             except Exception as ex:
                 remember_problem("Days in a row", ex)
 
+            # ---- what the money of other countries costs today
+            try:
+                rates_card = await todays.strip()
+                if rates_card is not None:
+                    cards.append(rates_card)
+            except Exception as ex:
+                remember_problem("Rates", ex)
+
             # ---- reminders (only when there is something to say)
             reminders = await compute_reminders(transactions)
             if reminders:
@@ -10731,6 +10740,7 @@ async def build_ui(page: ft.Page):
                 ], spacing=8),
                 panel([
                     nav_row(ft.Icons.AUTO_AWESOME_ROUNDED, GOLD, f"My {year}", "Your year in one picture, ready to share", open_this_year),
+                    nav_row(ft.Icons.CURRENCY_EXCHANGE_ROUNDED, "#AED581", "Today's rates", "What dollars, pounds and others cost today", page_opener("Rates")),
                     nav_row(ft.Icons.SEARCH_ROUNDED, "#64B5F6", "Search", "Find any entry, in any month", open_search),
                     nav_row(ft.Icons.TABLE_CHART_ROUNDED, "#81C784", "Export to Excel", "Your entries as a file, with totals", export_excel),
                     nav_row(ft.Icons.FOLDER_OPEN_ROUNDED, "#90CAF9", "Office and PDF files", "Read and change PDF, Word and Excel", page_opener("Office")),
@@ -11575,6 +11585,10 @@ async def build_ui(page: ft.Page):
             open_page=lambda name: open_page(name), refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names), problem=remember_problem))
 
         await my.found()  # (for the sky)
+        todays = rates_page.Rates(SimpleNamespace(
+            page=page, prefs=prefs, to_number=to_number, card=card, panel=panel, wide_button=wide_button, page_field=page_field, dlg_field=dlg_field, brand_header=brand_header, share_card_shell=share_card_shell,
+            share_line=share_line, open_share_card=open_share_card, show_dialog=show_dialog, snack=snack, redraw=redraw, open_link=lambda url: open_link(url), open_page=lambda name: open_page(name),
+            refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names)))
         world_check = {"at": 0.0, "task": None}
         WORLD_KEYS = ("savings_goals", "debts", "ajo_groups", "month_todos", "quiet_days", "last_backup_on")
 
@@ -11670,6 +11684,7 @@ async def build_ui(page: ft.Page):
             "My Week": ("My week", my.week_body, my.refresh_week),
             "Challenges": ("Savings challenges", my.challenge_body, my.refresh_challenges),
             "My Galaxy": ("My galaxy", my.galaxy_body, my.refresh_galaxy),
+            "Rates": ("Today's rates", todays.body, todays.refresh),
         }
         trail = []  # the pages the back arrow returns to
         NAV_HEIGHT, AD_HEIGHT = 62, 66
@@ -12146,6 +12161,8 @@ async def build_ui(page: ft.Page):
             if build_gen["n"] == my_gen:
                 load_banner_ad()
             await asyncio.sleep(3)
+            if build_gen["n"] == my_gen:
+                asyncio.create_task(new_rates())
             if alerts_on and build_gen["n"] == my_gen:
                 try:
                     await ingest_then_refresh()  # alerts found again when the listener was restarted (MainActivity.kt)
@@ -12154,6 +12171,14 @@ async def build_ui(page: ft.Page):
             await daily_safety_copy()
             await asyncio.to_thread(remove_old_engine)
             await look_back()
+
+        async def new_rates():
+            """Once a day, when there is internet."""
+            try:
+                await todays.load()
+                await todays.look_for_new()
+            except Exception as ex:
+                remember_problem("Rates", ex)
 
         async def look_back():
             """Did the phone close the app because something was wrong? Then keep the reason for a report."""
