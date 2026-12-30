@@ -131,6 +131,12 @@ class PhoneWidget:
         """Has somebody put it on the phone's screen?"""
         return len(self._manager().getAppWidgetIds(self._name()) or []) > 0
 
+    def only_small(self):
+        """Is the one on the screen of the small size? (A phone never makes a widget larger by itself.)"""
+        manager = self._manager()
+        high = [manager.getAppWidgetOptions(n).getInt("appWidgetMaxHeight", 0) for n in manager.getAppWidgetIds(self._name()) or []]
+        return bool(high) and 0 < max(high) < 150
+
     def ask(self):
         """The phone asks whether the widget may go on its screen. False: this phone can't ask, it is done by hand."""
         from jnius import autoclass

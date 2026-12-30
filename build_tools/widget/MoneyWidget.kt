@@ -17,6 +17,10 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Build
 import android.os.Bundle
+import android.text.Spannable
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
@@ -96,7 +100,7 @@ class MoneyWidget : AppWidgetProvider() {
             // the plain dark ground stays
         }
 
-        money(look, news, big, wide in 1..219)
+        val title = money(look, news, big, wide in 1..219)
         if (big) {
             val rates = room >= 178 && rates(context, look, news)
             look.setViewVisibility(R.id.nfh_rates, if (rates) View.VISIBLE else View.GONE)
@@ -110,13 +114,25 @@ class MoneyWidget : AppWidgetProvider() {
             look.setOnClickPendingIntent(R.id.nfh_worlds, opens(context, "My Galaxy", 703))
         } else {
             look.setViewVisibility(R.id.nfh_line, if (high in 1..71) View.GONE else View.VISIBLE)
+            val worth = if (wide in 1..249) emptyList() else worths(context, news)
+            if (worth.isNotEmpty() && (high == 0 || high > 71)) {  // the rates in one line; the streak moves up to the title
+                look.setTextViewText(R.id.nfh_line, inOneLine(worth.take(if (wide in 1..289) 2 else 3)))
+                val streak = news.optInt("streak", 0)
+                if (streak >= 2 && news.optString("last") in listOf(day(0), day(-1))) look.setTextViewText(R.id.nfh_title, "$title   \uD83D\uDD25 $streak")
+            }
+            val next = news.optJSONArray("lines")?.optJSONArray(0)
+            val away = next?.let { daysTo(it.optString(2)) }
+            val fits = next != null && room >= 90
+            look.setViewVisibility(R.id.nfh_next, if (fits) View.VISIBLE else View.GONE)
+            if (fits) look.setTextViewText(R.id.nfh_next, (next!!.optString(0) + " " + next.optString(1) + (if (away == null) "" else ", " + said(away, next.optString(3)))).trim())
         }
         look.setOnClickPendingIntent(R.id.nfh_all, opens(context, "Home", 701))
         look.setOnClickPendingIntent(R.id.nfh_add, opens(context, "Add", 702))
         return look
     }
 
-    private fun money(look: RemoteViews, news: JSONObject, big: Boolean, narrow: Boolean) {
+    // Fills in the amount, and gives back the words above it.
+    private fun money(look: RemoteViews, news: JSONObject, big: Boolean, narrow: Boolean): String {
         val today = day(0)
         val front = news.optString("front")
         val hide = news.optBoolean("hide")
@@ -153,7 +169,8 @@ class MoneyWidget : AppWidgetProvider() {
             amount = front + written(floor(each / step + 1e-9) * step, step)
             under = front + written(net, 1.0) + " left this month"
         }
-        look.setTextViewText(R.id.nfh_title, if (narrow && title == "Safe to spend today") "Safe today" else title)
+        if (narrow && title == "Safe to spend today") title = "Safe today"
+        look.setTextViewText(R.id.nfh_title, title)
         look.setTextViewText(R.id.nfh_amount, amount)
         val streak = news.optInt("streak", 0)
         val last = news.optString("last")
@@ -171,32 +188,61 @@ class MoneyWidget : AppWidgetProvider() {
             look.setTextViewText(R.id.nfh_left, under)
             look.setViewVisibility(R.id.nfh_left, if (under.isEmpty()) View.GONE else View.VISIBLE)
         }
+        return title
     }
 
-    // What the money of other countries is worth, and how that changed since the day before.
-    private fun rates(context: Context, look: RemoteViews, news: JSONObject): Boolean {
-        val list = news.optJSONObject("rates")?.optJSONArray("list") ?: JSONArray()
+    private class Worth(val code: String, val flag: String, val worth: Double, val moved: Double) {
+        val same get() = abs(moved) < 0.0005
+        val sign get() = if (moved > 0) "\u25B2" else "\u25BC"
+        val colour get() = if (same) 0xFF9FC9C2.toInt() else if (moved > 0) 0xFFFFC46B.toInt() else 0xFF7CF5C0.toInt()
+    }
+
+    // What the money of other countries is worth, and how that changed since the day before: from the app, or newer ones that the widget got itself.
+    private fun worths(context: Context, news: JSONObject): List<Worth> {
+        val list = news.optJSONObject("rates")?.optJSONArray("list") ?: return emptyList()
         val own = read(kept(context).getString("rates", null))
         val mine = if (own.optString("day") > (news.optJSONObject("rates")?.optString("day") ?: "") && own.optString("own") == news.optJSONObject("rates")?.optString("own")) own.optJSONObject("list") else null
+        return (0 until min(3, list.length())).mapNotNull { list.optJSONArray(it) }.map { one ->
+            val newer = mine?.optJSONArray(one.optString(0))
+            Worth(one.optString(0), one.optString(1), newer?.optDouble(0) ?: one.optDouble(2), newer?.optDouble(1, 0.0) ?: one.optDouble(3, 0.0))
+        }
+    }
+
+    // For the small size: a flag, the worth, and a small arrow, three times.
+    private fun inOneLine(list: List<Worth>): CharSequence {
+        val line = SpannableStringBuilder()
+        for (one in list) {
+            if (line.isNotEmpty()) line.append("   ")
+            line.append(one.flag.ifEmpty { one.code }).append(" ")
+            val from = line.length
+            line.append(if (one.worth >= 100) String.format(Locale.US, "%,.0f", one.worth) else number(one.worth))
+            line.setSpan(ForegroundColorSpan(0xFFFFFFFF.toInt()), from, line.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (one.same) continue
+            val at = line.length
+            line.append(" " + one.sign)
+            line.setSpan(ForegroundColorSpan(one.colour), at, line.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            line.setSpan(RelativeSizeSpan(0.72f), at, line.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return line
+    }
+
+    private fun rates(context: Context, look: RemoteViews, news: JSONObject): Boolean {
+        val list = worths(context, news)
         val columns = listOf(R.id.nfh_r1, R.id.nfh_r2, R.id.nfh_r3)
         val names = listOf(R.id.nfh_r1_name, R.id.nfh_r2_name, R.id.nfh_r3_name)
-        val worths = listOf(R.id.nfh_r1_worth, R.id.nfh_r2_worth, R.id.nfh_r3_worth)
+        val amounts = listOf(R.id.nfh_r1_worth, R.id.nfh_r2_worth, R.id.nfh_r3_worth)
         val moves = listOf(R.id.nfh_r1_move, R.id.nfh_r2_move, R.id.nfh_r3_move)
         for (n in 0..2) {
-            val one = list.optJSONArray(n)
+            val one = list.getOrNull(n)
             look.setViewVisibility(columns[n], if (one == null) View.GONE else View.VISIBLE)
             if (one == null) continue
-            var worth = one.optDouble(2)
-            var moved = one.optDouble(3, 0.0)
-            mine?.optJSONArray(one.optString(0))?.let { worth = it.optDouble(0); moved = it.optDouble(1, 0.0) }
-            look.setTextViewText(names[n], (one.optString(1) + " 1 " + one.optString(0)).trim())
-            look.setTextViewText(worths[n], number(worth))
-            val same = abs(moved) < 0.0005
-            look.setTextViewText(moves[n], if (same) "no change" else (if (moved > 0) "\u25B2 " else "\u25BC ") + String.format(Locale.US, "%.2f%%", abs(moved) * 100))
-            look.setTextColor(moves[n], if (same) 0xFF9FC9C2.toInt() else if (moved > 0) 0xFFFFC46B.toInt() else 0xFF7CF5C0.toInt())
+            look.setTextViewText(names[n], (one.flag + " 1 " + one.code).trim())
+            look.setTextViewText(amounts[n], number(one.worth))
+            look.setTextViewText(moves[n], if (one.same) "no change" else one.sign + " " + String.format(Locale.US, "%.2f%%", abs(one.moved) * 100))
+            look.setTextColor(moves[n], one.colour)
         }
         look.setOnClickPendingIntent(R.id.nfh_rates, opens(context, "Rates", 704))
-        return list.length() > 0
+        return list.isNotEmpty()
     }
 
     // What comes next: a round of a group, a to-do with a date, a debt. [picture, words, day, hour, page]
