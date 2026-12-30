@@ -39,6 +39,10 @@ final class FingerTests: XCTestCase {
                     answer = ["ok": false, "why": "\(error)"]
                 }
             case "tap": spot("x", "y").tap()
+            case "press":
+                let hits = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", order["text"] as? String ?? ""))
+                let one = hits.firstMatch
+                if one.waitForExistence(timeout: 6) { one.tap() } else { answer = ["ok": false, "why": "not there: \(order["text"] ?? "")"] }
             case "drag": spot("x1", "y1").press(forDuration: 0.05, thenDragTo: spot("x2", "y2"))
             case "type": app.typeText(order["text"] as? String ?? "")
             case "home": XCUIDevice.shared.press(.home)

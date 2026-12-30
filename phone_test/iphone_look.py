@@ -5,7 +5,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 from iphone_tools import *
 server = subprocess.Popen([sys.executable, os.path.join(HERE, "hub_serve.py"), "8600", "site"])
 try:
-    sh("xcrun", "simctl", "openurl", udid, "http://localhost:8600/hub/"); until("the page is there", lambda: find("Put it on your Home Screen") or find("Close", True), 90); no_tip(); shot("door")
+    open_page("http://localhost:8600/hub/", "Put it on your Home Screen"); shot("door")
     tap("Just look around", False, 2) or (pull(200, 600, 200, 300), tap("Just look around", False, 2)); shot("loading"); until("the app is open", lambda: find("I agree", True), 200); time.sleep(2); shot("terms")
     tap("I agree", True, 3); shot("country"); tap("Continue with", False, 3, 10); shot("tour"); tap("Skip", True, 3, 10); shot("name"); write("Ada"); tap("Save", True, 4, 5); shot("home"); texts("home")
     tap("Add income or expense", False, 3, 10); shot("sheet"); [tap(c, True, .3, 4) for c in "2500"]; tap("What for", False, 2, 5); shot("note"); write("Market"); shot("note_typed"); tap("Save expense", False, 4, 6); shot("saved"); tap("Go on", True, 3, 12); shot("home_2")

@@ -32,9 +32,7 @@ def in_the_app():
 
 
 try:
-    say("--- Safari"); sh("xcrun", "simctl", "openurl", udid, URL); until("the page is there", lambda: find("Put it on your Home Screen"), 90); shot("door"); texts("the door")
-    if find("Close", True):
-        no_tip(); shot("door2")
+    say("--- Safari"); open_page(URL, "Put it on your Home Screen"); shot("door"); texts("the door")
     say("--- to the Home Screen"); tap("More", True, 2.5, 4) if find("More", True) else None; shot("menu"); texts("the menu"); tap("Share", True, 3, 8); shot("share"); texts("the share list")
     if not find("Add to Home Screen", True) and find("View More", True):
         tap("View More", True, 2, 4)
@@ -43,7 +41,13 @@ try:
         if n and n[2] < 800:
             break
         pull(200, 700, 200, 330)
-    shot("share_2"); tap("Add to Home Screen", True, 3, 6); shot("add"); texts("the question"); tap("Add", True, 4, 12); shot("home_screen"); at = icon(); shot("icon"); say("the icon:", at)
+    shot("share_2"); press("Add to Home Screen"); shot("add"); texts("the question")
+    for down in (62, 40, 0):  # (the list can stand lower than the phone tells)
+        if find("Add", True):
+            break
+        say("not yet, once more"); open_page(URL, "Put it on your Home Screen"); tap("More", True, 2.5, 4) if find("More", True) else None; tap("Share", True, 3, 8); press("View More", 2) if find("View More", True) else None
+        n = rest("Add to Home Screen", True); say("it says", n); touch(n[1], n[2] + down, 3) if n else None; shot(f"add_{down}")
+    tap("Add", True, 4, 12) or press("Add", 4); shot("home_screen"); at = icon(); shot("icon"); say("the icon:", at)
     if not at:
         raise RuntimeError("no icon on the Home Screen")
     began = time.time()
@@ -62,6 +66,8 @@ try:
     tap("Food", False, 1, 5); shot("sheet_filled"); tap("Save expense", False, 3, 5); shot("saved"); time.sleep(3); shot("world"); tap("Go on", True, 3, 15); shot("home_2"); texts("home, with the expense")
     say("--- the group"); tap("Ajo", True, 3, 10); shot("ajo"); tap("Create a group", False, 3, 8); tap("Group name", False, 1.5, 6); write("Office Ajo"); shot("group_name"); tap("Create", True, 3, 6); shot("group"); texts("the set-up")
     say("--- to WhatsApp and back: a link leaves the app"); tap("Tools", True, 2.5, 8); pull(200, 640, 200, 160); tap("Settings", False, 2.5, 8); pull(200, 640, 200, 160); tap("Share the app", False, 4, 8); shot("share_app"); texts("the phone's own list"); say("running:", running()); touch(200, 90, 2)
+    home = os.path.expanduser(f"~/Library/Developer/CoreSimulator/Devices/{udid}/data")
+    say("kept on the phone:", sh("bash", "-c", f"find {home} -type d \\( -name CacheStorage -o -name ServiceWorkers -o -name IndexedDB -o -name LocalStorage \\) -exec du -sh {{}} + 2>/dev/null | sed 's#{home}##' | tail -12"))
     ajo = find("Ajo", True) or ("Ajo", 268, 790); say("--- closed, and open again without a server"); server.send_signal(signal.SIGKILL); ask("home"); time.sleep(2); ask("close", most=60); time.sleep(2); shot("closed"); say("running:", running())
     at = icon(); began = time.time()
     if at:

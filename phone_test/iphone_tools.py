@@ -72,6 +72,11 @@ def find(words, exact=False):
 def touch(x, y, after=1.0): ask("tap", x=float(x), y=float(y)); time.sleep(after)
 
 
+def press(words, after=3):
+    """A line of the phone's own lists, found by the phone itself."""
+    say("press", words); got = ask("press", text=words).get("ok"); time.sleep(after); return bool(got)
+
+
 def rest(words, exact=False):
     """Where it stands when it has come to rest (lists slide in)."""
     n = find(words, exact)
@@ -121,12 +126,26 @@ def pull(x1, y1, x2, y2, s=0.5): ask("drag", x1=float(x1), y1=float(y1), x2=floa
 
 def no_tip():
     """A new iPhone explains Safari in a small window over the page: away with it."""
-    for k in range(6):
+    for k in range(4):
         n = find("Close", True)
-        if not n:
+        if not n or not find("View Bookmarks"):
             return
-        touch(*((n[1], n[2]) if k % 2 == 0 else (60, 120)), 2.5)
-    say("the small window stays")
+        touch(n[1], n[2], 2.5)
+
+
+def open_page(url, words):
+    """Opens the page in Safari and waits until it is really there: Safari's own windows on a new iPhone can swallow the first try."""
+    for k in range(5):
+        sh("xcrun", "simctl", "openurl", udid, url); end = time.time() + (60 if k else 40)
+        while time.time() < end:
+            if find("View Bookmarks"):
+                no_tip()
+            if find(words):
+                time.sleep(2)
+                if find(words) and not find("View Bookmarks"):
+                    say(f"{words!r} is on the screen, try {k + 1}"); return True
+            time.sleep(1)
+    say("NEVER:", words); return False
 
 
 def until(label, f, most=120):

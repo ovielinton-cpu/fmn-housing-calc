@@ -23,7 +23,7 @@ said = lambda: next(iter(post.listen(key).values()))
 lay()
 try:
     page = lambda key: sh("xcrun", "simctl", "openurl", udid, f"https://ovielinton-cpu.github.io/ajo/#{key}")
-    page(key); until("the group is on the page", lambda: find("Office Ajo"), 90); shot("group"); texts("the group", 900)
+    open_page(f"https://ovielinton-cpu.github.io/ajo/#{key}", "Office Ajo"); shot("group"); texts("the group", 900)
     no_tip()
     tap("Choose my name"); shot("names"); texts("who are you", 500); tap("Emeka", True, 2); until("the admin sees Emeka", lambda: said()["me"] == "Emeka"); shot("emeka"); texts("my page", 700)
     lay(payments={"2": {"Chidi": True, "Funmi": True}}); until("a tick is on the page", lambda: find("2 of 5"))
