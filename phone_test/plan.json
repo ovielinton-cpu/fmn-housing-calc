@@ -1,1 +1,1 @@
-{"builds": [], "phones": [], "apk_run": "", "facts": "facts_webkit.sh", "zoom": [], "iphone": ["page"]}
+{"builds": ["play", "new"], "phones": [{"run": "witness", "api": 34, "target": "google_apis", "profile": "pixel_6"}, {"run": "witness_new", "api": 33, "target": "google_apis", "profile": "pixel_6"}], "apk_run": "", "facts": "", "zoom": [], "iphone": []}
