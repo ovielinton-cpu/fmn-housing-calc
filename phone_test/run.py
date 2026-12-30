@@ -1283,7 +1283,66 @@ def store_run():
             menu("Tools"); tap("My 2026", after=3); grab(f"{tag}year")
             menu("Tools"); grab(f"{tag}tools")
 
+    def third_round():
+        """Version 2.1: the streak, the worlds, the challenges, the week, the country, and other money signs."""
+        import datetime
+        sh("date 011409302027.00"); tidy_top()
+
+        def put(tag, night=True, **more):
+            seed(pkg, dict(store(now_on_phone(), night, **{k: more.pop(k) for k in ("country", "scale", "name") if k in more}), balance_every="0", **more))
+            start(pkg, f"store_{tag}", (10,)); o.popup(); wait(1)
+
+        def tool(name, down=0):
+            menu("Tools")
+            if down:
+                swipe_up(down, after=1.5)
+            tap(name, after=4)
+
+        def rounds(tag):
+            put(tag); grab(f"{tag}home"); swipe_up(230, after=2); grab(f"{tag}home_b")
+            menu("Money"); tap("Charts", exact=True, after=3)
+            for n, dp in enumerate((150, 12, 12, 12)):
+                w, h, k = p.size(); y = round(h * 0.62)
+                sh(f"input swipe {w // 2} {y} {w // 2} {round(y - (dp + 18) * k)} 900"); wait(1.8); grab(f"{tag}money_{n}")
+            menu("Ajo", 3); grab(f"{tag}ajo")
+            tool("My galaxy", 300); grab(f"{tag}galaxy")
+            tool("Savings challenges", 300); grab(f"{tag}challenges")
+
+        def more_pages():
+            swipe_up(200, after=2); grab("challenges_b")
+            tool("My week", 300); grab("week"); swipe_up(200, after=2); grab("week_b")
+            tool("Debts"); grab("debts")
+            tool("My galaxy", 300); swipe_up(260, after=2); grab("galaxy_b")
+
+        def other_money():
+            for code, tag, scale, who in (("US", "usd", 0.01, "Emily"), ("GH", "ghs", 0.02, "Akosua"), ("KE", "kes", 0.25, "Wanjiru"), ("GB", "gbp", 0.008, "Oliver")):
+                put(tag, country=code, scale=scale, name=who); grab(f"home_{tag}")
+
+        def win(tag):
+            v = store(now_on_phone(), True); ch = json.loads(v["challenges"])[:1]; today = now_on_phone().date()
+            ch[0].update(length=7, start=str(today - datetime.timedelta(days=6)), ticks=[str(today - datetime.timedelta(days=n)) for n in range(6, 0, -1)])
+            put("win", challenges=json.dumps(ch)); tool("Savings challenges", 300); grab(f"{tag}win_before")
+            tap("aside", after=0.2)
+            for k in range(16):
+                grab(f"{tag}win{k:02d}")
+
+        def country():
+            sh(f"pm clear {pkg}"); sh(f"pm grant {pkg} android.permission.POST_NOTIFICATIONS"); start(pkg, "country", (12,))
+            for _ in range(12):
+                if find("I agree", exact=True):
+                    break
+                wait(1.5)
+            tap("I agree", exact=True, after=3); grab("country")
+        for step in (lambda: rounds(""), more_pages, other_money, lambda: win(""), country, lambda: draw_show("")):
+            guarded(step, "part")
+        logs("store3")
+        section("a tablet")
+        sh("wm size 1600x2560; wm density 320"); wait(6); tidy_top()
+        guarded(lambda: rounds("t"), "tablet"); guarded(lambda: win("t"), "tablet win"); guarded(lambda: draw_show("t"), "tablet draw"); logs("store3_tablet")
+
     tidy_top()
+    if what == "store3":
+        third_round(); return
     if what == "store2":
         guarded(second_round, "second"); logs("store2"); return
     guarded(lambda: pages("", True), "night"); guarded(lambda: file("", True), "file"); guarded(lambda: draw_show(""), "draw"); guarded(lambda: pages("d", False), "day")
@@ -1294,5 +1353,5 @@ def store_run():
     logs("store_tablet")
 
 
-guarded({"habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
