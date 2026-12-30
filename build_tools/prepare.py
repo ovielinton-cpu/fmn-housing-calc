@@ -97,6 +97,21 @@ KEEP_ICON = """<?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/ic_stat_nfh" />
 """
 
+# The widget for the phone's own screen (build_tools/widget).
+WIDGET = """        <!-- The widget: safe to spend today, the streak, and a + for a new entry. -->
+        <receiver
+            android:name=".MoneyWidget"
+            android:label="Safe to spend"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nfh_widget" />
+        </receiver>
+"""
+
 PERSONAL_ANDROID = """[tool.flet.android]
 res_dir = "build_tools/personal/android_res"
 extract_packages = ["fpdf"]
@@ -161,6 +176,17 @@ def reminders(main, code):
     (main / "res" / "raw" / "keep.xml").write_text(KEEP_ICON, encoding="utf-8")
 
 
+def widget(main, code):
+    """The widget for the phone's own screen."""
+    shutil.copy(HERE / "widget" / "MoneyWidget.kt", code / "MoneyWidget.kt")
+    for folder in (HERE / "widget" / "res").iterdir():
+        (main / "res" / folder.name).mkdir(parents=True, exist_ok=True)
+        for file in folder.iterdir():
+            shutil.copy(file, main / "res" / folder.name / file.name)
+    manifest = main / "AndroidManifest.xml"
+    manifest.write_text(swap(read(manifest), GOES_BEFORE, WIDGET + GOES_BEFORE, "AndroidManifest.xml"), encoding="utf-8")
+
+
 def two_fingers(project, text):
     """An open file gets larger and smaller with two fingers (see zoom_view.dart)."""
     shutil.copy(HERE / "zoom_view.dart", project / "lib" / "zoom_view.dart")
@@ -184,6 +210,7 @@ def play(folder):
     shutil.copy(HERE / "play" / "MainActivity.kt", code / "MainActivity.kt")
     open_with(main, code)
     reminders(main, code)
+    widget(main, code)
     gradle = project / "android" / "build.gradle.kts"
     gradle.write_text(read(gradle) + OLD_PHONES, encoding="utf-8")
     # The purple opening screen (Flet 1.1 has a setting for it: [tool.flet.boot_screen.flet]).
@@ -221,6 +248,7 @@ def personal(folder):
     for name in ("MainActivity.kt", "NotificationCaptureService.kt"):
         shutil.copy(mine / name, code / name)
     open_with(main, code)
+    widget(main, code)
     path = project / "lib" / "main.dart"
     text = swap(read(path), "import 'flet_generated.dart';\n", "import 'flet_generated.dart';\nimport 'package:flet_ads/flet_ads.dart' as flet_ads;\n", "main.dart")
     path.write_text(two_fingers(project, adverts_later(project, text)), encoding="utf-8")
