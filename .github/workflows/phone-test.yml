@@ -29,7 +29,7 @@ jobs:
           print('builds=' + json.dumps(d['builds'])); print('phones=' + json.dumps(d['phones'])); print('apk_run=' + str(d.get('apk_run') or '')); print('facts=' + str(d.get('facts') or '')); print('zoom=' + json.dumps(d.get('zoom') or [])); print('iphone=' + json.dumps(d.get('iphone') or []))" >> "$GITHUB_OUTPUT"
   site:
     needs: plan
-    if: contains(needs.plan.outputs.iphone, 'hub') || contains(needs.plan.outputs.facts, 'hub')
+    if: contains(needs.plan.outputs.iphone, 'hub') || contains(needs.plan.outputs.iphone, 'look') || contains(needs.plan.outputs.facts, 'hub')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -68,7 +68,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - uses: actions/download-artifact@v4
-        if: contains(matrix.phone.what, 'hub')
+        if: contains(matrix.phone.what, 'hub') || contains(matrix.phone.what, 'look')
         with: { name: site, path: site }
       - run: bash phone_test/iphone.sh ${{ matrix.phone.what }}
         continue-on-error: true
