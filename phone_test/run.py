@@ -1162,8 +1162,8 @@ def widget_run():
             seed(pkg, d); start(pkg, "w_state", (9,)); wait(3); there(); shot("w_" + label.replace(" ", "_")); words(label)
         seed(pkg, richer(people())); start(pkg, "w_day", (9,)); wait(3); there(); words("today"); note()
         now = now_on_phone()
-        sh((now.replace(hour=23, minute=59, second=30)).strftime("date %m%d%H%M%Y.%S")); wait(75); say("the phone's time:", now_on_phone()); words("the next day"); shot("w_next_day")
-        sh("date 010200052027.00"); sh(f"am broadcast -a android.appwidget.action.APPWIDGET_UPDATE -n {pkg}/{pkg}.MoneyWidget"); wait(4); words("the next month"); shot("w_next_month")
+        sh((now.replace(hour=23, minute=59, second=30)).strftime("date %m%d%H%M%Y.%S")); wait(3); say("its alarm:", sh(f"dumpsys alarm | grep -A3 'nfh.NEW_DAY' | head -8").replace("\n", " | ")[:400]); wait(75); say("the phone's time:", now_on_phone()); words("the next day"); shot("w_next_day")
+        sh("date 010200052027.00"); wait(6); words("the next month, after the clock was set"); sh(f"am broadcast -a nfh.NEW_DAY -n {pkg}/{pkg}.MoneyWidget"); wait(4); words("the next month"); shot("w_next_month")
         sh(now.strftime("date %m%d%H%M%Y.%S"))
 
     def larger():
