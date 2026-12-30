@@ -1534,7 +1534,7 @@ def store_run():
         import datetime, subprocess
         here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(here, "live"))
         import live_ajo as L
-        subprocess.Popen([sys.executable, os.path.join(here, "live", "fake_place.py"), "8790", "/tmp/place.json"]); time.sleep(1)
+        place = subprocess.Popen([sys.executable, os.path.join(here, "live", "fake_place.py"), "8790", "/tmp/place.json"]); time.sleep(1)
         post = L.Post("http://127.0.0.1:8790/"); sh("date 011409302027.00"); tidy_top()
         day, before = "2027-01-14", "2027-01-13"
         few = {"USD": 1, "NGN": 1393.86, "EUR": 0.9376, "GBP": 0.7829, "XOF": 615.03, "CNY": 7.01, "AED": 3.6725, "CAD": 1.392, "ZAR": 18.4, "GHS": 11.5, "KES": 129.2}
@@ -1591,6 +1591,7 @@ def store_run():
                     grab(f"widget_{hour}_{k}"); wait(1.1)
         for step in (admin, member, widget):
             guarded(step, "part"); logs("store4_" + step.__name__)
+        place.kill()  # (otherwise the computer waits for it for ever)
 
     tidy_top()
     if what == "store4":
@@ -1835,12 +1836,12 @@ def mini_run():
         sh(f"am force-stop {pkg}"); adb("shell", f"am start -W -n {pkg}/.Look --es sizes '{sizes}' --es news '{words}'"); wait(3)
         for k in range(n):
             shot(f"{tag}_{k}" if n > 1 else tag); wait(1.5)
-    section("sizes"); look("sizes_big", "370x300,370x255"); look("sizes_more", "370x212,370x180,370x118,370x92,200x92"); look("moves", "370x300", 7)
+    section("sizes"); look("sizes_big", "370x300,370x255"); look("sizes_more", "370x212,370x180,370x118,370x92,200x92"); look("small", "316x83,316x95,361x95,361x83,280x83,240x83,316x68"); look("small_hidden", "316x83,361x95", hide=True, net=0, free=0, used=-1); look("small_empty", "316x83,361x95", state="none", net=0, free=0, lines=[], used=-1, streak=0, last="", rates={}); look("moves", "370x300", 7)
     section("hidden, nothing yet, plans, over"); look("hidden", "370x300,370x255", hide=True, net=0, free=0, used=-1); look("nothing", "370x300", state="none", net=0, free=0, lines=[], used=-1, streak=0, last=""); look("still", "370x300,370x90", still=True)
     section("times of the day")
     for hour in ("0730", "1830", "2230"):
         sh(f"date {now_on_phone().strftime('%m%d')}{hour}"); look(f"at_{hour}", "370x300,370x90")
-    section("large letters"); sh("settings put system font_scale 1.3"); wait(3); look("letters", "370x300,370x90"); sh("settings put system font_scale 1.0")
+    section("large letters"); sh("settings put system font_scale 1.3"); wait(3); look("letters", "370x300,370x90"); look("letters_small", "316x83,316x95,361x110"); sh("settings put system font_scale 1.0")
     section("the preview"); sh(f"am force-stop {pkg}"); sh(f"am start -W -n {pkg}/.Look --es sizes 370x300"); wait(3); shot("preview")
     section("cost"); look("cost", "370x300"); say(sh(f"dumpsys gfxinfo {pkg} | grep -E 'Total frames|Janky frames|percentile' | head -8")); say(sh(f"top -b -n 3 -d 2 | grep -E 'linton|surfaceflinger' | head -8"));
     say(sh("logcat -d -t 400 | grep -iE 'RemoteViews|AndroidRuntime|nfh_|VectorDrawable|ProgressBar' | tail -15"))
