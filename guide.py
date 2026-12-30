@@ -6,18 +6,25 @@ import flet as ft
 
 import countries
 import habits
-from brand import APP_NAME
+from brand import APP_NAME, HUB, ONLINE
 
 GOLD, INK, SOFT = "#FFD54F", "#2A0845", "#D9CFE6"
 PURPLE, DARK = "#4B0082", "#222222"  # on the white windows; at night main.py turns them light
 
 
-def topics(personal=False, widget=True):
+def topics(personal=False, widget=True, online=False):
     """[(heading, [(id, icon, colour, title, what it is about, [steps], (page, words on the button) or None), ...]), ...]"""
     I, circle, an = ft.Icons, countries.circle(), countries.circle(an=True)
     home = countries.at_home()
     word = circle if circle != "Circle" else "savings group"
     out = [
+        *([("This app on an iPhone", [
+            ("iphone", I.ADD_TO_HOME_SCREEN_ROUNDED, "#80D8FF", "On your Home Screen", "Like any other app, also without internet", [
+                "In Safari, tap the Share sign. On a newer iPhone, tap the three dots first. Then choose Add to Home Screen.",
+                "Always open it from there. On the Home Screen your iPhone keeps your figures. What you write in Safari itself can be deleted after a week without a visit.",
+                "Your figures are only on this phone, nowhere else. So save a backup file now and then: Tools, Backup & restore.",
+                "Reminders show when you open the app: online, nothing can ring while it is closed.",
+                "It keeps itself up to date. A new version is there the next time you open it."], ("Tools", "Go to Tools"))])] if online else []),
         ("The first minutes", [
             ("start", I.ROCKET_LAUNCH_ROUNDED, GOLD, "Begin here", "Your money in ten seconds a day", [
                 "Tap the yellow + at the bottom, choose Income, and write down what came in this month.",
@@ -45,11 +52,12 @@ def topics(personal=False, widget=True):
                 "Under Options you decide whether a receipt is a must, make a new link, or stop the live group. Only you can change anything."],
              ("Ajo Groups", f"Go to {circle}")),
             ("member", I.PERSON_PIN_ROUNDED, "#80E8D0", "I am a member. What do I do?", "Follow your group, and say that you have paid", [
-                "Tap the link that your admin sent you. It opens in this app, and on an iPhone in the browser.",
+                "Tap the link that your admin sent you. It opens a page with your group. To have the group in this app too: copy the link, then open the " + circle + " page here and tap Join with a link." if online
+                else "Tap the link that your admin sent you. It opens in this app, and on an iPhone in the browser.",
                 "Choose your name. Now the page shows when it is your turn, and how much you pay.",
                 "Tap Copy beside the bank account, and paste the number in your bank app. Check the name there before you send.",
                 "When you have paid, tap I have paid. Add the receipt if you like: a screenshot, a photo or a PDF. Only the admin can open it, and it is deleted when your payment is confirmed.",
-                "Say yes when the app asks whether your phone shall tell you when it is your turn. Later you find this under Options."], ("Ajo Groups", f"Go to {circle}")),
+                *([] if online else ["Say yes when the app asks whether your phone shall tell you when it is your turn. Later you find this under Options."])], ("Ajo Groups", f"Go to {circle}")),
             ("draw", I.CASINO_ROUNDED, "#FFB74D", "Draw the order together", "Everybody watches it at the same moment", [
                 "Write down the names, the amount and the first payment day. Then tap Draw the order live, and check the names.",
                 "Choose All members, on their own phones. Then choose when: in 5 minutes, or at a time of your own.",
@@ -63,7 +71,7 @@ def topics(personal=False, widget=True):
                 "Tools, Repeating entries: rent, salary and bills are written down by themselves on their day.",
                 "What you buy often can be one tap: the button at the top of the Money page, Quick Add shortcuts."], ("Money Tracker", "Go to Money")),
             ("todo", I.CHECKLIST_ROUNDED, "#90CAF9", "To-dos and savings goals", "What the salary is for", [
-                "On Home, tap + Add beside To-do, and write down what you want to pay or buy this month. With a date, your phone reminds you.",
+                "On Home, tap + Add beside To-do, and write down what you want to pay or buy this month. With a date, " + ("the app reminds you when you open it." if online else "your phone reminds you."),
                 "Tick it when it is done. When you delete one, the app asks whether to write its amount down as an expense.",
                 "A savings goal is there as well: name it, set the amount, and add to it whenever you can."], ("Home", "Go to Home")),
             ("debts", I.HANDSHAKE_ROUNDED, "#F48FB1", "Who owes who", "Debts, with reminders", [
@@ -73,7 +81,7 @@ def topics(personal=False, widget=True):
             ("rates", I.CURRENCY_EXCHANGE_ROUNDED, "#AED581", "Today's rates", "Dollars, pounds, euros and many more", [
                 "Tools, Today's rates shows what other money costs in yours, every day.",
                 "Type an amount at the top, and choose from what into what you want to change it.",
-                "Tap Change to choose which ones you see. The first three stand on Home, and on the widget."], ("Rates", "Go to the rates")),
+                "Tap Change to choose which ones you see. The first three stand on Home" + (", and on the widget." if widget else ".")], ("Rates", "Go to the rates")),
         ]),
         ("Keep going", [
             ("streak", I.LOCAL_FIRE_DEPARTMENT_ROUNDED, "#FFB74D", "Your streak and your galaxy", "Every success adds a world", [
@@ -89,17 +97,17 @@ def topics(personal=False, widget=True):
         ]),
         ("Your records", [
             ("phone", I.PHONE_ANDROID_ROUNDED, "#64B5F6", "A new phone", "Take everything with you", [
-                "On the old phone: Tools, Backup & restore, Save a backup file. Keep it in Google Drive, or send it to yourself on WhatsApp as a document, not as a photo.",
-                f"On the new phone: install {APP_NAME}, open Backup & restore, and tap Restore from a file.",
+                "On the old phone: Tools, Backup & restore, Save a backup file. Keep it in " + ("Files or iCloud" if online else "Google Drive") + ", or send it to yourself on WhatsApp as a document, not as a photo.",
+                f"On the new phone: open {APP_NAME} (Android: from Google Play, iPhone: {HUB.split('//')[1].strip('/')}). There, tap Backup & restore, and Restore from a file.",
                 "All three profiles, your groups, debts, goals and to-dos come back. Live groups go on where they were."], ("Tools", "Go to Tools")),
             ("private", I.LOCK_ROUNDED, "#FF8A80", "Keep it private", "A PIN, and hidden amounts", [
                 "Tools, Settings, App lock: set a PIN. The app asks for it every time.",
                 "The eye on Home hides your amounts, for when somebody looks over your shoulder.",
                 "Your figures stay on your phone. Only a group that you make live yourself is kept online, locked, so that nobody without its link can read it."], ("Settings", "Go to Settings")),
-            ("files", I.FOLDER_OPEN_ROUNDED, "#90CAF9", "PDF, Excel and Word files", "Read them, change them, send them", [
+            *([] if online else [("files", I.FOLDER_OPEN_ROUNDED, "#90CAF9", "PDF, Excel and Word files", "Read them, change them, send them", [
                 "Tools, Office and PDF files: open a file from your phone. In WhatsApp you can also tap a file and choose this app.",
                 "Two fingers make it larger. Tap a cell or a line to change it, or fill in a form.",
-                "Save it, or send it on."], ("Office", "Go to the files")),
+                "Save it, or send it on."], ("Office", "Go to the files"))]),
             ("look", I.AUTO_AWESOME_ROUNDED, "#B39DDB", "The look", "Bright or galaxy, moving or still", [
                 "The moon on Home switches between the bright look and the night galaxy.",
                 "Does your phone feel slow? Tools, Settings, Motion effects: switch them off, and nothing moves any more."], ("Settings", "Go to Settings")),
@@ -126,7 +134,7 @@ class Guide:
         self.body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
     def all(self):
-        return topics(self.kit.personal(), self.kit.has_widget())
+        return topics(self.kit.personal(), self.kit.has_widget(), ONLINE)
 
     async def refresh(self):
         kit = self.kit

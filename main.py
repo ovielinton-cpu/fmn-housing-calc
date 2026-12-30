@@ -8,6 +8,10 @@ if not hasattr(ft, "ElevatedButton"):
 
 import asyncio
 import math
+import sys
+from brand import APP_NAME, FILE_NAME, HUB, OLD_NAME, ONLINE
+if ONLINE:
+    import in_browser
 import flet_ads as fta
 import flet_audio as fta_audio
 import json
@@ -24,7 +28,6 @@ import weakref
 from types import SimpleNamespace
 import zlib
 import finance_logic as logic
-from brand import APP_NAME, FILE_NAME, OLD_NAME
 from finance_logic import split_transfer_fee
 import countries
 import guide
@@ -1540,9 +1543,9 @@ async def build_ui(page: ft.Page):
             (ft.Icons.GROUPS_ROUNDED, "#CE93D8", countries.circle(),
              ("" if home else countries.circle_words() + " ") + "Draw the order, and tick each member who pays. Tap “Go live” and send one link: all members see everything on their own phones, tell you when they have paid, and watch the draw with you."),
             (ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED, "#FFB74D", "Keep going",
-             "Write your money down every day, and your streak grows. Every success adds a world to your own galaxy. A widget shows it all on your phone's screen."),
+             "Write your money down every day, and your streak grows. Every success adds a world to your own galaxy. " + ("" if ONLINE else "A widget shows it all on your phone's screen.")),
             (ft.Icons.GRID_VIEW_ROUNDED, "#81C784", "Tools",
-             ("Your pay after tax, housing upfront, debts" if home else "Debts") + ", today's rates, Excel and PDF files, backup, app lock and more. “How to use the app” is there too, with simple steps for everything."),
+             ("Your pay after tax, housing upfront, debts" if home else "Debts") + f", today's rates, Excel{'' if ONLINE else ' and PDF'} files, backup, app lock and more. “How to use the app” is there too, with simple steps for everything."),
         ]
 
     def show_tutorial_screen():
@@ -1808,7 +1811,7 @@ async def build_ui(page: ft.Page):
                                  ("draw_hit_a", 1), ("draw_hit_b", 0.95), ("draw_place", 0.8)):
                 if name not in sounds:
                     mode = fta_audio.ReleaseMode.LOOP if name == "draw_music" else fta_audio.ReleaseMode.STOP  # STOP: ready to be played again at once
-                    sounds[name] = fta_audio.Audio(src=f"{name}.ogg", autoplay=False, volume=volume, release_mode=mode)
+                    sounds[name] = fta_audio.Audio(src=f"{name}.{'m4a' if ONLINE else 'ogg'}", autoplay=False, volume=volume, release_mode=mode)
 
         def play_sound(name, wait=0.0, start=0.0):
             """wait: seconds until it begins; start: seconds of it that are left out."""
@@ -3880,6 +3883,8 @@ async def build_ui(page: ft.Page):
             month_name = datetime.date(view_year, view_month, 1).strftime("%B %Y")
             active_name = profile_names_state.get(str(active_profile_state["value"]), f"Profile {active_profile_state['value']}")
             try:
+                if ONLINE:
+                    await in_browser.parts()
                 pdf_bytes = build_transactions_pdf_bytes(f"Monthly Log - {active_name} - {month_name}", month_txns)
             except Exception as ex:
                 snack(f"Couldn't create the PDF ({type(ex).__name__}). Please try again.", color="#C62828")
@@ -3908,6 +3913,8 @@ async def build_ui(page: ft.Page):
 
             active_name = profile_names_state.get(str(active_profile_state["value"]), f"Profile {active_profile_state['value']}")
             try:
+                if ONLINE:
+                    await in_browser.parts()
                 pdf_bytes = build_transactions_pdf_bytes(f"Annual Log - {active_name} - {view_year}", year_txns)
             except Exception as ex:
                 snack(f"Couldn't create the PDF ({type(ex).__name__}). Please try again.", color="#C62828")
@@ -8150,6 +8157,8 @@ async def build_ui(page: ft.Page):
                 async def generate_with_note(e):
                     page.pop_dialog()
                     try:
+                        if ONLINE:
+                            await in_browser.parts()
                         pdf_bytes = build_ajo_pdf_bytes(current_active_group, note=(note_field.value or "").strip())
                         file_path = await picker_save_file(
                             dialog_title=f"Save {countries.circle()} Progress Report",
@@ -11008,7 +11017,7 @@ async def build_ui(page: ft.Page):
                     nav_row(ft.Icons.CURRENCY_EXCHANGE_ROUNDED, "#AED581", "Today's rates", "What dollars, pounds and others cost today", page_opener("Rates")),
                     nav_row(ft.Icons.SEARCH_ROUNDED, "#64B5F6", "Search", "Find any entry, in any month", open_search),
                     nav_row(ft.Icons.TABLE_CHART_ROUNDED, "#81C784", "Export to Excel", "Your entries as a file, with totals", export_excel),
-                    nav_row(ft.Icons.FOLDER_OPEN_ROUNDED, "#90CAF9", "Office and PDF files", "Read and change PDF, Word and Excel", page_opener("Office")),
+                    *([] if ONLINE else [nav_row(ft.Icons.FOLDER_OPEN_ROUNDED, "#90CAF9", "Office and PDF files", "Read and change PDF, Word and Excel", page_opener("Office"))]),
                 ], spacing=8),
                 panel([
                     nav_row(ft.Icons.PUBLIC_ROUNDED, "#B39DDB", "My galaxy", f"{len(await my.found())} of {len(habits.WORLDS)} worlds discovered", page_opener("My Galaxy")),
@@ -11022,7 +11031,7 @@ async def build_ui(page: ft.Page):
                     nav_row(ft.Icons.BACKUP_ROUNDED, "#64B5F6", "Backup & restore", "Keep your records safe", open_backup_dialog),
                     nav_row(ft.Icons.SETTINGS_ROUNDED, "#B0BEC5", "Settings", "Galaxy mode, app lock, your name", page_opener("Settings")),
                     nav_row(ft.Icons.HELP_ROUNDED, GOLD, "How to use the app", "Simple steps for everything", page_opener("Guide")),
-                    nav_row(ft.Icons.SYSTEM_UPDATE_ROUNDED, "#AED581", "Update app", version_text, update_app),
+                    *([] if ONLINE else [nav_row(ft.Icons.SYSTEM_UPDATE_ROUNDED, "#AED581", "Update app", version_text, update_app)]),  # (online it is always the newest one)
                 ], spacing=8),
             ]
 
@@ -11058,7 +11067,7 @@ async def build_ui(page: ft.Page):
                 await prefs.set("hide_amounts", "1" if on else "0")
 
             async def share_app(e):
-                await send_text(f"I use {APP_NAME} to track my money, my {countries.circle()} and my {'salary' if countries.at_home() else 'savings'}. It's free: " + PLAY_PAGE)
+                await send_text(f"I use {APP_NAME} to track my money, my {countries.circle()} and my {'salary' if countries.at_home() else 'savings'}. It's free.\n\nAndroid: {PLAY_PAGE}\niPhone: {HUB}")
 
             async def rate_app(e):
                 await open_play_page()
@@ -11107,7 +11116,7 @@ async def build_ui(page: ft.Page):
                             else "Moving stars and logo. Turn it off if the phone feels slow", trailing=switch(motion["wanted"], set_motion)),
                     nav_row(ft.Icons.AV_TIMER_ROUNDED, "#4DD0E1", "Moving balance", "Your phone's own animations are switched off, so it stands still" if motion["still"] and balance_every()
                             else moving_amount.every_words(balance_every()), open_balance_regulator),
-                    nav_row(ft.Icons.VIBRATION_ROUNDED, "#CE93D8", "Vibrate on tap", trailing=switch(haptic["on"], set_haptic)),
+                    *([] if ONLINE else [nav_row(ft.Icons.VIBRATION_ROUNDED, "#CE93D8", "Vibrate on tap", trailing=switch(haptic["on"], set_haptic))]),
                 ], spacing=8),
                 panel([
                     nav_row(ft.Icons.LOCK_ROUNDED, "#FF8A80", "App lock", "On: the app asks for your PIN" if pin_state["hash"] else "Off. Set a PIN to protect the app", open_pin_settings),
@@ -11118,8 +11127,8 @@ async def build_ui(page: ft.Page):
                 *alarm_rows,
                 panel([
                     nav_row(ft.Icons.HELP_ROUNDED, GOLD, "How to use the app", "Simple steps for everything", page_opener("Guide")),
-                    nav_row(ft.Icons.IOS_SHARE_ROUNDED, "#81C784", "Share the app", "Send the Google Play link to a friend", share_app),
-                    nav_row(ft.Icons.STAR_ROUNDED, "#FFD54F", "Rate the app", "It takes a minute and helps a lot", rate_app),
+                    nav_row(ft.Icons.IOS_SHARE_ROUNDED, "#81C784", "Share the app", "Send the link to a friend, Android or iPhone", share_app),
+                    *([] if ONLINE else [nav_row(ft.Icons.STAR_ROUNDED, "#FFD54F", "Rate the app", "It takes a minute and helps a lot", rate_app)]),
                     nav_row(ft.Icons.PRIVACY_TIP_ROUNDED, "#90A4AE", "Privacy policy", on_click=open_privacy),
                     *([nav_row(ft.Icons.BUG_REPORT_ROUNDED, "#FF8A80", "Copy problem details", "Something failed. Send this to the developer", copy_problems)] if problem_log else []),
                     ft.GestureDetector(ft.Text(f"{APP_NAME} {RELEASE}" + (f" (personal build {BUILD})".replace(" )", ")") if is_personal_build() else ""), size=11, color="#F1EAFB", text_align=ft.TextAlign.CENTER, style=ON_SKY),
@@ -12258,7 +12267,7 @@ async def build_ui(page: ft.Page):
         # -------------------- BANNER AD --------------------
         # Always in the same place under the buttons, with a clear gap, so it never covers anything
         # and nobody taps it by mistake. The space is given back when there is no advert to show.
-        on_phone = page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS)
+        on_phone = page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS) and not page.web  # (an advert needs the phone app)
         fake_ad = os.getenv("NFH_FAKE_AD") == "1"  # only used in tests
         ad_state = {"room": on_phone or fake_ad}
         banner_ad_slot = ft.Container(width=320, height=50, alignment=ft.Alignment(0, 0),
@@ -12820,6 +12829,8 @@ async def main(page: ft.Page):
         await build_ui(page)
     except Exception as ex:
         startup_error_page(page, ex)
+    if ONLINE:
+        in_browser.ready()
 
 
 def before_main(page: ft.Page):
