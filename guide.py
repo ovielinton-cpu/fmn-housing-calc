@@ -39,21 +39,22 @@ def topics(personal=False, widget=True):
              ("Ajo Groups", f"Go to {circle}")),
             ("live", I.SENSORS_ROUNDED, "#FF8A80", "Make your group live", "For the admin: all members see it on their phones", [
                 "Open your group, scroll down, and tap Go live.",
-                "Send the link to your group chat. Members need no app: the link opens in the browser too.",
+                "Send the link to your group chat. Members need no app: without it, and on an iPhone, the link opens in the browser.",
                 "Tap Write down the bank account of the one who collects. Everybody sees the name, the bank and the number, with a Copy button.",
                 "When a member says “I have paid”, it stands at the top of your page. Look at the receipt, and look in your bank. Then tap Confirm, and all members see the tick.",
                 "Under Options you decide whether a receipt is a must, make a new link, or stop the live group. Only you can change anything."],
              ("Ajo Groups", f"Go to {circle}")),
             ("member", I.PERSON_PIN_ROUNDED, "#80E8D0", "I am a member. What do I do?", "Follow your group, and say that you have paid", [
-                "Tap the link that your admin sent you. It opens in this app.",
+                "Tap the link that your admin sent you. It opens in this app, and on an iPhone in the browser.",
                 "Choose your name. Now the page shows when it is your turn, and how much you pay.",
                 "Tap Copy beside the bank account, and paste the number in your bank app. Check the name there before you send.",
                 "When you have paid, tap I have paid. Add the receipt if you like: a screenshot, a photo or a PDF. Only the admin can open it, and it is deleted when your payment is confirmed.",
                 "Say yes when the app asks whether your phone shall tell you when it is your turn. Later you find this under Options."], ("Ajo Groups", f"Go to {circle}")),
             ("draw", I.CASINO_ROUNDED, "#FFB74D", "Draw the order together", "Everybody watches it at the same moment", [
-                "Make the group live first, and send the link, so that your members are in.",
-                "Tap Draw the order live. Choose Now, in 5 minutes, or a time of your own.",
-                "Everybody stays on the page of the group and sees the time run down. The draw then begins by itself, on all phones at once, also in the browser.",
+                "Write down the names, the amount and the first payment day. Then tap Draw the order live, and check the names.",
+                "Choose All members, on their own phones. Then choose when: in 5 minutes, or at a time of your own.",
+                "Send the link to your group chat. Who taps it sees the time run down, in the app or in the browser, also on an iPhone. You can send it again until the draw, and who has the app is reminded ten minutes before.",
+                "Stay on the page of the group. The draw begins by itself, on all phones at the same moment.",
                 "The order is saved for everybody. With Share the order you send a picture of it to the group chat."], None),
         ]),
         ("Plan your money", [

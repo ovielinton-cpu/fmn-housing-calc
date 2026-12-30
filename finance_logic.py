@@ -1101,6 +1101,30 @@ def phone_reminders(todos, debts, groups, after, show_amounts=True, hour=9, limi
     return out[:limit]
 
 
+def draw_reminders(groups, live, after, fast=0, ahead=10):
+    """A live group has planned its draw: the phones ring ten minutes before, so that everybody can witness it. The same
+    kind of list as above. live: {group: what this phone keeps about it, see live_ajo.py}; fast: how many milliseconds
+    the clock of this phone is ahead of the one that counts for all."""
+    out = []
+    for g in groups or []:
+        known = (live or {}).get(g.get("id")) or {}
+        draw = known.get("draw") or {}
+        if "given" in draw or known.get("over"):
+            continue
+        try:
+            at = datetime.datetime.fromtimestamp((float(draw["at"]) + fast) / 1000)
+        except (KeyError, TypeError, ValueError, OSError, OverflowError):
+            continue
+        when = at.replace(second=0, microsecond=0) - datetime.timedelta(minutes=ahead)
+        if when > after:
+            hour = at.strftime("%I:%M %p").lstrip("0")
+            out.append({"key": f"draw:{draw.get('id')}", "when": when, "title": f"{g.get('name') or countries.circle()}: the draw is at {hour}",
+                        "body": "Your members will be waiting. Open the app and stay on the page of the group." if "pen" in known
+                        else "Open the app and watch who collects first, together with everybody.",
+                        "page": f"Ajo Groups:{g.get('id')}", "todo": ""})
+    return out
+
+
 # ---------------------------------------------------------------------------
 # SEARCH
 # ---------------------------------------------------------------------------
