@@ -3,9 +3,11 @@ Google gives a key for one hour (see google_play_setup.sh). The owner made the F
 the robot the role Editor in it.
 
 look: what is there. "set up": the database, and its rules (rules.json). rules: only the rules. clean: groups that
-nobody has touched for a year, and places that were never used."""
+nobody has touched for a year. remove: a group that was reported goes off the internet, and can't come back."""
 import json
 import os
+import re
+import secrets
 import sys
 import time
 import urllib.error
@@ -107,9 +109,37 @@ def clean(url):
     for g in call("GET", f"{url}/a.json?shallow=true") or {}:
         when = call("GET", f"{url}/a/{g}/t.json")
         if isinstance(when, (int, float)) and when < old:
-            call("PATCH", f"{url}/.json?print=silent", {f"a/{g}": None, f"m/{g}": None})
+            call("PATCH", f"{url}/.json?print=silent", {f"a/{g}": None, f"m/{g}": None, f"r/{g}": None})
             gone += 1
     print("taken away after a year without a change:", gone)
+
+
+def remove(url, number):
+    """x/<number> stays, so that the admin's phone can't lay the group down again."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{22}", number):
+        sys.exit("The number of a group has 22 letters and digits.")
+    there = call("GET", f"{url}/a/{number}/t.json")
+    call("PATCH", f"{url}/.json?print=silent", {f"a/{number}": None, f"m/{number}": None, f"r/{number}": None, f"x/{number}": True})
+    print("taken off:", "it was there" if isinstance(there, (int, float)) else "nothing was there", "| still there:", call("GET", f"{url}/a/{number}.json") is not None and bool(call("GET", f"{url}/a/{number}.json")))
+
+
+def try_a_removed_one(url):
+    """Somebody lays down a group; it is removed; the same phone tries again."""
+    number, pen = secrets.token_urlsafe(16), secrets.token_urlsafe(16)
+
+    def lay(n):
+        body = json.dumps({f"p/{number}": {"k": pen, "n": n}, f"a/{number}": {"v": n, "t": {".sv": "timestamp"}, "d": "x" * 60}}).encode()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(f"{url}/.json?print=silent", body, {"Content-Type": "application/json"}, method="PATCH"), timeout=60):
+                return True
+        except urllib.error.HTTPError:
+            return False
+    first = lay(5)
+    remove(url, number)
+    again = lay(6)
+    call("PATCH", f"{url}/.json?print=silent", {f"p/{number}": None, f"a/{number}": None, f"x/{number}": None})
+    print("a removed group: could be laid down", first, "| and again after the removal", again)
+    return first and not again
 
 
 project = find()
@@ -119,8 +149,12 @@ address = database(project, WHAT == "set up")
 if address:
     if WHAT in ("set up", "rules") and not rules(address):
         sys.exit("The rules are not there.")
+    if WHAT in ("set up", "rules") and not try_a_removed_one(address):
+        sys.exit("A removed group could come back.")
     if WHAT == "clean":
         clean(address)
+    if WHAT == "remove":
+        remove(address, os.environ.get("NUMBER", "").strip())
     count(address)
 elif WHAT != "look":
     sys.exit("There is no database.")

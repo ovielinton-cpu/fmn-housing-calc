@@ -3,13 +3,19 @@ name: Live Ajo
 # The online place where live Ajo groups lie, locked (see live_ajo.py): sets up the free Firebase database and its rules.
 # No password is kept anywhere: Google gives this workflow a key for one hour, and only on the main branch.
 on:
+  schedule:
+    - cron: "23 3 2 * *"  # once a month: clean
   workflow_dispatch:
     inputs:
       what:
-        description: "look: show what is there. set up: make the database, and write its rules. rules: only the rules. clean: groups without a change for a year. links: the fingerprints for assetlinks.json"
+        description: "look: show what is there. set up: make the database, and write its rules. rules: only the rules. clean: groups without a change for a year. links: the fingerprints for assetlinks.json. remove: a group that was reported"
         type: choice
-        options: [look, set up, rules, clean, links]
+        options: [look, set up, rules, clean, links, remove]
         default: look
+      number:
+        description: "remove: the number of the group, from the report"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -53,5 +59,6 @@ jobs:
         if: inputs.what != 'links'
         env:
           GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
-          WHAT: ${{ inputs.what }}
+          WHAT: ${{ inputs.what || 'clean' }}
+          NUMBER: ${{ inputs.number }}
         run: python3 build_tools/live/place.py
