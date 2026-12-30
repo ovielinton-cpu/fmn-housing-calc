@@ -1634,8 +1634,11 @@ async def build_ui(page: ft.Page):
                 first = [k for k in ((guess, now["country"], *countries.NEAR) if country_list else (currency(), *countries.COMMON)) if k]
                 first = list(dict.fromkeys(first))
                 keys = first + [k for k in keys if k not in first]
-            elif len(keys) == 1:  # you typed until one was left: that is the one
-                choose(keys[0])
+            else:  # you typed until only one begins like that: that is the one
+                names = {k: countries.plain(countries.COUNTRIES[k][0] if country_list else countries.CURRENCIES[k][0]) for k in keys}
+                begins = [k for k in keys if names[k].startswith(countries.plain(words))]
+                if len(begins) == 1 or len(keys) == 1:
+                    choose((begins or keys)[0])
             now["rest"] = keys[40:]
             rows.controls = [one(k) for k in keys[:40]] or [ft.Container(ft.Text("Nothing with this name. Try the English name.", size=14, color=SOFT_TEXT, text_align=ft.TextAlign.CENTER), padding=20)]
 
@@ -1824,8 +1827,8 @@ async def build_ui(page: ft.Page):
 
         # On, unless you switch it off. (It was off at first, because it made small phones slow. Since the stars move
         # in whole layers that is over, except on phones with little memory: there you switch it on yourself.)
-        motion = {"wanted": await _load_flag("motion_effects", default=not weak_phone()), "still": False}  # still: see look_at_phone_animations
-        motion["on"] = motion["wanted"]
+        # begun: Home comes first, then the sky begins to move (begin_to_move); still: see look_at_phone_animations
+        motion = {"wanted": await _load_flag("motion_effects", default=not weak_phone()), "still": False, "begun": False, "drawn": False, "on": False}
 
         async def _load_choice(key, choices):
             """A saved number, if it is still one of the choices."""
@@ -11194,7 +11197,9 @@ async def build_ui(page: ft.Page):
             pass
 
         def letters_measured(e):
-            """Ten zeros that nobody sees tell how much larger than usual the phone shows its letters."""
+            """Ten zeros that nobody sees tell how much larger than usual the phone shows its letters. (They are measured
+            when the phone draws the first page: so they tell that it is there, too.)"""
+            motion["drawn"] = True
             size = max(0.8, min(2.0, (e.width or 73) / 73))
             if abs(size - draw_stage["letters"]) > 0.03:
                 draw_stage["letters"] = size
@@ -11940,7 +11945,7 @@ async def build_ui(page: ft.Page):
         paint_background()
 
         def show_motion():
-            motion["on"] = motion["wanted"] and not motion["still"]
+            motion["on"] = motion["wanted"] and motion["begun"] and not motion["still"]
             if not motion["on"]:
                 logo_container.scale = 1.0
                 wave_hand.rotate = 0
@@ -12013,6 +12018,17 @@ async def build_ui(page: ft.Page):
         prefs.on_saved = something_saved
         start_phone_alarms()
 
+        async def begin_to_move():
+            """The first page is there: now the sky comes alive. Together they kept a small phone busy for seconds."""
+            until = time.monotonic() + 7
+            while not motion["drawn"] and time.monotonic() < until:
+                await asyncio.sleep(0.1)
+            await asyncio.sleep(0.7)
+            if build_gen["n"] == my_gen:
+                motion["begun"] = True
+                if motion["wanted"] and not motion["still"]:
+                    show_motion()
+
         async def after_first_screen():
             # Heavy extras wait until the app is already usable.
             await asyncio.sleep(0.8)
@@ -12024,6 +12040,7 @@ async def build_ui(page: ft.Page):
             file_opened = await open_waiting_file() or await open_chosen_file()
             await after_the_chooser(file_opened)
             await look_at_phone_animations()
+            asyncio.create_task(begin_to_move())
             await asyncio.sleep(1.7)
             if build_gen["n"] != my_gen:
                 return
