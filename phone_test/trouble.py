@@ -91,7 +91,7 @@ def threads(pkg, label):
 
 def base(extra=None):
     now = now_on_phone()
-    d = data(now, {"whats_new_seen": "2.0", "reminders_shown_on": str(now.date()), "motion_effects": "off", **(extra or {})})
+    d = data(now, {"whats_new_seen": "2.1", "reminders_shown_on": str(now.date()), "motion_effects": "off", **(extra or {})})
     tx = json.loads(d["money_transactions_1"])
     more = []
     for k in range(3):  # about 400 entries, like someone who writes everything down

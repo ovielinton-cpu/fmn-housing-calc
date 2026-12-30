@@ -29,7 +29,7 @@ L
           python "$ROOT/tests/phone_test/frames.py" "$RUNNER_TEMP/template/build/{{cookiecutter.out_dir}}/lib/main.dart"
           ARCH="x86_64"; [ $APP = newarm ] && ARCH="arm64-v8a armeabi-v7a"
           flet build apk --yes --verbose --arch $ARCH --template "$RUNNER_TEMP/template/build" \
-            --bundle-id com.linton.naira_finance_hub.personal --product "Naira Hub (Personal)" --build-number 57 "${SIGN[@]}" ;;
+            --bundle-id com.linton.naira_finance_hub.personal --product "Linton Hub (Personal)" --build-number 57 "${SIGN[@]}" ;;
     play|fixedplay) pip install -q flet==0.83.0 flet-ads==0.83.0 flet-audio==0.83.0 fpdf2
           python build_tools/prepare.py play "$RUNNER_TEMP/template"
           python "$ROOT/tests/phone_test/frames.py" "$RUNNER_TEMP/template/build/{{cookiecutter.out_dir}}/lib/main.dart"

@@ -1,5 +1,5 @@
 """Invented records for the phone test, written the way the app saves them on a phone."""
-import datetime, json, random
+import datetime, json, os, random, sys
 from xml.sax.saxutils import escape
 
 
@@ -46,6 +46,10 @@ def data(now, extra=None, todo_minutes=None):
            "profile_names": json.dumps({"1": "Personal", "2": "Shop", "3": "Profile 3"}), "active_profile": "1", "ajo_groups": json.dumps(groups),
            "active_ajo_group_id": "1790000000001", "month_todos": json.dumps(todos),
            "savings_goals": json.dumps([{"id": "g1", "name": "House Rent", "target": 500000, "saved": 320000, "deadline": "2027-03-31", "created": "2026-09-01"}])}
+    # All worlds are known and the evening question is answered: nothing jumps on top of the page that is tested.
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    import habits
+    out.update(worlds_found=json.dumps({k: "2026-12-01" for k in habits.WORLDS}), evening_question=json.dumps({"on": False}))
     out.update(extra or {})
     return out
 

@@ -61,7 +61,7 @@ def store(now, night=True, motion="off"):
     debts = [debt(1, "owed_to_me", "Kunle", 45000, day(4), "Phone repair", 15000), debt(2, "owed_to_me", "Ngozi", 20000, day(11), "Transport"), debt(5, "owed_to_me", "Aunty Joy", 35000, day(24), "Ankara, 6 yards"),
              debt(3, "owed_to_me", "Sani", 12500, day(-9), "", 12500), debt(4, "i_owe", "Mama Efe", 18000, day(6), "Provisions"), debt(6, "i_owe", "Uncle Ben", 60000, day(37), "School fees", 20000),
              debt(7, "i_owe", "Tailor", 9500, day(9), "Lining and zips")]
-    return {"terms_accepted": True, "user_name": "Amaka", "tutorial_seen": "1", "whats_new_seen": "2.0", "reminders_shown_on": str(today), "motion_effects": motion, "vibrate_on_tap": "off",
+    return {"terms_accepted": True, "user_name": "Amaka", "tutorial_seen": "1", "whats_new_seen": "2.1", "reminders_shown_on": str(today), "motion_effects": motion, "vibrate_on_tap": "off",
             "theme_override": "dark" if night else "light", "money_transactions_1": json.dumps(tx), "money_transactions_2": "[]",
             "category_budgets_1": json.dumps({"Food": 130000, "Transport": 70000, "Entertainment": 30000}), f"year_card_hidden_{today.year}": "1", f"year_card_hidden_{today.year - 1}": "1",
             "profile_names": json.dumps({"1": "Personal", "2": "Shop", "3": "Family"}), "active_profile": "1",

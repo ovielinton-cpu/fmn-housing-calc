@@ -1,11 +1,12 @@
 """python3 run.py update|play  (on the computer that runs the emulator)"""
-import json, os, sys, time
+import json, os, re, sys, time
 import phone as p
-from phone import adb, back, find, front, guarded, key, logs, now_on_phone, say, saved, section, seed, sh, shot, start, swipe_up, tap, tap_dp, texts, wait
+from phone import adb, back, find, front, guarded, key, logs, now_on_phone, say, saved, section, seed, sh, shot, start, swipe_up, tap, tap_again, tap_dp, texts, wait
 from seed import data
 what = sys.argv[1]
 p.state["name"] = what
 PERSONAL, PLAY = "com.linton.naira_finance_hub.personal", "com.linton.naira_finance_hub"
+BEFORE = {"worlds_found": "", "evening_question": ""}  # somebody who still has version 2.0.1
 PIN_HASH = "6d271c9130a075d5fc7ee0e5f5d160c8d88b84dd89899192f96e21c1b383985f"  # 2580, an invented one
 
 
@@ -99,7 +100,7 @@ def update():
     sh(f"cmd notification allow_listener {PERSONAL}/{PERSONAL}.NotificationCaptureService")
     sh(f"pm grant {PERSONAL} android.permission.READ_SMS")
     start(PERSONAL, "old_first", (5, 12))
-    seed(PERSONAL, data(now_on_phone(), {"motion_effects": "off"}))
+    seed(PERSONAL, data(now_on_phone(), dict(BEFORE, motion_effects="off")))
     start(PERSONAL, "old_home", (4, 9, 15))
     texts("old home")
     logs("old")
@@ -116,7 +117,7 @@ def update():
     after = saved(PERSONAL, "money_transactions_1")
     say("records kept:", before is not None and before == after, "|", len(json.loads(after or "[]")), "entries")
     texts("first screen")
-    tap("Got it", after=2.5); shot("new_reminders"); texts("reminders"); tap("OK", exact=True); shot("new_home")
+    tap("Got it", after=2.5); shot("new_reminders"); texts("reminders"); tap("OK", exact=True, after=3); shot("new_ask"); tap("Yes, ask me", after=3); shot("new_home")
     say("asked the phone for:", saved(PERSONAL, "phone_alarms"))
     alarms(PERSONAL)
     guarded(lambda: look_round("new", PERSONAL))
@@ -144,7 +145,7 @@ def update():
 
 def reminders():
     section("a reminder with the app closed")
-    seed(PERSONAL, dict(data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": str(now_on_phone().date())}, todo_minutes=4)))
+    seed(PERSONAL, dict(data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": str(now_on_phone().date())}, todo_minutes=4)))
     start(PERSONAL, "rem_open", (6,))
     say("asked the phone for:", saved(PERSONAL, "phone_alarms"))
     alarms(PERSONAL)
@@ -233,7 +234,7 @@ def finger():
         else:
             wait(2)
     say("fingers on the phone:", sh("dumpsys fingerprint | grep -E 'count|enroll' | head -5"))
-    seed(PERSONAL, data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": str(now_on_phone().date()),
+    seed(PERSONAL, data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": str(now_on_phone().date()),
                                          "app_pin_hash": "9c9e79dd0195bf47d74212e8d8edd1b8c847236e8a5df009f390f05ee5cc1c4f", "app_pin_salt": "abcd", "app_pin_recovery": "70adbc25d0a484eca45648a7855a946c993c2ec4729a68dda6c35cd1695569e9", "fingerprint_unlock": "on"}))
     start(PERSONAL, "lock", (4, 7, 10))
     texts("locked")
@@ -246,7 +247,7 @@ def other_app(name, pkg):
     """The other build on the same phone, to compare fairly."""
     install(apk(name), pkg)
     start(pkg, f"{name}_other", (9,))
-    seed(pkg, data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": str(now_on_phone().date())}))
+    seed(pkg, data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": str(now_on_phone().date())}))
     speed(pkg, name)
     key(3, 1)
     w, h, _k = p.size()
@@ -324,18 +325,16 @@ def type_note(prefix):
 
 def dark():
     section("galaxy mode")
-    seed(PERSONAL, data(now_on_phone(), {"motion_effects": "on", "theme_override": "dark", "whats_new_seen": "2.0", "reminders_shown_on": str(now_on_phone().date())}))
+    seed(PERSONAL, data(now_on_phone(), {"motion_effects": "on", "theme_override": "dark", "whats_new_seen": "2.1", "reminders_shown_on": str(now_on_phone().date())}))
     start(PERSONAL, "galaxy", (6, 9))
     tap("Money"); shot("galaxy_money")
 
 
 def is_home(im, name):
-    """The new Home shows the round gold + in the middle of the bottom bar, the old one its gold "Change Name" button."""
+    """Home shows the round gold + in the middle of the bottom bar."""
     w, h = im.size
-    (l, t, r, b), (R, G, B) = ((.42, .72, .58, .93), (255, 213, 79)) if not name.startswith("old") else ((.03, .17, .28, .40), (255, 215, 0))
-    part = im.crop((round(w * l), round(h * t), round(w * r), round(h * b))).resize((60, 60))
-    hits = sum(abs(x - R) < 20 and abs(y - G) < 20 and abs(z - B) < 26 for x, y, z in part.getdata())
-    return hits > 150
+    part = im.crop((round(w * .42), round(h * .72), round(w * .58), round(h * .93))).resize((60, 60))
+    return sum(abs(x - 255) < 20 and abs(y - 213) < 20 and abs(z - 79) < 26 for x, y, z in part.getdata()) > 150
 
 
 def phone_clock():
@@ -390,7 +389,7 @@ def play():
     section("the app that is on Google Play now")
     install(apk("oldplay"), PLAY)
     start(PLAY, "oldplay_first", (12,))
-    seed(PLAY, data(now_on_phone(), {"motion_effects": "off"}))
+    seed(PLAY, data(now_on_phone(), dict(BEFORE, motion_effects="off")))
     start(PLAY, "oldplay_home", (12,))
     guarded(lambda: speed(PLAY, "oldplay"))
     guarded(lambda: advert(PLAY, "oldplay"))
@@ -403,7 +402,7 @@ def play():
     say("records kept:", before is not None and before == after, "|", len(json.loads(after or "[]")), "entries")
     logs("play_first")
     texts("home")
-    tap("Got it", after=2.5); shot("play_reminders"); tap("OK", exact=True); shot("play_home")
+    tap("Got it", after=2.5); shot("play_reminders"); tap("OK", exact=True, after=3); shot("play_ask"); tap("Yes, ask me", after=3); shot("play_home")
     guarded(lambda: look_round("play", PLAY))
     logs("play_pages")
     guarded(lambda: speed(PLAY, "play"))
@@ -485,7 +484,7 @@ def draw(pkg, prefix):
     today = str(now_on_phone().date())
     group = {"id": "1798016726342", "name": "Street Ajo", "members": ["Ada", "Bola", "Chidi", "Dayo"], "contribution_amount": 5000.0, "order": [], "current_round": 1,
              "payments": {}, "history": [], "rules": "", "is_admin": True, "updated_at": f"{today}T07:05:41", "every": "week", "pending_due_date": today}
-    seed(pkg, data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": today, "ajo_groups": json.dumps([group]), "active_ajo_group_id": group["id"]}))
+    seed(pkg, data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": today, "ajo_groups": json.dumps([group]), "active_ajo_group_id": group["id"]}))
     start(pkg, f"{prefix}_draw_open", (8,))
     uid = sh(f"stat -c %u /data/data/{pkg}")
 
@@ -509,7 +508,7 @@ def draw(pkg, prefix):
 
 def share():
     section("sharing a picture")
-    seed(PLAY, data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": str(now_on_phone().date())}))
+    seed(PLAY, data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": str(now_on_phone().date())}))
     start(PLAY, "share_open", (6,))
     tap("Tools"); tap("My 2026", after=3); shot("year")
     swipe_up(500); tap("Share the picture", after=3); shot("year_share")
@@ -521,7 +520,7 @@ def share():
 
 def play_reminder():
     section("a to-do reminder while the app is in the background")
-    seed(PLAY, data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": str(now_on_phone().date())}, todo_minutes=3))
+    seed(PLAY, data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": str(now_on_phone().date())}, todo_minutes=3))
     start(PLAY, "prem_open", (6,))
     back(2)
     say("on the screen:", front(), "| process", sh(f"pidof {PLAY}"))
@@ -704,7 +703,7 @@ def play_alarms():
 
     def with_todos(*rows):
         now = now_on_phone()
-        d = data(now, {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": str(now.date())})
+        d = data(now, {"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": str(now.date())})
         todos, times = json.loads(d["month_todos"]), {}
         for text, minutes in rows:
             due = (now + datetime.timedelta(minutes=minutes)).replace(second=0, microsecond=0)
@@ -807,7 +806,7 @@ def ads_run():
         sh(f"pm uninstall {PLAY}"); install(apk(name), PLAY)
         start(PLAY, f"{name}_first", (4,))
         now = now_on_phone()
-        seed(PLAY, data(now, {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": str(now.date())}))
+        seed(PLAY, data(now, {"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": str(now.date())}))
 
         def online():
             adb("logcat", "-c"); t = phone_clock()
@@ -858,7 +857,7 @@ def tap_run():
     install(apk("new"), PERSONAL)
     start(PERSONAL, "first", (12,))
     now = now_on_phone()
-    seed(PERSONAL, data(now, {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": str(now.date())}))
+    seed(PERSONAL, data(now, {"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": str(now.date())}))
     sh(f"cmd appops set {PERSONAL} SCHEDULE_EXACT_ALARM allow")
 
     def screens():
@@ -975,12 +974,125 @@ def row_run():
 
 def frames(pkg, seconds, label):
     """How smooth the app is while nothing (or something) happens: the pictures of the screen per second."""
-    sh(f"rm -f /data/data/{pkg}/cache/console.log"); wait(seconds)
-    rows = [l.split() for l in sh(f"cat /data/data/{pkg}/cache/console.log").splitlines() if l.startswith("NFH-FRAMES")]
-    stalls = [int(l.split()[1]) for l in sh(f"cat /data/data/{pkg}/cache/console.log").splitlines() if l.startswith("NFH-STALL")]
-    n = [int(r[1]) for r in rows]
-    say(f"{label}: {sum(n) / max(1, seconds):.0f} pictures a second |", "making one takes (ms, middle second):", " ".join(sorted((" ".join(r[3:6]) + " / " + " ".join(r[7:10])) for r in rows)[len(rows) // 2:len(rows) // 2 + 1]), "| stood still:", stalls[:8])
-    say(f"{label}: processor", sh(f"top -b -n 1 -d 1 | grep {pkg[:12]} | head -3").replace("\n", " | ")[:300])
+    log = f"/data/data/{pkg}/cache/console.log"
+    have = int((sh(f"wc -l < {log}").split() or ["0"])[0]) if sh(f"ls {log}") == log else 0
+    wait(seconds)
+    lines = sh(f"tail -n +{have + 1} {log}").splitlines()
+    rows = [l.split() for l in lines if l.startswith("NFH-FRAMES")]
+    stalls = [int(l.split()[1]) for l in lines if l.startswith("NFH-STALL")]
+    middle = sorted(rows, key=lambda r: float(r[7]) if len(r) > 7 else 0)[len(rows) // 2] if rows else []
+    say(f"{label}: {sum(int(r[1]) for r in rows) / max(1, seconds):.0f} pictures a second | one takes (ms, middle / 90 % / longest): build", "/".join(middle[3:6]), "paint", "/".join(middle[7:10]), "| stood still (ms):", stalls[:8])
+    say(f"{label}: processor", sh(f"top -b -n 1 -d 1 | grep {pkg[:12]} | grep -v grep | head -2").replace("\n", " | ")[:200])
+
+
+def habits_run():
+    """The new name, the streak, the worlds, and the evening question with the app closed: a tap, and its button."""
+    import datetime
+    name, pkg = ("new", PERSONAL) if what == "habits_new" else ("play", PLAY)
+    prepare()
+    install(apk(name), pkg)
+    if name == "new":
+        sh(f"cmd appops set {pkg} SCHEDULE_EXACT_ALARM allow")
+
+    def people(**more):
+        return data(now_on_phone(), dict({"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": str(now_on_phone().date())}, **more))
+
+    def in_minutes(n):
+        at = now_on_phone() + datetime.timedelta(minutes=n)
+        return {"evening_question": json.dumps({"on": True, "hour": at.hour, "minute": at.minute})}, at.replace(second=0, microsecond=0)
+
+    def alarm_list():
+        say("handed to the phone:", (saved(pkg, "phone_alarms") or "")[:900])
+        if name == "play":
+            import html
+            x = html.unescape(sh(f"cat /data/data/{PLAY}/shared_prefs/nfh_reminders.xml"))
+            found = json.loads(x[x.index("{"):x.rindex("}") + 1]) if "{" in x else {}
+            say("the phone's list:", [(k, v.get("title"), v.get("opens"), v.get("button")) for k, v in found.items()][:12])
+
+    def rings(word, due, seconds=900):
+        end = time.time() + seconds
+        while time.time() < end:
+            if word in sh("dumpsys notification --noredact | grep -E 'android.(title|text)='"):
+                say(f"RANG: {word!r}, {(now_on_phone() - due).total_seconds():.0f} s after its time; process", sh(f"pidof {pkg}") or "gone")
+                return True
+            wait(4)
+        say(f"DID NOT RING: {word!r} within {seconds} s"); return False
+
+    def go_on_after_the_show():
+        for n in range(9):
+            shot(f"show_{n}"); wait(0.5)
+        if not tap("Go on", exact=True, after=3, tries=3):
+            w, h, k = p.size(); sh(f"input tap {round(w * .72)} {round(h - 66 * k)}"); wait(3)
+
+    def update_window():
+        section("after the update: what is new")
+        seed(pkg, data(now_on_phone(), dict(BEFORE, whats_new_seen="2.0", reminders_shown_on=str(now_on_phone().date()))))
+        start(pkg, "news", (5, 8, 12)); texts("news")
+        tap("Got it", after=3) or tap_dp(290, 60, from_bottom=True); shot("ask"); texts("ask")
+        tap("Yes, ask me", after=3); shot("home"); texts("home")
+        say("saved: evening", saved(pkg, "evening_question"), "| worlds", saved(pkg, "worlds_found"))
+        alarm_list(); alarms(pkg)
+        frames(pkg, 10, "standard look, Home at rest")
+        logs("news")
+
+    def first_world():
+        section("the first entry: the show")
+        d = people(); d.update(money_transactions_1="[]", month_todos="[]", savings_goals="[]", ajo_groups="[]", category_budgets_1="{}", worlds_found="", evening_question="")
+        seed(pkg, d); start(pkg, "empty", (9,)); texts("empty")
+        tap("Add income or expense", after=2.5)
+        for c in "2500":
+            tap(c, exact=True, after=0.3)
+        tap("Food", after=1); tap("Save expense", after=3.2)
+        frames(pkg, 5, "the show")
+        go_on_after_the_show(); shot("ask_first"); tap("Yes, ask me", after=3); shot("streak"); texts("streak")
+        tap("Tools", exact=True, after=2); swipe_up(500); tap("My galaxy", after=4); shot("galaxy"); texts("galaxy"); frames(pkg, 6, "My galaxy")
+        logs("show")
+
+    def button_while_closed():
+        section("the evening question with the app closed: its button")
+        more, due = in_minutes(4)
+        d = people(**more); d["money_transactions_1"] = json.dumps([t for t in json.loads(d["money_transactions_1"]) if t["date"] != str(now_on_phone().date())])
+        seed(pkg, d); start(pkg, "evening", (9,)); alarm_list(); shot("evening_home")
+        key(3, 2); sh(f"am kill {pkg}"); wait(1); say("process:", sh(f"pidof {pkg}") or "gone")
+        if rings("Nothing today", due) or rings("spend", due, 5) or True:
+            t = shade("evening_shade"); say("on the shade:", [x for x in t if "today" in x.lower() or "spen" in x.lower()])
+            tap("Nothing today", after=4) or tap("Expand", after=2) and tap("Nothing today", after=4)
+            shot("evening_after_button"); say("on the screen after the button:", front(), "| process", sh(f"pidof {pkg}") or "gone")
+        sh("cmd statusbar collapse"); start(pkg, "evening_again", (4, 9)); wait(4)
+        say("quiet days saved:", saved(pkg, "quiet_days")); texts("home after the button"); logs("evening_button")
+
+    def tap_while_closed(kill=True):
+        section("a tap on the evening question, " + ("app closed" if kill else "app in the background"))
+        more, due = in_minutes(4)
+        d = people(**more); d["money_transactions_1"] = json.dumps([t for t in json.loads(d["money_transactions_1"]) if t["date"] != str(now_on_phone().date())])
+        seed(pkg, d); start(pkg, "tap", (9,)); key(3, 2)
+        if kill:
+            sh(f"am kill {pkg}"); wait(1); say("process:", sh(f"pidof {pkg}") or "gone")
+        end = time.time() + 900
+        while time.time() < end:
+            now = sh(f"dumpsys notification --noredact | grep -A60 'pkg={pkg}' | grep -E 'android.title='")
+            if now:
+                say("RANG", now[:200].replace("\n", " | "), f"{(now_on_phone() - due).total_seconds():.0f} s after its time"); break
+            wait(4)
+        title = (re.findall(r"android.title=\w*\s*\(?([^)\n]*)", now) or ["?"])[0] if now else "?"
+        shade(f"tap_shade_{'closed' if kill else 'background'}")
+        tap(title[:24], after=9); shot(f"tap_opened_{'closed' if kill else 'background'}"); t = texts("after the tap")
+        say("the + window is open:", any("Save expense" in x for x in t), "| on the screen", front()); logs("evening_tap")
+
+    def done_while_closed():
+        section("Done on a to-do, with the app closed")
+        seed(pkg, dict(data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": str(now_on_phone().date())}, todo_minutes=4)))
+        start(pkg, "todo", (9,)); key(3, 2); sh(f"am kill {pkg}"); wait(1)
+        if rings("DSTV", now_on_phone()):
+            shade("todo_shade"); tap("Done", exact=True, after=4) or tap("Done", after=4); shot("todo_after"); say("on the screen after Done:", front())
+        sh("cmd statusbar collapse"); start(pkg, "todo_again", (4, 9)); wait(4)
+        say("to-do now:", [(x["text"], x["done"]) for x in json.loads(saved(pkg, "month_todos") or "[]")]); logs("todo_done")
+
+    def opening():
+        for label, more in (("bright, nothing moves", {"theme_override": "light", "motion_effects": "off"}), ("standard look, all moves", {"motion_effects": ""})):
+            seed(pkg, people(**more)); start(pkg, "look", (9,)); frames(pkg, 8, f"{label}: Home at rest"); speed(pkg, label)
+    for step in (update_window, first_world, button_while_closed, tap_while_closed, lambda: tap_while_closed(False), done_while_closed, opening):
+        guarded(step, getattr(step, "__name__", "step").strip("<>"))
 
 
 def abroad_run():
@@ -991,7 +1103,7 @@ def abroad_run():
     say(sh("grep MemTotal /proc/meminfo"))
     install(apk(name), pkg)
     today = str(now_on_phone().date())
-    quiet = {"motion_effects": "off", "whats_new_seen": "2.0", "reminders_shown_on": today}
+    quiet = {"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": today}
 
     def newcomer():
         section("a new user in Ghana")
@@ -1182,5 +1294,5 @@ def store_run():
     logs("store_tablet")
 
 
-guarded({"abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
