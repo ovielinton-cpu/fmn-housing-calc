@@ -163,6 +163,30 @@ def time_zone():
         return ""
 
 
+EDGE = {"bottom": 0.0, "tell": None, "line": None}
+
+
+def watch_the_edge():
+    """An iPhone has a line at the bottom of its screen. The page around the app measures the room for it (hub.js) and says
+    so here; EDGE["tell"] is called when it has changed."""
+    from js import BroadcastChannel
+    from pyodide.ffi import create_proxy
+
+    def heard(e):
+        try:
+            now = max(0.0, min(80.0, float(e.data)))
+        except (TypeError, ValueError):
+            return  # a question from another page
+        if now != EDGE["bottom"]:
+            EDGE["bottom"] = now
+            if EDGE["tell"]:
+                EDGE["tell"]()
+    line = BroadcastChannel.new("hub")
+    line.onmessage = create_proxy(heard)
+    line.postMessage("?")
+    EDGE["line"] = line
+
+
 def ready():
     """Tells the page around the app that it can put the loading picture away."""
     from js import postMessage
@@ -178,3 +202,7 @@ def ready():
 
 
 settle()
+try:
+    watch_the_edge()
+except Exception:  # an old browser: the app stands on the line, as before
+    pass
