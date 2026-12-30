@@ -11013,7 +11013,7 @@ async def build_ui(page: ft.Page):
                 panel([
                     nav_row(ft.Icons.REPEAT_ROUNDED, "#4DD0E1", "Repeating entries", "Rent, salary and bills, added by themselves", manage_recurring_dialog),
                     *([nav_row(ft.Icons.SYNC_ROUNDED, "#81C784", "Bank alerts", "Read from your SMS and notifications", open_notification_sync_dialog)] if is_personal_build() else []),
-                    *([nav_row(ft.Icons.WIDGETS_ROUNDED, GOLD, "Widget", "Your money, the rates and what comes next, on your phone's own screen", put_widget_on_screen)] if widget["it"] is not None else []),
+                    *([nav_row(ft.Icons.WIDGETS_ROUNDED, GOLD, "Widget", "The one on your screen is the small size. Tap for the large one" if small_widget() else "Your money, the rates and what comes next, on your phone's own screen", put_widget_on_screen)] if widget["it"] is not None else []),
                     nav_row(ft.Icons.BACKUP_ROUNDED, "#64B5F6", "Backup & restore", "Keep your records safe", open_backup_dialog),
                     nav_row(ft.Icons.SETTINGS_ROUNDED, "#B0BEC5", "Settings", "Galaxy mode, app lock, your name", page_opener("Settings")),
                     nav_row(ft.Icons.SYSTEM_UPDATE_ROUNDED, "#AED581", "Update app", version_text, update_app),
@@ -12090,11 +12090,37 @@ async def build_ui(page: ft.Page):
             if on_android(page):
                 widget["it"] = phone_widget.for_this_app(_android_activity, lambda ex: remember_problem("Widget", ex))
                 widget_later()
+                if widget["it"] is not None:
+                    asyncio.create_task(tell_about_size())
+
+        def small_widget():
+            try:
+                return widget["it"] is not None and widget["it"].only_small()
+            except Exception as ex:
+                remember_problem("Widget", ex)
+                return False
+
+        async def tell_about_size():
+            """Once: the widget on the phone's screen is of the small size, and there is a large one that shows much more."""
+            await asyncio.sleep(9)
+            for _ in range(40):
+                if nothing_on_top():
+                    break
+                await asyncio.sleep(3)
+            if build_gen["n"] != my_gen or not nothing_on_top() or await prefs.get("widget_size_told") or not small_widget():
+                return
+            await prefs.set("widget_size_told", "1")
+            show_dialog(ft.SnackBar(ft.Text("The widget on your phone's screen is the small size. The large one also shows your Ajo and what comes next.", color="white"), bgcolor=PURPLE_TEXT, duration=ft.Duration(seconds=12),
+                                    behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN, persist=False, action=ft.SnackBarAction(label="Large one", text_color="#FFD54F", on_click=put_widget_on_screen)))
+            redraw()
 
         async def put_widget_on_screen(e):
             """The phone asks, and puts it there by itself. Some phones can't: then by hand."""
+            small = small_widget()
             try:
                 if widget["it"].ask():
+                    if small:
+                        snack("When the large one is there: hold the small one on your phone's screen, and pull it to Remove.", seconds=9)
                     return
             except Exception as ex:
                 remember_problem("Widget", ex)
