@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Turns for ever inside a ProgressBar: the only thing on a phone's own screen that may move by itself. -->
+<rotate xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/nfh_widget_planet" android:fromDegrees="360" android:toDegrees="0" android:pivotX="50%" android:pivotY="50%" />

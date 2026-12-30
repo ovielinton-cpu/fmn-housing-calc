@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The living part of the widget's sky: stars that twinkle, and now and then a comet. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="420dp" android:height="420dp" android:viewportWidth="420" android:viewportHeight="420">
+            <path android:name="s0" android:fillColor="#C8E4FF" android:fillAlpha="0.12" android:pathData="M184.2,166.9 L184.8,170.0 L188.0,170.6 L184.8,171.1 L184.2,174.3 L183.7,171.1 L180.5,170.6 L183.7,170.0 Z" />
+            <path android:name="s1" android:fillColor="#FFE9B8" android:fillAlpha="0.12" android:pathData="M322.7,141.2 L323.3,145.3 L327.4,145.9 L323.3,146.4 L322.7,150.5 L322.2,146.4 L318.1,145.9 L322.2,145.3 Z" />
+            <path android:name="s2" android:fillColor="#C8E4FF" android:fillAlpha="0.12" android:pathData="M41.0,244.0 a0.7,0.7 0 1,0 1.4,0 a0.7,0.7 0 1,0 -1.4,0 Z" />
+            <path android:name="s3" android:fillColor="#FFFFFF" android:fillAlpha="0.12" android:pathData="M11.2,161.3 a0.7,0.7 0 1,0 1.4,0 a0.7,0.7 0 1,0 -1.4,0 Z" />
+            <path android:name="s4" android:fillColor="#FFE9B8" android:fillAlpha="0.12" android:pathData="M17.9,138.7 L18.4,141.8 L21.6,142.4 L18.4,142.9 L17.9,146.1 L17.3,142.9 L14.1,142.4 L17.3,141.8 Z" />
+            <path android:name="s5" android:fillColor="#C8E4FF" android:fillAlpha="0.12" android:pathData="M6.8,31.0 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0 Z" />
+            <path android:name="s6" android:fillColor="#FFFFFF" android:fillAlpha="0.12" android:pathData="M129.2,73.5 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0 Z" />
+            <path android:name="s7" android:fillColor="#FFFFFF" android:fillAlpha="0.12" android:pathData="M47.8,91.5 a0.7,0.7 0 1,0 1.4,0 a0.7,0.7 0 1,0 -1.4,0 Z" />
+            <path android:name="s8" android:fillColor="#C8E4FF" android:fillAlpha="0.12" android:pathData="M88.6,269.9 L89.2,273.1 L92.3,273.6 L89.2,274.2 L88.6,277.3 L88.1,274.2 L84.9,273.6 L88.1,273.1 Z" />
+            <path android:name="s9" android:fillColor="#B8FFF0" android:fillAlpha="0.12" android:pathData="M33.8,191.1 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0 Z" />
+            <path android:name="s10" android:fillColor="#FFE9B8" android:fillAlpha="0.12" android:pathData="M385.1,228.9 a0.7,0.7 0 1,0 1.4,0 a0.7,0.7 0 1,0 -1.4,0 Z" />
+            <path android:name="s11" android:fillColor="#FFE9B8" android:fillAlpha="0.12" android:pathData="M28.8,240.3 a0.8,0.8 0 1,0 1.6,0 a0.8,0.8 0 1,0 -1.6,0 Z" />
+            <path android:name="s12" android:fillColor="#C8E4FF" android:fillAlpha="0.12" android:pathData="M171.2,115.1 L171.7,118.3 L174.9,118.8 L171.7,119.4 L171.2,122.5 L170.6,119.4 L167.5,118.8 L170.6,118.3 Z" />
+            <path android:name="s13" android:fillColor="#B8FFF0" android:fillAlpha="0.12" android:pathData="M346.5,288.0 L347.1,292.1 L351.2,292.6 L347.1,293.2 L346.5,297.3 L346.0,293.2 L341.9,292.6 L346.0,292.1 Z" />
+            <path android:name="s14" android:fillColor="#FFFFFF" android:fillAlpha="0.12" android:pathData="M79.8,294.1 L80.3,298.2 L84.4,298.8 L80.3,299.3 L79.8,303.4 L79.2,299.3 L75.1,298.8 L79.2,298.2 Z" />
+            <path android:name="s15" android:fillColor="#B8FFF0" android:fillAlpha="0.12" android:pathData="M180.0,4.2 L180.5,8.3 L184.6,8.8 L180.5,9.4 L180.0,13.5 L179.4,9.4 L175.3,8.8 L179.4,8.3 Z" />
+            <path android:name="s16" android:fillColor="#FFFFFF" android:fillAlpha="0.12" android:pathData="M34.5,67.4 a0.8,0.8 0 1,0 1.6,0 a0.8,0.8 0 1,0 -1.6,0 Z" />
+            <path android:name="s17" android:fillColor="#FFE9B8" android:fillAlpha="0.12" android:pathData="M184.6,284.3 L185.1,287.4 L188.3,288.0 L185.1,288.5 L184.6,291.7 L184.0,288.5 L180.8,288.0 L184.0,287.4 Z" />
+            <path android:name="s18" android:fillColor="#FFE9B8" android:fillAlpha="0.12" android:pathData="M66.7,268.4 L67.3,272.5 L71.4,273.1 L67.3,273.6 L66.7,277.7 L66.2,273.6 L62.1,273.1 L66.2,272.5 Z" />
+            <path android:name="s19" android:fillColor="#C8E4FF" android:fillAlpha="0.12" android:pathData="M376.5,60.1 L377.1,63.2 L380.2,63.8 L377.1,64.3 L376.5,67.5 L376.0,64.3 L372.8,63.8 L376.0,63.2 Z" />
+            <path android:name="s20" android:fillColor="#FFE9B8" android:fillAlpha="0.12" android:pathData="M45.9,17.4 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0 Z" />
+            <path android:name="s21" android:fillColor="#B8FFF0" android:fillAlpha="0.12" android:pathData="M171.8,268.3 L172.4,271.5 L175.5,272.0 L172.4,272.6 L171.8,275.7 L171.3,272.6 L168.1,272.0 L171.3,271.5 Z" />
+            <path android:name="s22" android:fillColor="#FFFFFF" android:fillAlpha="0.12" android:pathData="M96.0,165.8 L96.5,169.9 L100.6,170.5 L96.5,171.0 L96.0,175.1 L95.4,171.0 L91.3,170.5 L95.4,169.9 Z" />
+            <path android:name="s23" android:fillColor="#FFFFFF" android:fillAlpha="0.12" android:pathData="M32.4,127.0 a0.8,0.8 0 1,0 1.6,0 a0.8,0.8 0 1,0 -1.6,0 Z" />
+            <path android:name="s24" android:fillColor="#B8FFF0" android:fillAlpha="0.12" android:pathData="M214.5,292.1 a0.7,0.7 0 1,0 1.4,0 a0.7,0.7 0 1,0 -1.4,0 Z" />
+            <path android:name="s25" android:fillColor="#FFE9B8" android:fillAlpha="0.12" android:pathData="M264.8,204.6 L265.4,208.7 L269.5,209.2 L265.4,209.8 L264.8,213.9 L264.3,209.8 L260.2,209.2 L264.3,208.7 Z" />
+            <path android:name="s26" android:fillColor="#FFFFFF" android:fillAlpha="0.12" android:pathData="M363.9,212.1 a0.7,0.7 0 1,0 1.4,0 a0.7,0.7 0 1,0 -1.4,0 Z" />
+            <path android:name="s27" android:fillColor="#FFFFFF" android:fillAlpha="0.12" android:pathData="M31.7,97.5 a0.8,0.8 0 1,0 1.6,0 a0.8,0.8 0 1,0 -1.6,0 Z" />
+            <path android:name="s28" android:fillColor="#B8FFF0" android:fillAlpha="0.12" android:pathData="M295.6,270.7 a0.8,0.8 0 1,0 1.6,0 a0.8,0.8 0 1,0 -1.6,0 Z" />
+            <path android:name="s29" android:fillColor="#C8E4FF" android:fillAlpha="0.12" android:pathData="M348.5,128.6 a0.7,0.7 0 1,0 1.4,0 a0.7,0.7 0 1,0 -1.4,0 Z" />
+            <group android:name="c1" android:translateX="-30" android:translateY="40">
+                <group android:rotation="17.0">
+                    <path android:pathData="M0,0 L-74,-1.1 L-74,1.1 Z">
+                        <aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="-74" android:startY="0" android:endX="0" android:endY="0" android:startColor="#00FFFFFF" android:endColor="#CCB8FFF0" /></aapt:attr>
+                    </path>
+                    <path android:fillColor="#FFFFFF" android:pathData="M-2,0 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0 Z" />
+                </group>
+            </group>
+            <group android:name="c2" android:translateX="430" android:translateY="60">
+                <group android:rotation="158.8">
+                    <path android:pathData="M0,0 L-58,-1.1 L-58,1.1 Z">
+                        <aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="-58" android:startY="0" android:endX="0" android:endY="0" android:startColor="#00FFFFFF" android:endColor="#CCFFD98A" /></aapt:attr>
+                    </path>
+                    <path android:fillColor="#FFFFFF" android:pathData="M-2,0 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0 Z" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="s0">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.88" android:duration="1877" android:startOffset="756" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s1">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.77" android:duration="2342" android:startOffset="580" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s2">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.99" android:duration="1745" android:startOffset="2552" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s3">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.8" android:duration="2090" android:startOffset="2456" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s4">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.88" android:duration="2304" android:startOffset="2047" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s5">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="1.0" android:duration="1440" android:startOffset="1040" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s6">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.77" android:duration="1542" android:startOffset="1640" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s7">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.96" android:duration="1102" android:startOffset="874" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s8">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="1.0" android:duration="2727" android:startOffset="1719" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s9">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.77" android:duration="2462" android:startOffset="62" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s10">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.81" android:duration="1513" android:startOffset="44" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s11">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.86" android:duration="1881" android:startOffset="536" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s12">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="1.0" android:duration="1101" android:startOffset="1105" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s13">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="1.0" android:duration="1180" android:startOffset="863" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s14">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.76" android:duration="1699" android:startOffset="873" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s15">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.96" android:duration="2681" android:startOffset="300" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s16">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.9" android:duration="2622" android:startOffset="2548" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s17">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.97" android:duration="1848" android:startOffset="2569" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s18">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.93" android:duration="1749" android:startOffset="2576" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s19">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.9" android:duration="2826" android:startOffset="194" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s20">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.93" android:duration="2704" android:startOffset="1052" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s21">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.88" android:duration="1381" android:startOffset="517" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s22">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.82" android:duration="1935" android:startOffset="67" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s23">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.76" android:duration="2254" android:startOffset="1510" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s24">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.78" android:duration="2944" android:startOffset="1355" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s25">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.9" android:duration="1173" android:startOffset="1944" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s26">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.9" android:duration="1406" android:startOffset="1975" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s27">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.77" android:duration="3336" android:startOffset="1506" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s28">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.84" android:duration="3038" android:startOffset="318" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="s29">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0.08" android:valueTo="0.89" android:duration="2666" android:startOffset="1553" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="c1">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:duration="9000" android:repeatCount="infinite" android:repeatMode="restart" android:interpolator="@android:interpolator/linear">
+                <propertyValuesHolder android:propertyName="translateX" android:valueType="floatType">
+                    <keyframe android:fraction="0" android:value="-30" />
+                    <keyframe android:fraction="0.833" android:value="-30" />
+                    <keyframe android:fraction="1.000" android:value="460" />
+                    <keyframe android:fraction="1" android:value="460" />
+                </propertyValuesHolder>
+                <propertyValuesHolder android:propertyName="translateY" android:valueType="floatType">
+                    <keyframe android:fraction="0" android:value="40" />
+                    <keyframe android:fraction="0.833" android:value="40" />
+                    <keyframe android:fraction="1.000" android:value="190" />
+                    <keyframe android:fraction="1" android:value="190" />
+                </propertyValuesHolder>
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+    <target android:name="c2">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:duration="13000" android:repeatCount="infinite" android:repeatMode="restart" android:interpolator="@android:interpolator/linear">
+                <propertyValuesHolder android:propertyName="translateX" android:valueType="floatType">
+                    <keyframe android:fraction="0" android:value="430" />
+                    <keyframe android:fraction="0.465" android:value="430" />
+                    <keyframe android:fraction="0.580" android:value="-60" />
+                    <keyframe android:fraction="1" android:value="-60" />
+                </propertyValuesHolder>
+                <propertyValuesHolder android:propertyName="translateY" android:valueType="floatType">
+                    <keyframe android:fraction="0" android:value="60" />
+                    <keyframe android:fraction="0.465" android:value="60" />
+                    <keyframe android:fraction="0.580" android:value="250" />
+                    <keyframe android:fraction="1" android:value="250" />
+                </propertyValuesHolder>
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+</animated-vector>

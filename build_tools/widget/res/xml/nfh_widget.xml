@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The widget "Safe to spend": three places wide and one high, and people can make it larger. -->
+<!-- The widget: four places wide and three high, about a quarter of the screen. People can make it smaller or larger. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="180dp"
-    android:minHeight="40dp"
+    android:minWidth="250dp"
+    android:minHeight="220dp"
     android:targetCellWidth="4"
-    android:targetCellHeight="1"
+    android:targetCellHeight="3"
     android:minResizeWidth="140dp"
     android:minResizeHeight="40dp"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="10800000"
-    android:initialLayout="@layout/nfh_widget"
+    android:initialLayout="@layout/nfh_widget_big"
     android:previewLayout="@layout/nfh_widget_preview"
     android:previewImage="@drawable/nfh_widget_preview"
     android:widgetCategory="home_screen" />
