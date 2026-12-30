@@ -32,6 +32,7 @@ import habits
 import moving_amount
 import phone_alarms
 import phone_copy
+import phone_live
 import phone_widget
 import rates_page
 # Two add-ons that only the newer builds carry: reminders that ring while the app is closed (the Google Play
@@ -6289,6 +6290,127 @@ async def build_ui(page: ft.Page):
                 actions_alignment=ft.MainAxisAlignment.END))
             redraw()
 
+        # ---- where the money goes: the bank account of the one who collects
+        async def copy_account(account):
+            try:
+                await copy_to_clipboard(account["number"])
+                snack(f"{account['number']} is copied. Paste it in your bank app.", color="#2E8B57", seconds=4)
+            except Exception:
+                snack("Could not copy it. Please type the number.", color="#C62828")
+
+        def pay_block(group, name, admin=False):
+            """Bank, number and name, with a button that copies the number. None: nothing is written down (the admin can do that)."""
+            account = logic.ajo_account(group, name)
+
+            async def write(e):
+                await bank_window(group["id"], name)
+
+            async def copy(e):
+                await copy_account(account)
+            if account is None:
+                if not admin:
+                    return None
+                return ft.Container(ft.Row([ft.Icon(ft.Icons.ACCOUNT_BALANCE_ROUNDED, color=GOLD, size=18), ft.Text(f"Write down {name}'s bank account", color=GOLD, size=13, weight=ft.FontWeight.BOLD, expand=True),
+                                            ft.Icon(ft.Icons.CHEVRON_RIGHT_ROUNDED, color=GOLD, size=18)], spacing=8), on_click=write, ink=True, border_radius=12,
+                                    padding=ft.Padding(left=12, right=8, top=9, bottom=9), border=ft.Border.all(1, ft.Colors.with_opacity(0.45, GOLD)))
+            room = (page.width or 400) - 2 * side_pad["v"] - 28 - 22 - 24 - 24 - 45 - 38 * draw_stage["letters"]  # the icon, the button and the air around them
+            return ft.Container(
+                ft.Row([ft.Icon(ft.Icons.ACCOUNT_BALANCE_ROUNDED, color=GOLD, size=24),
+                        ft.Column([ft.Text(account["number"], color="white", size=fit_size(account["number"], room, 20, 10), weight=ft.FontWeight.W_800),  # (never cut: every digit counts)
+                                   ft.Text(", ".join(x for x in (account["bank"], account["name"]) if x), color=SOFT_TEXT, size=13, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS)], spacing=0, tight=True, expand=True),
+                        ft.Container(ft.Row([ft.Icon(ft.Icons.CONTENT_COPY_ROUNDED, color=INK, size=15), ft.Text("Copy", color=INK, size=13, weight=ft.FontWeight.BOLD)], spacing=5, tight=True),
+                                     on_click=copy, ink=True, bgcolor=GOLD, border_radius=16, padding=ft.Padding(left=12, right=13, top=8, bottom=8))], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                on_click=write if admin else copy, ink=True, border_radius=14, bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.WHITE), padding=ft.Padding(left=12, right=10, top=10, bottom=10))
+
+        async def bank_window(gid, name, then=None):
+            """The admin writes down where a member wants the money."""
+            group = next((g for g in await load_ajo_groups() if g["id"] == gid), None)
+            if group is None or not group.get("is_admin", True):
+                return
+            have, code = logic.ajo_account(group, name) or {}, group.get("currency") or countries.money().code
+            nigeria = code == "NGN"
+            bank = dlg_field(label="Bank" if nigeria else "Bank or mobile money", value=have.get("bank", ""), max_length=40, capitalization=ft.TextCapitalization.WORDS)
+            number = dlg_field(label="Account number" if nigeria else "Account or phone number", value=have.get("number", ""), max_length=14 if nigeria else 40, keyboard_type=ft.KeyboardType.NUMBER if nigeria else ft.KeyboardType.TEXT)
+            holder = dlg_field(label="Name on the account", value=have.get("name", ""), max_length=60, capitalization=ft.TextCapitalization.CHARACTERS)
+            problem, hints = ft.Text("", color="red", size=12, visible=False), ft.Row([], spacing=6, run_spacing=6, wrap=True, visible=False)
+
+            def suggest(e=None):
+                found = logic.banks_like(bank.value) if nigeria else []
+
+                def take(b):
+                    def _take(ev):
+                        bank.value = b
+                        suggest()
+                    return _take
+                hints.controls = [ft.Container(ft.Text(b, color=PURPLE_TEXT, size=13, weight=ft.FontWeight.BOLD), on_click=take(b), ink=True, bgcolor="#F3EEF8", border_radius=14, padding=ft.Padding(left=12, right=12, top=7, bottom=7)) for b in found]
+                hints.visible = bool(found)
+                redraw()
+            bank.on_change = suggest
+
+            async def after():
+                if then:
+                    await then()
+
+            async def save(e):
+                clean, wrong = logic.account_number(number.value, code)
+                if not wrong and not (bank.value or "").strip():
+                    wrong = "Type the bank."
+                if wrong:
+                    problem.value, problem.visible = wrong, True
+                    redraw()
+                    return
+                page.pop_dialog()
+                await change_ajo_group(gid, lambda g: logic.ajo_set_account(g, name, bank.value, clean, holder.value) or None, f"{name}'s bank account is saved.")
+                await after()
+
+            async def remove(e):
+                page.pop_dialog()
+                await change_ajo_group(gid, lambda g: logic.ajo_set_account(g, name) or None, f"{name}'s bank account is taken away.")
+                await after()
+
+            async def cancel(e):
+                page.pop_dialog()
+                await after()
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Row([planet_pic(logic.ajo_planets(group).get(name, 0), 40), ft.Text(f"{name}'s bank account", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=19, expand=True, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS)], spacing=12),
+                content=ft.Container(ft.Column([ft.Text(f"The members see it when {name} collects.", color=DARK_TEXT, size=13), number, bank, hints, holder, problem], spacing=10, tight=True), width=300),
+                actions=([ft.TextButton("Remove", on_click=remove, style=ft.ButtonStyle(color="#C62828"))] if have else [])
+                + [ft.TextButton("Cancel", on_click=cancel, style=ft.ButtonStyle(color=PURPLE_TEXT)), ft.ElevatedButton("Save", on_click=save, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))], actions_alignment=ft.MainAxisAlignment.END))
+            redraw()
+
+        async def accounts_window(gid):
+            """All members, and where each one wants the money."""
+            group = next((g for g in await load_ajo_groups() if g["id"] == gid), None)
+            if group is None:
+                return
+            admin, theirs = group.get("is_admin", True), logic.ajo_planets(group)
+
+            def tapped(name, account):
+                async def go(e):
+                    page.pop_dialog()
+                    if admin:
+                        async def again():
+                            await accounts_window(gid)
+                        await bank_window(gid, name, again)
+                    elif account:
+                        await copy_account(account)
+                return go
+            rows = []
+            for name in group.get("order") or group.get("members") or []:
+                account = logic.ajo_account(group, name)
+                rows.append(ft.Container(
+                    ft.Row([planet_pic(theirs.get(name, 0), 32),
+                            ft.Column([ft.Text(name, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=14, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                                       ft.Text(logic.account_words(account) if account else "Not written down yet", color="#666666", size=12)], spacing=1, tight=True, expand=True),
+                            ft.Icon(ft.Icons.EDIT_ROUNDED if admin else ft.Icons.CONTENT_COPY_ROUNDED, color="#00897B", size=18, visible=admin or account is not None)], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    on_click=tapped(name, account), ink=True, border_radius=12, bgcolor="#F3EEF8", padding=ft.Padding(left=12, right=12, top=8, bottom=8)))
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("Bank accounts", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(ft.Column([ft.Text("Tap a member to write down the bank, the number and the name. The members see it when it is that member's turn." if admin else "Tap a number to copy it. Check the name in your bank app before you send money.", color=DARK_TEXT, size=13)]
+                                               + (rows or [ft.Text("There are no members yet.", color=DARK_TEXT, size=14)]), spacing=8, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), width=300),
+                actions=[ft.TextButton("Close", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))], actions_alignment=ft.MainAxisAlignment.END))
+            redraw()
+
         def delete_group_button(group):
             async def ask(e):
                 await ask_delete_group(group["id"])
@@ -6538,8 +6660,14 @@ async def build_ui(page: ft.Page):
                     return ft.Row(
                         [ft.Container(ft.Text(str(i + 1), color=SOFT_TEXT, size=13, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.RIGHT), width=20), planet_of(m, 32),
                          ft.Text(m, color="white", size=15, weight=ft.FontWeight.BOLD, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)]
-                        + ([ft.IconButton(icon=ft.Icons.CLOSE_ROUNDED, icon_color=MONEY_RED, icon_size=18, on_click=make_remove_member(i), tooltip="Remove")] if is_admin else []),
-                        spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+                        + ([ft.IconButton(icon=ft.Icons.ACCOUNT_BALANCE_ROUNDED, icon_color=MONEY_GREEN if logic.ajo_account(active_group, m) else SOFT_TEXT, icon_size=18, on_click=make_bank_window(m), tooltip="Bank account"),
+                            ft.IconButton(icon=ft.Icons.CLOSE_ROUNDED, icon_color=MONEY_RED, icon_size=18, on_click=make_remove_member(i), tooltip="Remove")] if is_admin else []),
+                        spacing=4 if is_admin else 10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+                def make_bank_window(name):
+                    async def _open(e):
+                        await bank_window(active_group["id"], name)
+                    return _open
 
                 for i, m in enumerate(active_group.get("members", [])):
                     members_col.controls.append(setup_member_row(i, m))
@@ -7054,6 +7182,9 @@ async def build_ui(page: ft.Page):
                             "collected": (ft.Icons.EMOJI_EVENTS_ROUNDED, "#2E8B57", f"Collected {naira(m['amount'])} in round {m['round']}" + (f", on {fmt_day(m['date'])}" if fmt_day(m["date"]) else "")),
                             "skipped": (ft.Icons.SKIP_NEXT_ROUNDED, "#EF6C00", f"Round {m['round']} was skipped: has not collected yet")}[m["state"]]
                     facts = [turn] if m["round"] else [(ft.Icons.PERSON_OFF_ROUNDED, "#888888", "Is not in the group any more")]
+                    account = logic.ajo_account(active_group, name)
+                    if account:
+                        facts.append((ft.Icons.ACCOUNT_BALANCE_ROUNDED, "#00897B", logic.account_words(account)))
                     if m["now"] is not None:
                         day = logic.ajo_seen_in_money(active_group, active_group.get("current_round", 1)).get(name)
                         facts.append((ft.Icons.CHECK_CIRCLE_ROUNDED, "#2E8B57", "Has paid for this round" + (f", seen in Money on {fmt_day(day)}" if day else "")) if m["now"]
@@ -7076,6 +7207,9 @@ async def build_ui(page: ft.Page):
                             due_day = logic.ajo_due_date(active_group, number - 1)
                             lines.append(f"{naira(logic.ajo_each(active_group))} for round {number}, {active_group['order'][number - 1]} collects" + (f" (due {due_day.day} {due_day.strftime('%B')})" if due_day else ""))
                         lines += [f"{naira(o['amount'])} for round {o['round']}, to {o['collector']}" for o in logic.ajo_still_owing(active_group) if o["member"] == name]
+                        there = logic.ajo_account(active_group, active_group["order"][number - 1]) if m["now"] is False else None
+                        if there:
+                            lines.append(f"Pay to: {logic.account_words(there)}")
                         await send_on_whatsapp(f"{sign_of(name)} Hello {name}, a reminder from the {countries.circle()} *{active_group['name']}*:\n" + "\n".join(f"• {x}" for x in lines).replace("\u2009", "") + "\n\nThank you.")
 
                     def rename(ev):
@@ -7102,7 +7236,17 @@ async def build_ui(page: ft.Page):
                     rows = [choice_row(ft.Icons.IOS_SHARE_ROUNDED, "#8E24AA", "Share this card", "", share)] if m["round"] else []
                     if m["now"] is False or m["owes"]:
                         rows.append(choice_row(ft.Icons.SEND_ROUNDED, "#2E8B57", "Remind on WhatsApp", "", remind))
+                    async def copy_number(ev):
+                        page.pop_dialog()
+                        await copy_account(account)
+
+                    async def bank(ev):
+                        page.pop_dialog()
+                        await bank_window(gid, name)
+                    if account:
+                        rows.append(choice_row(ft.Icons.CONTENT_COPY_ROUNDED, "#00897B", "Copy the account number", account["number"], copy_number))
                     if is_admin and m["round"]:
+                        rows.append(choice_row(ft.Icons.ACCOUNT_BALANCE_ROUNDED, "#00897B", "Change the bank account" if account else "Write down the bank account", "", bank))
                         rows.append(choice_row(ft.Icons.EDIT_ROUNDED, "#1E88E5", "Change the name", "", rename))
                     show_dialog(ft.AlertDialog(
                         scrollable=True, modal=True, bgcolor="#FFFFFF",
@@ -7307,6 +7451,7 @@ async def build_ui(page: ft.Page):
                         ft.Text("The finished cycle moves to Past cycles, where you can use the same arrangement again.", color=SOFT_TEXT, size=12,
                                 text_align=ft.TextAlign.CENTER)] if is_admin else [])
                       + [wide_button("Share picture", ft.Icons.IOS_SHARE_ROUNDED, "#2E8B57", lambda e: share_ajo_finish(active_group))], spacing=10),
+                    live_card,
                     *[c for c in (owing_card(), skipped_card()) if c],
                     collected_card(),
                     delete_group_button(active_group),
@@ -7537,6 +7682,9 @@ async def build_ui(page: ft.Page):
                 """One message for the group chat: who still has to pay, how much, and by when."""
                 missing = [m for m in order if m != collector and not payments.get(m)]
                 lines = [f"*{active_group['name']}*, round {current_round} of {len(order)}", f"👑 {collector} collects {fmt_money(contribution * len(order), 0)}."]
+                account = logic.ajo_account(active_group, collector)
+                if account:
+                    lines.append(f"🏦 Pay to: {logic.account_words(account)}")
                 if due:
                     day = f"{due.strftime('%A')} {due.day} {due.strftime('%B')}"
                     lines.append(f"Payment was due on {day}." if days_left < 0 else ("Payment is due today." if days_left == 0 else f"Payment is due on {day} ({days_left} day{'s' if days_left != 1 else ''} left)."))
@@ -7556,6 +7704,7 @@ async def build_ui(page: ft.Page):
                         ft.Column([ft.Text(f"{collector} collects", color=GOLD, weight=ft.FontWeight.BOLD, size=17, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
                                    ft.Text(pot_text, color="white", weight=ft.FontWeight.W_800, size=fit_size(pot_text, (page.width or 400) - 2 * side_pad["v"] - 104, 35), max_lines=1)], spacing=0, tight=True, expand=True)],
                        spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                *[b for b in ([] if lively.asks_to_pay(active_group) else [pay_block(active_group, collector, is_admin)]) if b],
                 ui_progress_bar(paid_count / n_pay * 100.0 if n_pay else 0, "#AB47BC"),
                 ft.Row([ft.Text(f"{paid_count} of {n_pay} have paid", color="white", size=13, weight=ft.FontWeight.BOLD, expand=True),
                         ft.Text(f"{naira(total_pot)} in so far", color=SOFT_TEXT, size=13)]),
@@ -7947,6 +8096,10 @@ async def build_ui(page: ft.Page):
                 page.pop_dialog()
                 await import_ajo_group(e)
 
+            async def accounts_from_switcher(e):
+                page.pop_dialog()
+                await accounts_window(active_id)
+
             async def join_from_switcher(e):
                 page.pop_dialog()
                 (await live()).ask_for_link()
@@ -8025,7 +8178,8 @@ async def build_ui(page: ft.Page):
                 return [
                     line(ft.Icons.GAVEL_ROUNDED, "#8E24AA", "Rules", view_rules_dialog),
                     line(ft.Icons.HISTORY_ROUNDED, "#8E24AA", "Past cycles", view_past_cycles_dialog),
-                    line(ft.Icons.SHARE_ROUNDED, "#2E8B57", "Send group file to members", export_ajo_group, "WhatsApp, Telegram, email... They tap it to follow the group"),
+                    line(ft.Icons.ACCOUNT_BALANCE_ROUNDED, "#00897B", "Bank accounts", accounts_from_switcher, "Where each member wants the money"),
+                    line(ft.Icons.SHARE_ROUNDED, "#2E8B57", "Send group file to members", export_ajo_group, "For members without internet. Easier: make the group live"),
                     *([line(ft.Icons.PICTURE_AS_PDF_ROUNDED, "#C62828", "Progress report (PDF)", export_ajo_pdf)] if current_group_is_admin else []),
                     ft.Divider(height=9, color="#DDDDDD"),
                     *more,
@@ -8437,6 +8591,8 @@ async def build_ui(page: ft.Page):
             n = len(worlds)
             lines = [line(ft.Container(ft.Image(src="logo_small.jpg", width=34, height=34, fit=ft.BoxFit.COVER), border_radius=9, clip_behavior=ft.ClipBehavior.ANTI_ALIAS),
                           APP_NAME, f"That is the new name of {OLD_NAME}. Same app, same logo, and all your records are still here.")]
+            lines.append(line(sign(ft.Icons.SENSORS_ROUNDED, "#C62828"), f"Live groups for your {countries.circle()}",
+                              "Tap “Go live” and send one link: every member sees who has paid and who collects on their own phone, and watches the draw with you."))
             if seen != "2.0":  # who comes from the time before the bar at the bottom
                 lines += [line(sign(ft.Icons.SPACE_DASHBOARD_ROUNDED, "#8E24AA"), "The menu is now at the bottom", "Tap + to add income or an expense. Everything else is in Tools"),
                           line(sign(ft.Icons.EMOJI_EVENTS_ROUNDED, "#EF6C00"), f"A new live draw for your {countries.circle()}", "Planets, music and a crown")]
@@ -9022,6 +9178,9 @@ async def build_ui(page: ft.Page):
             await reminder_opens(alarm_info(e).get("page"))
 
         async def reminder_opens(name):
+            name, _, gid = name.partition(":")  # "Ajo Groups:1790000000001" comes from a notice about a live group
+            if gid and any(g["id"] == gid for g in await load_ajo_groups()):
+                await save_active_ajo_id(gid)
             if name not in PAGES and name != "Add" or build_gen["n"] != my_gen:
                 return
             if lock_state["locked"]:
@@ -10071,6 +10230,10 @@ async def build_ui(page: ft.Page):
                     padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE),
                 ),
             ]
+            account = logic.ajo_account(group, st["collector"])
+            if account:
+                children.append(ft.Row([ft.Icon(ft.Icons.ACCOUNT_BALANCE_ROUNDED, color="#FFD54F", size=18),
+                                        ft.Column([ft.Text(account["number"], color="white", size=17, weight=ft.FontWeight.BOLD), ft.Text(", ".join(x for x in (account["bank"], account["name"]) if x), color=SOFT_TEXT, size=12)], spacing=0, tight=True, expand=True)], spacing=10))
             if st["due"]:
                 d = st["days_left"]
                 children.append(ft.Text(f"Due {st['due'].strftime('%d %b %Y').lstrip('0')} · {due_phrase(d)}", size=13, weight=ft.FontWeight.BOLD,
@@ -10087,6 +10250,7 @@ async def build_ui(page: ft.Page):
                 (f"{st['collector']} collects", "text"),
                 (fmt_money(st["full_pot"], 0), "big"),
                 (f"{fmt_money(st['contribution'], 0)} each · {fmt_money(st['pot'], 0)} in so far", "soft"),
+                *([(f"Pay to: {logic.account_words(account)}", "text")] if account else []),
                 ("", "gap"),
             ]
             if st["due"]:
@@ -11566,11 +11730,12 @@ async def build_ui(page: ft.Page):
                     it = live_page.Live(SimpleNamespace(
                         page=page, prefs=prefs, alive=lambda: build_gen["n"] == my_gen, awake=lambda: app_active["value"], motion=lambda: motion["on"], free=nothing_on_top,
                         on_ajo_page=lambda: page_now["name"] == "Ajo Groups" and not ajo_draw_overlay_container.visible, load_groups=load_ajo_groups, save_groups=keep_groups_as_they_are, change_group=change_ajo_group,
-                        open_group=open_group, refresh_ajo=lambda: refresh_if_open("Ajo Groups"), new_state=group_moved_on, news=group_news, send_file=send_group_file, money_of=money_of,
+                        open_group=open_group, refresh_ajo=lambda: refresh_if_open("Ajo Groups"), new_state=group_moved_on, news=group_news, send_file=send_group_file, pay_block=pay_block, leave=ask_delete_group, open_link=lambda url: open_link(url), money_of=money_of,
                         planet=lambda group, name, size: planet_pic(logic.ajo_planets(group).get(name, 0), size), crowned=lambda group, name, size: crowned_planet(logic.ajo_planets(group).get(name, 0), size),
                         circle=countries.circle, code=lambda: countries.money().code, front=front_of, draw_times=draw_times, version=lambda: APP_VERSION, panel=panel, wide_button=wide_button, gold_button=gold_button, choice_row=choice_row, dlg_field=dlg_field,
                         show_dialog=show_dialog, snack=snack, redraw=redraw, refresh=_refresh, send_on_whatsapp=send_on_whatsapp, send_text=send_text, copy=copy_to_clipboard, read_clipboard=read_clipboard,
-                        watch_draw=watch_draw, draw_length=draw_length, show_is_on=lambda: ajo_draw_overlay_container.visible, clear_result=clear_result, pick_receipt=pick_receipt, share_file=share_file, problem=remember_problem))
+                        watch_draw=watch_draw, draw_length=draw_length, show_is_on=lambda: ajo_draw_overlay_container.visible, clear_result=clear_result, pick_receipt=pick_receipt, share_file=share_file, problem=remember_problem,
+                        watch=phone_live.for_this_app(_android_activity, lambda ex: remember_problem("Notices", ex)) if on_android(page) else None, ask_permission=ask_for_notifications))
                     await it.load()
                     live_ui["it"] = it
                     it.start()

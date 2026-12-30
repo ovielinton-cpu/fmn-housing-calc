@@ -26,12 +26,12 @@
   <p>This policy explains what information the Linton Finance Hub app ("the app", called Naira Finance Hub until December 2026) handles and how. The app is published by Linton ("we", "us"). We built the app so that your financial information stays on your own phone.</p>
 
   <h2>1. Information you enter stays on your device</h2>
-  <p>Everything you type or save in the app is stored only on your phone, including:</p>
+  <p>Everything you type or save in the app is stored only on your phone, including the things in this list. (The one exception is an Ajo group that you make live yourself, see section 3.)</p>
   <ul>
     <li>housing upfront and salary/PAYE calculations, and saved salary history;</li>
     <li>your money entries, budgets, categories, repeating entries and Quick Add shortcuts;</li>
     <li>your to-do list, savings goals, and the debts you write down (including the names you give them);</li>
-    <li>Ajo group names, members, contributions, payout order and history;</li>
+    <li>Ajo group names, members, their bank accounts if you write them down, contributions, payout order and history;</li>
     <li>your streak, the days on which you spent nothing, your savings challenges and the worlds you discovered;</li>
     <li>your name or nickname used for the greeting.</li>
   </ul>
@@ -42,9 +42,21 @@
   <h2>2. Files, pictures and messages</h2>
   <p>When you use Backup, Send group file, or the PDF and Excel exports, the app creates a file and saves it only where you choose (for example your Downloads folder or Google Drive). When you share a picture or a reminder message, the app opens WhatsApp or your phone's share list with it, and nothing is sent until you press send there. You decide who receives it. We never receive a copy.</p>
   <p>When you open a PDF, Excel, Word, PowerPoint or CSV file with the app, the app works on a copy that it keeps in its own private storage on your phone, with your changes, until you delete it there or uninstall the app. The app sees only the files you choose or send to it, never your other files, and it does not upload them.</p>
-  <p>An Ajo group file holds that group's name, members, amounts, payout order and payments, so that members can follow the group in the app on their own phone. Send it only to people who may know these things.</p>
+  <p>An Ajo group file holds that group's name, members, amounts, payout order, payments and the bank accounts that the admin wrote down, so that members can follow the group in the app on their own phone. Send it only to people who may know these things.</p>
 
-  <h2>3. Advertising (Google AdMob)</h2>
+  <h2>3. Live Ajo groups</h2>
+  <p>This only happens when you ask for it. When the admin of an Ajo group taps "Go live", the app keeps a copy of that one group online, so that its members can follow it on their own phones: the names, the amount, the order, the payments, the bank accounts that the admin writes down for the members, the rules and a draw. A member can answer "I have paid" and, if the member wants to, add a picture of a receipt.</p>
+  <ul>
+    <li><strong>Locked before it leaves the phone.</strong> The copy is encrypted on the phone. The key is only in the link that the admin sends to the members. We cannot read the group, and neither can Google. A receipt is encrypted in such a way that only the admin of the group can open it.</li>
+    <li><strong>Where it is.</strong> In a Firebase database of Google in Belgium (European Union), over an encrypted connection. Like every website, Google sees the internet address of a phone that fetches or sends something.</li>
+    <li><strong>No account.</strong> The phones in a group are told apart by a number that is made by chance for this one group. It says nothing about the phone or its owner.</li>
+    <li><strong>How long.</strong> A receipt is deleted when the admin confirms the payment, or when the round is over. The group is deleted when the admin stops the live group or deletes it, and at the latest after one year without a change.</li>
+    <li><strong>Who can see it.</strong> Everybody who has the link. Send it only to members. The admin can make a new link at any time; then the old one stops working.</li>
+    <li><strong>In a browser.</strong> The page ovielinton-cpu.github.io/ajo shows the same group to members without the app. It is kept by GitHub, which sees the internet address of your phone, but not the key in the link. The name you choose there is kept in that browser only.</li>
+    <li><strong>Reporting.</strong> A member can report a group in its options. We cannot read it, but we can take it off the internet.</li>
+  </ul>
+
+  <h2>4. Advertising (Google AdMob)</h2>
   <p>The app shows banner ads provided by Google AdMob. To show and measure ads and to prevent fraud, Google's software in the app may collect and share the following with Google:</p>
   <table>
     <tr><th>Data</th><th>Purpose</th></tr>
@@ -56,9 +68,9 @@
   <p>This data is sent over an encrypted connection. Google's use of it is covered by Google's own policy: <a href="https://policies.google.com/technologies/partner-sites">How Google uses information from sites or apps that use its services</a> and the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</p>
   <p>You can reset your advertising ID or opt out of personalised ads at any time in your phone's Settings → Google → Ads (or Settings → Privacy → Ads on some phones).</p>
 
-  <h2>4. Permissions</h2>
+  <h2>5. Permissions</h2>
   <ul>
-    <li><strong>Internet</strong>: so that ads can load, and to fetch the exchange rates of the day. For the rates the app asks a public service (currency-api at Cloudflare or jsDelivr, or ExchangeRate-API) for the same list that everybody gets. Nothing about you or your records is sent; like every website, the service sees your internet address.</li>
+    <li><strong>Internet</strong>: so that ads can load, to fetch the exchange rates of the day, and for live Ajo groups if you use them (section 3). For the rates the app asks a public service (currency-api at Cloudflare or jsDelivr, or ExchangeRate-API) for the same list that everybody gets. Nothing about you or your records is sent; like every website, the service sees your internet address.</li>
     <li><strong>Notifications</strong>: to remind you of your to-dos, debts and Ajo dates and, if you want that, to ask you once in the evening what you spent. The app asks first, and you can say no.</li>
     <li><strong>Start with the phone</strong>: only to set these reminders again after you restart your phone. They stay on your phone.</li>
     <li><strong>Vibration</strong>: a short buzz when you tap a button. You can switch it off in Settings.</li>
@@ -68,19 +80,20 @@
   <p>To send a file or a reminder straight to WhatsApp, the app checks whether WhatsApp is installed on your phone. It reads nothing in WhatsApp.</p>
   <p>The app does not read your contacts, messages, photos or precise location.</p>
 
-  <h2>5. App lock</h2>
+  <h2>6. App lock</h2>
   <p>If you set a PIN, the app keeps only a scrambled check of it on your phone, never the PIN itself. If your version of the app offers fingerprint unlock, the check is done by your phone; the app only learns whether it succeeded and never sees your fingerprint.</p>
 
-  <h2>6. Deleting your data</h2>
-  <p>Because your information is stored only on your phone, you are in full control of it. You can delete individual entries inside the app, delete an Ajo group, or remove everything by clearing the app's storage or uninstalling the app. Backup files you saved yourself must be deleted from wherever you saved them. We hold no copy, so there is nothing for us to delete.</p>
+  <h2>7. Deleting your data</h2>
+  <p>The admin of a live Ajo group takes it off the internet with "Stop the live group"; that deletes the group, what its members said, and their receipts.</p>
+  <p>Because everything else is stored only on your phone, you are in full control of it. You can delete individual entries inside the app, delete an Ajo group, or remove everything by clearing the app's storage or uninstalling the app. Backup files you saved yourself must be deleted from wherever you saved them. We hold no copy of it, so there is nothing for us to delete.</p>
 
-  <h2>7. Children</h2>
+  <h2>8. Children</h2>
   <p>The app is intended for adults (18 and over) and is not directed at children.</p>
 
-  <h2>8. Changes to this policy</h2>
+  <h2>9. Changes to this policy</h2>
   <p>If we change how the app handles information, we will update this page and the date at the top.</p>
 
-  <h2>9. Contact</h2>
+  <h2>10. Contact</h2>
   <p>Questions about this policy: <strong>ovielinton@gmail.com</strong></p>
 </main>
 </body>

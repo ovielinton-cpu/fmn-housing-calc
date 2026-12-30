@@ -477,6 +477,7 @@ def ajo_member_leaves(group, number):
     _ajo_take_out(group, number)
     if who not in group["order"]:
         group["members"] = [m for m in group.get("members") or [] if m != who]
+        (group.get("accounts") or {}).pop(who, None)
         for n, ticks in group["payments"].items():
             if int(n) >= group["current_round"]:
                 ticks.pop(who, None)
@@ -539,11 +540,63 @@ def ajo_rename(group, old, new):
     group["payments"] = {n: {name(m): v for m, v in ticks.items()} for n, ticks in (group.get("payments") or {}).items()}
     if group.get("paid_ahead"):
         group["paid_ahead"] = {name(k): [name(m) for m in who] for k, who in group["paid_ahead"].items()}
-    if group.get("planets"):
-        group["planets"] = {name(m): k for m, k in group["planets"].items()}
+    for key in ("planets", "accounts"):
+        if group.get(key):
+            group[key] = {name(m): k for m, k in group[key].items()}
     for r in group.get("by_money") or []:
         r["who"] = [[n, name(m)] for n, m in r.get("who") or []]
     return True
+
+
+# ---- where the money goes: the bank account of every member
+BANKS = ("Access Bank", "ALAT by Wema", "Carbon", "Citibank", "Ecobank", "FairMoney", "FCMB", "Fidelity Bank", "First Bank", "Globus Bank", "GTBank", "Jaiz Bank", "Keystone Bank", "Kuda",
+         "Lotus Bank", "Moniepoint", "OPay", "Optimus Bank", "PalmPay", "Parallex Bank", "Polaris Bank", "PremiumTrust Bank", "Providus Bank", "Signature Bank", "Stanbic IBTC",
+         "Standard Chartered", "Sterling Bank", "SunTrust Bank", "TAJBank", "Titan Trust Bank", "UBA", "Union Bank", "Unity Bank", "VBank", "Wema Bank", "Zenith Bank")
+
+
+def banks_like(typed, most=5):
+    """Nigerian banks for what was typed so far: first the ones that begin with it."""
+    typed = " ".join(str(typed or "").lower().split())
+    if not typed or any(typed == b.lower() for b in BANKS):
+        return []
+    return ([b for b in BANKS if b.lower().startswith(typed)] + [b for b in BANKS if typed in b.lower() and not b.lower().startswith(typed)])[:most]
+
+
+def ajo_account(group, name):
+    """{"bank", "number", "name"} of a member, or None. A second hand ("Ada (2)") has the account of the first."""
+    kept = group.get("accounts") if isinstance(group.get("accounts"), dict) else {}
+    for who in (name, re.sub(r" \(\d+\)$", "", str(name))):
+        a = kept.get(who)
+        if isinstance(a, dict) and a.get("number"):
+            return {"bank": str(a.get("bank") or ""), "number": str(a["number"]), "name": str(a.get("name") or "")}
+    return None
+
+
+def account_number(typed, code="NGN"):
+    """The number as it is copied: (number, "") or ("", what is wrong with it). In Nigeria it has ten digits."""
+    number = re.sub(r"[\s.\-]+", "", str(typed or "")).upper()
+    if code == "NGN":
+        return (number, "") if re.fullmatch(r"[0-9]{10}", number) else ("", "A Nigerian account number has 10 digits." if number else "Type the account number.")
+    return (number, "") if re.fullmatch(r"\+?[A-Z0-9]{4,34}", number) else ("", "This number does not look right." if number else "Type the account number.")
+
+
+def ajo_set_account(group, name, bank="", number="", holder=""):
+    """Writes down where a member wants the money. Without a number it is taken away. False: nothing has changed."""
+    before = ajo_account(group, name)
+    kept = dict(group.get("accounts") or {})
+    if number:
+        kept[name] = {"bank": " ".join(str(bank).split())[:40], "number": str(number)[:40], "name": " ".join(str(holder).split())[:60]}
+    else:
+        kept.pop(name, None)
+    group["accounts"] = kept
+    if not kept:
+        group.pop("accounts")
+    return ajo_account(group, name) != before
+
+
+def account_words(a):
+    """'0123456789, GTBank, ADA OBI'"""
+    return ", ".join(x for x in (a["number"], a["bank"], a["name"]) if x)
 
 
 def ajo_new_cycle(group):
@@ -675,6 +728,10 @@ def clean_ajo_group(raw):
     given = {words(k): v for k, v in list(given.items())[:400] if words(k) and isinstance(v, int) and not isinstance(v, bool) and 0 <= v < AJO_PLANETS}
     if given:
         group["planets"] = given
+    accounts = raw.get("accounts") if isinstance(raw.get("accounts"), dict) else {}
+    accounts = {words(k): {"bank": words(a.get("bank"), 40), "number": words(a.get("number"), 40), "name": words(a.get("name"))} for k, a in list(accounts.items())[:400] if words(k) and isinstance(a, dict) and words(a.get("number"), 40)}
+    if accounts:
+        group["accounts"] = accounts
     if raw.get("every") in ("week", "2weeks", "month"):
         group["every"] = raw["every"]
     dates = [day(d) for d in listed(raw.get("round_dates"))]

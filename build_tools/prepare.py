@@ -130,6 +130,14 @@ WIDGET = """        <!-- The widget: safe to spend today, the streak, and a + fo
         </receiver>
 """
 
+# Live Ajo groups while the app is closed (build_tools/live/LiveWatch.kt). Only the phone itself can wake it.
+LIVE_WATCH = """        <!-- Looks a few times a day whether something has happened in your live Ajo groups. -->
+        <service
+            android:name=".LiveWatch"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+"""
+
 # The phone's own backup into its owner's Google account: only the records (build_tools/copy).
 OWN_COPY = """    <application
         android:allowBackup="true"
@@ -226,6 +234,13 @@ def own_copy(main, code):
     manifest.write_text(re.sub(r"    <application(\n| ?)", lambda _m: OWN_COPY + ("" if _m.group(1) == "\n" else "        "), text, count=1), encoding="utf-8")
 
 
+def live_watch(main, code):
+    """Live Ajo groups: a notification when something concerns you, also while the app is closed."""
+    shutil.copy(HERE / "live" / "LiveWatch.kt", code / "LiveWatch.kt")
+    manifest = main / "AndroidManifest.xml"
+    manifest.write_text(swap(read(manifest), GOES_BEFORE, LIVE_WATCH + GOES_BEFORE, "AndroidManifest.xml"), encoding="utf-8")
+
+
 def two_fingers(project, text):
     """An open file gets larger and smaller with two fingers (see zoom_view.dart)."""
     shutil.copy(HERE / "zoom_view.dart", project / "lib" / "zoom_view.dart")
@@ -250,6 +265,7 @@ def play(folder):
     open_with(main, code)
     reminders(main, code)
     widget(main, code)
+    live_watch(main, code)
     own_copy(main, code)
     gradle = project / "android" / "build.gradle.kts"
     gradle.write_text(read(gradle) + OLD_PHONES, encoding="utf-8")
@@ -289,6 +305,7 @@ def personal(folder):
         shutil.copy(mine / name, code / name)
     open_with(main, code)
     widget(main, code)
+    live_watch(main, code)
     own_copy(main, code)
     path = project / "lib" / "main.dart"
     text = swap(read(path), "import 'flet_generated.dart';\n", "import 'flet_generated.dart';\nimport 'package:flet_ads/flet_ads.dart' as flet_ads;\n", "main.dart")
