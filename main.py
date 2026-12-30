@@ -11844,28 +11844,40 @@ async def build_ui(page: ft.Page):
                 return False
 
         def phone_reads_picture(data):
-            """A picture as a JPEG, read by Android."""
+            """A picture that only the phone itself can read (HEIC), as a JPEG that stands upright."""
             import tempfile
             from jnius import autoclass
             folder = tempfile.mkdtemp(dir=os.getenv("FLET_APP_STORAGE_TEMP") or None)
             try:
-                there, out = os.path.join(folder, "in"), os.path.join(folder, "out.jpg")
+                there, out = os.path.join(folder, "in.heic"), os.path.join(folder, "out.jpg")
                 with open(there, "wb") as f:
                     f.write(data)
                 Factory, Options = autoclass("android.graphics.BitmapFactory"), autoclass("android.graphics.BitmapFactory$Options")
                 how = Options()
                 how.inJustDecodeBounds = True
                 Factory.decodeFile(there, how)
-                size = max(how.outWidth, how.outHeight)
+                wide, high = how.outWidth, how.outHeight
                 how = Options()
-                how.inSampleSize = max(1, size // 2400)
-                picture = Factory.decodeFile(there, how)
+                how.inSampleSize = max(1, max(wide, high) // 1700)
+                picture, turn = Factory.decodeFile(there, how), 0
+                if picture is not None:
+                    turn = {3: 180, 6: 270, 8: 90}.get(autoclass("android.media.ExifInterface")(there).getAttributeInt("Orientation", 1), 0)
+                elif wide * high < 30_000_000:  # some phones read it only with the part that plays films; that one turns it by itself
+                    film = autoclass("android.media.MediaMetadataRetriever")()
+                    film.setDataSource(there)
+                    picture = film.getPrimaryImage()
+                    film.release()
                 if picture is None:
                     raise ValueError("no picture")
                 stream = autoclass("java.io.FileOutputStream")(out)
                 picture.compress(autoclass("android.graphics.Bitmap$CompressFormat").JPEG, 90, stream)
                 stream.close()
                 picture.recycle()
+                if turn:
+                    from PIL import Image
+                    with Image.open(out) as im:
+                        im.rotate(turn, expand=True).save(out + "t", "JPEG", quality=90)
+                    out += "t"
                 with open(out, "rb") as f:
                     return f.read()
             finally:
