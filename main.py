@@ -31,6 +31,7 @@ import habit_pages
 import habits
 import moving_amount
 import phone_alarms
+import phone_copy
 import phone_widget
 import rates_page
 # Two add-ons that only the newer builds carry: reminders that ring while the app is closed (the Google Play
@@ -4110,6 +4111,13 @@ async def build_ui(page: ft.Page):
                     spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
             copies = list_safety_copies()
+            google, google_rows = phone_copy.notes(_android_activity) if on_android(page) else None, []
+            if google is not None:
+                good, says = phone_copy.words(google, datetime.datetime.now())
+                google_rows = [ft.Divider(height=1, color="#DDDDDD"),
+                               ft.Row([ft.Icon(ft.Icons.CLOUD_DONE_ROUNDED if good else ft.Icons.CLOUD_QUEUE_ROUNDED, color="#2E8B57" if good else "#EF6C00", size=20),
+                                       ft.Column([ft.Text("In your Google account", color=PURPLE_TEXT, size=13, weight=ft.FontWeight.BOLD), ft.Text(says, color="#666666", size=11)], spacing=0, tight=True, expand=True)],
+                                      spacing=8, vertical_alignment=ft.CrossAxisAlignment.START)]
             show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
                 title=ft.Text("Backup & restore", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
@@ -4121,6 +4129,7 @@ async def build_ui(page: ft.Page):
                                               on_click=save_now, style=ft.ButtonStyle(bgcolor="#2E8B57")),
                             ft.OutlinedButton(content=ft.Text("Restore from a file", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                                               on_click=pick_file, style=ft.ButtonStyle(side=ft.BorderSide(1, PURPLE_TEXT))),
+                            *google_rows,
                             ft.Divider(height=1, color="#DDDDDD"),
                             ft.Text("Copies on this phone", color=PURPLE_TEXT, size=13, weight=ft.FontWeight.BOLD),
                             ft.Text("The app keeps a copy of everything once a day, for 7 days. Deleting the app deletes "
@@ -8345,7 +8354,7 @@ async def build_ui(page: ft.Page):
 
         async def opening_popups():
             """After an update: what is new, once. Then today's urgent reminders."""
-            if lock_state["locked"] or build_gen["n"] != my_gen:
+            if lock_state["locked"] or build_gen["n"] != my_gen or await tell_records_came_back():
                 return
             try:
                 seen = await prefs.get("whats_new_seen")
@@ -8406,6 +8415,21 @@ async def build_ui(page: ft.Page):
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
             redraw()
+
+        async def tell_records_came_back():
+            """On a new phone, or after the app was deleted: the phone put the records back from its Google account. Said once."""
+            back = (phone_copy.notes(_android_activity) or {}).get("came_back") if on_android(page) else None
+            if back is None or await prefs.get("came_back_told") == back.isoformat():
+                return False
+            await prefs.set("came_back_told", back.isoformat())
+            entries = await load_transactions()
+            newest = max((t.get("date", "") for t in entries), default="")
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("Welcome back!", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(ft.Text("Your records are here again. Your phone had a copy of them in your Google account." + (f" The newest entry is from {habit_pages.short_day(datetime.date.fromisoformat(newest[:10]))}." if len(newest) >= 10 else ""), color=DARK_TEXT, size=14), width=300),
+                actions=[ft.ElevatedButton("Good", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))], actions_alignment=ft.MainAxisAlignment.END))
+            redraw()
+            return True
 
         async def maybe_show_reminders_popup():
             """Once a day, when the app is opened, list anything urgent. True when there was something."""

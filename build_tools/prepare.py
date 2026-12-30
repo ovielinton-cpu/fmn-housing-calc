@@ -112,6 +112,15 @@ WIDGET = """        <!-- The widget: safe to spend today, the streak, and a + fo
         </receiver>
 """
 
+# The phone's own backup into its owner's Google account: only the records (build_tools/copy).
+OWN_COPY = """    <application
+        android:allowBackup="true"
+        android:backupAgent=".RecordsCopy"
+        android:fullBackupOnly="true"
+        android:fullBackupContent="@xml/nfh_copy_old"
+        android:dataExtractionRules="@xml/nfh_copy"
+"""
+
 PERSONAL_ANDROID = """[tool.flet.android]
 res_dir = "build_tools/personal/android_res"
 extract_packages = ["fpdf"]
@@ -187,6 +196,18 @@ def widget(main, code):
     manifest.write_text(swap(read(manifest), GOES_BEFORE, WIDGET + GOES_BEFORE, "AndroidManifest.xml"), encoding="utf-8")
 
 
+def own_copy(main, code):
+    """At night the phone keeps a copy of the records in its owner's Google account."""
+    shutil.copy(HERE / "copy" / "RecordsCopy.kt", code / "RecordsCopy.kt")
+    for file in (HERE / "copy" / "res" / "xml").iterdir():
+        shutil.copy(file, main / "res" / "xml" / file.name)
+    manifest = main / "AndroidManifest.xml"
+    text = read(manifest)
+    if text.count("    <application") != 1 or "allowBackup" in text:
+        sys.exit("AndroidManifest.xml: the template looks different at <application")
+    manifest.write_text(re.sub(r"    <application(\n| ?)", lambda _m: OWN_COPY + ("" if _m.group(1) == "\n" else "        "), text, count=1), encoding="utf-8")
+
+
 def two_fingers(project, text):
     """An open file gets larger and smaller with two fingers (see zoom_view.dart)."""
     shutil.copy(HERE / "zoom_view.dart", project / "lib" / "zoom_view.dart")
@@ -211,6 +232,7 @@ def play(folder):
     open_with(main, code)
     reminders(main, code)
     widget(main, code)
+    own_copy(main, code)
     gradle = project / "android" / "build.gradle.kts"
     gradle.write_text(read(gradle) + OLD_PHONES, encoding="utf-8")
     # The purple opening screen (Flet 1.1 has a setting for it: [tool.flet.boot_screen.flet]).
@@ -249,6 +271,7 @@ def personal(folder):
         shutil.copy(mine / name, code / name)
     open_with(main, code)
     widget(main, code)
+    own_copy(main, code)
     path = project / "lib" / "main.dart"
     text = swap(read(path), "import 'flet_generated.dart';\n", "import 'flet_generated.dart';\nimport 'package:flet_ads/flet_ads.dart' as flet_ads;\n", "main.dart")
     path.write_text(two_fingers(project, adverts_later(project, text)), encoding="utf-8")
