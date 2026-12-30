@@ -1,1 +1,1 @@
-{"builds": [], "phones": [{"run": "receipts", "api": 34, "target": "google_apis", "profile": "pixel_6"}, {"run": "receipts_new", "api": 29, "target": "google_apis", "profile": "pixel_4"}], "apk_run": "52744252138", "facts": "", "zoom": []}
+{"builds": ["play", "new"], "phones": [{"run": "receipts", "api": 29, "target": "google_apis", "profile": "pixel_4"}, {"run": "receipts_new", "api": 34, "target": "google_apis", "profile": "pixel_6"}, {"run": "receipts_new", "api": 28, "target": "google_apis", "profile": "pixel"}], "apk_run": "", "facts": "", "zoom": []}
