@@ -19,13 +19,14 @@ jobs:
       apk_run: ${{ steps.p.outputs.apk_run }}
       facts: ${{ steps.p.outputs.facts }}
       zoom: ${{ steps.p.outputs.zoom }}
+      iphone: ${{ steps.p.outputs.iphone }}
     steps:
       - uses: actions/checkout@v4
       - id: p
         run: |
           python3 -c "
           import json; d = json.load(open('phone_test/plan.json'))
-          print('builds=' + json.dumps(d['builds'])); print('phones=' + json.dumps(d['phones'])); print('apk_run=' + str(d.get('apk_run') or '')); print('facts=' + str(d.get('facts') or '')); print('zoom=' + json.dumps(d.get('zoom') or []))" >> "$GITHUB_OUTPUT"
+          print('builds=' + json.dumps(d['builds'])); print('phones=' + json.dumps(d['phones'])); print('apk_run=' + str(d.get('apk_run') or '')); print('facts=' + str(d.get('facts') or '')); print('zoom=' + json.dumps(d.get('zoom') or [])); print('iphone=' + json.dumps(d.get('iphone') or []))" >> "$GITHUB_OUTPUT"
   facts:
     needs: plan
     if: needs.plan.outputs.facts != ''
@@ -37,6 +38,24 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "out-facts", path: out }
+  iphone:
+    needs: plan
+    if: needs.plan.outputs.iphone != '[]'
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ${{ fromJson(needs.plan.outputs.iphone) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: bash phone_test/iphone.sh ${{ matrix.what }}
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "out-iphone-${{ matrix.what }}", path: out }
   zoom:
     needs: plan
     if: needs.plan.outputs.zoom != '[]'
@@ -130,7 +149,7 @@ jobs:
         if: always()
         with: { name: "out-phone-${{ matrix.phone.run }}-${{ matrix.phone.api }}", path: phone_test/out, if-no-files-found: warn }
   report:
-    needs: [facts, zoom, build, phone]
+    needs: [facts, zoom, build, phone, iphone]
     if: always()
     runs-on: ubuntu-latest
     steps:

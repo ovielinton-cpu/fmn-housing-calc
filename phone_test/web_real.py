@@ -40,8 +40,11 @@ def lay(draw=None, **more):
 said = lambda: next(iter(post.listen(key).values()))
 lay()
 with sync_playwright() as p:
-    b = p.chromium.launch(channel="chrome", args=["--no-sandbox"])
-    c = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True, user_agent="Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36")
+    if os.environ.get("ENGINE") == "webkit":  # what every browser on an iPhone is made of
+        b = p.webkit.launch(); c = b.new_context(**p.devices[os.environ.get("DEVICE") or "iPhone 14"]); say("WebKit", b.version)
+    else:
+        b = p.chromium.launch(channel="chrome", args=["--no-sandbox"])
+        c = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True, user_agent="Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36")
     q = c.new_page(); q.on("console", lambda m: say("the page says:", m.text)); q.on("pageerror", lambda e: say("PAGE ERROR", e))
     k = [0]
 
