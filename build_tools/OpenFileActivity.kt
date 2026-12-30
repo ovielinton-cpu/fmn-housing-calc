@@ -11,7 +11,7 @@ import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
 
-// "Open with Naira Finance Hub": WhatsApp, the phone's file list or Google Drive hands over an Excel,
+// "Open with Linton Finance Hub": WhatsApp, the phone's file list or Google Drive hands over an Excel,
 // Word, PowerPoint or PDF file, or the group file of an Ajo (.ajo). This screen shows nothing. It copies the file into the app's own folder and
 // brings the app to the front, which finds the file there (see open_waiting_file in main.py).
 class OpenFileActivity : Activity() {

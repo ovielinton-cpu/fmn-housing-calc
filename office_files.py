@@ -20,6 +20,7 @@ from xml.parsers import expat
 from xml.sax.saxutils import escape
 
 import countries
+from brand import APP_NAME
 
 MAX_FILE = 30 * 1024 * 1024      # what a phone can still handle
 MAX_PART = 60 * 1024 * 1024      # one sheet or document, unpacked
@@ -133,7 +134,7 @@ def _changed_now(data):
     day = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ").encode("ascii")
     data = re.sub(rb"(<(?:\w+:)?modified\b[^>]*[^>/]>)[^<]*(</)", lambda m: m[1] + day + m[2], data)
     return re.sub(rb"<((?:\w+:)?)lastModifiedBy\b([^>/]*)(?:/>|>[^<]*</\1lastModifiedBy\s*>)",
-                  lambda m: b"<" + m[1] + b"lastModifiedBy" + m[2] + b">Naira Finance Hub</" + m[1] + b"lastModifiedBy>", data)
+                  lambda m: b"<" + m[1] + b"lastModifiedBy" + m[2] + b">" + APP_NAME.encode("utf-8") + b"</" + m[1] + b"lastModifiedBy>", data)
 
 
 def _parse(data, start=None, end=None, text=None):

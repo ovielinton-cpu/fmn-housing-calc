@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [tool.flet]
-product = "Naira Finance Hub"
+product = "Linton Finance Hub"  # the name under the icon, the same as in brand.py. (The package keeps the old name: it comes from "name" above.)
 org = "com.linton"
 
 # Only the app's own files go inside the app: these are for the repository and the builds.

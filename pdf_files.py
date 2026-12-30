@@ -22,6 +22,7 @@ from pypdf import PdfReader, PdfWriter
 from pypdf.generic import (ArrayObject, DecodedStreamObject, DictionaryObject, FloatObject, IndirectObject, NameObject, NullObject,
                            NumberObject, StreamObject, TextStringObject)
 
+from brand import APP_NAME
 from office_files import NeedsPassword, OfficeError
 
 logging.getLogger("pypdf").setLevel(logging.CRITICAL)
@@ -2428,7 +2429,7 @@ class Pdf:
         does this: whoever gets the file can see that it is not as its maker left it."""
         now = datetime.datetime.now().astimezone()
         zone = now.strftime("%z")
-        writer, root, mark = self.writer, self.writer._root_object, "modified using Naira Finance Hub"
+        writer, root, mark = self.writer, self.writer._root_object, "modified using " + APP_NAME
         try:
             old = str((writer.metadata or {}).get("/Producer") or "").split("; " + mark)[0].replace(mark, "").strip()
         except Exception:

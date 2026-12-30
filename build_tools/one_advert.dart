@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------------------------
-// Naira Finance Hub: the advert under the buttons. (build_tools/prepare.py puts this file into both apps.)
+// Linton Finance Hub: the advert under the buttons. (build_tools/prepare.py puts this file into both apps.)
 //
 // Flet's own part asks Google for a new advert each time something around it changes while the first one is still on
 // its way, and once more right after "none at the moment". Those extra adverts were never shown. And when a newer

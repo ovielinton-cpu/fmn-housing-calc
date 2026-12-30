@@ -37,7 +37,7 @@ jobs:
           --template "$RUNNER_TEMP/template/build"
           --arch arm64-v8a armeabi-v7a
           --bundle-id com.linton.naira_finance_hub.personal
-          --product "Naira Hub (Personal)"
+          --product "Linton Hub (Personal)"
           --build-number ${{ github.run_number }}
           --android-signing-key-store "$RUNNER_TEMP/upload-keystore.jks"
           --android-signing-key-alias "${{ secrets.KEY_ALIAS }}"

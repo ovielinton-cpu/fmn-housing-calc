@@ -24,6 +24,7 @@ import weakref
 from types import SimpleNamespace
 import zlib
 import finance_logic as logic
+from brand import APP_NAME, FILE_NAME, OLD_NAME
 from finance_logic import split_transfer_fee
 import countries
 import habit_pages
@@ -1210,7 +1211,7 @@ BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hi
 
 AJO_ABROAD = "Ajo is a savings group, like a susu, chama, stokvel or tontine: everybody pays in, and each round one member collects."
 
-APP_VERSION = "2.0"  # decides who still has to see "what's new": only a big update changes it
+APP_VERSION = "2.1"  # decides who still has to see "what's new": only a big update changes it
 RELEASE = "2.1.0"  # what Settings shows; the same as in pyproject.toml
 BUILD = ""  # the number of your personal build, filled in by build_tools/prepare.py
 PRIVACY_URL = "https://ovielinton-cpu.github.io/fmn-housing-calc/privacy.html"
@@ -1229,7 +1230,7 @@ def phone_look(bottom_bar):
 def opening_page(page: ft.Page):
     """The very first page: the logo on purple while the saved data loads. Flet runs this before main()
     and sends the result to the screen by itself, so there is no white page in between."""
-    page.title = "Naira Finance Hub"
+    page.title = f"{APP_NAME}"
     page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
     page.adaptive = True
     page.padding = 0
@@ -1239,7 +1240,7 @@ def opening_page(page: ft.Page):
     page.controls = [ft.Container(
         content=ft.Column(
             [ft.Image(src="logo_small.jpg", width=110, height=110, fit=ft.BoxFit.COVER, border_radius=24),
-             ft.Text("Naira Finance Hub", size=20, weight=ft.FontWeight.BOLD, color="white"),
+             ft.Text(f"{APP_NAME}", size=20, weight=ft.FontWeight.BOLD, color="white"),
              ft.ProgressRing(width=22, height=22, stroke_width=3, color="#FFD700")],
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             alignment=ft.MainAxisAlignment.CENTER,
@@ -1445,7 +1446,7 @@ async def build_ui(page: ft.Page):
         ("Accuracy",
          "The salary and housing tools are for Nigeria only. Their calculations, including PAYE tax estimates, are based on the Nigeria Tax Act 2025 as understood at the time of writing and are for guidance only. Verify against your organization's official payroll policy and current tax law. Official sources: Nigeria Revenue Service (www.nrs.gov.ng) for PAYE and the Nigeria Tax Act 2025; National Pension Commission (www.pencom.gov.ng) for pension; Federal Mortgage Bank of Nigeria (www.fmbn.gov.ng) for the National Housing Fund."),
         ("Not a government app",
-         "Naira Finance Hub is an independent app. It is not affiliated with, endorsed by, or representing the Nigerian government or any government agency."),
+         f"{APP_NAME} is an independent app. It is not affiliated with, endorsed by, or representing the Nigerian government or any government agency."),
         ("Disclaimer",
          "The developer is not responsible for any financial or tax decisions made based on these calculations. Please consult your HR department or a tax professional for official confirmation."),
         ("Privacy",
@@ -1467,7 +1468,7 @@ async def build_ui(page: ft.Page):
         first_page(ft.Column(
             [
                 ft.Row([ft.Image(src="logo_small.jpg", width=52, height=52, fit=ft.BoxFit.COVER, border_radius=14),
-                        ft.Column([ft.Text("Welcome to", size=14, color=SOFT_TEXT), ft.Text("Naira Finance Hub", size=22, weight=ft.FontWeight.W_800, color="white")],
+                        ft.Column([ft.Text("Welcome to", size=14, color=SOFT_TEXT), ft.Text(f"{APP_NAME}", size=22, weight=ft.FontWeight.W_800, color="white")],
                                   spacing=0, tight=True, expand=True)], spacing=14),
                 ft.Text("Terms and conditions", size=17, weight=ft.FontWeight.BOLD, color=GOLD),
                 ft.Container(ft.ListView(rows, spacing=4, padding=ft.Padding(left=16, right=16, top=14, bottom=14), on_scroll=on_terms_scroll),
@@ -1720,8 +1721,6 @@ async def build_ui(page: ft.Page):
             countries.choose(saved, await prefs.get("currency"))
             return True
         guess = phone_country()
-        if tutorial_seen:
-            await prefs.set("look_told", "no")  # see tell_new_look()
         if tutorial_seen and guess in ("", countries.HOME):
             countries.choose(countries.HOME)
             await prefs.set("country", countries.HOME)
@@ -2279,11 +2278,11 @@ async def build_ui(page: ft.Page):
                     ft.Container(ft.Column([ft.Text("Housing upfront", color=SOFT_TEXT, size=12), ft.Text(ngn(housing_now["upfront"]), color=GOLD, size=28, weight=ft.FontWeight.BOLD)],
                                            spacing=2, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE)),
                     *[share_line(a, b) for a, b in lines],
-                    ft.Text("Estimate for guidance only. Made with the Naira Finance Hub app.", color=SOFT_TEXT, size=10)]
-            plain = [("Naira Finance Hub", "brand"), ("Housing upfront", "sub"), ("", "gap")] + ([(org, "title"), ("", "gap")] if org else []) + \
+                    ft.Text(f"Estimate for guidance only. Made with the {APP_NAME} app.", color=SOFT_TEXT, size=10)]
+            plain = [(f"{APP_NAME}", "brand"), ("Housing upfront", "sub"), ("", "gap")] + ([(org, "title"), ("", "gap")] if org else []) + \
                 [(ngn_full(housing_now["upfront"], 0), "big"), ("", "gap")] + [(a, b, "text") for a, b in lines] + \
-                [("", "gap"), ("Estimate for guidance only. Made with the Naira Finance Hub app.", "soft")]
-            open_share_card("Share this estimate", share_card_shell(kids), "Housing_Upfront", share_text="My housing upfront estimate from Naira Finance Hub", plain_lines=plain)
+                [("", "gap"), (f"Estimate for guidance only. Made with the {APP_NAME} app.", "soft")]
+            open_share_card("Share this estimate", share_card_shell(kids), "Housing_Upfront", share_text=f"My housing upfront estimate from {APP_NAME}", plain_lines=plain)
 
         salary_input = saved_box("last_salary", await load_saved("last_salary", ""), 15, show_housing, hint_text="e.g. 150000", **NUMBER_BOX)
         increment_label_input = saved_box("last_increment_label", await load_saved("last_increment_label", "Salary Increment"), 30, show_housing,
@@ -2483,7 +2482,7 @@ async def build_ui(page: ft.Page):
                     _source_line("PAYE, Nigeria Revenue Service", "https://www.nrs.gov.ng/"),
                     _source_line("Pension, PenCom", "https://www.pencom.gov.ng/"),
                     _source_line("National Housing Fund, FMBN", "https://www.fmbn.gov.ng/"),
-                    ft.Text("Naira Finance Hub is an independent app. It is not affiliated with, endorsed by, or representing the "
+                    ft.Text(f"{APP_NAME} is an independent app. It is not affiliated with, endorsed by, or representing the "
                             "Nigerian government or any government agency.", size=11, color=SOFT_TEXT, italic=True),
                 ], spacing=6, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), padding=16, border_radius=20),
             ],
@@ -3255,8 +3254,8 @@ async def build_ui(page: ft.Page):
                         rows.append(ft.Text("No alert captured for a while. If you did receive bank SMS in that time, the phone "
                                             "put the listener to sleep. Close this app fully and open it again (it reconnects "
                                             "itself on start). If that doesn't help: Settings → Notification access → turn "
-                                            "Naira Finance Hub OFF, then ON. To stop it happening: Settings → Battery → "
-                                            "App launch → Naira Finance Hub → Manage manually, with all 3 switches ON.",
+                                            f"{APP_NAME} OFF, then ON. To stop it happening: Settings → Battery → "
+                                            f"App launch → {APP_NAME} → Manage manually, with all 3 switches ON.",
                                             size=11, color="#C62828"))
                 else:
                     rows.append(ft.Text("✗ The listener hasn't captured anything yet. Check Notification access is ON, "
@@ -3383,7 +3382,7 @@ async def build_ui(page: ft.Page):
                 if not rows:
                     rows = [ft.Text(
                         "Nothing captured from SMS yet. Wait for a bank alert, then tap Check now.\n\n"
-                        "If this stays empty: Settings → Notification access → Naira Finance Hub must be ON.",
+                        f"If this stays empty: Settings → Notification access → {APP_NAME} must be ON.",
                         size=12, color="#555555")]
                 log_view.controls = rows
                 render_health()
@@ -3736,7 +3735,7 @@ async def build_ui(page: ft.Page):
             pdf, PF = make_pdf()
             pdf.add_page()
             pdf.set_font(PF, "B", 16)
-            pdf.cell(0, 10, "Naira Finance Hub", ln=True, align="C")
+            pdf.cell(0, 10, f"{APP_NAME}", ln=True, align="C")
             pdf.set_font(PF, "", 12)
             pdf.cell(0, 8, pdf_text(title, PF), ln=True, align="C")
             pdf.ln(4)
@@ -3878,7 +3877,7 @@ async def build_ui(page: ft.Page):
                 return
             file_path = await picker_save_file(
                 dialog_title="Save Monthly Log",
-                file_name=f"NairaFinanceHub_{safe_filename(active_name)}_{safe_filename(month_name)}.pdf",
+                file_name=f"{FILE_NAME}_{safe_filename(active_name)}_{safe_filename(month_name)}.pdf",
                 file_type=ft.FilePickerFileType.CUSTOM,
                 allowed_extensions=["pdf"],
                 src_bytes=pdf_bytes,
@@ -3906,7 +3905,7 @@ async def build_ui(page: ft.Page):
                 return
             file_path = await picker_save_file(
                 dialog_title="Save Annual Log",
-                file_name=f"NairaFinanceHub_{safe_filename(active_name)}_{view_year}_Annual.pdf",
+                file_name=f"{FILE_NAME}_{safe_filename(active_name)}_{view_year}_Annual.pdf",
                 file_type=ft.FilePickerFileType.CUSTOM,
                 allowed_extensions=["pdf"],
                 src_bytes=pdf_bytes,
@@ -3947,7 +3946,7 @@ async def build_ui(page: ft.Page):
                 extras["settings"] = settings
 
             return {
-                "app": "Naira Finance Hub",
+                "app": f"{APP_NAME}",
                 "backup_version": 3,
                 "extras": extras,
                 "created": datetime.datetime.now().isoformat(),
@@ -4052,7 +4051,7 @@ async def build_ui(page: ft.Page):
 
             file_path = await picker_save_file(
                 dialog_title="Save Backup File",
-                file_name=f"NairaFinanceHub_Backup_{datetime.date.today().isoformat()}.{ext}",
+                file_name=f"{FILE_NAME}_Backup_{datetime.date.today().isoformat()}.{ext}",
                 file_type=ft.FilePickerFileType.CUSTOM,
                 allowed_extensions=[ext],
                 src_bytes=backup_bytes,
@@ -4378,7 +4377,7 @@ async def build_ui(page: ft.Page):
                             ),
                             ft.Text("What the file looks like", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
                             ft.Text(
-                                "It looks like a picture with the Naira Finance Hub logo and the word BACKUP. Your records are inside "
+                                "It looks like a picture with the purple h logo and the word BACKUP. Your records are inside "
                                 "that picture. Older .json backups still work too.",
                                 color=DARK_TEXT, size=12
                             ),
@@ -5477,7 +5476,7 @@ async def build_ui(page: ft.Page):
                         snack(f"Couldn't make the Excel file ({type(ex).__name__}). Please try again.", color="#C62828")
                         return
                     path = await picker_save_file(
-                        dialog_title="Save Excel File", file_name=f"NairaFinanceHub_{safe_filename(who)}_{safe_filename(title)}.xlsx",
+                        dialog_title="Save Excel File", file_name=f"{FILE_NAME}_{safe_filename(who)}_{safe_filename(title)}.xlsx",
                         file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=["xlsx"], src_bytes=data)
                     path = path or (page.web and path is None)
                     snack("Excel file saved." if path else "Save cancelled.", color="#2E8B57" if path else PURPLE_TEXT)
@@ -6067,7 +6066,7 @@ async def build_ui(page: ft.Page):
             stand = f"round {st['round']} of {st['rounds']}" if st else f"{len(group.get('members') or [])} members"
             plain_name = re.sub(r"[^\w \-]+", " ", group["name"]).strip() or "Ajo"
             name = f"{plain_name} - {stand}.ajo"
-            text = (f"{group['name']}, {stand}. Tap the file to open it in the Naira Finance Hub app. "
+            text = (f"{group['name']}, {stand}. Tap the file to open it in the {APP_NAME} app. "
                     f"No app yet? {PLAY_PAGE}")
 
             async def sent():
@@ -6324,7 +6323,7 @@ async def build_ui(page: ft.Page):
                 return pdf_text(t, PF)
             pdf.add_page()
             pdf.set_font(PF, "B", 16)
-            pdf.cell(0, 10, "Naira Finance Hub - Ajo Progress Report", ln=True, align="C")
+            pdf.cell(0, 10, f"{APP_NAME} - Ajo Progress Report", ln=True, align="C")
             pdf.set_font(PF, "", 12)
             pdf.cell(0, 8, _san(group.get("name", "Ajo Group")), ln=True, align="C")
             pdf.set_font(PF, "", 9)
@@ -7962,7 +7961,7 @@ async def build_ui(page: ft.Page):
                 more = [
                     line(ft.Icons.ADD_ROUNDED, "#2E8B57", "New group", new_group_from_switcher),
                     line(ft.Icons.DOWNLOAD_ROUNDED, "#1E88E5", "Open a group file", import_from_switcher,
-                         "Easier: tap the file in WhatsApp and choose Naira Finance Hub"),
+                         f"Easier: tap the file in WhatsApp and choose {APP_NAME}"),
                 ]
                 if not options:
                     return rows + [ft.Divider(height=9, color="#DDDDDD")] + more
@@ -8344,7 +8343,7 @@ async def build_ui(page: ft.Page):
             return items
 
         async def opening_popups():
-            """After an update: what moved and what is new, once. Then today's urgent reminders."""
+            """After an update: what is new, once. Then today's urgent reminders."""
             if lock_state["locked"] or build_gen["n"] != my_gen:
                 return
             try:
@@ -8352,44 +8351,58 @@ async def build_ui(page: ft.Page):
             except Exception:
                 seen = APP_VERSION
             if seen == APP_VERSION:
-                if not await maybe_show_reminders_popup():
-                    await tell_new_look()
+                await maybe_show_reminders_popup()
+                return
+            await read_all_books()
+            worlds = await my.already()
+            if build_gen["n"] != my_gen or lock_state["locked"]:
                 return
             await prefs.set("whats_new_seen", APP_VERSION)
 
             async def close(e):
                 page.pop_dialog()
+                my.may_ask = True  # the evening question, when nothing else is on the screen
                 await asyncio.sleep(0.4)
                 await maybe_show_reminders_popup()
+                worlds_later(1.2)
 
-            def line(icon, colour, text, sub):
-                return ft.Row([ft.Icon(icon, color=colour, size=24),
+            async def to_galaxy(e):
+                page.pop_dialog()
+                my.may_ask = True
+                await open_page("My Galaxy")
+                worlds_later(9)
+
+            def line(picture, text, sub):
+                return ft.Row([ft.Container(picture, width=34, alignment=ft.Alignment(0, 0)),
                                ft.Column([ft.Text(text, color=PURPLE_TEXT, size=14, weight=ft.FontWeight.BOLD), ft.Text(sub, color=DARK_TEXT, size=12)],
                                          spacing=0, tight=True, expand=True)], spacing=12, vertical_alignment=ft.CrossAxisAlignment.START)
+
+            def sign(icon, colour):
+                return ft.Icon(icon, color=colour, size=26)
+            n = len(worlds)
+            lines = [line(ft.Container(ft.Image(src="logo_small.jpg", width=34, height=34, fit=ft.BoxFit.COVER), border_radius=9, clip_behavior=ft.ClipBehavior.ANTI_ALIAS),
+                          APP_NAME, f"That is the new name of {OLD_NAME}. Same app, same logo, and all your records are still here.")]
+            if seen != "2.0":  # who comes from the time before the bar at the bottom
+                lines += [line(sign(ft.Icons.SPACE_DASHBOARD_ROUNDED, "#8E24AA"), "The menu is now at the bottom", "Tap + to add income or an expense. Everything else is in Tools"),
+                          line(sign(ft.Icons.EMOJI_EVENTS_ROUNDED, "#EF6C00"), "A new live draw for your Ajo", "Planets, music and a crown")]
+            lines.append(line(sign(ft.Icons.PUBLIC_ROUNDED, "#5E35B1"), f"You own {n} world{'s' if n != 1 else ''} already" if n else "Your own galaxy",
+                              "Every success adds a world to your own galaxy." + ("" if n else " Your first entry gives you the first one.")))
+            if n:
+                lines.append(my.worlds_strip(worlds))
+            lines += [line(sign(ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED, "#EF6C00"), "Your streak on Home", "Write your money down every day, and watch the days add up."),
+                      line(sign(ft.Icons.SAVINGS_ROUNDED, "#2E8B57"), "Savings challenges", "A little every day, 52 weeks and more. They are in Tools."),
+                      line(sign(ft.Icons.FLAG_CIRCLE_ROUNDED, "#1E88E5"), "The money sign of your country", f"Yours is {countries.money().sign}. For another country, look in Settings.")]
+            if saved_theme not in ("dark", "light"):
+                lines.append(line(sign(ft.Icons.NIGHTLIGHT_ROUNDED, "#3949AB"), "The night galaxy is the new look", "Do you prefer it bright? Tap the moon at the top."))
             show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
-                title=ft.Text("The app has a new look", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-                content=ft.Container(ft.Column([
-                    line(ft.Icons.SPACE_DASHBOARD_ROUNDED, "#8E24AA", "The menu is now at the bottom", "Home, Money, Ajo and Tools"),
-                    line(ft.Icons.ADD_CIRCLE_ROUNDED, "#EF6C00", "Tap + to add income or an expense", "From any page"),
-                    line(ft.Icons.GRID_VIEW_ROUNDED, "#1E88E5", "Look in Tools", ("Salary, Housing upfront, " if countries.at_home() else "Debts, ") + "Backup and Settings are there"),
-                    line(ft.Icons.EMOJI_EVENTS_ROUNDED, "#EF6C00", "A new live draw for your Ajo", "Planets, music and a crown. Send the group to WhatsApp and members follow it in their own app. Money from a member ticks the name by itself"),
-                    line(ft.Icons.AUTO_AWESOME_ROUNDED, "#2E8B57", "New for you", "Safe to spend, debts that mark themselves paid, PDF and Office files, search, your year in one picture, weekly Ajo and WhatsApp reminders. Tap your balance to make it move"),
-                    *([line(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#C62828", "Reminders ring with the app closed", "Try one in Settings" + (". You can open the app with your fingerprint too" if fla is not None else ""))]
-                      if alarms["phone"] is not None else []),
-                    ft.Text("All your records are still here.", color=DARK_TEXT, size=13, weight=ft.FontWeight.BOLD),
-                ], spacing=14, tight=True), width=300),
-                actions=[ft.ElevatedButton("Got it", on_click=close, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
+                title=ft.Text("New name, new worlds", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(ft.Column(lines, spacing=14, tight=True), width=300),
+                actions=[ft.TextButton("My galaxy", on_click=to_galaxy, style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                         ft.ElevatedButton("Got it", on_click=close, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
             redraw()
-
-        async def tell_new_look():
-            """Since version 2.1 the night galaxy is the look for everybody who never chose one. Say once how to change it."""
-            if await prefs.get("look_told") == "no" and not lock_state["locked"] and build_gen["n"] == my_gen:
-                await prefs.set("look_told", "yes")
-                if saved_theme not in ("dark", "light"):
-                    snack("The night galaxy is now the look of the app. Do you prefer it bright? Tap the moon at the top.", seconds=9)
 
         async def maybe_show_reminders_popup():
             """Once a day, when the app is opened, list anything urgent. True when there was something."""
@@ -9825,7 +9838,7 @@ async def build_ui(page: ft.Page):
             return ft.Row(
                 [
                     ft.Image(src="logo_small.jpg", width=38, height=38, fit=ft.BoxFit.COVER, border_radius=10),
-                    ft.Column([ft.Text("Naira Finance Hub", color="white", size=14, weight=ft.FontWeight.BOLD),
+                    ft.Column([ft.Text(f"{APP_NAME}", color="white", size=14, weight=ft.FontWeight.BOLD),
                                ft.Text(subtitle, color="#FFD54F", size=11, weight=ft.FontWeight.BOLD)], spacing=0, tight=True),
                 ],
                 spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -9976,10 +9989,10 @@ async def build_ui(page: ft.Page):
                                         color=MONEY_RED if d <= 0 else ("#FFB74D" if d <= 7 else MONEY_GREEN)))
             children.append(names_block("Paid", st["paid"], MONEY_GREEN, ft.Icons.CHECK_CIRCLE_ROUNDED))
             children.append(names_block("Yet to pay", st["unpaid"], MONEY_RED, ft.Icons.RADIO_BUTTON_UNCHECKED_ROUNDED))
-            children.append(ft.Text(f"As at {datetime.datetime.now().strftime('%d %b %Y, %I:%M %p').lstrip('0')} · from the Naira Finance Hub app",
+            children.append(ft.Text(f"As at {datetime.datetime.now().strftime('%d %b %Y, %I:%M %p').lstrip('0')} · from the {APP_NAME} app",
                                     color=SOFT_TEXT, size=10))
             plain = [
-                ("Naira Finance Hub", "brand"), ("Ajo update", "sub"), ("", "gap"),
+                (f"{APP_NAME}", "brand"), ("Ajo update", "sub"), ("", "gap"),
                 (st["name"], "title"),
                 (f"Round {st['round']} of {st['rounds']}" + (f" · {st['month_label']}" if st["month_label"] else ""), "gold"),
                 ("", "gap"),
@@ -9999,7 +10012,7 @@ async def build_ui(page: ft.Page):
             plain.append((f"Yet to pay ({len(st['unpaid'])})", "bad"))
             plain += [(f"○ {n}", "text") for n in st["unpaid"]] or [("None", "soft")]
             plain.append(("", "gap"))
-            plain.append((f"As at {datetime.datetime.now().strftime('%d %b %Y, %I:%M %p').lstrip('0')} · from the Naira Finance Hub app", "soft"))
+            plain.append((f"As at {datetime.datetime.now().strftime('%d %b %Y, %I:%M %p').lstrip('0')} · from the {APP_NAME} app", "soft"))
             open_share_card(
                 "Share this round", share_card_shell(children), f"Ajo_{safe_filename(st['name'])}_Round_{st['round']}",
                 share_text=f"{st['name']} · Round {st['round']} of {st['rounds']}: {len(st['paid'])} paid, {len(st['unpaid'])} yet to pay.",
@@ -10024,10 +10037,10 @@ async def build_ui(page: ft.Page):
             if each:
                 children.append(ft.Text(f"Each one collects {fmt_money(each * len(order), 0)}", color="white", size=13 / big))
             children += [ft.Container(ft.Column(rows, spacing=7, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE)),
-                         ft.Text(f"{when} · from the Naira Finance Hub app", color=SOFT_TEXT, size=10)]
-            plain = [("Naira Finance Hub", "brand"), ("Ajo order", "sub"), ("", "gap"), (group.get("name", "Ajo"), "title"), (about.replace("  ", " "), "gold")]
+                         ft.Text(f"{when} · from the {APP_NAME} app", color=SOFT_TEXT, size=10)]
+            plain = [(f"{APP_NAME}", "brand"), ("Ajo order", "sub"), ("", "gap"), (group.get("name", "Ajo"), "title"), (about.replace("  ", " "), "gold")]
             plain += [(f"Each one collects {fmt_money(each * len(order), 0)}", "text")] if each else []
-            plain += [("", "gap")] + [(f"{i + 1}. {name}", labels[i], "text") for i, name in enumerate(order)] + [("", "gap"), (f"{when} · from the Naira Finance Hub app", "soft")]
+            plain += [("", "gap")] + [(f"{i + 1}. {name}", labels[i], "text") for i, name in enumerate(order)] + [("", "gap"), (f"{when} · from the {APP_NAME} app", "soft")]
             open_share_card("Share the order", share_card_shell(children), f"Ajo_{safe_filename(group.get('name', 'Ajo'))}_Order", share_text=f"{group.get('name', 'Ajo')}: who collects when. {when}.", plain_lines=plain)
 
         def share_ajo_member(group, name):
@@ -10047,9 +10060,9 @@ async def build_ui(page: ft.Page):
                         ft.Text(says, size=16 / big, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER, color="#FFD54F"),
                         ft.Text(about, size=13 / big, **middle),
                         *([ft.Row([ft.Icon(ft.Icons.STAR_ROUNDED, color="#FFD54F", size=18), ft.Text(star, color="white", size=13 / big, weight=ft.FontWeight.BOLD)], spacing=5, alignment=ft.MainAxisAlignment.CENTER)] if star else []),
-                        ft.Text(f"{group.get('name', 'Ajo')} · from the Naira Finance Hub app", size=10, text_align=ft.TextAlign.CENTER, color=SOFT_TEXT)]
-            plain = [("Naira Finance Hub", "brand"), ("Ajo member", "sub"), ("", "gap"), (name, "title"), (says, "gold"), (about, "text")] \
-                + ([(star, "good")] if star else []) + [("", "gap"), (f"{group.get('name', 'Ajo')} · from the Naira Finance Hub app", "soft")]
+                        ft.Text(f"{group.get('name', 'Ajo')} · from the {APP_NAME} app", size=10, text_align=ft.TextAlign.CENTER, color=SOFT_TEXT)]
+            plain = [(f"{APP_NAME}", "brand"), ("Ajo member", "sub"), ("", "gap"), (name, "title"), (says, "gold"), (about, "text")] \
+                + ([(star, "good")] if star else []) + [("", "gap"), (f"{group.get('name', 'Ajo')} · from the {APP_NAME} app", "soft")]
             open_share_card(f"Card of {name}", share_card_shell(children), f"Ajo_{safe_filename(group.get('name', 'Ajo'))}_{safe_filename(name)}", share_text=f"{name} {says} in the Ajo {group.get('name', '')}. {about}.", plain_lines=plain)
 
         def share_ajo_finish(group):
@@ -10075,9 +10088,9 @@ async def build_ui(page: ft.Page):
                                 crown_pic(48)], vertical_alignment=ft.CrossAxisAlignment.CENTER),
                         ft.Text(f"{about}. {total}.", color="white", size=13 / big),
                         ft.Container(ft.Column(rows, spacing=7, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE)),
-                        ft.Text(f"{when} · from the Naira Finance Hub app", color=SOFT_TEXT, size=10)]
-            plain = [("Naira Finance Hub", "brand"), ("Ajo result", "sub"), ("", "gap"), (group.get("name", "Ajo"), "title"), (heading, "gold"), (about, "text"), (total, "text"), ("", "gap")] \
-                + plain_rows + [("", "gap"), (f"{when} · from the Naira Finance Hub app", "soft")]
+                        ft.Text(f"{when} · from the {APP_NAME} app", color=SOFT_TEXT, size=10)]
+            plain = [(f"{APP_NAME}", "brand"), ("Ajo result", "sub"), ("", "gap"), (group.get("name", "Ajo"), "title"), (heading, "gold"), (about, "text"), (total, "text"), ("", "gap")] \
+                + plain_rows + [("", "gap"), (f"{when} · from the {APP_NAME} app", "soft")]
             open_share_card("Share the result", share_card_shell(children), f"Ajo_{safe_filename(group.get('name', 'Ajo'))}_Complete", share_text=f"{group.get('name', 'Ajo')}: {heading.lower()}. {about}.", plain_lines=plain)
 
         def share_payslip(result, copy_text):
@@ -10099,10 +10112,10 @@ async def build_ui(page: ft.Page):
                     padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE),
                 ),
                 ft.Text("Estimate for guidance only, using the Nigeria Tax Act 2025 bands. Not an official payslip. "
-                        "Made with the Naira Finance Hub app.", color=SOFT_TEXT, size=10),
+                        f"Made with the {APP_NAME} app.", color=SOFT_TEXT, size=10),
             ]
             plain = [
-                ("Naira Finance Hub", "brand"), ("Payslip estimate", "sub"), ("", "gap"),
+                (f"{APP_NAME}", "brand"), ("Payslip estimate", "sub"), ("", "gap"),
                 ("Basic salary", ngn_full(result["basic"]), "text"),
                 ("Housing allowance", ngn_full(result["housing"]), "text"),
                 ("Transport allowance", ngn_full(result["transport"]), "text"),
@@ -10117,10 +10130,10 @@ async def build_ui(page: ft.Page):
                 (ngn_full(result["net_monthly"]), "big"),
                 ("", "gap"),
                 ("Estimate for guidance only, using the Nigeria Tax Act 2025 bands. Not an official payslip. "
-                 "Made with the Naira Finance Hub app.", "soft"),
+                 f"Made with the {APP_NAME} app.", "soft"),
             ]
             open_share_card("Share payslip", share_card_shell(children), "Payslip_Estimate",
-                            share_text="My payslip estimate from Naira Finance Hub", copy_text=copy_text, plain_lines=plain)
+                            share_text=f"My payslip estimate from {APP_NAME}", copy_text=copy_text, plain_lines=plain)
 
         # -------------------- DEBTS: who owes you, and who you owe --------------------
         async def load_debts():
@@ -10593,7 +10606,7 @@ async def build_ui(page: ft.Page):
                 ft.Row([ft.Icon(icon, size=16, color=GOLD), ft.Text(label, size=12, color=SOFT_TEXT, expand=True),
                         ft.Text(value, size=13, color="white", weight=ft.FontWeight.BOLD)], spacing=6) for icon, label, value in year_lines(r, rounds, goals, amounts)],
                 spacing=6, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.12, ft.Colors.WHITE)))
-            kids.append(ft.Text("Made with the Naira Finance Hub app", size=10, color=SOFT_TEXT, text_align=ft.TextAlign.CENTER))
+            kids.append(ft.Text(f"Made with the {APP_NAME} app", size=10, color=SOFT_TEXT, text_align=ft.TextAlign.CENTER))
             return share_card_shell(kids)
 
         async def refresh_year_ui():
@@ -10616,12 +10629,12 @@ async def build_ui(page: ft.Page):
 
             async def share(e):
                 big, small = year_headline(r)
-                plain = [("Naira Finance Hub", "brand"), (f"My {year}", "sub"), ("", "gap"), (big, "big"), (small, "text"), ("", "gap")]
+                plain = [(f"{APP_NAME}", "brand"), (f"My {year}", "sub"), ("", "gap"), (big, "big"), (small, "text"), ("", "gap")]
                 if amounts:
                     plain += [("Money in", fmt_money(r["income"], 0), "good"), ("Money out", fmt_money(r["spent"], 0), "bad"), ("Left", fmt_money(r["net"], 0), "text"), ("", "gap")]
                 plain += [(cat, f"{pct:.0f}%", "text") for cat, _a, pct in r["categories"][:4]] + [("", "gap")]
-                plain += [(label, value, "soft") for _i, label, value in year_lines(r, rounds, goals, amounts)] + [("", "gap"), ("Made with the Naira Finance Hub app", "soft")]
-                open_share_card(f"Share My {year}", year_card(r, rounds, goals, amounts), f"My_{year}", share_text=f"My {year} in one picture. Made with Naira Finance Hub.",
+                plain += [(label, value, "soft") for _i, label, value in year_lines(r, rounds, goals, amounts)] + [("", "gap"), (f"Made with the {APP_NAME} app", "soft")]
+                open_share_card(f"Share My {year}", year_card(r, rounds, goals, amounts), f"My_{year}", share_text=f"My {year} in one picture. Made with {APP_NAME}.",
                                 plain_lines=plain)
 
             head = panel([ft.Row([
@@ -10763,7 +10776,7 @@ async def build_ui(page: ft.Page):
                 await prefs.set("hide_amounts", "1" if on else "0")
 
             async def share_app(e):
-                await send_text("I use Naira Finance Hub to track my money, my Ajo and my salary. It's free: " + PLAY_PAGE)
+                await send_text(f"I use {APP_NAME} to track my money, my Ajo and my salary. It's free: " + PLAY_PAGE)
 
             async def rate_app(e):
                 await open_play_page()
@@ -10773,7 +10786,7 @@ async def build_ui(page: ft.Page):
 
             async def copy_problems(e):
                 try:
-                    await copy_to_clipboard(f"Naira Finance Hub {RELEASE} {BUILD}\n\n" + "\n\n".join(problem_log))
+                    await copy_to_clipboard(f"{APP_NAME} {RELEASE} {BUILD}\n\n" + "\n\n".join(problem_log))
                     snack("Copied. Paste it in a message to the developer.", color="#2E8B57", seconds=4)
                 except Exception:
                     snack("Could not copy it.", color="#C62828")
@@ -10783,7 +10796,7 @@ async def build_ui(page: ft.Page):
                 told = "not asked yet" if advert_note["at"] is None else (
                     f"{advert_note['came']} came, {advert_note['none']} times none, last answer at {advert_note['at']:%H:%M}"
                     + (f" ({advert_note['why']})" if advert_note["why"] else ""))
-                text = f"Naira Finance Hub {RELEASE} {BUILD}".strip() + f"\nAdverts since the app was opened: {told}"
+                text = f"{APP_NAME} {RELEASE} {BUILD}".strip() + f"\nAdverts since the app was opened: {told}"
                 try:
                     await copy_to_clipboard(text)
                     snack(f"Copied. Adverts: {told}", color="#2E8B57", seconds=6)
@@ -10827,7 +10840,7 @@ async def build_ui(page: ft.Page):
                     nav_row(ft.Icons.STAR_ROUNDED, "#FFD54F", "Rate the app", "It takes a minute and helps a lot", rate_app),
                     nav_row(ft.Icons.PRIVACY_TIP_ROUNDED, "#90A4AE", "Privacy policy", on_click=open_privacy),
                     *([nav_row(ft.Icons.BUG_REPORT_ROUNDED, "#FF8A80", "Copy problem details", "Something failed. Send this to the developer", copy_problems)] if problem_log else []),
-                    ft.GestureDetector(ft.Text(f"Naira Finance Hub {RELEASE}" + (f" (personal build {BUILD})".replace(" )", ")") if is_personal_build() else ""), size=11, color="#F1EAFB", text_align=ft.TextAlign.CENTER, style=ON_SKY),
+                    ft.GestureDetector(ft.Text(f"{APP_NAME} {RELEASE}" + (f" (personal build {BUILD})".replace(" )", ")") if is_personal_build() else ""), size=11, color="#F1EAFB", text_align=ft.TextAlign.CENTER, style=ON_SKY),
                                        on_long_press=copy_version),
                 ], spacing=8),
             ]
@@ -10889,7 +10902,7 @@ async def build_ui(page: ft.Page):
             try:
                 yes = await finger["phone"].authenticate(
                     reason, biometric_only=True, sensitive_transaction=False,
-                    android_messages=fla.AndroidAuthMessages(sign_in_title="Naira Finance Hub", sign_in_hint="Touch the fingerprint sensor", cancel_button="Use PIN"))
+                    android_messages=fla.AndroidAuthMessages(sign_in_title=f"{APP_NAME}", sign_in_hint="Touch the fingerprint sensor", cancel_button="Use PIN"))
                 return "yes" if yes else "no"
             except Exception as ex:
                 return "blocked" if "ockout" in str(getattr(getattr(ex, "code", None), "value", "")) else "no"
@@ -11059,7 +11072,7 @@ async def build_ui(page: ft.Page):
                                 bgcolor=bg, on_click=make_lock_key(key), ink=True)
 
         lock_logo = ft.Image(src="logo_small.jpg", width=76, height=76, fit=ft.BoxFit.COVER, border_radius=18)
-        lock_name = ft.Text("Naira Finance Hub", color="white", size=18, weight=ft.FontWeight.BOLD)
+        lock_name = ft.Text(f"{APP_NAME}", color="white", size=18, weight=ft.FontWeight.BOLD)
         lock_keys = [lock_key_button(k) for k in ("1", "2", "3", "4", "5", "6", "7", "8", "9", "forgot", "0", "back")]
         lock_top = ft.Container(ft.Column([lock_logo, lock_name, lock_message, lock_dots], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=14, tight=True))
         lock_pad = ft.Column([ft.Row(lock_keys[i:i + 3], spacing=22, tight=True) for i in (0, 3, 6, 9)] + [finger_button],
@@ -11397,7 +11410,7 @@ async def build_ui(page: ft.Page):
                 return False
 
         async def open_waiting_file():
-            """A file that another app handed over ("Open with Naira Finance Hub", see OpenFileActivity.kt).
+            """A file that another app handed over ("Open with ...", see OpenFileActivity.kt).
             Returns True when there was one."""
             async with waiting_file_lock:  # at the start, and when the app comes back: only one of them takes it
                 return await take_waiting_file()
@@ -11644,7 +11657,7 @@ async def build_ui(page: ft.Page):
                     top_text.on_click, top_text.ink = open_ajo_switcher, True
                     top_actions.controls = [round_button(ft.Icons.TUNE_ROUNDED, open_ajo_options, "Group options", GOLD)]
             elif name in ("Tools", "Settings"):
-                top_sub.value = "Naira Finance Hub"
+                top_sub.value = f"{APP_NAME}"
             elif name in ("Search", "My Year"):
                 top_sub.value = profile_name()
             elif name == "Office file" and office_ui["it"] is not None:

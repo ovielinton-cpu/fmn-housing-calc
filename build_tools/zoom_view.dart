@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------------------------
-// Naira Finance Hub: an open file gets larger or smaller with two fingers. (The Python half is
+// Linton Finance Hub: an open file gets larger or smaller with two fingers. (The Python half is
 // ZoomView in zoom_view.py; build_tools/prepare.py puts this file into both apps.)
 //
 // Flet can tell Python about two fingers. But the list under them mostly takes the first finger for

@@ -1,6 +1,6 @@
 
 // ---------------------------------------------------------------------------------------------
-// Naira Finance Hub: a purple opening screen, instead of a white page, until the first page of the
+// Linton Finance Hub: a purple opening screen, instead of a white page, until the first page of the
 // app is there (Python needs a few seconds to start). Added by build_tools/prepare.py.
 // ---------------------------------------------------------------------------------------------
 final ValueNotifier<bool> firstPageDrawn = ValueNotifier<bool>(false);
@@ -58,7 +58,7 @@ class BlankScreen extends StatelessWidget {
                     ? ClipRRect(borderRadius: BorderRadius.circular(24), child: Image.file(logo, fit: BoxFit.cover))
                     : null),
             const SizedBox(height: 14),
-            const Text("Naira Finance Hub",
+            const Text("@APP_NAME@",
                 style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold, decoration: TextDecoration.none)),
             const SizedBox(height: 14),
             const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 3, color: Color(0xFFFFD700))),

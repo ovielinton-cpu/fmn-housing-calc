@@ -11,6 +11,7 @@ import flet as ft
 
 import countries
 import habits
+from brand import APP_NAME
 
 GOLD, INK, SOFT, GREEN, RED, SKY = "#FFD54F", "#2A0845", "#D9CFE6", "#5DE88C", "#FF8A80", "#80D8FF"
 PURPLE, DARK = "#4B0082", "#222222"  # on the white pop-ups; at night main.py turns them light
@@ -66,6 +67,7 @@ class Habits:
         self.show = None
         self.looking = False
         self.known = {}      # the worlds, as they were read last (for the sky behind the pages)
+        self.may_ask = False  # the evening question, at the next quiet moment (after "what is new")
 
     # ==================================================================
     # WHAT IS SAVED
@@ -374,7 +376,7 @@ class Habits:
         kids += [ft.Container(ft.Row(bars, alignment=ft.MainAxisAlignment.SPACE_BETWEEN), padding=ft.Padding(left=12, right=12, top=10, bottom=6), border_radius=12, bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.WHITE)),
                  ft.Container(ft.Column([ft.Row([ft.Icon(i, size=16, color=GOLD), ft.Text(t, size=12, color=SOFT, expand=True), ft.Text(v, size=13, color="white", weight=ft.FontWeight.BOLD)], spacing=6) for i, t, v in self._week_facts(w, row, amounts)], spacing=6, tight=True),
                               padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.12, ft.Colors.WHITE)),
-                 ft.Text("Made with the Naira Finance Hub app", size=10, color=SOFT, text_align=ft.TextAlign.CENTER)]
+                 ft.Text(f"Made with the {APP_NAME} app", size=10, color=SOFT, text_align=ft.TextAlign.CENTER)]
         return kit.share_card_shell(kids)
 
     async def refresh_week(self):
@@ -397,11 +399,11 @@ class Habits:
 
         async def share(e):
             facts = self._week_facts(w, row, amounts)
-            plain = [("Naira Finance Hub", "brand"), ("My week, " + habits.week_name(monday), "sub"), ("", "gap"), (w["head"], "big"), (w["sub"], "text"), ("", "gap")]
+            plain = [(f"{APP_NAME}", "brand"), ("My week, " + habits.week_name(monday), "sub"), ("", "gap"), (w["head"], "big"), (w["sub"], "text"), ("", "gap")]
             if amounts:
                 plain += [("Money out", kit.fmt_money(w["this"]["spent"], 0), "bad"), ("The week before", kit.fmt_money(w["before"]["spent"], 0), "text"), ("", "gap")]
-            plain += [(t, v, "soft") for _i, t, v in facts] + [("", "gap"), ("Made with the Naira Finance Hub app", "soft")]
-            kit.open_share_card("Share my week", self._week_card(w, row, amounts), f"My_week_{monday.isoformat()}", share_text="My week in one picture. Made with Naira Finance Hub.", plain_lines=plain)
+            plain += [(t, v, "soft") for _i, t, v in facts] + [("", "gap"), (f"Made with the {APP_NAME} app", "soft")]
+            kit.open_share_card("Share my week", self._week_card(w, row, amounts), f"My_week_{monday.isoformat()}", share_text=f"My week in one picture. Made with {APP_NAME}.", plain_lines=plain)
         newest = monday >= habits.monday_of(today)
         head = kit.panel([ft.Row([
             ft.IconButton(ft.Icons.CHEVRON_LEFT_ROUNDED, icon_color="white", on_click=step(-1), tooltip="Week before"),
@@ -666,6 +668,9 @@ class Habits:
             found = await self.found()
             before, new = len(found), habits.discovered(found, await self.progress(), datetime.date.today())
             if not new and not party:
+                if self.may_ask:
+                    self.may_ask = False
+                    await self.offer_evening()
                 return
             if new:
                 await kit.prefs.set("worlds_found", json.dumps(found))
@@ -681,8 +686,26 @@ class Habits:
         finally:
             self.looking = False
 
+    async def already(self):
+        """The first time after the update: what you did so far counts, without a show. All worlds that are yours."""
+        found = await self.found()
+        if habits.discovered(found, await self.progress(), datetime.date.today()):
+            await self.kit.prefs.set("worlds_found", json.dumps(found))
+            await self.found()
+            self.kit.new_sky()
+        return [k for k in habits.WORLDS if k in found]
+
+    @staticmethod
+    def worlds_strip(keys):
+        """A piece of night sky with these worlds in it."""
+        shown = keys[:6]
+        return ft.Container(ft.Column([
+            ft.Row([ft.Column([world_pic(k, 64), ft.Text(habits.WORLDS[k][0], size=11, color="white", weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER, width=80, max_lines=2)], spacing=2, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER) for k in shown],
+                   wrap=True, spacing=6, run_spacing=10, alignment=ft.MainAxisAlignment.CENTER),
+            *([ft.Text(f"and {len(keys) - len(shown)} more", size=12, color=SOFT)] if len(keys) > len(shown) else [])], spacing=8, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER), bgcolor="#0B0616", border_radius=16, padding=10)
+
     def tell_found(self, new):
-        """After the update: the worlds that you had earned already."""
+        """The same, when the window "New name, new worlds" was not there (the app was opened by a file)."""
         kit = self.kit
 
         async def go_on(e, page=""):
@@ -699,8 +722,7 @@ class Habits:
             scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text(f"You own {len(new)} worlds already", color=PURPLE, weight=ft.FontWeight.BOLD),
             content=ft.Container(ft.Column([
                 ft.Text("New: every success adds a world to your own galaxy. For what you did so far you get these.", color=DARK, size=13),
-                ft.Container(ft.Row([ft.Column([world_pic(k, 74), ft.Text(habits.WORLDS[k][0], size=11, color="white", weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER, width=84, max_lines=2)], spacing=2, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER) for k in new],
-                                    wrap=True, spacing=6, run_spacing=10, alignment=ft.MainAxisAlignment.CENTER), bgcolor="#0B0616", border_radius=16, padding=10)], spacing=12, tight=True), width=300),
+                self.worlds_strip([k for k in habits.WORLDS if k in new])], spacing=12, tight=True), width=300),
             actions=[ft.TextButton("Later", on_click=go_on, style=ft.ButtonStyle(color=PURPLE)), ft.ElevatedButton("My galaxy", on_click=look, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))], actions_alignment=ft.MainAxisAlignment.END))
 
     async def celebrate(self, new, count, party=None):
@@ -801,20 +823,20 @@ class Habits:
             kit.brand_header("My galaxy"),
             ft.Row([ft.Stack([ft.Container(ft.Image(src="draw_rays.webp", width=264, height=264, opacity=0.65), left=0, top=0), ft.Container(world_pic(key, 200), left=32, top=32)], width=264, height=264)], alignment=ft.MainAxisAlignment.CENTER),
             ft.Text("I discovered", size=14 / big, **middle), ft.Text(name, size=28 / big, weight=ft.FontWeight.W_900, color=GOLD, text_align=ft.TextAlign.CENTER), ft.Text(what, size=15 / big, weight=ft.FontWeight.BOLD, **middle),
-            ft.Text("From the Naira Finance Hub app", size=10, color=SOFT, text_align=ft.TextAlign.CENTER)])
-        plain = [("Naira Finance Hub", "brand"), ("My galaxy", "sub"), ("", "gap"), ("I discovered", "text"), (name, "big"), (what, "text"), ("", "gap"), ("From the Naira Finance Hub app", "soft")]
-        kit.open_share_card(name, card, f"My_galaxy_{key}", share_text=f"I discovered {name}: {what[:1].lower() + what[1:]}. From the Naira Finance Hub app.", plain_lines=plain)
+            ft.Text(f"From the {APP_NAME} app", size=10, color=SOFT, text_align=ft.TextAlign.CENTER)])
+        plain = [(f"{APP_NAME}", "brand"), ("My galaxy", "sub"), ("", "gap"), ("I discovered", "text"), (name, "big"), (what, "text"), ("", "gap"), (f"From the {APP_NAME} app", "soft")]
+        kit.open_share_card(name, card, f"My_galaxy_{key}", share_text=f"I discovered {name}: {what[:1].lower() + what[1:]}. From the {APP_NAME} app.", plain_lines=plain)
 
     def share_galaxy(self, found, row):
         kit = self.kit
         body = self.scene(264, found, False)
         body.height = 276
-        first = [("Naira Finance Hub", "brand"), ("My galaxy", "sub"), ("", "gap"), (f"{len(found)} worlds discovered", "title")]
+        first = [(f"{APP_NAME}", "brand"), ("My galaxy", "sub"), ("", "gap"), (f"{len(found)} worlds discovered", "title")]
         words = f"{row['now']} days in a row" if row["now"] >= 2 else ""
         card = kit.share_card_shell([kit.brand_header("My galaxy"), body, ft.Text(f"{len(found)} of {len(habits.WORLDS)} worlds discovered", size=19 / kit.letters(), color=GOLD, weight=ft.FontWeight.W_900, text_align=ft.TextAlign.CENTER),
-                                     *([ft.Text(words, size=14, color="white", weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER)] if words else []), ft.Text("Made with the Naira Finance Hub app", size=10, color=SOFT, text_align=ft.TextAlign.CENTER)])
-        kit.open_share_card("Share my galaxy", card, "My_galaxy", share_text=f"My galaxy: {len(found)} worlds discovered. Made with Naira Finance Hub.",
-                            plain_lines=first + ([(words, "text")] if words else []) + [(habits.WORLDS[k][0], "text") for k in found] + [("", "gap"), ("Made with the Naira Finance Hub app", "soft")])
+                                     *([ft.Text(words, size=14, color="white", weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER)] if words else []), ft.Text(f"Made with the {APP_NAME} app", size=10, color=SOFT, text_align=ft.TextAlign.CENTER)])
+        kit.open_share_card("Share my galaxy", card, "My_galaxy", share_text=f"My galaxy: {len(found)} worlds discovered. Made with {APP_NAME}.",
+                            plain_lines=first + ([(words, "text")] if words else []) + [(habits.WORLDS[k][0], "text") for k in found] + [("", "gap"), (f"Made with the {APP_NAME} app", "soft")])
 
     async def refresh_galaxy(self):
         kit, found, so_far = self.kit, await self.found(), await self.progress()
