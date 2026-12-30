@@ -4413,7 +4413,7 @@ async def build_ui(page: ft.Page):
                             ),
                             ft.Text("What the file looks like", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
                             ft.Text(
-                                "It looks like a picture with the purple h logo and the word BACKUP. Your records are inside "
+                                "It looks like a purple picture with the logo and the word BACKUP. Your records are inside "
                                 "that picture. Older .json backups still work too.",
                                 color=DARK_TEXT, size=12
                             ),
@@ -8627,7 +8627,7 @@ async def build_ui(page: ft.Page):
                 return ft.Icon(icon, color=colour, size=26)
             n = len(worlds)
             lines = [line(ft.Container(ft.Image(src="logo_small.jpg", width=34, height=34, fit=ft.BoxFit.COVER), border_radius=9, clip_behavior=ft.ClipBehavior.ANTI_ALIAS),
-                          APP_NAME, f"That is the new name of {OLD_NAME}. Same app, same logo, and all your records are still here.")]
+                          APP_NAME, f"The new name of {OLD_NAME}, with an L in its shield. It is the same app, and all your records are still here.")]
             lines.append(line(sign(ft.Icons.SENSORS_ROUNDED, "#C62828"), f"Live groups for your {countries.circle()}",
                               "Tap “Go live” and send one link: every member sees who has paid and who collects on their own phone, and watches the draw with you."))
             if seen != "2.0":  # who comes from the time before the bar at the bottom

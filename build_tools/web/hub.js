@@ -48,12 +48,14 @@
 
   async function stock() {
     /* Without a keeper (a private window, for example) the app comes straight from the website every time. */
-    let cache, worker;
+    let cache, refused = null;
     try {
-      cache = await caches.open("hub");
-      worker = await Promise.race([navigator.serviceWorker.register("sw.js", { scope: BASE }), pause(8)]);
-      if (!worker || !crypto.subtle) throw new Error("refused");
+      cache = await caches.open("hub"); if (!crypto.subtle) throw new Error("no fingerprints");
+      navigator.serviceWorker.addEventListener("controllerchange", () => {});
     } catch (e) { return console.warn("no keeper:", String(e && e.message || e)); }
+    const keeper = navigator.serviceWorker.register("sw.js", { scope: BASE }).catch(e => { refused = e; });
+    await Promise.race([keeper, pause(1.5)]);  // a refusal comes at once; a slow phone gets its time, and loads meanwhile
+    if (refused) return console.warn("no keeper:", String(refused.message || refused));
     const next = await kept(cache, "next");
     if (next) { await keep(cache, "current", next); await cache.delete(BASE + "next"); }
     if (!next && !await kept(cache, "current")) {
@@ -63,8 +65,9 @@
       navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {});
     }
     setTimeout(() => refresh(cache).catch(() => {}), 9000);  // what can come later, and a newer version: that one is there the next time
-    (worker.active || navigator.serviceWorker.controller || { postMessage() {} }).postMessage("again");
-    if (!navigator.serviceWorker.controller) await Promise.race([new Promise(r => navigator.serviceWorker.addEventListener("controllerchange", r, { once: true })), pause(5)]);
+    const worker = await Promise.race([keeper, pause(15)]);
+    if (!navigator.serviceWorker.controller) await Promise.race([new Promise(r => navigator.serviceWorker.addEventListener("controllerchange", r, { once: true })), pause(8)]);
+    (navigator.serviceWorker.controller || worker && worker.active || { postMessage() {} }).postMessage("again");
   }
   async function refresh(cache) {
     while (!shown) await pause(2);
