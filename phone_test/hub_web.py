@@ -1,0 +1,95 @@
+"""The app online in a browser engine, like an iPhone: python hub_web.py OUTFOLDER URL. ENGINE=webkit (Apple's) or chrome."""
+import json, os, sys, time
+from playwright.sync_api import sync_playwright
+OUT, URL = sys.argv[1], sys.argv[2]; os.makedirs(OUT, exist_ok=True); t0 = time.time(); k = [0]
+LIVE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "live"); sys.path.insert(0, LIVE)
+import live_ajo as L
+
+
+def say(*a): print(f"[{time.time() - t0:5.1f}s]", *a, flush=True)
+
+
+FIND = """([words, exact]) => { let best = null; for (const e of document.querySelectorAll('flt-semantics, flt-semantics input, flt-semantics textarea')) { const t = (e.innerText || e.getAttribute('aria-label') || e.placeholder || '').trim(); if (exact ? t === words : t.includes(words)) { const r = e.getBoundingClientRect(); if (!r.width) continue; if (!best || t.length <= best[2]) best = [r.x + r.width / 2, r.y + r.height / 2, t.length]; } } return best; }"""
+READ = "() => { document.querySelectorAll('flt-semantics-placeholder').forEach(b => { const r = b.getBoundingClientRect(); for (const t of ['touchstart', 'pointerdown', 'click']) b.dispatchEvent(new MouseEvent(t, { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 })); }); return document.querySelectorAll('flt-semantics').length; }"
+with sync_playwright() as p:
+    phone = dict(p.devices[os.environ.get("DEVICE") or "iPhone 14"])
+    if os.environ.get("ENGINE") == "webkit":
+        b = p.webkit.launch()
+    else:
+        b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox", "--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
+    say(b.browser_type.name, b.version); c = b.new_context(**{x: v for x, v in phone.items() if x != "default_browser_type"}, accept_downloads=True); q = c.new_page()
+    q.on("console", lambda m: "GPU stall" in m.text or say("the page says:", m.type, m.text[:600])); q.on("pageerror", lambda e: say("PAGE ERROR", str(e)[:600])); q.on("download", lambda d: say("downloaded:", d.suggested_filename, d.save_as(os.path.join(OUT, d.suggested_filename))))
+    c.on("page", lambda n: say("a new tab:", n.url[:300])); c.on("request", lambda r: "wa.me" in r.url and say("asked for:", r.url[:200]))
+
+    def shot(name):
+        k[0] += 1; q.screenshot(path=f"{OUT}/hub_{k[0]:02d}_{name}.jpg", type="jpeg", quality=82)
+
+    def find(words, exact=False): return q.evaluate(FIND, [words, exact])
+
+    def tap(words, exact=False, after=1.0, most=12):
+        end = time.time() + most
+        while time.time() < end:
+            at = find(words, exact)
+            if at and 0 < at[1] < q.viewport_size["height"]:
+                q.touchscreen.tap(at[0], at[1]); time.sleep(after); return True
+            time.sleep(.3)
+        say("NOT THERE:", words, at); return False
+
+    def texts(label):
+        got = q.evaluate("() => [...new Set([...document.querySelectorAll('flt-semantics')].map(e => (e.innerText || e.getAttribute('aria-label') || '').trim()).filter(t => t && t.length < 160))]"); say(label + ":", " | ".join(x.replace("\n", " / ") for x in got)[:1100])
+
+    def scroll(dy, x=195, y=420):
+        q.evaluate("([dy, x, y]) => { const e = document.querySelector('flutter-view') || document.body; e.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, clientX: x, clientY: y, bubbles: true, cancelable: true })); }", [dy, x, y]); time.sleep(1)
+
+    def until(label, f, most=40):
+        began = time.time()
+        while time.time() < began + most:
+            v = f()
+            if v:
+                say(label + ":", f"after {time.time() - began:.1f} s"); return v
+            time.sleep(.25)
+        say("NEVER:", label); return None
+
+    def opened(label):
+        until(label, lambda: q.evaluate("() => !document.getElementById('door')"), 120); time.sleep(1.2); say("nodes to read:", q.evaluate(READ)); time.sleep(.8); q.evaluate(READ)
+
+    prefs = lambda name: json.loads(q.evaluate("n => JSON.parse(localStorage.getItem('flutter.' + n) || '\"null\"')", name) or "null")
+    q.goto(URL); time.sleep(1.5); shot("door"); say(q.inner_text("#door")[:700].replace("\n", " / "))
+    if q.is_visible("#look"):
+        q.tap("#look"); time.sleep(.6)
+    shot("loading"); opened("the app is open"); shot("terms")
+    tap("I agree", exact=True, after=2); texts("the country"); tap("Search a country", after=1, most=4); q.keyboard.type("Niger", delay=60); time.sleep(1.2); shot("country"); tap("Nigeria", after=1.2); tap("Continue with", after=2.5); shot("tour"); tap("Skip", exact=True, after=2.5)
+    texts("the name"); q.keyboard.type("Ada", delay=80); time.sleep(.6); shot("name"); tap("Save", exact=True, after=2.5); shot("home"); texts("home")
+    say("--- an expense"); tap("Add income or expense", after=2); shot("add"); texts("the sheet")
+    for ch in "2500":
+        tap(ch, exact=True, after=.25, most=2)
+    tap("Food", after=.8, most=4); shot("add_filled"); tap("Save expense", after=2.5); shot("home_2"); say("kept:", str(prefs("money_transactions_1"))[:300])
+    until("a new world", lambda: find("Go on", True), 12); shot("world"); tap("Go on", exact=True, after=2.5, most=5)
+    say("--- a group"); tap("Ajo", exact=True, after=2); shot("ajo_empty"); texts("no group yet"); tap("Create a group", after=1.8); texts("new group"); tap("Group name", after=.8, most=4); q.keyboard.type("Office Ajo", delay=50); time.sleep(.5); shot("group_name"); tap("Create", exact=True, after=2.5) if find("Create", True) else tap("Save", exact=True, after=2.5); shot("group"); texts("the set-up")
+    g = prefs("ajo_groups"); say("groups:", g and [x["name"] for x in g])
+
+    def seeded(order, **more):
+        """The rest of the names comes in one go: typing was tried above."""
+        import datetime
+        today = datetime.date.today(); names = ["Ada", "Bola", "Chidi", "Emeka", "Funmi", "Sani"]
+        g = {"id": "1790000000001", "name": "Office Ajo", "members": names, "contribution_amount": 20000, "order": [], "current_round": 1, "payments": {}, "history": [], "rules": "", "is_admin": True, "pending_due_date": str(today + datetime.timedelta(days=5)), "every": "month", "currency": "NGN"}
+        return names, g
+    names, g = seeded(False); q.evaluate("g => { localStorage.setItem('flutter.ajo_groups', JSON.stringify(JSON.stringify([g]))); localStorage.setItem('flutter.active_ajo_group_id', JSON.stringify(g.id)); }", g)
+    q.reload(); opened("open again, with the group"); tap("Ajo", exact=True, after=2.5); shot("names"); scroll(3000); shot("names_end")
+    say("--- the draw, with everybody"); tap("Draw the order live", after=2); shot("review"); tap("Looks good, continue", after=1.5); shot("who"); tap("All members, on their own phones", after=1.5); tap("Go live", exact=True, after=5); shot("when"); texts("when")
+    post = L.Post(os.environ.get("PLACE") or L.PLACE); book = prefs("ajo_live"); entry = next(iter(book.values()), None) if book else None; say("live:", bool(entry), post.host)
+    if entry:
+        key = entry["key"]; tap("In 5 minutes", after=3); shot("tell"); texts("tell them"); q.evaluate("() => { window.opened_links = []; const o = window.open; window.open = (u, ...a) => { opened_links.push(String(u).slice(0, 200)); return null; }; }"); tap("WhatsApp", after=2.5); say("WhatsApp gets:", q.evaluate("() => opened_links")); shot("countdown"); texts("countdown")
+        post.say(key, L.new_key(12), {"me": "Bola", "paid": {}, "app": "2.1"}); until("the admin sees that Bola is in", lambda: find("1 of 6 members are in"), 40); shot("bola")
+        off = q.evaluate("() => Date.now()") - post.now(); say(f"the clock here and there differ by {off} ms")
+        tap("Start the draw now", after=.2); drawn = until("every phone has the draw", lambda: (lambda d: d if d and "given" in d else None)(post.fetch(key).get("draw")), 20)
+        if drawn:
+            for n in range(7):
+                time.sleep(3.2); shot(f"draw_{n}"); say(f"picture {n}: {post.now() / 1000 - drawn['at'] / 1000:.1f} s after the beginning")
+            until("the result", lambda: find("Done", True), 70); time.sleep(1); shot("result"); texts("the result"); want = [names[n] for n in drawn["given"]]; say("the same order here and for everybody:", prefs("ajo_groups")[0]["order"] == want == post.fetch(key)["group"]["order"], want)
+            tap("Done", exact=True, after=3); shot("after"); texts("after the draw")
+        post.take_away(key, entry["pen"], L.next_number(0, post.now()) + 5)
+    say("--- tools"); tap("Tools", exact=True, after=2); shot("tools"); scroll(3000); shot("tools_end"); tap("Backup & restore", after=2.5); shot("backup"); texts("backup"); tap("Save a backup file", after=4) or tap("Save", after=4); shot("backup_saved"); texts("after the backup"); tap("Go on", exact=True, after=2.5, most=5)
+    scroll(3000); tap("How to use the app", after=2.5, most=5); shot("guide"); tap("On your Home Screen", after=2, most=5); shot("guide_home"); q.keyboard.press("Escape")
+    say("memory:", q.evaluate("() => performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) + ' MB' : 'not told'")); b.close()
+print("done")

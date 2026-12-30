@@ -1858,8 +1858,8 @@ def live_run():
         post.lay_down(key2, pen2, 5, L.state(h, 5, "NGN", L.planned_draw(names, at), L.new_door()[1], False, "₦", "Ajo")); seed(pkg, people([], live_notes="off")); sh(f"am force-stop {pkg}")
         sh(f"am start -W -a android.intent.action.VIEW -d 'lintonhub://ajo/{key2}' {pkg}"); until("joined", lambda: mine(), 60); wait(3); tap("Emeka", exact=True, after=4); shot("w_member"); texts("a member sees"); bells("planned")
         __import__("phone").key(3, 2); sh(f"am kill {pkg}"); wait(2); say("the app is", sh(f"pidof {pkg}") or "closed")
-        got = until("the phone rings", lambda: re.search(r"[^\n]*the draw is at[^\n]*", sh("dumpsys notification --noredact")), 720); say(f"{(at - post.now()) / 60000:.1f} min before the draw:", got and got.group(0).strip()[:160]); notices("the shade")
-        sh("cmd statusbar expand-notifications"); wait(2); shot("w_shade"); texts("the shade"); tap("the draw is at", after=9); shot("w_opened"); texts("after a tap")
+        got = until("the phone rings", lambda: re.search(r"[^\n]*draw at[^\n]*", sh("dumpsys notification --noredact")), 720); say(f"{(at - post.now()) / 60000:.1f} min before the draw:", got and got.group(0).strip()[:160]); notices("the shade")
+        sh("cmd statusbar expand-notifications"); wait(2); shot("w_shade"); texts("the shade"); tap("draw at", after=9); shot("w_opened"); texts("after a tap")
         post.lay_down(key2, pen2, 6, L.state(h, 6, "NGN", None, L.new_door()[1], False, "₦", "Ajo")); until("called off, on the phone too", lambda: not next(iter(book().values())).get("draw")); wait(2); shot("w_off"); bells("called off")
 
     for step in (receipts,) if what.startswith("receipts") else (witness,) if what.startswith("witness") else (as_admin, as_member, closed, closed_admin):
