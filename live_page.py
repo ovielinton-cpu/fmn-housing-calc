@@ -548,11 +548,19 @@ class Live:
         return self.shown["front"], self.shown["card"]
 
     def fill(self):
+        """What stands in the two cards now. Flet ignores a new content that looks exactly like the old one: then the old one
+        stays on the screen, and with it the old countdown and the old red dot."""
         group, front, card = self.shown["group"], self.shown["front"], self.shown["card"]
+        tick, dot, self.tick, self.dot = self.tick, self.dot, None, None
         top = self.front_of(group)
-        front.content = ft.Column(top, spacing=12, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH) if top else None
-        front.visible = bool(top)
-        card.content = self.kit.panel(self.card_of(group), spacing=10)
+        new = ft.Column(top, spacing=12, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH) if top else None
+        front.content, front.visible = new, bool(top)
+        if front.content is not new:
+            self.tick = tick
+        new = self.kit.panel(self.card_of(group), spacing=10)
+        card.content = new
+        if card.content is not new:
+            self.dot = dot
 
     def paint(self, gid=None):
         """The two cards again, without the rest of the page: somebody may be typing there."""

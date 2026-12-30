@@ -75,6 +75,8 @@ def pictures():
     for name in ("feature.jpg", "feature.png"):
         if (STORE / name).exists():
             out["featureGraphic"] = [STORE / name]
+    if (STORE / "icon.png").exists():  # the sign in the store, 512 x 512
+        out["icon"] = [STORE / "icon.png"]
     for kind, files in out.items():
         if len(files) > 8 or kind == "phoneScreenshots" and len(files) < 2:
             sys.exit(f"{kind}: {len(files)} pictures (Google wants 2 to 8)")

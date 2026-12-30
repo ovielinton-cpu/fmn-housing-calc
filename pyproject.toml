@@ -49,7 +49,7 @@ spinner_size = 24
 # Android only: pyjnius lets the app use the phone's vibrator directly
 # ("Vibrate on tap" now works on low-end phones too).
 [tool.flet.android]
-adaptive_icon_background = "#5B1372"
+adaptive_icon_background = "#4B1088"
 dependencies = [
   "pyjnius",
 ]
