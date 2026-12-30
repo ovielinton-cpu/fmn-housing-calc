@@ -5,6 +5,7 @@ A browser gives Python no threads and no line to the internet. So work that runs
 at once here, and a question to the internet goes through the browser itself: the work stops at the question, the app goes
 on, and when the answer is there the work begins again and finds it waiting."""
 import asyncio
+import importlib
 import sys
 import types
 
@@ -70,9 +71,35 @@ async def at_once(work, *args, **more):
             return work(*args, **more)
         except _Question as q:
             question = q
+        except ImportError:  # it needs one of the parts that come later
+            if PARTS["here"]:
+                raise
+            question = None
         finally:
             LINES["answers"] = None
-        answers.append(await _fetch(question))
+        if question is None:
+            await parts()
+        else:
+            answers.append(await _fetch(question))
+
+
+PARTS = {"here": False, "way": None}
+
+
+async def parts():
+    """What a receipt and a PDF need. It is large, so it comes when the app is open already."""
+    async def bring():
+        from pyodide.http import pyfetch
+        got = await pyfetch("more.tar.gz")
+        if got.status != 200:
+            raise OSError(f"more.tar.gz {got.status}")
+        await got.unpack_archive(format="gztar")
+        importlib.invalidate_caches()
+        PARTS["here"] = True
+    if not PARTS["here"]:
+        if PARTS["way"] is None or PARTS["way"].done():
+            PARTS["way"] = asyncio.ensure_future(bring())
+        await asyncio.shield(PARTS["way"])
 
 
 class _Line:
@@ -125,6 +152,20 @@ def settle():
         make(self, *args, **more)
         asyncio.ensure_future(same_clock(self))
     live_ajo.Post.__init__ = made
+
+
+def ready():
+    """Tells the page around the app that it can put the loading picture away."""
+    from js import postMessage
+    postMessage("hub:ready")
+
+    async def later():
+        await asyncio.sleep(12)
+        try:
+            await parts()
+        except Exception:
+            pass  # asked again when it is needed
+    asyncio.ensure_future(later())
 
 
 settle()

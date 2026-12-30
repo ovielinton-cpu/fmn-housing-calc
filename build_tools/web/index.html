@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base href="/hub/">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Linton Finance Hub</title>
+<meta name="description" content="Money, budget, to-dos and live Ajo groups on an iPhone. Free, and your figures stay on your own phone.">
+<meta name="theme-color" content="#0a0616">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Linton Hub">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/touch.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta property="og:title" content="Linton Finance Hub">
+<meta property="og:description" content="Money, budget, to-dos and live Ajo groups. On an iPhone, without a store.">
+<meta property="og:image" content="https://ovielinton-cpu.github.io/hub/icons/icon-512.png">
+<meta property="og:url" content="https://ovielinton-cpu.github.io/hub/">
+<style>
+html, body { margin: 0; height: 100%; background: #0a0616; }
+#door { position: fixed; inset: 0; z-index: 100000; overflow: auto; -webkit-overflow-scrolling: touch; color: #fff; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%;
+  background: #0a0616 url(night_sky.jpg) center / cover; transition: opacity .45s; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#door.gone { opacity: 0; pointer-events: none; }
+#door > div { min-height: 100%; box-sizing: border-box; padding: 28px 22px 34px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: rgba(10, 6, 22, .45); }
+#door img.logo { width: 92px; height: 92px; border-radius: 24px; box-shadow: 0 6px 30px rgba(0, 0, 0, .6); }
+#door h1 { font-size: 25px; line-height: 1.2; margin: 0; font-weight: 800; text-align: center; }
+#door p { margin: 0; max-width: 360px; text-align: center; color: #e6dcf2; }
+#door .small { font-size: 13px; color: #cfc4de; }
+#door .bar { width: min(260px, 70vw); height: 8px; border-radius: 6px; background: rgba(255, 255, 255, .18); overflow: hidden; }
+#door .bar i { display: block; height: 100%; width: 0; border-radius: 6px; background: #ffd54f; transition: width .25s; }
+#door .bar.busy i { width: 35%; animation: run 1.3s ease-in-out infinite alternate; }
+@keyframes run { from { transform: translateX(-20%); } to { transform: translateX(205%); } }
+#door ol { list-style: none; margin: 0; padding: 0; width: min(100%, 380px); display: grid; gap: 10px; counter-reset: n; }
+#door li { display: flex; align-items: center; gap: 14px; padding: 13px 15px; border-radius: 18px; background: rgba(10, 6, 22, .74); border: 1px solid rgba(142, 107, 255, .5); }
+#door li svg { flex: none; width: 34px; height: 34px; color: #80d8ff; }
+#door li b { display: block; } #door li span { color: #d9cfe6; font-size: 14px; }
+#door button, #door a.button { font: 700 16px/1.2 system-ui, -apple-system, sans-serif; color: #2a0845; background: #ffd54f; border: 0; border-radius: 26px; padding: 15px 22px; width: min(100%, 360px); box-sizing: border-box; text-align: center; text-decoration: none; touch-action: manipulation; }
+#door button.quiet, #door a.quiet { background: rgba(10, 6, 22, .5); color: #fff; border: 1px solid #a99bc0; font-weight: 600; font-size: 15px; }
+#door [hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { #door .bar.busy i { animation: none; width: 100%; opacity: .5; } }
+</style>
+</head>
+<body>
+<div id="door" role="status" aria-live="polite">
+  <div id="wait"><img class="logo" src="icons/touch.png" alt=""><h1>Linton Finance Hub</h1><div class="bar busy" id="bar"><i></i></div><p id="words">Opening...</p><p class="small" id="more" hidden></p><button id="again" hidden>Try again</button></div>
+  <div id="iphone" hidden>
+    <img class="logo" src="icons/touch.png" alt=""><h1>Put it on your Home Screen</h1>
+    <p>On your iPhone, Linton Finance Hub opens like any other app. It takes three taps, and it's free.</p>
+    <ol>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5M8.2 7 12 3.2 15.8 7M7 10.5H5.5v10h13v-10H17"/></svg><div><b>Tap the Share sign</b><span>At the bottom of Safari. On a newer iPhone, tap the three dots first, then Share.</span></div></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></svg><div><b>Choose Add to Home Screen</b><span>Pull the list up a little if you don't see it. Then tap Add.</span></div></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M11 18.6h2"/></svg><div><b>Open it from there</b><span>The first time it loads about <i id="size" style="font-style:normal">14 MB</i>. After that it also works without internet.</span></div></li>
+    </ol>
+    <p class="small">Your iPhone keeps your figures only for the app on the Home Screen. What you write here in Safari can be deleted after a week without a visit.</p>
+    <button class="quiet" id="look">Just look around here first</button>
+  </div>
+  <div id="android" hidden>
+    <img class="logo" src="icons/touch.png" alt=""><h1>You have an Android phone</h1>
+    <p>There the app from Google Play is the better one: it reminds you when a payment is due, and it has a widget for your screen.</p>
+    <a class="button" href="https://play.google.com/store/apps/details?id=com.linton.naira_finance_hub">Get it on Google Play</a>
+    <button class="quiet" id="here">Go on here in the browser</button>
+  </div>
+  <noscript><p>Please switch JavaScript on in your browser: the app runs on your phone, not on a server.</p></noscript>
+</div>
+<script src="hub.js"></script>
+</body>
+</html>
