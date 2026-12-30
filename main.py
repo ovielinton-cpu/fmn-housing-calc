@@ -26,6 +26,8 @@ import zlib
 import finance_logic as logic
 from finance_logic import split_transfer_fee
 import countries
+import habit_pages
+import habits
 import moving_amount
 import phone_alarms
 # Two add-ons that only the newer builds carry: reminders that ring while the app is closed (the Google Play
@@ -1200,11 +1202,11 @@ def darken(control, on_button=False):
 
 
 BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "salary_history", "alert_category_rules", "savings_goals", "month_todos",
-                     "debts")
+                     "debts", "quiet_days", "challenges", "worlds_found")
 # Your app settings, so a restore after reinstalling brings them back too (theme, animations,
 # vibration, hidden amounts, and how far the bank-SMS import had got).
 BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms",
-                       "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency")
+                       "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency", "evening_question")
 
 AJO_ABROAD = "Ajo is a savings group, like a susu, chama, stokvel or tontine: everybody pays in, and each round one member collects."
 
@@ -1993,7 +1995,9 @@ async def build_ui(page: ft.Page):
                 background_layer.content = build_light_background()
                 return
             background_layer.bgcolor = "#020108"
-            sky = ft.Container(content=ft.Image(src="night_sky.jpg", fit=ft.BoxFit.COVER), left=0, top=0, right=0, bottom=0,
+            picture = ft.Image(src="night_sky.jpg", fit=ft.BoxFit.COVER)
+            worlds = my.sky_layer(page.width or 400, page.height or 800)  # the ones you discovered, far away between the stars
+            sky = ft.Container(content=ft.Stack([ft.Container(picture, left=0, top=0, right=0, bottom=0), worlds]) if worlds else picture, left=0, top=0, right=0, bottom=0,
                                scale=1.1, rotate=0, animate_scale=ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT),
                                animate_rotation=ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT))
             if not motion["on"]:
@@ -4326,6 +4330,25 @@ async def build_ui(page: ft.Page):
                 cur.extend(d for d in b_debts if d["id"] not in have)
                 await prefs.set("debts", json.dumps(cur))
 
+            # Days marked "nothing today", challenges, and the worlds you discovered: both sides together.
+            b_quiet = [d for d in parse("quiet_days", []) if isinstance(d, str)]
+            if b_quiet:
+                cur = await get_json("quiet_days", [])
+                await prefs.set("quiet_days", json.dumps(sorted(set(b_quiet) | {d for d in cur if isinstance(d, str)})[-800:]))
+            b_challenges = [c for c in parse("challenges", []) if habits.sound_challenge(c)]
+            if b_challenges:
+                cur = [c for c in await get_json("challenges", []) if habits.sound_challenge(c)]
+                have = {c["id"] for c in cur}
+                await prefs.set("challenges", json.dumps(cur + [c for c in b_challenges if c["id"] not in have]))
+            b_worlds = parse("worlds_found", {})
+            if isinstance(b_worlds, dict) and b_worlds:
+                cur = await get_json("worlds_found", {})
+                cur = cur if isinstance(cur, dict) else {}
+                for k, since in b_worlds.items():
+                    if k in habits.WORLDS and isinstance(since, str):
+                        cur[k] = min(since, cur.get(k) or since)
+                await prefs.set("worlds_found", json.dumps(cur))
+
             # Saved salary calculations: only fill in if this phone has none.
             if "salary_history" in extras and not await get_json("salary_history", []):
                 await prefs.set("salary_history", extras["salary_history"])
@@ -5081,7 +5104,7 @@ async def build_ui(page: ft.Page):
 
         sheet_strip = {"box": None}  # the part of the add window that lies behind the phone's three buttons
 
-        async def open_add_sheet(e=None, kind="expense"):
+        async def open_add_sheet(e=None, kind="expense", day=None):
             dark = ui_theme["dark"]
             sheet_bg, ink, quiet = ("#0F0920", "white", "#B9ACCB") if dark else ("#FFFFFF", INK, "#6B5A7E")
             soft = ft.Colors.with_opacity(0.09 if dark else 0.07, "white" if dark else INK)
@@ -5094,6 +5117,8 @@ async def build_ui(page: ft.Page):
             draft = add_draft if time.monotonic() - add_draft["at"] < 600 and add_draft.get("st") else None
             if draft:
                 st.update(draft["st"], busy=False)
+            if day:
+                st["date"] = day
 
             amount_text = ft.Text(f"{countries.money().front}0", size=30 if tiny else (36 if small else 42), weight=ft.FontWeight.W_800, color=quiet, text_align=ft.TextAlign.CENTER,
                                   max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
@@ -8784,8 +8809,9 @@ async def build_ui(page: ft.Page):
         # The phone itself keeps the alarms (with an add-on of Flet, or with phone_alarms.py in the Google Play
         # version): they ring with the app closed, and also after a restart or an update. Where neither works, the
         # app looks at the clock every minute while it is open.
-        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "hide_amounts")  # a change here changes the alarms
-        alarms = {"phone": None, "known": {}, "task": None, "at": 0.0, "open": ""}
+        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "hide_amounts", "evening_question", "quiet_days", "challenges",  # a change here changes the alarms
+                      *(f"money_transactions_{n}" for n in range(1, PROFILE_COUNT + 1)))
+        alarms = {"phone": None, "known": {}, "task": None, "at": 0.0, "open": "", "evening": False}  # evening: is the evening question on
 
         def alarm_id(key):
             return zlib.crc32(key.encode("utf-8")) & 0x7FFFFFFF
@@ -8794,12 +8820,14 @@ async def build_ui(page: ft.Page):
 
         def alarm_parts(reminder):
             """How a reminder looks in the notification shade, and what it carries back when it is tapped."""
+            todo, day = reminder.get("todo", ""), reminder.get("day", "")
             if ftn is None:
-                return {"title": reminder["title"], "body": reminder["body"]}
+                button = {"text": "Done", "say": f"done:{todo}"} if todo else {"text": "Nothing today", "say": f"quiet:{day}"} if day else None
+                return {"title": reminder["title"], "body": reminder["body"], "opens": reminder["page"], "button": button}
             return dict(
                 title=reminder["title"], body=reminder["body"],
-                payload=json.dumps({"page": reminder["page"], "todo": reminder.get("todo", "")}),
-                actions=[ftn.NotificationAction(id="done", title="Done", foreground=False)] if reminder.get("todo") else None,
+                payload=json.dumps({"page": reminder["page"], "todo": todo, "day": day}),
+                actions=[ftn.NotificationAction(id="done", title="Done", foreground=False)] if todo else [ftn.NotificationAction(id="quiet", title="Nothing today", foreground=False)] if day else None,
                 options=ftn.NotificationOptions(android=ftn.AndroidOptions(
                     channel=ftn.NotificationChannel(id="reminders", name="Reminders", description="To-dos, debts and Ajo rounds",
                                                     importance=ftn.AndroidImportance.HIGH),
@@ -8827,7 +8855,9 @@ async def build_ui(page: ft.Page):
             now = datetime.datetime.now()
             lists = (reminder_todos(await load_todos()), await load_debts(), await load_ajo_groups())
             # (An alarm of the last hour may still be about to ring, so it is left alone.)
-            recent = logic.phone_reminders(*lists, now - datetime.timedelta(minutes=70), (await prefs.get("hide_amounts")) != "1")
+            show_amounts = (await prefs.get("hide_amounts")) != "1"
+            alarms["evening"] = bool((await my.evening())["on"])
+            recent = logic.phone_reminders(*lists, now - datetime.timedelta(minutes=70), show_amounts) + await my.coming_questions(now, show_amounts)
             waiting = {p.id for p in await phone.get_pending()}
             for n in waiting - {alarm_id(r["key"]) for r in recent} - {TEST_ALARM}:
                 await phone.cancel(n)
@@ -8870,6 +8900,8 @@ async def build_ui(page: ft.Page):
             """Something that has a date was saved: hand the new list to the phone."""
             if alarms["phone"] is None or build_gen["n"] != my_gen or (key is not None and key not in ALARM_KEYS):
                 return
+            if key is not None and key.startswith("money_transactions_") and not alarms["evening"]:
+                return  # an entry in Money only matters to the evening question
             alarms["at"] = time.monotonic() + 0.3
             if alarms["task"] is None or alarms["task"].done():
                 alarms["task"] = asyncio.create_task(sync_when_quiet())
@@ -8894,19 +8926,53 @@ async def build_ui(page: ft.Page):
 
         async def on_reminder_tap(e):
             """A reminder was tapped: open the page it is about (after the PIN, if there is one)."""
-            name = alarm_info(e).get("page")
-            if name not in PAGES or build_gen["n"] != my_gen:
+            await reminder_opens(alarm_info(e).get("page"))
+
+        async def reminder_opens(name):
+            if name not in PAGES and name != "Add" or build_gen["n"] != my_gen:
                 return
             if lock_state["locked"]:
                 alarms["open"] = name
             elif not ajo_draw_overlay_container.visible:
+                await open_from_reminder(name)
+
+        async def open_from_reminder(name):
+            """"Add" is the window behind the + button: the evening question leads there."""
+            if name != "Add":
                 await open_page(name)
+            elif not any(getattr(d, "open", False) for d in open_popups):
+                await open_add_sheet()
 
         async def on_reminder_button(e):
-            """"Done" on a to-do reminder. With the app closed, the phone keeps the tap until the app opens."""
-            todo = alarm_info(e).get("todo")
-            if e.action_id == "done" and todo and build_gen["n"] == my_gen:
-                await toggle_todo(todo, True)
+            """The button on a reminder. With the app closed, the phone keeps the tap until the app opens."""
+            info = alarm_info(e)
+            await reminder_answered(f"{e.action_id}:{info.get('todo') if e.action_id == 'done' else info.get('day')}")
+
+        async def reminder_answered(words):
+            """"done:1790000": a to-do is done. "quiet:2026-12-26": nothing was spent that day."""
+            kind, _, what = str(words).partition(":")
+            if build_gen["n"] != my_gen or not what:
+                return
+            if kind == "done":
+                await toggle_todo(what, True)
+            elif kind == "quiet" and re.fullmatch(r"\d{4}-\d\d-\d\d", what):
+                await my.mark_quiet(what)
+                await refresh_if_open("Home", "Challenges", "My Week")
+
+        async def what_was_tapped():
+            """In the Google Play version the phone keeps what was tapped in a reminder until the app looks (phone_alarms.py)."""
+            phone = alarms["phone"]
+            if phone is None or ftn is not None:
+                return
+            try:
+                opens, answers = phone.take_taps()
+            except Exception as ex:
+                remember_problem("Reminders", ex)
+                return
+            for words in answers:
+                await reminder_answered(words)
+            if opens:
+                await reminder_opens(opens)
 
         def start_phone_alarms():
             if not on_android(page):
@@ -8923,8 +8989,8 @@ async def build_ui(page: ft.Page):
                 alarms["phone"] = None
                 remember_problem("Reminders", ex)
                 return
-            prefs.on_saved = alarms_changed
             alarms_changed()
+            asyncio.create_task(what_was_tapped())
 
         async def reminder_rows():
             """Settings: is the phone letting the reminders through?"""
@@ -8974,6 +9040,8 @@ async def build_ui(page: ft.Page):
                     else nav_row(ft.Icons.NOTIFICATIONS_OFF_ROUNDED, MONEY_RED, "Reminders are blocked", "Tap here and allow notifications for this app", open_phone_settings)]
             if not exact and getattr(phone, "exact_can_be_allowed", True):
                 rows.append(nav_row(ft.Icons.TIMER_ROUNDED, "#FFB74D", "Ring exactly on time", "Tap and allow it. Until then they can come up to an hour late", allow_exact))
+            evening = await my.evening()
+            rows.append(nav_row(ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED, "#FFB74D", "Evening question", f"What did you spend? Every evening at {habit_pages.clock(evening['hour'], evening['minute'])}" if evening["on"] else "Off. Your phone can ask what you spent", lambda e: my.open_evening(evening)))
             if allowed:
                 rows.append(nav_row(ft.Icons.PLAY_CIRCLE_ROUNDED, "#64B5F6", "Try a reminder", f"Rings in {'20 seconds' if at_once else 'a minute or two'}, with the app closed", try_it))
             return [panel(rows, spacing=8)]
@@ -9320,6 +9388,14 @@ async def build_ui(page: ft.Page):
                     on_click=open_money, ink=True, border_radius=8, padding=ft.Padding(left=0, right=0, top=4, bottom=4)))
             cards.append(panel(hero, spacing=8))
 
+            # ---- the days in a row, and the world you discovered last
+            try:
+                row_card = await my.strip(today_d)
+                if row_card is not None:
+                    cards.append(row_card)
+            except Exception as ex:
+                remember_problem("Days in a row", ex)
+
             # ---- reminders (only when there is something to say)
             reminders = await compute_reminders(transactions)
             if reminders:
@@ -9337,9 +9413,18 @@ async def build_ui(page: ft.Page):
                         on_click=open_it, ink=r["page"] != "Home", border_radius=10, padding=ft.Padding(left=0, right=0, top=3, bottom=3))
                 cards.append(panel([reminder_row(r) for r in reminders[:5]], spacing=6))
 
+            # ---- the week in one picture (from Saturday evening until Tuesday)
+            week_card = None
+            try:
+                week_card = await my.week_banner(today_d)
+                if week_card is not None:
+                    cards.append(week_card)
+            except Exception as ex:
+                remember_problem("My week", ex)
+
             # ---- the year in one picture (from 20 December until the end of January)
             review_year = today_d.year if (today_d.month, today_d.day) >= (12, 20) else (today_d.year - 1 if today_d.month == 1 else None)
-            if review_year and await prefs.get(f"year_card_hidden_{review_year}") != "1" and \
+            if review_year and week_card is None and await prefs.get(f"year_card_hidden_{review_year}") != "1" and \
                     sum(1 for t in transactions if str(t.get("date", ""))[:4] == str(review_year)) >= 15:
                 async def open_review(e, y=review_year):
                     year_view["year"] = y
@@ -9519,6 +9604,12 @@ async def build_ui(page: ft.Page):
                                         + (f" (+ {len(running) - 1} more group{'s' if len(running) != 2 else ''} running)" if len(running) > 1 else ""),
                                         color=SOFT_TEXT, size=12))
                 cards.append(panel(ajo_rows, spacing=8, on_click=open_this_group, ink=True))
+
+            # ---- savings challenges that are running
+            try:
+                cards += await my.home_challenges(today_d, hidden)
+            except Exception as ex:
+                remember_problem("Challenges", ex)
 
             # ---- savings goals
             goals = await load_goals()
@@ -10624,6 +10715,11 @@ async def build_ui(page: ft.Page):
                     nav_row(ft.Icons.FOLDER_OPEN_ROUNDED, "#90CAF9", "Office and PDF files", "Read and change PDF, Word and Excel", page_opener("Office")),
                 ], spacing=8),
                 panel([
+                    nav_row(ft.Icons.PUBLIC_ROUNDED, "#B39DDB", "My galaxy", f"{len(await my.found())} of {len(habits.WORLDS)} worlds discovered", page_opener("My Galaxy")),
+                    nav_row(ft.Icons.EMOJI_EVENTS_ROUNDED, "#FFB74D", "Savings challenges", "A little every day, 52 weeks and more", page_opener("Challenges")),
+                    nav_row(ft.Icons.INSIGHTS_ROUNDED, "#80E8D0", "My week", "How it compares, in one picture", page_opener("My Week")),
+                ], spacing=8),
+                panel([
                     nav_row(ft.Icons.REPEAT_ROUNDED, "#4DD0E1", "Repeating entries", "Rent, salary and bills, added by themselves", manage_recurring_dialog),
                     *([nav_row(ft.Icons.SYNC_ROUNDED, "#81C784", "Bank alerts", "Read from your SMS and notifications", open_notification_sync_dialog)] if is_personal_build() else []),
                     nav_row(ft.Icons.BACKUP_ROUNDED, "#64B5F6", "Backup & restore", "Keep your records safe", open_backup_dialog),
@@ -10832,7 +10928,7 @@ async def build_ui(page: ft.Page):
             redraw()
             tapped, alarms["open"] = alarms["open"], ""
             if tapped:
-                await open_page(tapped)
+                await open_from_reminder(tapped)
             await opening_popups()
 
         def lock_app():
@@ -11091,7 +11187,7 @@ async def build_ui(page: ft.Page):
 
         # -------------------- THE LIVE DRAW OF AN AJO GROUP --------------------
         # The show itself is in draw_show.py. It is loaded when a draw is near.
-        draw_stage = {"show": None, "after": None, "letters": 1.0}  # after: what is said when it is closed
+        draw_stage = {"show": None, "after": None, "letters": 1.0, "world": None}  # after: what is said when it is closed; world: see on_stage
         try:
             draw_stage["letters"] = max(0.8, min(2.0, float(await prefs.get("letters_seen") or 1.0)))
         except Exception:
@@ -11118,11 +11214,14 @@ async def build_ui(page: ft.Page):
             place_bottom()
             redraw()
 
-        async def end_draw():
-            await draw_stage["show"].close()
+        async def clear_stage():
             background_layer.visible = top_bar.visible = page_area.visible = True
             paint_background()
             place_bottom()
+
+        async def end_draw():
+            await draw_stage["show"].close()
+            await clear_stage()
 
         async def close_draw_overlay(e=None):
             """The show is over: back to the page of the group."""
@@ -11155,11 +11254,15 @@ async def build_ui(page: ft.Page):
         async def draw_show():
             if draw_stage["show"] is None:
                 module = await asyncio.to_thread(__import__, "draw_show")
-                draw_stage["show"] = draw_stage["show"] or module.DrawShow(SimpleNamespace(
-                    page=page, refresh=_refresh, insets=lambda: screen_space()[:2], opened=draw_opened, letter_size=lambda: draw_stage["letters"], motion=lambda: motion["on"], still=lambda: motion["still"], ON_SKY=ON_SKY,
-                    play=play_sound, start_music=start_draw_music, stop_music=stop_draw_music, sound_on=lambda: draw_sound["on"], toggle_sound=toggle_draw_sound, buzz=_on_any_tap,
-                    round_button=round_button, gold_button=gold_button, wide_button=wide_button), ajo_draw_overlay_container)
+                draw_stage["show"] = draw_stage["show"] or module.DrawShow(stage_kit(), ajo_draw_overlay_container)
             return draw_stage["show"]
+
+        def stage_kit():
+            """What a show needs of the app (see draw_show.py and world_show.py)."""
+            return SimpleNamespace(
+                page=page, refresh=_refresh, insets=lambda: screen_space()[:2], opened=draw_opened, letter_size=lambda: draw_stage["letters"], motion=lambda: motion["on"], still=lambda: motion["still"], ON_SKY=ON_SKY,
+                play=play_sound, start_music=start_draw_music, stop_music=stop_draw_music, sound_on=lambda: draw_sound["on"], toggle_sound=toggle_draw_sound, buzz=_on_any_tap,
+                round_button=round_button, gold_button=gold_button, wide_button=wide_button)
 
         async def show_round_over(group, entry, cold=False):
             """The step to the next round as a show (see draw_show.py). It is all written down already.
@@ -11314,6 +11417,9 @@ async def build_ui(page: ft.Page):
                     os.remove(os.path.join(folder, n))
                 return names[0], data
             try:
+                if draw_stage["world"] is not None:
+                    draw_stage["world"].leave()  # the party makes room; then it is looked at again (off_stage)
+                    return False
                 if ajo_draw_overlay_container.visible and await asyncio.to_thread(waiting):
                     if not draw_stage["show"].over:
                         return False  # a live draw goes on; the file opens when you close the result (close_draw_overlay)
@@ -11342,6 +11448,132 @@ async def build_ui(page: ft.Page):
         async def refresh_office_file():
             await (await office()).refresh_file()
 
+        # -------------------- HABITS: days in a row, the evening question, your week, challenges, your own galaxy --------------------
+        # The rules are in habits.py, the pages and windows in habit_pages.py.
+        day_lists = {}  # {book: (what was saved, its entries, their days)}, so that nothing is worked out twice
+
+        async def all_books(only_ready=False):
+            """[(entries, their days)] of your three books. only_ready: a book that isn't read from the phone yet stays there
+            (it can be long, and Home has to open at once); then its last known days have to do."""
+            out, known = [], None
+            for n in range(1, PROFILE_COUNT + 1):
+                key = f"money_transactions_{n}"
+                if only_ready and key not in prefs.cache and key in prefs.known_keys and str(n) != str(active_profile_state["value"]):
+                    if known is None:
+                        try:
+                            known = json.loads(await prefs.get("days_of_books") or "{}")
+                        except Exception:
+                            known = {}
+                    out.append(([], set(known.get(str(n)) or [])))
+                    continue
+                try:
+                    raw = await prefs.get(key)
+                    kept = day_lists.get(n)
+                    if kept is None or kept[0] is not raw:
+                        entries = await load_transactions() if str(n) == str(active_profile_state["value"]) else [t for t in (json.loads(raw) if raw else []) if isinstance(t, dict)]
+                        kept = day_lists[n] = (raw, entries, habits.recorded_days([entries]))
+                    out.append(kept[1:])
+                except Exception:
+                    out.append(([], set()))
+            return out
+
+        async def all_days():
+            """The days with something written down in any of your books, or marked "nothing today"."""
+            days = {d for d in await my.quiet() if len(d) == 10}
+            for _entries, its_days in await all_books(only_ready=not home_ready["v"]):
+                days |= its_days
+            return days
+
+        async def read_all_books():
+            """After the first picture of Home: now also the books that aren't open."""
+            before = await all_days()
+            home_ready["v"] = True
+            books = await all_books()
+            index = json.dumps({str(n + 1): sorted(days)[-400:] for n, (_entries, days) in enumerate(books) if days})
+            if index != (await prefs.get("days_of_books") or "{}"):
+                await prefs.set("days_of_books", index)
+            if await all_days() != before:
+                await refresh_if_open("Home")
+        home_ready = {"v": build_gen["n"] > 1}
+
+        def ajo_went_round(group):
+            """Has everybody in this group collected once?"""
+            order = group.get("order") or []
+            return bool(group.get("past_cycles")) or len(order) >= 2 and len(logic.ajo_rounds_over(group)[0]) >= len(order)
+
+        async def habit_facts():
+            books = await all_books()
+            return dict(books=[entries for entries, _days in books], active=await load_transactions(), budgets=await load_budgets(), goals=await load_goals(), debts=await load_debts(),
+                        groups=await load_ajo_groups(), todos=await load_todos(), backed_up=await prefs.get("last_backup_on"), ajo_done=ajo_went_round)
+
+        async def safe_a_day():
+            """What is safe to spend a day, as Home shows it. 0 when nothing is left."""
+            today_d = datetime.date.today()
+            this = month_stats(await load_transactions(), today_d.year, today_d.month)
+            todos = [t for t in await load_todos() if t.get("month") == month_key(today_d) and not t.get("done")]
+            coming = logic.coming_repeats(await load_recurring(), [t.get("text", "") for t in todos], today_d)
+            return logic.safe_to_spend(this["net"], sum(todo_amount(t) for t in todos), coming, today_d, countries.day_step())["per_day"] if this["net"] > 0 else 0
+
+        def nothing_on_top():
+            """Is this a good moment for a party?"""
+            return (build_gen["n"] == my_gen and not build_gen["covered"] and app_active["value"] and not lock_state["locked"] and not ajo_draw_overlay_container.visible
+                    and page_now["name"] != "Office file" and not screen_state["typing"] and not any(getattr(d, "open", False) for d in open_popups))
+
+        def on_stage(show):
+            draw_stage["world"] = show
+
+        async def off_stage():
+            show, draw_stage["world"] = draw_stage["world"], None
+            await show.close()
+            await clear_stage()
+            redraw()
+            asyncio.create_task(open_waiting_file())
+
+        async def add_on_day(day):
+            await open_add_sheet(day=None if day == datetime.date.today() else day)
+
+        async def write_it_down(e=None):
+            await open_add_sheet()
+
+        def ask_for_notifications():
+            asyncio.create_task(prefs.set("notify_asked", "1"))
+            request_notify_permission()
+
+        my = habit_pages.Habits(SimpleNamespace(
+            page=page, prefs=prefs, box=lambda: ajo_draw_overlay_container, stage=stage_kit, on_stage=on_stage, off_stage=off_stage, free=nothing_on_top, facts=habit_facts, all_days=all_days,
+            load_transactions=load_transactions, safe_a_day=safe_a_day, open_add=write_it_down, open_add_on=add_on_day, ask_permission=ask_for_notifications,
+            can_ring=lambda: alarms["phone"] is not None or os.getenv("NFH_RING") == "1", new_sky=lambda: paint_background(), motion=lambda: motion["on"], side=lambda: side_pad["v"], letters=lambda: draw_stage["letters"],
+            mask=hide_amounts_in, naira=naira, fmt_money=fmt_money, to_number=to_number, panel=panel, nav_row=nav_row, wide_button=wide_button, dlg_field=dlg_field, field_with_caption=field_with_caption,
+            brand_header=brand_header, share_card_shell=share_card_shell, share_line=share_line, open_share_card=open_share_card, show_dialog=show_dialog, snack=snack, redraw=redraw, refresh=_refresh,
+            open_page=lambda name: open_page(name), refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names), problem=remember_problem))
+
+        await my.found()  # (for the sky)
+        world_check = {"at": 0.0, "task": None}
+        WORLD_KEYS = ("savings_goals", "debts", "ajo_groups", "month_todos", "quiet_days", "last_backup_on")
+
+        def worlds_later(seconds=3.3):
+            """Something was saved that can make a new world yours: look when nothing else is on the screen."""
+            world_check["at"] = time.monotonic() + seconds
+            if world_check["task"] is None or world_check["task"].done():
+                world_check["task"] = asyncio.create_task(look_when_quiet())
+
+        async def look_when_quiet():
+            until = time.monotonic() + 120
+            while build_gen["n"] == my_gen and time.monotonic() < until:
+                left = world_check["at"] - time.monotonic()
+                if left > 0 or not nothing_on_top():
+                    await asyncio.sleep(max(0.4, min(left, 2)))
+                    continue
+                if not await my.close_finished():
+                    await my.look()
+                return
+
+        def something_saved(key):
+            """prefs tells about everything that is saved."""
+            alarms_changed(key)
+            if key in WORLD_KEYS or key.startswith("money_transactions_"):
+                worlds_later()
+
         # -------------------- PAGES, TOP BAR AND BOTTOM BAR --------------------
         # Four main pages in the bar at the bottom. Everything else opens from them, with a back arrow.
         MAIN_PAGES = ("Home", "Money Tracker", "Ajo Groups", "Tools")
@@ -11358,6 +11590,9 @@ async def build_ui(page: ft.Page):
             "Office": ("Office and PDF files", office_body, refresh_office_ui),
             "Office file": ("File", office_file_body, refresh_office_file),
             "Settings": ("Settings", settings_body, refresh_settings_ui),
+            "My Week": ("My week", my.week_body, my.refresh_week),
+            "Challenges": ("Savings challenges", my.challenge_body, my.refresh_challenges),
+            "My Galaxy": ("My galaxy", my.galaxy_body, my.refresh_galaxy),
         }
         trail = []  # the pages the back arrow returns to
         NAV_HEIGHT, AD_HEIGHT = 62, 66
@@ -11680,6 +11915,9 @@ async def build_ui(page: ft.Page):
                     back_state["we_leave"] = False
                     set_back_button()
                     redraw()
+            elif draw_stage["world"] is not None:
+                if draw_stage["world"].back():
+                    draw_stage["world"].leave()
             elif ajo_draw_overlay_container.visible:
                 if draw_stage["show"] is not None and draw_stage["show"].back():
                     await close_draw_overlay()
@@ -11772,6 +12010,7 @@ async def build_ui(page: ft.Page):
             if not lock_state["locked"]:
                 await open_page(then)
         start_finger()
+        prefs.on_saved = something_saved
         start_phone_alarms()
 
         async def after_first_screen():
@@ -11799,6 +12038,7 @@ async def build_ui(page: ft.Page):
                 asyncio.create_task(capture_loop())
             if not file_opened:
                 await opening_popups()
+            await read_all_books()
             try:
                 paid = await settle_debts()  # money that was already in Money, for a debt written down before
                 ticked = await settle_ajo()
@@ -11810,6 +12050,7 @@ async def build_ui(page: ft.Page):
                     await say_ticked(ticked)
             except Exception as ex:
                 remember_problem("Debts and Money", ex)
+            worlds_later(1.0)
             await asyncio.sleep(1.5)
             if build_gen["n"] == my_gen:
                 load_banner_ad()
@@ -11866,7 +12107,7 @@ async def build_ui(page: ft.Page):
                 if away > 60 or page_now["day"] != datetime.date.today():
                     paint_top_bar()  # the greeting follows the clock
                     _refresh(top_bar)
-                    await asyncio.wait_for(refresh_if_open("Home", "Money Tracker", "Tools", "Debts", "Settings"), timeout=10)
+                    await asyncio.wait_for(refresh_if_open("Home", "Money Tracker", "Tools", "Debts", "Settings", "My Week", "Challenges"), timeout=10)
             except Exception:
                 pass
             if alerts_on and app_active["value"]:
@@ -11898,6 +12139,7 @@ async def build_ui(page: ft.Page):
                 if hidden_at is not None and time.time() - hidden_at > 60 and not in_chooser:
                     lock_app()  # away for over a minute: ask for the PIN again (if one is set)
                 asyncio.create_task(open_waiting_file())  # also when the app was in view all the time (two apps side by side)
+                asyncio.create_task(what_was_tapped())
                 if not app_active["value"]:
                     app_active["value"] = True
                     running = resume_state["task"]
