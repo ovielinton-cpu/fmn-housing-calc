@@ -1,79 +1,112 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- How the widget looks in the phone's list of widgets. -->
+<!-- The widget on the phone's own screen, about a quarter of it. MoneyWidget.kt fills in the words. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/nfh_widget_sky">
+    android:background="@drawable/nfh_widget_shape"
+    android:clipToOutline="true">
 
-    <ImageView
-        android:layout_width="wrap_content"
-        android:layout_height="match_parent"
-        android:layout_gravity="end"
-        android:adjustViewBounds="true"
-        android:scaleType="fitEnd"
-        android:importantForAccessibility="no"
-        android:src="@drawable/nfh_widget_galaxy" />
-
-    <LinearLayout
-        android:id="@+id/nfh_all"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="16dp"
-        android:paddingTop="4dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="4dp">
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/nfh_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Safe to spend today"
-                android:textColor="#E2D7F5"
-                android:textSize="12sp" />
-
-            <TextView
-                android:id="@+id/nfh_amount"
-                android:layout_width="match_parent"
-                android:layout_height="31dp"
-                android:autoSizeMaxTextSize="24sp"
-                android:autoSizeMinTextSize="13sp"
-                android:autoSizeTextType="uniform"
-                android:ellipsize="end"
-                android:gravity="center_vertical"
-                android:maxLines="1"
-                android:text="11,800"
-                android:textColor="#FFFFFF"
-                android:textSize="22sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/nfh_line"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="🔥 24 days in a row"
-                android:textColor="#FFD54F"
-                android:textSize="12sp" />
+    <ImageView android:id="@+id/nfh_sky" android:src="@drawable/nfh_sky_day" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" />
+    <ProgressBar
+            android:id="@+id/nfh_stars"
+            android:layout_width="420dp"
+            android:layout_height="420dp"
+            android:layout_gravity="top|start"
+            android:importantForAccessibility="no"
+            android:indeterminate="true"
+            android:indeterminateBehavior="repeat"
+            android:indeterminateDrawable="@drawable/nfh_widget_stars"
+            android:indeterminateDuration="4000"
+            android:indeterminateOnly="true"
+            android:interpolator="@android:anim/linear_interpolator"
+            android:maxWidth="900dp"
+            android:maxHeight="900dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp" />
+    <FrameLayout android:layout_width="300dp" android:layout_height="300dp" android:layout_gravity="top|end" android:layout_marginTop="-64dp" android:layout_marginEnd="-58dp">
+        <ImageView android:id="@+id/nfh_stands" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:src="@drawable/nfh_widget_galaxy" android:visibility="gone" />
+        <ProgressBar
+            android:id="@+id/nfh_turns"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            
+            android:importantForAccessibility="no"
+            android:indeterminate="true"
+            android:indeterminateBehavior="repeat"
+            android:indeterminateDrawable="@drawable/nfh_galaxy_turns"
+            android:indeterminateDuration="100000"
+            android:indeterminateOnly="true"
+            android:interpolator="@android:anim/linear_interpolator"
+            android:maxWidth="900dp"
+            android:maxHeight="900dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp" />
+        <ProgressBar
+            android:id="@+id/nfh_orbit"
+            android:layout_width="126dp"
+            android:layout_height="126dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:indeterminate="true"
+            android:indeterminateBehavior="repeat"
+            android:indeterminateDrawable="@drawable/nfh_planet_turns"
+            android:indeterminateDuration="17000"
+            android:indeterminateOnly="true"
+            android:interpolator="@android:anim/linear_interpolator"
+            android:maxWidth="900dp"
+            android:maxHeight="900dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp" />
+    </FrameLayout>
+    <LinearLayout android:id="@+id/nfh_all" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:paddingStart="16dp" android:paddingTop="13dp" android:paddingEnd="14dp" android:paddingBottom="12dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginEnd="136dp" android:orientation="vertical">
+            <TextView android:id="@+id/nfh_title" android:layout_width="match_parent" android:layout_height="wrap_content"  android:maxLines="1" android:ellipsize="end" android:text="Safe to spend today" android:textColor="#C9FFF3" android:textSize="13sp"  android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+            <TextView android:id="@+id/nfh_amount" android:layout_width="match_parent" android:layout_height="42dp" android:autoSizeMaxTextSize="32sp" android:autoSizeMinTextSize="14sp" android:autoSizeTextType="uniform" android:gravity="center_vertical" android:maxLines="1" android:text="11,800" android:textColor="#FFFFFF" android:textSize="30sp" android:textStyle="bold" android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+            <ProgressBar android:id="@+id/nfh_bar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="2dp" android:importantForAccessibility="no" android:max="100" android:progress="50" android:progressDrawable="@drawable/nfh_widget_bar" />
+            <TextView android:id="@+id/nfh_left" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:maxLines="1" android:ellipsize="end" android:text="273,300 left this month" android:textColor="#E8FFFA" android:textSize="12sp"  android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
         </LinearLayout>
-
-        <ImageView
-            android:id="@+id/nfh_add"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
-            android:contentDescription="Add income or expense"
-            android:src="@drawable/nfh_widget_add" />
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+        <LinearLayout android:id="@+id/nfh_rates" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/nfh_widget_glass" android:orientation="horizontal" android:paddingStart="4dp" android:paddingTop="6dp" android:paddingEnd="4dp" android:paddingBottom="7dp">
+            <LinearLayout android:id="@+id/nfh_r1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+                <TextView android:id="@+id/nfh_r1_name" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:text="🇺🇸 1 USD" android:textColor="#BFE9E2" android:textSize="11sp"  android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+                <TextView android:id="@+id/nfh_r1_worth" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:text="1,393.86" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+                <TextView android:id="@+id/nfh_r1_move" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:text="▲ 0.21%" android:textColor="#FFC46B" android:textSize="11sp" android:textStyle="bold" android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/nfh_r2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+                <TextView android:id="@+id/nfh_r2_name" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:text="🇪🇺 1 EUR" android:textColor="#BFE9E2" android:textSize="11sp"  android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+                <TextView android:id="@+id/nfh_r2_worth" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:text="1,486.66" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+                <TextView android:id="@+id/nfh_r2_move" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:text="▼ 0.08%" android:textColor="#7CF5C0" android:textSize="11sp" android:textStyle="bold" android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/nfh_r3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+                <TextView android:id="@+id/nfh_r3_name" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:text="🇬🇧 1 GBP" android:textColor="#BFE9E2" android:textSize="11sp"  android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+                <TextView android:id="@+id/nfh_r3_worth" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:text="1,780.36" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+                <TextView android:id="@+id/nfh_r3_move" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:text="▲ 0.14%" android:textColor="#FFC46B" android:textSize="11sp" android:textStyle="bold" android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/nfh_lines" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="7dp" android:background="@drawable/nfh_widget_glass" android:orientation="vertical" android:paddingStart="11dp" android:paddingTop="5dp" android:paddingEnd="11dp" android:paddingBottom="5dp">
+            <LinearLayout android:id="@+id/nfh_l1" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingTop="2dp" android:paddingBottom="2dp">
+                <TextView android:id="@+id/nfh_l1_what" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1" android:ellipsize="end" android:text="👑 Family Ajo: Emeka collects" android:textColor="#FFFFFF" android:textSize="13sp"  android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+                <TextView android:id="@+id/nfh_l1_when" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:maxLines="1"  android:text="in 3 days" android:textColor="#FFD98A" android:textSize="12sp" android:textStyle="bold" android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/nfh_l2" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingTop="2dp" android:paddingBottom="2dp">
+                <TextView android:id="@+id/nfh_l2_what" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1" android:ellipsize="end" android:text="⏰ Send money to mum" android:textColor="#FFFFFF" android:textSize="13sp"  android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+                <TextView android:id="@+id/nfh_l2_when" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:maxLines="1"  android:text="tomorrow" android:textColor="#FFD98A" android:textSize="12sp" android:textStyle="bold" android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/nfh_l3" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingTop="2dp" android:paddingBottom="2dp">
+                <TextView android:id="@+id/nfh_l3_what" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1" android:ellipsize="end" android:text="" android:textColor="#FFFFFF" android:textSize="13sp"  android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+                <TextView android:id="@+id/nfh_l3_when" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:maxLines="1"  android:text="" android:textColor="#FFD98A" android:textSize="12sp" android:textStyle="bold" android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/nfh_l4" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingTop="2dp" android:paddingBottom="2dp">
+                <TextView android:id="@+id/nfh_l4_what" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1" android:ellipsize="end" android:text="" android:textColor="#FFFFFF" android:textSize="13sp"  android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+                <TextView android:id="@+id/nfh_l4_when" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:maxLines="1"  android:text="" android:textColor="#FFD98A" android:textSize="12sp" android:textStyle="bold" android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/nfh_foot" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal" android:paddingStart="4dp" android:paddingEnd="4dp">
+            <TextView android:id="@+id/nfh_line" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1" android:ellipsize="end" android:text="🔥 24 days in a row" android:textColor="#FFD54F" android:textSize="12sp" android:textStyle="bold" android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+            <TextView android:id="@+id/nfh_worlds" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:maxLines="1"  android:text="🪐 13 of 22 worlds" android:textColor="#C9FFF3" android:textSize="12sp" android:textStyle="bold" android:shadowColor="#E6000A14" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" />
+        </LinearLayout>
     </LinearLayout>
+    <ImageView android:id="@+id/nfh_add" android:layout_width="56dp" android:layout_height="56dp" android:layout_gravity="top|end" android:layout_marginTop="58dp" android:layout_marginEnd="64dp" android:contentDescription="Add income or expense" android:src="@drawable/nfh_widget_add" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" android:src="@drawable/nfh_widget_edge" />
 </FrameLayout>
