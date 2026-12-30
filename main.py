@@ -1453,6 +1453,8 @@ async def build_ui(page: ft.Page):
          f"{APP_NAME} is an independent app. It is not affiliated with, endorsed by, or representing the Nigerian government or any government agency."),
         ("Disclaimer",
          "The developer is not responsible for any financial or tax decisions made based on these calculations. Please consult your HR department or a tax professional for official confirmation."),
+        ("Live savings groups",
+         "When you make a savings group live, everybody who has its link can follow it. Put nothing in it that is offensive, unlawful or meant to cheat somebody. The app only keeps the records of a group: it does not hold or move money, and it cannot check whether a payment or a bank account is right. Members can report a group in its options, and we can take such a group off the internet."),
         ("Privacy",
          "Your salary figures, transactions, savings groups and other entries are stored only on your device and are never sent to the developer. The one exception is a savings group that you make live yourself: it is kept online, locked, so that only people with its link can read it. The app shows ads from Google AdMob; to serve and measure ads, Google may collect device information such as your advertising ID and approximate location, as described in Google's privacy policy (policies.google.com/privacy). You can reset or delete your advertising ID in your phone's Settings → Google → Ads."),
     ]
