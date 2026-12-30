@@ -1129,7 +1129,7 @@ def widget_run():
                 break
             swipe_up(400)
         shot("w_row"); tap("on your phone's own screen", after=4); shot("w_asked"); texts("the phone asks")
-        for label in ("Add to home screen", "Add automatically", "Add to Home screen", "ADD AUTOMATICALLY", "Add"):
+        for label in ("ADD AUTOMATICALLY", "Add automatically", "Add to home screen", "Add to Home screen", "Add"):  # (on Android 9 "Add to home screen" is the title)
             if find(label, exact=True):
                 tap(label, exact=True, after=3); break
         shot("w_added"); key(3, 3); shot("w_screen"); words("on the phone's screen")
@@ -1216,20 +1216,26 @@ def online_run():
     def own_copy():
         section("the phone's own backup")
         say("backup is", sh("bmgr enabled"), "| places:", sh("bmgr list transports").replace("\n", " | ")[:300]); sh("bmgr enable true")
-        say(sh("bmgr transport com.android.localtransport/.LocalTransport")); sh("settings put secure backup_local_transport_parameters 'is_encrypted=true'")
+        local = next((t.strip(" *") for t in sh("bmgr list transports").splitlines() if "LocalTransport" in t), "com.android.localtransport/.LocalTransport")  # (named differently on Android 9)
+        say(sh(f"bmgr transport {local}")); sh("settings put secure backup_local_transport_parameters 'is_encrypted=true'")
         seed(pkg, people(app_pin_hash="", quiet_days=json.dumps(["2026-12-05"]))); start(pkg, "copy_before", (9,))
         tool("Backup & restore"); shot("copy_none_yet"); texts("before the first copy"); key(3, 2)
         before = saved(pkg, "money_transactions_1")
         say(sh(f"bmgr backupnow {pkg}", timeout=240)[-600:]); note()
         start(pkg, "copy_made", (9,)); tool("Backup & restore"); shot("copy_made_window"); texts("after the copy"); logs("copy")
         section("the app is deleted, and installed again")
-        say(adb("uninstall", pkg)); wait(3); install(apk(name), pkg); wait(8)
+        say(adb("uninstall", pkg)); wait(3); install(apk(name), pkg, grant=False); wait(8)
         after = saved(pkg, "money_transactions_1")
         say("the records came back by themselves:", bool(before) and before == after)
         if not after:
             say(sh("bmgr list sets")); say(sh(f"bmgr restore 1 {pkg}", timeout=120)); wait(4); after = saved(pkg, "money_transactions_1"); say("after asking for it:", bool(before) and before == after)
         note(); say("what is there:", sh(f"ls -la /data/data/{pkg} /data/data/{pkg}/shared_prefs").replace("\n", " | ")[:700])
-        start(pkg, "copy_back", (6, 12)); texts("welcome back"); tap("Good", exact=True, after=2.5); shot("copy_back_home"); texts("Home")
+        start(pkg, "copy_back", (6, 12)); texts("welcome back"); tap("Good", exact=True, after=3); shot("copy_back_asked"); texts("after Good")
+        may = lambda: sh(f"dumpsys package {pkg} | grep 'POST_NOTIFICATIONS: granted' | head -1")
+        say("may reminders come through:", may() or "(an older phone: no question)")
+        if find("Allow", exact=True):
+            tap("Allow", exact=True, after=2.5); say("and now:", may())
+        shot("copy_back_home"); texts("Home")
         sh(f"am force-stop {pkg}"); start(pkg, "copy_back_again", (9,)); texts("once more"); logs("copy_back")
     guarded(todays_rates); guarded(own_copy)
 
@@ -1427,8 +1433,25 @@ def store_run():
         import datetime
         sh("date 011409302027.00"); tidy_top()
 
+        def real_rates():
+            """Real rates for the picture of that page, told as if they were yesterday's (the phone's clock is set ahead)."""
+            import urllib.request
+            now, days = now_on_phone(), {}
+            for back, real in ((1, datetime.date.today() - datetime.timedelta(days=1)), (2, datetime.date.today() - datetime.timedelta(days=2))):
+                try:
+                    got = json.loads(urllib.request.urlopen(f"https://{real}.currency-api.pages.dev/v1/currencies/usd.json", timeout=30).read())["usd"]
+                    days[str(now.date() - datetime.timedelta(days=back))] = {k.upper(): v for k, v in got.items() if len(k) == 3 and isinstance(v, (int, float)) and v > 0}
+                except Exception as x:
+                    say("no rates of", real, x)
+            if not days:
+                return {}
+            day = max(days); few = ("USD", "EUR", "GBP", "CNY", "AED", "CAD", "ZAR", "XOF", "GHS", "NGN", "KES")
+            say("rates for the pictures:", {d: {c: r.get(c) for c in ("NGN", "GHS", "KES", "EUR", "GBP")} for d, r in days.items()})
+            return {"rates_now": json.dumps({"day": day, "next": int(now.timestamp()) + 86400, "by": 2, "rates": days[day]}), "rates_days": json.dumps({d: {c: r[c] for c in few if c in r} for d, r in days.items()})}
+        rates_too = real_rates()
+
         def put(tag, night=True, **more):
-            seed(pkg, dict(store(now_on_phone(), night, **{k: more.pop(k) for k in ("country", "scale", "name") if k in more}), balance_every="0", **more))
+            seed(pkg, dict(store(now_on_phone(), night, **{k: more.pop(k) for k in ("country", "scale", "name") if k in more}), balance_every="0", **rates_too, **more))
             start(pkg, f"store_{tag}", (10,)); o.popup(); wait(1)
 
         def tool(name, down=0):
@@ -1452,6 +1475,8 @@ def store_run():
             tool("My week", 300); grab("week"); swipe_up(200, after=2); grab("week_b")
             tool("Debts"); grab("debts")
             tool("My galaxy", 300); swipe_up(260, after=2); grab("galaxy_b")
+            tool("Today's rates"); grab("rates")
+            put("d", night=False); grab("dhome"); menu("Money"); tap("Charts", exact=True, after=3); swipe_up(170, after=2); grab("dmoney")
 
         def other_money():
             for code, tag, scale, who in (("US", "usd", 0.01, "Emily"), ("GH", "ghs", 0.02, "Akosua"), ("KE", "kes", 0.25, "Wanjiru"), ("GB", "gbp", 0.008, "Oliver")):

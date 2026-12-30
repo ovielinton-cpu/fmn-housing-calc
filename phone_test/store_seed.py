@@ -7,7 +7,7 @@ def add_months(d, n):
     return datetime.date(y, m + 1, min(d.day, [31, 29 if y % 4 == 0 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m]))
 
 
-WORLDS = ("first", "run7", "run30", "quiet", "kept", "kept3", "budget", "goal", "ajo", "todos", "backup", "weekend", "newyear")
+WORLDS = ("first", "run7", "quiet", "kept", "kept3", "budget", "goal", "ajo", "todos", "backup", "weekend", "newyear", "trust")
 
 
 def store(now, night=True, motion="off", country="NG", scale=1.0, name="Amaka"):
