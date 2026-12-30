@@ -43,7 +43,7 @@ def left_words(seconds):
 
 class Live:
     def __init__(self, kit):
-        self.kit, self.book, self.post, self.run = kit, {}, None, None
+        self.kit, self.book, self.post, self.run, self.clockwork = kit, {}, None, None, None
         self.next, self.away, self.said, self.full = {}, {}, {}, set()   # by group: when to look again; answers that did not come; what members say; too large
         self.looked = {}                     # by group: when it was asked for the last time
         self.raw, self.push_at, self.kept = None, None, None
@@ -98,6 +98,7 @@ class Live:
     def start(self):
         if self.run is None:
             self.run = asyncio.create_task(self.loop())
+            self.clockwork = asyncio.create_task(self.ticking())
 
     def wake(self):
         """The app is back on the screen, or the Ajo page was opened: look at once."""
@@ -116,6 +117,22 @@ class Live:
                 self.kit.problem("Live group", ex)
                 await asyncio.sleep(20)
 
+    async def ticking(self):
+        """The countdown to a draw, its beginning, and the red dot: they never wait for the internet."""
+        while self.kit.alive():
+            await asyncio.sleep(0.5)
+            if not self.kit.awake() or not self.book:
+                continue
+            try:
+                await self.look_at_draws()
+                self.beat += 1
+                if self.dot is not None and self.beat % 2 == 0 and self.kit.motion() and self.on_screen():
+                    self.dot.opacity = 0.25 if self.dot.opacity == 1 else 1
+                    self.kit.refresh(self.dot)
+            except Exception as ex:
+                self.kit.problem("Live draw", ex)
+                await asyncio.sleep(5)
+
     async def step(self):
         now = time.monotonic()
         if self.joining and now >= self.next.get("join", 0):
@@ -133,11 +150,6 @@ class Live:
             if now >= self.next.get(gid, 0) and gid in self.book:
                 await self.look(gid)
                 self.next[gid] = time.monotonic() + self.pause(gid)
-        await self.look_at_draws()
-        self.beat += 1
-        if self.dot is not None and self.beat % 2 == 0 and self.kit.motion() and self.on_screen():
-            self.dot.opacity = 0.25 if self.dot.opacity == 1 else 1
-            self.kit.refresh(self.dot)
 
     def on_screen(self, gid=None):
         return self.kit.on_ajo_page() and self.shown["gid"] is not None and (gid is None or self.shown["gid"] == gid)

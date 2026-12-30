@@ -7450,6 +7450,7 @@ async def build_ui(page: ft.Page):
                         ft.Text("The finished cycle moves to Past cycles, where you can use the same arrangement again.", color=SOFT_TEXT, size=12,
                                 text_align=ft.TextAlign.CENTER)] if is_admin else [])
                       + [wide_button("Share picture", ft.Icons.IOS_SHARE_ROUNDED, "#2E8B57", lambda e: share_ajo_finish(active_group))], spacing=10),
+                    live_card,
                     *[c for c in (owing_card(), skipped_card()) if c],
                     collected_card(),
                     delete_group_button(active_group),
