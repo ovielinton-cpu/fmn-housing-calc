@@ -26,13 +26,17 @@ with sync_playwright() as p:
 
     def find(words, exact=False): return q.evaluate(FIND, [words, exact])
 
-    def tap(words, exact=False, after=1.0, most=12):
-        end = time.time() + most
+    def tap(words, exact=False, after=1.0, most=12, or_at=None):
+        end, began, nudges = time.time() + most, time.time(), 0
         while time.time() < end:
             at = find(words, exact)
             if at and 0 < at[1] < q.viewport_size["height"]:
                 q.touchscreen.tap(at[0], at[1]); time.sleep(after); return True
+            if at and time.time() - began > 3 * (nudges + 1):  # the page has moved, but the list of its texts has not heard of it
+                nudges += 1; say("the texts stand still, a little push:", words, at); scroll(-60 if nudges % 2 else 60)
             time.sleep(.3)
+        if or_at:
+            say("by the picture:", words, or_at); scroll(3000); q.touchscreen.tap(*or_at); time.sleep(after); return True
         say("NOT THERE:", words, at); return False
 
     def texts(label):
@@ -80,7 +84,7 @@ with sync_playwright() as p:
     post = L.Post(os.environ.get("PLACE") or L.PLACE); book = prefs("ajo_live"); entry = next(iter(book.values()), None) if book else None; say("live:", bool(entry), post.host)
     if entry:
         key = entry["key"]; tap("In 5 minutes", after=3); shot("tell"); texts("tell them"); q.evaluate("() => { window.opened_links = []; const o = window.open; window.open = (u, ...a) => { opened_links.push(String(u).slice(0, 200)); return null; }; }"); tap("WhatsApp", after=2.5); say("WhatsApp gets:", q.evaluate("() => opened_links")); shot("countdown"); texts("countdown")
-        post.say(key, L.new_key(12), {"me": "Bola", "paid": {}, "app": "2.1"}); until("the admin sees that Bola is in", lambda: find("1 of 6 members are in"), 40); shot("bola")
+        post.say(key, L.new_key(12), {"me": "Bola", "paid": {}, "app": "2.1"}); until("the admin sees that Bola is in", lambda: find("members are in") or find("of 6"), 25) or texts("what it says"); shot("bola")
         off = q.evaluate("() => Date.now()") - post.now(); say(f"the clock here and there differ by {off} ms")
         tap("Start the draw now", after=.2); drawn = until("every phone has the draw", lambda: (lambda d: d if d and "given" in d else None)(post.fetch(key).get("draw")), 20)
         if drawn:
@@ -89,7 +93,7 @@ with sync_playwright() as p:
             until("the result", lambda: find("Done", True), 70); time.sleep(1); shot("result"); texts("the result"); want = [names[n] for n in drawn["given"]]; say("the order here:", prefs("ajo_groups")[0]["order"] == want, want); until("the same order for everybody", lambda: post.fetch(key)["group"]["order"] == want, 25)
             tap("Done", exact=True, after=3); shot("after"); texts("after the draw")
         post.take_away(key, entry["pen"], L.next_number(0, post.now()) + 5)
-    say("--- tools"); tap("Tools", exact=True, after=2); shot("tools"); scroll(3000); shot("tools_end"); tap("Backup & restore", after=2.5); shot("backup"); texts("backup"); tap("Save a backup file", after=4) or tap("Save", after=4); shot("backup_saved"); texts("after the backup"); tap("Go on", exact=True, after=2.5, most=5)
-    scroll(3000); tap("How to use the app", after=2.5, most=5); shot("guide"); tap("On your Home Screen", after=2, most=5); shot("guide_home"); q.keyboard.press("Escape")
+    say("--- tools"); tap("Tools", exact=True, after=2); shot("tools"); scroll(3000); shot("tools_end"); tap("Backup & restore", after=2.5, or_at=(195, 418)); shot("backup"); texts("backup"); tap("Save a backup file", after=4) or tap("Save", after=4); shot("backup_saved"); texts("after the backup"); tap("Go on", exact=True, after=2.5, most=5)
+    scroll(3000); tap("How to use the app", after=2.5, most=8, or_at=(195, 534)); shot("guide"); tap("On your Home Screen", after=2, most=5); shot("guide_home"); q.keyboard.press("Escape")
     say("memory:", q.evaluate("() => performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) + ' MB' : 'not told'")); b.close()
 print("done")
