@@ -1192,7 +1192,8 @@ def widget_run():
 
     def larger():
         section("on a phone with large letters")
-        sh("settings put system font_scale 1.5"); wait(6); there(); shot("w_large_letters"); words("large letters"); sh("settings put system font_scale 1.0"); wait(3)
+        sh("settings put system font_scale 1.5"); wait(6); there(); shot("w_large_letters"); words("large letters")
+        sh(f"am broadcast -a nfh.NEW_DAY -n {pkg}/{pkg}.MoneyWidget"); wait(5); shot("w_large_painted"); words("large letters, painted again"); sh("settings put system font_scale 1.0"); wait(3)
     for step in (pin, taps, changes, larger, moving):
         guarded(step); logs(step.__name__)
 
@@ -1555,6 +1556,9 @@ def live_run():
     names = ["Ada", "Bola", "Chidi", "Emeka", "Funmi", "Sani"]
     receipt = open(os.path.join(here, "live", "receipt.jpg"), "rb").read()
     adb("push", os.path.join(here, "live", "receipt.jpg"), "/sdcard/Download/receipt.jpg"); sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/receipt.jpg")
+    from PIL import Image
+    Image.open(os.path.join(here, "live", "receipt.jpg")).convert("RGB").save("/tmp/receipt.pdf", resolution=110)
+    adb("push", "/tmp/receipt.pdf", "/sdcard/Download/receipt.pdf"); sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/receipt.pdf")
 
     def group(n, title, order=True, **more):
         today = now_on_phone().date(); day = lambda k: str(today + datetime.timedelta(days=k))
@@ -1695,6 +1699,9 @@ def live_run():
         for k in range(5):
             wait(1.6); shot(f"m_round_{k}")
         wait(4); tap("Done", exact=True, after=2); shot("m_round_3"); texts("round 3")
+        section("a receipt as a PDF"); to_top(); tap("I have paid", after=2); tap("Add the receipt", after=5); shot("m_pdf_chooser")
+        tap("receipt.pdf", after=6); shot("m_pdf_preview"); texts("send it?"); tap("Send", exact=True, after=2)
+        got = until("the PDF has arrived as a picture", lambda: next(iter(post.listen(key).values()))["slip"].get("3") and L.open_receipt(secret, post.receipt(key, next(iter(post.listen(key))))), 60); say("and the admin can open it:", bool(got) and L.safe_picture(got)); wait(1); shot("m_pdf_sent")
         section("a draw that everybody watches")
         h = group(3, "Draw Ajo", order=False, updated_at=now_on_phone().isoformat(timespec="seconds")); key2, pen2 = L.new_key(), L.new_key(); made.append((key2, pen2))
         post.lay_down(key2, pen2, 5, L.state(h, 5, "NGN", L.planned_draw(names, post.now() + 40000), door)); say(sh(f"am start -W -a android.intent.action.VIEW -d 'https://ovielinton-cpu.github.io/ajo/#{key2}' -n {pkg}/{pkg}.OpenFileActivity").replace("\n", " ")[:300]); until("joined by the https link", lambda: any(x["name"] == "Draw Ajo" for x in mine())); wait(3); tap("I only look on", after=2); shot("m_countdown"); texts("the countdown")
