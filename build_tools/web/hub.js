@@ -77,6 +77,21 @@
     for (const r of await cache.keys()) { const p = new URL(r.url).pathname; if (p.startsWith(BASE + "f/") && !good.has(p)) await cache.delete(r); }
   }
 
+  /* The display engine puts its own page setting in place of ours. With that one Safari zooms into a field that is tapped,
+     and stays there: everything after it is cut off on the right. */
+  const SIZE = document.querySelector('meta[name="viewport"]').content;
+  new MutationObserver(() => { for (const m of document.querySelectorAll('meta[name="viewport"]')) if (m.content !== SIZE) m.content = SIZE; }).observe(document.head, { childList: true });
+
+  /* ---- the way to the Home Screen, in the words of this browser */
+  function steps() {
+    const safari = +(/Version\/(\d+)/.exec(agent) || [])[1] || 0, corner = /CriOS|FxiOS|EdgiOS/.test(agent) || !/iPhone|iPod/i.test(agent), inside = !/Safari\//.test(agent);
+    const put = (id, title, words) => { $(id).querySelector("b").textContent = title; $(id).querySelector("span").textContent = words; };
+    if (corner) put("share", "Tap the Share sign", "At the top right, next to the address.");
+    else if (safari >= 26) put("share", "Tap the three dots, then Share", "The dots are at the bottom right. If you see the Share sign itself, tap that.");
+    else if (safari) put("share", "Tap the Share sign", "At the bottom of Safari, in the middle.");
+    if (inside) { $("inside").hidden = false; $("taps").textContent = "This window belongs to another app, so first open the page in Safari."; }
+  }
+
   /* ---- the app */
   const script = src => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error(src)); document.head.append(s); });
   let shown = false;
@@ -110,5 +125,5 @@
   let looked = null; try { looked = sessionStorage.getItem("hub.look"); } catch (e) { /* asks again */ }
   const go = () => { try { sessionStorage.setItem("hub.look", "1"); } catch (e) { /* asks again */ } start(); };
   if (home || looked || !iphone && !android) start();
-  else { door(iphone ? "iphone" : "android"); $(iphone ? "look" : "here").onclick = go; newest().then(l => { const n = mine(l.files).filter(f => !f.later).reduce((s, f) => s + (f.gz || f.size), 0); if ($("size")) $("size").textContent = Math.round(n / 1e6) + " MB"; }).catch(() => {}); }
+  else { if (iphone) steps(); door(iphone ? "iphone" : "android"); $(iphone ? "look" : "here").onclick = go; newest().then(l => { const n = mine(l.files).filter(f => !f.later).reduce((s, f) => s + (f.gz || f.size), 0); if ($("size")) $("size").textContent = Math.round(n / 1e6) + " MB"; }).catch(() => {}); }
 })();

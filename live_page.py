@@ -673,6 +673,13 @@ class Live:
         elif draw and "given" in draw and self.draw_runs(draw) and "pen" not in entry:
             out.append(self.kit.panel([ft.Row([self.live_sign(), ft.Text("The draw is running!", color="white", size=17, weight=ft.FontWeight.BOLD, expand=True)], spacing=10),
                                        self.kit.gold_button("Watch it", ft.Icons.PLAY_ARROW_ROUNDED, lambda e: asyncio.create_task(self.play(group["id"], draw)))], spacing=12))
+        elif draw and "given" in draw and not group.get("order") and "pen" not in entry:  # everybody saw it, but the admin's phone has not sent the rest yet
+            order = [draw["names"][k] for k in draw["given"]]
+            out.append(self.kit.panel([ft.Row([self.live_sign(), ft.Text("The order is set", color=GOLD, size=17, weight=ft.FontWeight.BOLD, expand=True)], spacing=10),
+                                       *[ft.Row([ft.Text(str(i + 1), color=GOLD, size=15, weight=ft.FontWeight.BOLD, width=24), self.kit.planet(group, name, 28),
+                                                 ft.Text(name, color="white", size=15, weight=ft.FontWeight.BOLD, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(draw["labels"][i], color=SOFT, size=12)], spacing=8)
+                                         for i, name in enumerate(order)],
+                                       ft.Text("The rest comes as soon as the admin's phone is online again.", color=SOFT, size=13)], spacing=8))
         if self.mine(group):
             out += self.claims_card(group, entry)
         elif "pen" not in entry:
