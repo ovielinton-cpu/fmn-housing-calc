@@ -11,7 +11,7 @@
   const mine = files => files.filter(f => !f.for || f.for === (chromium ? "chromium" : "others"));
   const door = name => { for (const id of ["wait", "iphone", "android"]) $(id).hidden = id !== name; };
   const say = (words, part = null, more = "") => { $("words").textContent = words; $("bar").classList.toggle("busy", part === null); if (part !== null) $("bar").firstElementChild.style.width = Math.round(part * 100) + "%"; $("more").hidden = !more; $("more").textContent = more; };
-  const mb = n => (n / 1e6).toFixed(1);
+  const mb = n => (n / 1e6).toFixed(1), print = async data => [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
 
   /* ---- the files */
   async function kept(cache, name) { const r = await cache.match(BASE + name); return r ? r.json() : null; }
@@ -27,12 +27,12 @@
       for (let tries = 0; ; tries++) {
         let mine = 0;
         try {
-          const zipped = small && f.gz, r = await fetch(f.path + (zipped ? ".gz" : ""), { cache: "no-cache" });
+          const zipped = small && f.gz, r = await fetch(f.path + (zipped ? ".gz" : "") + "?now=" + f.id, { cache: "no-cache" });  // ("now=": from the website, not from sw.js)
           if (!r.ok) throw new Error(f.path + " " + r.status);
           let flow = r.body.pipeThrough(new TransformStream({ transform(part, to) { mine += part.byteLength; got += part.byteLength; told && told(got, all); to.enqueue(part); } }));
           if (zipped) flow = flow.pipeThrough(new DecompressionStream("gzip"));
           const data = await new Response(flow).arrayBuffer();
-          if (data.byteLength !== f.size) throw new Error(f.path + " is not complete");
+          if (await print(data) !== f.id) throw new Error(f.path + " is not complete");
           await cache.put(BASE + "f/" + f.id, new Response(data, { headers: { "Content-Type": type(f.path), "Content-Length": String(f.size) } }));
           return;
         } catch (e) {
