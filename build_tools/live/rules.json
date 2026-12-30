@@ -54,6 +54,25 @@
           }
         }
       }
+    },
+    "r": {
+      "$g": {
+        ".read": "$g.matches(/^[A-Za-z0-9_-]{22}$/)",
+        ".write": "!newData.exists() && newData.parent().parent().child('p').child($g).child('n').val() > (root.child('p').child($g).child('n').isNumber() ? root.child('p').child($g).child('n').val() : 0)",
+        "$who": {
+          ".write": "$who.matches(/^[A-Za-z0-9_-]{12}$/) && (root.child('a').child($g).exists() || !newData.exists())",
+          ".validate": "newData.hasChildren(['t', 'd'])",
+          "t": {
+            ".validate": "newData.val() === now"
+          },
+          "d": {
+            ".validate": "newData.isString() && newData.val().length > 30 && newData.val().length <= 145000"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
     }
   }
 }
