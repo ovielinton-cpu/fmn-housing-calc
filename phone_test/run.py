@@ -1095,6 +1095,84 @@ def habits_run():
         guarded(step, getattr(step, "__name__", "step").strip("<>"))
 
 
+def widget_run():
+    """The widget on the phone's own screen: put there from the app, the right words, a tap on it and on its +, and a new day."""
+    import datetime
+    name, pkg = ("new", PERSONAL) if what == "widget_new" else ("play", PLAY)
+    prepare()
+    install(apk(name), pkg)
+
+    def people(**more):
+        return data(now_on_phone(), dict({"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": str(now_on_phone().date())}, **more))
+
+    def richer(d, amount=250000):  # so that something is left this month
+        t = json.loads(d["money_transactions_1"]); today = str(now_on_phone().date())
+        t.insert(0, {"type": "income", "category": "Business", "amount": float(amount), "charge": 0.0, "note": "Sales", "date": today, "time": "00:01"})
+        return dict(d, money_transactions_1=json.dumps(t))
+
+    def words(label):
+        seen = texts(label)
+        say(label, "| the widget says:", [t for t in seen if any(w in t for w in ("Safe to spend", "in a row", "streak", "month", "plans", "came in", "₦", "Tap +", "written down", "Open the app"))])
+        return seen
+
+    def note():
+        import html
+        x = html.unescape(sh(f"cat /data/data/{pkg}/shared_prefs/nfh_widget.xml")); say("its note:", x[x.find("{"):x.rfind("}") + 1])
+
+    def pin():
+        section("put on the screen from the app")
+        seed(pkg, richer(people())); start(pkg, "w_app", (10,)); note(); shot("w_home")
+        tap("Tools", exact=True, after=2)
+        for _ in range(4):
+            at = find("on your phone's own screen")
+            if at and at[1][1] < p.size()[1] * .8:
+                break
+            swipe_up(400)
+        shot("w_row"); tap("on your phone's own screen", after=4); shot("w_asked"); texts("the phone asks")
+        for label in ("Add to home screen", "Add automatically", "Add to Home screen", "ADD AUTOMATICALLY", "Add"):
+            if find(label, exact=True):
+                tap(label, exact=True, after=3); break
+        shot("w_added"); key(3, 3); shot("w_screen"); words("on the phone's screen")
+        say("widgets:", sh(f"dumpsys appwidget | grep -A3 'MoneyWidget' | head -14"))
+        if not find("Safe to spend"):
+            w, h, _k = p.size(); sh(f"input swipe {round(w * .9)} {h // 2} {round(w * .1)} {h // 2} 250"); wait(2); shot("w_screen2"); words("on the next page")
+
+    def there():
+        """Back to the page of the launcher that has the widget."""
+        key(3, 2)
+        if not find("Add income or expense"):
+            w, h, _k = p.size(); sh(f"input swipe {round(w * .9)} {h // 2} {round(w * .1)} {h // 2} 250"); wait(2)
+
+    def taps():
+        section("a tap on the +, with the app closed")
+        sh(f"am kill {pkg}"); there(); say("process:", sh(f"pidof {pkg}") or "gone")
+        tap("Add income or expense", after=11); shot("w_plus"); t = texts("after the +")
+        say("the + window is open:", any("Save expense" in x for x in t), "| on the screen", front())
+        for d in "7000":
+            tap(d, exact=True, after=0.3)
+        tap("Food", after=0.8); tap("Save expense", after=4); note(); there(); shot("w_after_entry"); words("after an entry of 7,000")
+        section("a tap on the widget, with the app in the background on another page")
+        start(pkg, "w_other", (6,)); tap("Money", exact=True, after=2); there(); tap("Safe to spend", after=5); shot("w_tapped"); texts("after the tap")
+        section("the + while the app is in the background")
+        there(); tap("Add income or expense", after=4); shot("w_plus2"); t = texts("after the +"); say("the + window is open:", any("Save expense" in x for x in t)); back(1.5)
+
+    def changes():
+        section("hidden amounts, no entries, a new day, a new month")
+        for label, d in (("hidden", dict(richer(people()), hide_amounts="1")), ("over", people()), ("nothing yet", dict(people(), money_transactions_1="[]", quiet_days="[]")), ("euro", dict(richer(people()), country="DE")), ("cfa", dict(richer(people(), 98765432), country="CM"))):
+            seed(pkg, d); start(pkg, "w_state", (9,)); wait(3); there(); shot("w_" + label.replace(" ", "_")); words(label)
+        seed(pkg, richer(people())); start(pkg, "w_day", (9,)); wait(3); there(); words("today"); note()
+        now = now_on_phone()
+        sh((now.replace(hour=23, minute=59, second=30)).strftime("date %m%d%H%M%Y.%S")); wait(75); say("the phone's time:", now_on_phone()); words("the next day"); shot("w_next_day")
+        sh("date 010200052027.00"); sh(f"am broadcast -a android.appwidget.action.APPWIDGET_UPDATE -n {pkg}/{pkg}.MoneyWidget"); wait(4); words("the next month"); shot("w_next_month")
+        sh(now.strftime("date %m%d%H%M%Y.%S"))
+
+    def larger():
+        section("on a phone with large letters")
+        sh("settings put system font_scale 1.5"); wait(6); there(); shot("w_large_letters"); words("large letters"); sh("settings put system font_scale 1.0"); wait(3)
+    for step in (pin, taps, changes, larger):
+        guarded(step); logs(step.__name__)
+
+
 def abroad_run():
     """Version 2.1: the app asks for the country. A new user, somebody who used it before in another country, Settings,
     pictures and reminders with another money sign, the app lock on top of the country page, and the new standard look."""
@@ -1353,5 +1431,5 @@ def store_run():
     logs("store_tablet")
 
 
-guarded({"habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
