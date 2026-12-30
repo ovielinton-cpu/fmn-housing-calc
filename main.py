@@ -12329,7 +12329,8 @@ async def build_ui(page: ft.Page):
                 media = page.media
                 # The keyboard makes the app's own room smaller than the screen; its height is not told here.
                 covered = (page.height or 0) - screen_state["room"] if screen_state["room"] else 0
-                return float(media.view_padding.top or 0), float(media.view_padding.bottom or 0), max(covered, float(media.view_insets.bottom or 0)) > 120
+                bottom = float(media.view_padding.bottom or 0) or (in_browser.EDGE["bottom"] if ONLINE else 0.0)
+                return float(media.view_padding.top or 0), bottom, max(covered, float(media.view_insets.bottom or 0)) > 120
             except Exception:
                 return (28.0, 0.0, False) if on_phone else (0.0, 0.0, False)
 
@@ -12405,6 +12406,8 @@ async def build_ui(page: ft.Page):
 
         page.on_media_change = on_screen_change
         page.on_resize = on_screen_change
+        if ONLINE:
+            in_browser.EDGE["tell"] = on_screen_change
         # (Not on main_layer itself: its place in the Stack would be lost and the screen stays empty.)
         # (0: every step is reported. With a pause between the reports, the last one can be an old size: when the
         # keyboard goes away and comes back at once, the buttons would stand over it.)

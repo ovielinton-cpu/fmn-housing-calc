@@ -78,9 +78,19 @@
   }
 
   /* The display engine puts its own page setting in place of ours. With that one Safari zooms into a field that is tapped,
-     and stays there: everything after it is cut off on the right. */
-  const SIZE = document.querySelector('meta[name="viewport"]').content;
-  new MutationObserver(() => { for (const m of document.querySelectorAll('meta[name="viewport"]')) if (m.content !== SIZE) m.content = SIZE; }).observe(document.head, { childList: true });
+     and stays there: everything after it is cut off on the right. Upright, the app has the whole screen of an iPhone, with the
+     line at its bottom; lying on its side, Safari keeps the page away from the camera. */
+  const lying = () => screen.orientation && /^landscape/.test(screen.orientation.type || "");
+  const size = () => { const want = "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" + (lying() ? "" : ", viewport-fit=cover"); for (const m of document.querySelectorAll('meta[name="viewport"]')) if (m.content !== want) m.content = want; };
+  new MutationObserver(size).observe(document.head, { childList: true });
+
+  /* The app asks for the room of that line, and hears it again when it changes (in_browser.py) */
+  const edge = document.createElement("i"); edge.style.cssText = "position:fixed;left:0;bottom:0;width:0;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none";
+  document.body.append(edge); let told = -1;
+  const channel = "BroadcastChannel" in window ? new BroadcastChannel("hub") : null, tell = again => { const now = edge.offsetHeight; if (channel && (again || now !== told)) channel.postMessage(told = now); };
+  if (channel) channel.onmessage = e => { if (e.data === "?") tell(true); };
+  addEventListener("resize", () => { size(); setTimeout(tell, 300); }); document.addEventListener("visibilitychange", () => setTimeout(tell, 500));
+  for (const s of [1, 3, 8, 20]) setTimeout(tell, s * 1000);
 
   /* ---- the way to the Home Screen, in the words of this browser */
   function steps() {
