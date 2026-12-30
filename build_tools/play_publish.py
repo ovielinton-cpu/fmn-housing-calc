@@ -64,8 +64,9 @@ def texts():
     """What is in the folder, checked against Google's limits before anything is sent."""
     out = {"title": text_of("title.txt"), "shortDescription": text_of("short_description.txt"), "fullDescription": text_of("description.txt"), "news": text_of("whats_new.txt")}
     for k, v in out.items():
-        if len(v) > LIMITS[k]:
-            sys.exit(f"{k} is too long: {len(v)} letters, Google allows {LIMITS[k]}")
+        count = len(v.encode("utf-16-le")) // 2  # Google counts an emoji as two letters
+        if count > LIMITS[k]:
+            sys.exit(f"{k} is too long: {count} letters, Google allows {LIMITS[k]}")
     return out
 
 
