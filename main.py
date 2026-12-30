@@ -8424,10 +8424,15 @@ async def build_ui(page: ft.Page):
             await prefs.set("came_back_told", back.isoformat())
             entries = await load_transactions()
             newest = max((t.get("date", "") for t in entries), default="")
+
+            async def good(ev):
+                page.pop_dialog()
+                if alarms["phone"] is not None and await handed_over():
+                    request_notify_permission()  # the saved settings say that it was asked for: on the other phone
             show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("Welcome back!", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(ft.Text("Your records are here again. Your phone had a copy of them in your Google account." + (f" The newest entry is from {habit_pages.short_day(datetime.date.fromisoformat(newest[:10]))}." if len(newest) >= 10 else ""), color=DARK_TEXT, size=14), width=300),
-                actions=[ft.ElevatedButton("Good", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))], actions_alignment=ft.MainAxisAlignment.END))
+                actions=[ft.ElevatedButton("Good", on_click=good, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))], actions_alignment=ft.MainAxisAlignment.END))
             redraw()
             return True
 
