@@ -4,7 +4,7 @@
     ".write": false,
     "p": {
       "$g": {
-        ".write": "$g.matches(/^[A-Za-z0-9_-]{22}$/) && newData.exists() && (!data.exists() || (newData.child('k').val() === data.child('k').val() && newData.child('n').val() > data.child('n').val()))",
+        ".write": "$g.matches(/^[A-Za-z0-9_-]{22}$/) && newData.exists() && (!data.exists() || (newData.child('k').val() === data.child('k').val() && newData.child('n').val() > data.child('n').val())) && !root.child('x').child($g).exists()",
         ".validate": "newData.hasChildren(['k', 'n'])",
         "k": {
           ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{22}$/)"

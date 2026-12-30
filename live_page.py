@@ -932,7 +932,8 @@ class Live:
         self.window(f"Make “{group['name']}” live?", [
             fact(ft.Icons.BOLT_ROUNDED, "#EF6C00", "Your members see every change on their own phone within seconds: the names, the order, who has paid, the bank accounts, and the rules."),
             fact(ft.Icons.LOCK_ROUNDED, "#2E8B57", "The group is kept online for this, locked. Only somebody with your link can open it: not Google, and not the makers of this app."),
-            fact(ft.Icons.EDIT_OFF_ROUNDED, "#1E88E5", "Only you can change it, and you can stop at any time. It is free."), wait],
+            fact(ft.Icons.EDIT_OFF_ROUNDED, "#1E88E5", "Only you can change it, and you can stop at any time. It is free."),
+            fact(ft.Icons.HANDSHAKE_ROUNDED, "#8E24AA", "Keep it honest and decent: a group that its members report can be taken offline."), wait],
             [self.close_button("Not now"), button])
 
     def invite_text(self, group):
