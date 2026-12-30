@@ -99,7 +99,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val shade = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val note = if (Build.VERSION.SDK_INT >= 26) {
             val channel = NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH)
-            channel.description = "To-dos, debts and Ajo rounds"
+            channel.description = "To-dos, debts and savings groups"
             shade.createNotificationChannel(channel)
             Notification.Builder(context, CHANNEL)
         } else {

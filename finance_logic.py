@@ -916,7 +916,7 @@ def ajo_follow_money(groups, entries, now, details=None, taken=(), me=""):
                     h.pop("unpaid")
         g["by_money"] = ((g.get("by_money") or []) + [{"entry": key, "who": [[n, m] for n, m in slots], "date": day}])[-300:]
         seen.add(key)
-        done.append({"group": g.get("name", "Ajo"), "id": g.get("id"), "member": person, "amount": amount, "rounds": [n for n, _m in slots]})
+        done.append({"group": g.get("name", countries.circle()), "id": g.get("id"), "member": person, "amount": amount, "rounds": [n for n, _m in slots]})
         changed = True
     return done, changed
 
@@ -1007,7 +1007,7 @@ def phone_reminders(todos, debts, groups, after, show_amounts=True, hour=9, limi
             each = float(g.get("contribution_amount") or 0)
         except (TypeError, ValueError):
             continue
-        name, admin, code = str(g.get("name") or "Ajo"), g.get("is_admin", True), g.get("currency")
+        name, admin, code = str(g.get("name") or countries.circle()), g.get("is_admin", True), g.get("currency")
         for number in range(max(now_on, 1), min(now_on + 1, len(order)) + 1):
             due = ajo_due_date(g, number - 1)
             if due is None:

@@ -255,6 +255,26 @@ def at_home():
     return _mine["country"] == HOME
 
 
+# A savings group where everybody pays in and each round one member collects: people know it under another name in
+# almost every country, and the app says it their way. (Where the name isn't sure: "Circle".)
+CIRCLES = {"NG": "Ajo", "GH": "Susu", "LR": "Susu", "SL": "Osusu", "GM": "Osusu", "KE": "Chama", "TZ": "Upatu", "RW": "Ikimina", "ZM": "Chilimba", "ZW": "Mukando",
+           "ZA": "Stokvel", "BW": "Motshelo", "CM": "Njangi", "ET": "Equb", "ER": "Ekub", "SO": "Hagbad", "SD": "Sanduk", "AO": "Kixikila", "MZ": "Xitique", "CD": "Likelemba",
+           "JM": "Partner", "TT": "Sou-sou", "HT": "Sol", "DO": "San", "MX": "Tanda", "PK": "Committee", "PH": "Paluwagan", "ID": "Arisan",
+           **{c: "Tontine" for c in ("BJ", "BF", "ML", "NE", "TG", "SN", "CI", "GA", "CG", "GN", "TD", "CF")}}
+
+
+def circle(an=False):
+    """Ajo, Susu, Chama ... an=True: with "a" or "an" in front."""
+    word = CIRCLES.get(_mine["country"], "Circle")
+    return f"{'an' if word[0] in 'AEIOU' else 'a'} {word}" if an else word
+
+
+def circle_words():
+    """What it is, for the tour and for somebody without a group."""
+    word = circle()
+    return f"{word} is a savings group{', like a susu, chama, stokvel or tontine' if word == 'Circle' else ''}: everybody pays in, and each round one member collects."
+
+
 def choose(country, code=None):
     """Your country, and your currency when it is another one than people have there."""
     _mine["country"] = country if country in COUNTRIES else HOME
