@@ -32,6 +32,7 @@ import habits
 import moving_amount
 import phone_alarms
 import phone_copy
+import phone_live
 import phone_widget
 import rates_page
 # Two add-ons that only the newer builds carry: reminders that ring while the app is closed (the Google Play
@@ -9177,6 +9178,9 @@ async def build_ui(page: ft.Page):
             await reminder_opens(alarm_info(e).get("page"))
 
         async def reminder_opens(name):
+            name, _, gid = name.partition(":")  # "Ajo Groups:1790000000001" comes from a notice about a live group
+            if gid and any(g["id"] == gid for g in await load_ajo_groups()):
+                await save_active_ajo_id(gid)
             if name not in PAGES and name != "Add" or build_gen["n"] != my_gen:
                 return
             if lock_state["locked"]:
@@ -11730,7 +11734,8 @@ async def build_ui(page: ft.Page):
                         planet=lambda group, name, size: planet_pic(logic.ajo_planets(group).get(name, 0), size), crowned=lambda group, name, size: crowned_planet(logic.ajo_planets(group).get(name, 0), size),
                         circle=countries.circle, code=lambda: countries.money().code, front=front_of, draw_times=draw_times, version=lambda: APP_VERSION, panel=panel, wide_button=wide_button, gold_button=gold_button, choice_row=choice_row, dlg_field=dlg_field,
                         show_dialog=show_dialog, snack=snack, redraw=redraw, refresh=_refresh, send_on_whatsapp=send_on_whatsapp, send_text=send_text, copy=copy_to_clipboard, read_clipboard=read_clipboard,
-                        watch_draw=watch_draw, draw_length=draw_length, show_is_on=lambda: ajo_draw_overlay_container.visible, clear_result=clear_result, pick_receipt=pick_receipt, share_file=share_file, problem=remember_problem))
+                        watch_draw=watch_draw, draw_length=draw_length, show_is_on=lambda: ajo_draw_overlay_container.visible, clear_result=clear_result, pick_receipt=pick_receipt, share_file=share_file, problem=remember_problem,
+                        watch=phone_live.for_this_app(_android_activity, lambda ex: remember_problem("Notices", ex)) if on_android(page) else None, ask_permission=ask_for_notifications))
                     await it.load()
                     live_ui["it"] = it
                     it.start()

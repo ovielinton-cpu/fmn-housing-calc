@@ -25,7 +25,7 @@ import secrets
 import time
 import zlib
 
-PLACE = os.getenv("NFH_LIVE_PLACE") or ""   # the address of the place
+PLACE = os.getenv("NFH_LIVE_PLACE") or "https://linton-live-default-rtdb.europe-west1.firebasedatabase.app/"
 LINK = "https://ovielinton-cpu.github.io/ajo/#"
 SCHEME = "lintonhub://ajo/"
 SIGNS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"

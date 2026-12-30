@@ -55,6 +55,7 @@ class Live:
         self.playing = self.stage = None     # the draw on this screen, and its group (until the result is closed)
         self.told_draw = set()
         self.joining = None                  # a link that was tapped without internet
+        self.notes, self.hand_at = None, 0.0  # may the phone tell you something while the app is closed ("on", "off", None: not asked yet); when to hand over the list for that
 
     # ==================================================================
     # WHAT THIS PHONE KNOWS
@@ -64,8 +65,10 @@ class Live:
         if saved is not self.kept:
             self.kept, self.book = saved, rules.sound(saved)
         self.joining = await self.kit.prefs.get("ajo_join") or None
+        self.notes = await self.kit.prefs.get("live_notes") or None
 
     async def keep(self):
+        self.hand_at = time.monotonic() + 0.8
         self.kept = json.dumps(self.book, separators=(",", ":"), ensure_ascii=False)
         await self.kit.prefs.set("ajo_live", self.kept)
 
@@ -105,6 +108,11 @@ class Live:
         self.next.clear()
         self.away.clear()
         self.moved = time.monotonic()
+        if self.kit.watch is not None and self.book:
+            try:
+                self.kit.watch.clear([rules.place(e["key"]) for e in self.book.values()])
+            except Exception as ex:
+                self.kit.problem("Live group", ex)
 
     async def loop(self):
         while self.kit.alive():
@@ -138,11 +146,15 @@ class Live:
         if self.joining and now >= self.next.get("join", 0):
             self.next["join"] = now + 15
             await self.join(self.joining, again=True)
+        if self.kit.watch is not None and self.hand_at is not None and now >= self.hand_at:
+            self.hand_at = None
+            await self.hand_over()
         if not self.book:
             return
         raw = await self.kit.prefs.get("ajo_groups")
         if raw is not self.raw:  # something was changed, wherever in the app: it goes out when it is quiet for a moment
             self.push_at, self.raw = now if self.raw is None else now + 1.2, raw
+            self.hand_at = now + 1.5
         if self.push_at is not None and now >= self.push_at:
             self.push_at = None
             await self.push_all()
@@ -150,6 +162,35 @@ class Live:
             if now >= self.next.get(gid, 0) and gid in self.book:
                 await self.look(gid)
                 self.next[gid] = time.monotonic() + self.pause(gid)
+
+    async def hand_over(self):
+        """Tells the small part that looks while the app is closed (LiveWatch.kt) which groups there are, and what you know already."""
+        out = []
+        for g in await self.kit.load_groups() if self.notes == "on" else ():
+            entry = self.book.get(g["id"])
+            if not entry or entry.get("over") or not entry.get("v"):
+                continue
+            order, number = g.get("order") or [], int(g.get("current_round") or 1)
+            collector = order[number - 1] if 1 <= number <= len(order) else ""
+            ticks = (g.get("payments") or {}).get(str(number)) or {}
+            one = {"id": g["id"], "key": entry["key"], "at": rules.place(entry["key"]), "name": g["name"], "round": number}
+            if "pen" in entry:
+                said = [s for s in (self.said.get(g["id"]) or {}).values() if s["paid"].get(str(number))]
+                one.update(admin=True, unpaid=[m for m in order if m != collector and not ticks.get(m)], known=[rules.claim_name(number, s["me"], s["paid"][str(number)]) for s in said] + list(entry.get("no") or []))
+            else:
+                draw = entry.get("draw") or {}
+                one.update(v=entry["v"], me=entry.get("me") or "", paid=bool(ticks.get(entry.get("me"))), order=len(order), account=(logic.ajo_account(g, collector) or {}).get("number", ""), draw="" if "given" in draw else draw.get("id", ""))
+            out.append(one)
+        await asyncio.to_thread(self.kit.watch.hand_over, rules.PLACE, out)
+
+    async def may_tell(self, yes):
+        """May the phone say something while the app is closed?"""
+        self.notes, self.hand_at = "on" if yes else "off", 0.0
+        await self.kit.prefs.set("live_notes", self.notes)
+        self.start()
+        if yes:
+            self.kit.ask_permission()
+        self.paint()
 
     def on_screen(self, gid=None):
         return self.kit.on_ajo_page() and self.shown["gid"] is not None and (gid is None or self.shown["gid"] == gid)
@@ -280,6 +321,7 @@ class Live:
         await self.drop_receipts(gid, entry, said)
         if said != self.said.get(gid):
             before, self.said[gid] = self.said.get(gid), said
+            self.hand_at = time.monotonic() + 1
             self.moved = time.monotonic()
             await self.tell_admin(gid, before, said)
             self.paint(gid)
@@ -564,6 +606,7 @@ class Live:
                 line = "No internet just now. Your changes go out as soon as it is back."
             else:
                 line = "Your members see every change within seconds."
+            bell = self.bell_row("Tell me when a member has paid, also when the app is closed")
             who = f"{len(inside)} of {count} members are in" if inside else "Nobody has opened your link yet"
             if others:
                 who += f", {others} look{'s' if others == 1 else ''} on"
@@ -571,7 +614,7 @@ class Live:
                     ft.Container(ft.Row(([self.faces(group, inside)] if inside else []) + [ft.Text(who, color=SOFT, size=13, expand=True), ft.Icon(ft.Icons.CHEVRON_RIGHT_ROUNDED, color=SOFT, size=20)], spacing=10, vertical_alignment=CENTRE),
                                  on_click=lambda e: self.who_window(group), ink=True, border_radius=10, padding=ft.Padding(left=4, right=2, top=6, bottom=6)),
                     ft.Row([self.small_button("Invite members" if not inside else "Invite more", ft.Icons.PERSON_ADD_ALT_1_ROUNDED, "#2E8B57", lambda e: self.invite_window(group)),
-                            self.quiet_button("Options", lambda e: self.options_window(group))], spacing=8)]
+                            self.quiet_button("Options", lambda e: self.options_window(group))], spacing=8), *bell]
         at = clock_words(entry.get("at") or 0) if entry.get("at") else ""
         if entry.get("over"):
             line = "This link does not work any more. Ask the admin for the new one." + (f" What you see is from {clock_words(group.get('updated_at'))}." if group.get("updated_at") else "")
@@ -590,7 +633,29 @@ class Live:
         if draw and "given" in draw and [draw["names"][k] for k in draw["given"]] == group.get("order"):
             more.insert(0, self.quiet_button("Watch the draw again", lambda e: asyncio.create_task(self.play(group["id"], draw, None))))
         rows.append(ft.Row(more, spacing=8, wrap=True))
-        return rows
+        return rows + (self.bell_row("Tell me when it is my turn, also when the app is closed") if me and not entry.get("over") else [])
+
+    def bell_row(self, words):
+        """The question about notices, until it is answered."""
+        if self.kit.watch is None or self.notes is not None:
+            return []
+
+        async def yes(e):
+            await self.may_tell(True)
+        return [ft.Row([ft.Icon(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, color=GOLD, size=18), ft.Text(words, color=SOFT, size=12, expand=True), self.quiet_button("Switch on", yes)], spacing=8, vertical_alignment=CENTRE)]
+
+    def bell_choice(self):
+        """The same as a line in the options."""
+        if self.kit.watch is None:
+            return []
+        on = self.notes == "on"
+
+        async def change(e):
+            self.kit.page.pop_dialog()
+            await self.may_tell(not on)
+            self.kit.snack("The phone says nothing about your live groups any more while the app is closed." if on else "The phone looks a few times a day now, also when the app is closed.", color="#2E8B57", seconds=5)
+        return [self.kit.choice_row(ft.Icons.NOTIFICATIONS_OFF_ROUNDED if on else ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#EF6C00", "Switch the notices off" if on else "Notices when the app is closed",
+                                    "For all your live groups" if on else "The phone looks a few times a day", change)]
 
     def front_of(self, group):
         """What needs somebody now: a draw that is near, members who say to have paid, or your own payment."""
@@ -962,6 +1027,7 @@ class Live:
         self.window("Live group", [
             kit.choice_row(ft.Icons.RECEIPT_LONG_ROUNDED, "#2E8B57", "A receipt is a must" if not entry.get("must") else "A receipt is a choice again",
                            "Then nobody can tap “I have paid” without one" if not entry.get("must") else "Now nobody can tap “I have paid” without one", must),
+            *self.bell_choice(),
             kit.choice_row(ft.Icons.AUTORENEW_ROUNDED, "#8E24AA", "Make a new link", "When somebody has the link who should not", new_link),
             kit.choice_row(ft.Icons.ATTACH_FILE_ROUNDED, "#1E88E5", "Send a file", "For a member without internet", send_file),
             kit.choice_row(ft.Icons.SENSORS_OFF_ROUNDED, "#C62828", "Stop the live group", "Nothing of it stays online", stop)], [self.close_button()])
@@ -987,6 +1053,7 @@ class Live:
                 await kit.open_link(f"mailto:{HELP}?subject={quote('Report a live group')}&body={quote(body)}")
 
         self.window(group["name"], [
+            *self.bell_choice(),
             kit.choice_row(ft.Icons.PERSON_SEARCH_ROUNDED, "#8E24AA", "I am somebody else", None, who),
             kit.choice_row(ft.Icons.LOGOUT_ROUNDED, "#EF6C00", "Leave this group", "It goes off this phone", leave),
             kit.choice_row(ft.Icons.FLAG_ROUNDED, "#C62828", "Report this group", "When its names or rules are offensive, or somebody is cheated with it", report)], [self.close_button()])
@@ -1005,12 +1072,27 @@ class Live:
                     entry["me"], entry["paid"] = name, {}
                 await self.said_something(gid)
                 kit.snack(f"Welcome, {name}!" if name else "You look on. The admin sees that somebody does.", color="#2E8B57", seconds=4)
+                if name and self.notes is None and kit.watch is not None:
+                    await asyncio.sleep(0.8)
+                    self.ask_to_tell()
             return go
 
         rows = [ft.Container(ft.Row([kit.planet(group, m, 32), ft.Text(m, color=PURPLE, size=15, weight=ft.FontWeight.BOLD, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)], spacing=12, vertical_alignment=CENTRE),
                              on_click=pick(m), ink=True, border_radius=12, bgcolor="#F3EEF8", padding=ft.Padding(left=12, right=12, top=8, bottom=8)) for m in rules.members_of(group)]
         self.window("Which one are you?", [ft.Text(f"Tap your name in {group['name']}. The admin sees that you are in.", color=DARK, size=14), *rows],
                     [ft.TextButton("I only look on", on_click=pick(""), style=ft.ButtonStyle(color=PURPLE))])
+
+    def ask_to_tell(self):
+        """Right after joining: shall the phone say something while the app is closed?"""
+        kit = self.kit
+
+        def answer(yes):
+            async def go(e):
+                kit.page.pop_dialog()
+                await self.may_tell(yes)
+            return go
+        self.window("Shall your phone tell you?", [ft.Text("When it is your turn to collect, when your payment is confirmed, and when a draw is planned. The phone looks a few times a day, also when the app is closed.", color=DARK, size=14)],
+                    [ft.TextButton("Not now", on_click=answer(False), style=ft.ButtonStyle(color=PURPLE)), ft.ElevatedButton("Yes, tell me", on_click=answer(True), style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))])
 
     def ask_for_link(self):
         """For a link that was copied, not tapped."""
