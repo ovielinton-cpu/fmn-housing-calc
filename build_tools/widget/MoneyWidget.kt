@@ -116,7 +116,8 @@ class MoneyWidget : AppWidgetProvider() {
             look.setViewVisibility(R.id.nfh_line, if (high in 1..71) View.GONE else View.VISIBLE)
             val worth = if (wide in 1..249) emptyList() else worths(context, news)
             if (worth.isNotEmpty() && (high == 0 || high > 71)) {  // the rates in one line; the streak moves up to the title
-                look.setTextViewText(R.id.nfh_line, inOneLine(worth.take(if (wide in 1..289) 2 else 3)))
+                val space = ((if (wide > 0) wide else 340) - 108) / (letters * 1.08f)  // as many as really have room, also with large letters
+                look.setTextViewText(R.id.nfh_line, inOneLine((worth.size downTo 1).map { worth.take(it) }.firstOrNull { some -> some.sumOf { short(it).length * 6.0 + 33 } - 8 <= space } ?: worth.take(1)))
                 val streak = news.optInt("streak", 0)
                 if (streak >= 2 && news.optString("last") in listOf(day(0), day(-1))) look.setTextViewText(R.id.nfh_title, "$title   \uD83D\uDD25 $streak")
             }
@@ -208,14 +209,16 @@ class MoneyWidget : AppWidgetProvider() {
         }
     }
 
-    // For the small size: a flag, the worth, and a small arrow, three times.
+    private fun short(one: Worth): String = if (one.worth >= 100) String.format(Locale.US, "%,.0f", one.worth) else number(one.worth)
+
+    // For the small size: a flag, the worth, and a small arrow, up to three times.
     private fun inOneLine(list: List<Worth>): CharSequence {
         val line = SpannableStringBuilder()
         for (one in list) {
             if (line.isNotEmpty()) line.append("   ")
             line.append(one.flag.ifEmpty { one.code }).append(" ")
             val from = line.length
-            line.append(if (one.worth >= 100) String.format(Locale.US, "%,.0f", one.worth) else number(one.worth))
+            line.append(short(one))
             line.setSpan(ForegroundColorSpan(0xFFFFFFFF.toInt()), from, line.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             if (one.same) continue
             val at = line.length
