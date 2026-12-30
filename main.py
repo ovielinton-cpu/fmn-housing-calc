@@ -8902,7 +8902,7 @@ async def build_ui(page: ft.Page):
         # The phone itself keeps the alarms (with an add-on of Flet, or with phone_alarms.py in the Google Play
         # version): they ring with the app closed, and also after a restart or an update. Where neither works, the
         # app looks at the clock every minute while it is open.
-        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "hide_amounts", "evening_question", "quiet_days", "challenges",  # a change here changes the alarms
+        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "ajo_live", "hide_amounts", "evening_question", "quiet_days", "challenges",  # a change here changes the alarms
                       *(f"money_transactions_{n}" for n in range(1, PROFILE_COUNT + 1)))
         alarms = {"phone": None, "known": {}, "task": None, "at": 0.0, "open": "", "evening": False}  # evening: is the evening question on
 
@@ -8950,7 +8950,7 @@ async def build_ui(page: ft.Page):
             # (An alarm of the last hour may still be about to ring, so it is left alone.)
             show_amounts = (await prefs.get("hide_amounts")) != "1"
             alarms["evening"] = bool((await my.evening())["on"])
-            recent = logic.phone_reminders(*lists, now - datetime.timedelta(minutes=70), show_amounts) + await my.coming_questions(now, show_amounts)
+            recent = logic.phone_reminders(*lists, now - datetime.timedelta(minutes=70), show_amounts, me=await names_in_groups()) + await my.coming_questions(now, show_amounts)
             waiting = {p.id for p in await phone.get_pending()}
             for n in waiting - {alarm_id(r["key"]) for r in recent} - {TEST_ALARM}:
                 await phone.cancel(n)
@@ -11840,7 +11840,7 @@ async def build_ui(page: ft.Page):
         # -------------------- THE WIDGET ON THE PHONE'S SCREEN --------------------
         widget = {"it": None, "at": 0.0, "task": None}
         WIDGET_KEYS = ("money_transactions_", "recurring_rules_", "month_todos", "quiet_days", "hide_amounts", "active_profile", "country", "currency", "app_pin_hash",
-                       "ajo_groups", "debts", "worlds_found", "rates_now", "rates_mine", "motion_effects")
+                       "ajo_groups", "ajo_live", "debts", "worlds_found", "rates_now", "rates_mine", "motion_effects")
 
         def widget_later(key="money_transactions_"):
             """Something changed that the widget shows: write it a new note, when everything of this round is saved."""
@@ -11860,6 +11860,13 @@ async def build_ui(page: ft.Page):
             except Exception as ex:
                 remember_problem("Widget", ex)
 
+        async def names_in_groups():
+            """{group: your own name in it}, for the live groups that you follow."""
+            try:
+                return {gid: e["me"] for gid, e in json.loads(await prefs.get("ajo_live") or "{}").items() if e.get("me")}
+            except Exception:
+                return {}
+
         async def widget_note():
             """The same sum as on Home, and what comes next. Whoever hides the amounts or locks the app doesn't want them on
             the phone's screen either; with a PIN the names stay away too."""
@@ -11871,7 +11878,7 @@ async def build_ui(page: ft.Page):
             hide = locked or (await prefs.get("hide_amounts")) == "1"
             lines, worth = [], {}
             try:
-                lines = phone_widget.what_comes(reminder_todos(await load_todos()), await load_debts(), await load_ajo_groups(), today_d, not hide, not locked)
+                lines = phone_widget.what_comes(reminder_todos(await load_todos()), await load_debts(), await load_ajo_groups(), today_d, not hide, not locked, await names_in_groups())
                 if todays.kept is None:
                     await todays.load()
                 worth = phone_widget.three_rates(todays.kept, todays.history, todays.mine, own)

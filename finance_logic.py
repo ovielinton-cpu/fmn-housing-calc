@@ -958,12 +958,13 @@ def _some_names(people, show=2):
     return f"{', '.join(people[:show])} and {len(people) - show} more"
 
 
-def phone_reminders(todos, debts, groups, after, show_amounts=True, hour=9, limit=60):
+def phone_reminders(todos, debts, groups, after, show_amounts=True, hour=9, limit=60, me=None):
     """Everything the phone should ring for after a moment, the soonest first:
     [{"key", "when", "title", "body", "page", "todo"}].
 
     To-dos ring at the time you chose. Debts ring the day before and on the day. An Ajo round rings
-    three days before and on the day (the round now running, and the next one)."""
+    three days before and on the day (the round now running, and the next one). me: {group: your own name}, in the
+    groups you follow live: then it doesn't ring for a payment that is confirmed already."""
     out = []
 
     def money(value, code=None):
@@ -1019,7 +1020,12 @@ def phone_reminders(todos, debts, groups, after, show_amounts=True, hour=9, limi
             paid = (g.get("payments") or {}).get(str(number)) or {}
             unpaid = [m for m in order if m != collector and not paid.get(m)]
             for days, word in ((3, "in 3 days"), (0, "today")):
-                if not admin:
+                mine = (me or {}).get(g.get("id")) if not admin else None
+                if mine and mine == collector:
+                    body = f"It is your turn: you collect {money(each * len(order), code)}." if show_amounts and each else "It is your turn: you collect."
+                elif mine and paid.get(mine):
+                    continue
+                elif not admin:
                     # A member's copy doesn't know who has paid by now.
                     body = f"Send your {money(each, code)}. " if show_amounts and each else "Time to send your money. "
                     body += f"{collector} collects this time."
