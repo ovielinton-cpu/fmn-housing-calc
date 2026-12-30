@@ -34,6 +34,7 @@ import phone_alarms
 import phone_copy
 import phone_live
 import phone_widget
+from phone_text import java_text
 import rates_page
 # Two add-ons that only the newer builds carry: reminders that ring while the app is closed (the Google Play
 # version has its own way for this, phone_alarms.py), and unlocking with a fingerprint.
@@ -354,7 +355,7 @@ def hand_file_to(package, data, name, mime, text=""):
     intent.setPackage(package)
     intent.putExtra("android.intent.extra.STREAM", cast("android.os.Parcelable", place))
     if text:
-        intent.putExtra("android.intent.extra.TEXT", autoclass("java.lang.String")(text))
+        intent.putExtra("android.intent.extra.TEXT", java_text(text))
     intent.addFlags(1)  # it may read this one file
     activity.startActivity(intent)
 
