@@ -1,0 +1,162 @@
+"""The page "How to use the app": topics, each with a few steps and a button that leads to the right place.
+
+The words stand in topics(), so that a new button needs only a new line there. main.py hands over what is needed of the
+app itself (kit)."""
+import flet as ft
+
+import countries
+import habits
+from brand import APP_NAME
+
+GOLD, INK, SOFT = "#FFD54F", "#2A0845", "#D9CFE6"
+PURPLE, DARK = "#4B0082", "#222222"  # on the white windows; at night main.py turns them light
+
+
+def topics(personal=False, widget=True):
+    """[(heading, [(id, icon, colour, title, what it is about, [steps], (page, words on the button) or None), ...]), ...]"""
+    I, circle, an = ft.Icons, countries.circle(), countries.circle(an=True)
+    home = countries.at_home()
+    word = circle if circle != "Circle" else "savings group"
+    out = [
+        ("The first minutes", [
+            ("start", I.ROCKET_LAUNCH_ROUNDED, GOLD, "Begin here", "Your money in ten seconds a day", [
+                "Tap the yellow + at the bottom, choose Income, and write down what came in this month.",
+                "Tap + again whenever you spend something: type the amount, tap a category, and tap Save expense.",
+                "Home shows what is left this month, and how much a day is safe to spend. Your to-dos and repeating entries are taken off already.",
+                "The money sign of your country is in Tools, Settings, Country and currency."], ("Home", "Go to Home")),
+            ("correct", I.EDIT_ROUNDED, "#64B5F6", "Correct or delete an entry", "And find an old one", [
+                "Open Money and tap the entry. Change what is wrong, and save.",
+                "To delete it, tap the entry and then Delete. Undo brings it back.",
+                "Tools, Search finds any entry of any month: type a word, a category or an amount."], ("Money Tracker", "Go to Money")),
+        ]),
+        (f"Your {word}", [
+            ("group", I.GROUPS_ROUNDED, "#CE93D8", f"Start {an} group" if circle != "Circle" else "Start a savings group", "For the one who keeps the list", [
+                f"Open the {circle} page and tap Create a group.",
+                "Write down how much each member pays, how often, and the first payment day.",
+                "Type the names, one after the other. Somebody who saves with two hands is added twice.",
+                "Tap Draw the order live, and the app draws who collects when. Or tap Set the order myself, for an order that you agreed on.",
+                "In every round: tap a name when the money comes in. When the round is over, tap Advance to the next round. There you can also skip somebody, who then collects later."],
+             ("Ajo Groups", f"Go to {circle}")),
+            ("live", I.SENSORS_ROUNDED, "#FF8A80", "Make your group live", "For the admin: all members see it on their phones", [
+                "Open your group, scroll down, and tap Go live.",
+                "Send the link to your group chat. Members need no app: the link opens in the browser too.",
+                "Tap Write down the bank account of the one who collects. Everybody sees the name, the bank and the number, with a Copy button.",
+                "When a member says “I have paid”, it stands at the top of your page. Look at the receipt, and look in your bank. Then tap Confirm, and all members see the tick.",
+                "Under Options you decide whether a receipt is a must, make a new link, or stop the live group. Only you can change anything."],
+             ("Ajo Groups", f"Go to {circle}")),
+            ("member", I.PERSON_PIN_ROUNDED, "#80E8D0", "I am a member. What do I do?", "Follow your group, and say that you have paid", [
+                "Tap the link that your admin sent you. It opens in this app.",
+                "Choose your name. Now the page shows when it is your turn, and how much you pay.",
+                "Tap Copy beside the bank account, and paste the number in your bank app. Check the name there before you send.",
+                "When you have paid, tap I have paid. Add the receipt if you like: a screenshot, a photo or a PDF. Only the admin can open it, and it is deleted when your payment is confirmed.",
+                "Say yes when the app asks whether your phone shall tell you when it is your turn. Later you find this under Options."], ("Ajo Groups", f"Go to {circle}")),
+            ("draw", I.CASINO_ROUNDED, "#FFB74D", "Draw the order together", "Everybody watches it at the same moment", [
+                "Make the group live first, and send the link, so that your members are in.",
+                "Tap Draw the order live. Choose Now, in 5 minutes, or a time of your own.",
+                "Everybody stays on the page of the group and sees the time run down. The draw then begins by itself, on all phones at once, also in the browser.",
+                "The order is saved for everybody. With Share the order you send a picture of it to the group chat."], None),
+        ]),
+        ("Plan your money", [
+            ("budget", I.SAVINGS_ROUNDED, "#81C784", "Budgets, and what repeats", "Before the money is gone", [
+                "Money, Budgets: set how much a month may go to Food, Transport and so on. The app warns you before it is used up.",
+                "Tools, Repeating entries: rent, salary and bills are written down by themselves on their day.",
+                "What you buy often can be one tap: the button at the top of the Money page, Quick Add shortcuts."], ("Money Tracker", "Go to Money")),
+            ("todo", I.CHECKLIST_ROUNDED, "#90CAF9", "To-dos and savings goals", "What the salary is for", [
+                "On Home, tap + Add beside To-do, and write down what you want to pay or buy this month. With a date, your phone reminds you.",
+                "Tick it when it is done. When you delete one, the app asks whether to write its amount down as an expense.",
+                "A savings goal is there as well: name it, set the amount, and add to it whenever you can."], ("Home", "Go to Home")),
+            ("debts", I.HANDSHAKE_ROUNDED, "#F48FB1", "Who owes who", "Debts, with reminders", [
+                "Tools, Debts: write down who owes you, and whom you owe, with a date.",
+                "When a part is paid back, tap the debt and write down the payment. You can also remind somebody on WhatsApp there.",
+                "When the money shows up in Money with the same name and amount, the app marks the debt as paid."], ("Debts", "Go to Debts")),
+            ("rates", I.CURRENCY_EXCHANGE_ROUNDED, "#AED581", "Today's rates", "Dollars, pounds, euros and many more", [
+                "Tools, Today's rates shows what other money costs in yours, every day.",
+                "Type an amount at the top, and choose from what into what you want to change it.",
+                "Tap Change to choose which ones you see. The first three stand on Home, and on the widget."], ("Rates", "Go to the rates")),
+        ]),
+        ("Keep going", [
+            ("streak", I.LOCAL_FIRE_DEPARTMENT_ROUNDED, "#FFB74D", "Your streak and your galaxy", "Every success adds a world", [
+                "Write something down every day, and your streak grows. Spent nothing? Tap Nothing today: that counts too.",
+                "Every success adds a world to My galaxy: a week in a row, a goal that is full, a month within your budgets. " + f"There are {len(habits.WORLDS)} to discover.",
+                "Tools, Savings challenges: put a little aside every day, or 52 weeks long, and tick it off.",
+                "Tools, My week shows how this week compares, in a picture that you can share."], ("My Galaxy", "Go to my galaxy")),
+            *([("widget", I.WIDGETS_ROUNDED, "#80D8FF", "The widget", "The app on your phone's own screen", [
+                "Tools, Widget: your phone asks, and you tap Add. It takes about a quarter of your screen.",
+                "It shows what is safe to spend today, the rates, and what comes next. The + on it opens a new entry at once.",
+                "Is it too small? Hold it and pull its lower edge down. Some phones can't do that: then pull it to Remove, and add it again from Tools.",
+                "If you hide your amounts, the widget hides them too."], ("Tools", "Go to Tools"))] if widget else []),
+        ]),
+        ("Your records", [
+            ("phone", I.PHONE_ANDROID_ROUNDED, "#64B5F6", "A new phone", "Take everything with you", [
+                "On the old phone: Tools, Backup & restore, Save a backup file. Keep it in Google Drive, or send it to yourself on WhatsApp as a document, not as a photo.",
+                f"On the new phone: install {APP_NAME}, open Backup & restore, and tap Restore from a file.",
+                "All three profiles, your groups, debts, goals and to-dos come back. Live groups go on where they were."], ("Tools", "Go to Tools")),
+            ("private", I.LOCK_ROUNDED, "#FF8A80", "Keep it private", "A PIN, and hidden amounts", [
+                "Tools, Settings, App lock: set a PIN. The app asks for it every time.",
+                "The eye on Home hides your amounts, for when somebody looks over your shoulder.",
+                "Your figures stay on your phone. Only a group that you make live yourself is kept online, locked, so that nobody without its link can read it."], ("Settings", "Go to Settings")),
+            ("files", I.FOLDER_OPEN_ROUNDED, "#90CAF9", "PDF, Excel and Word files", "Read them, change them, send them", [
+                "Tools, Office and PDF files: open a file from your phone. In WhatsApp you can also tap a file and choose this app.",
+                "Two fingers make it larger. Tap a cell or a line to change it, or fill in a form.",
+                "Save it, or send it on."], ("Office", "Go to the files")),
+            ("look", I.AUTO_AWESOME_ROUNDED, "#B39DDB", "The look", "Bright or galaxy, moving or still", [
+                "The moon on Home switches between the bright look and the night galaxy.",
+                "Does your phone feel slow? Tools, Settings, Motion effects: switch them off, and nothing moves any more."], ("Settings", "Go to Settings")),
+        ]),
+    ]
+    if home:
+        out.append(("For Nigeria", [
+            ("salary", I.WORK_ROUNDED, "#FF8A65", "Salary, PAYE and housing", "What you take home", [
+                "Tools, Salary and PAYE: type your basic salary and your allowances. The app takes off pension, NHF and tax, with the rules of the Nigeria Tax Act 2025.",
+                "Tools, Housing upfront works out your housing money for the year.",
+                "The results are estimates. Ask your HR department for the exact amount."], ("Salary", "Go to the salary"))]))
+    if personal:
+        out.append(("Only in your personal app", [
+            ("alerts", I.SYNC_ROUNDED, "#81C784", "Bank alerts", "They write themselves down", [
+                "Tools, Bank alerts: give the app the two permissions once.",
+                "Every debit and credit alert then becomes an entry in Money by itself. Tap an entry to give it a better category or note; the app can remember that for the next time.",
+                "A debit that fits a to-do ticks it off, and money from a member ticks the name in the group."], ("Tools", "Go to Tools"))]))
+    return out
+
+
+class Guide:
+    def __init__(self, kit):
+        self.kit = kit
+        self.body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+
+    def all(self):
+        return topics(self.kit.personal(), self.kit.has_widget())
+
+    async def refresh(self):
+        kit = self.kit
+        self.body.controls = [
+            kit.panel([kit.nav_row(ft.Icons.SCHOOL_ROUNDED, GOLD, "The short tour", "The app in one minute", lambda e: kit.tour())]),
+            *[kit.panel([ft.Text(heading, color="white", size=15, weight=ft.FontWeight.BOLD), *[kit.nav_row(t[1], t[2], t[3], t[4], self.opener(t[0])) for t in rows]], spacing=8) for heading, rows in self.all()],
+        ]
+        kit.redraw()
+
+    def opener(self, name):
+        return lambda e: self.show(name)
+
+    def show(self, name):
+        """One topic, in a window."""
+        kit = self.kit
+        topic = next((t for _h, rows in self.all() for t in rows if t[0] == name), None)
+        if topic is None:
+            return
+        _id, icon, colour, title, _about, steps, there = topic
+
+        async def go(e):
+            kit.page.pop_dialog()
+            await kit.open_page(there[0])
+
+        def step(n, words):
+            return ft.Row([ft.Container(ft.Text(str(n), size=13, color="white", weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER), width=26, height=26, border_radius=13, bgcolor="#8E24AA", alignment=ft.Alignment(0, 0)),
+                           ft.Text(words, size=14, color=DARK, expand=True)], spacing=11, vertical_alignment=ft.CrossAxisAlignment.START)
+        kit.show_dialog(ft.AlertDialog(
+            modal=False, scrollable=True, bgcolor="#FFFFFF",
+            title=ft.Row([ft.Icon(icon, color=colour, size=26), ft.Text(title, color=PURPLE, size=19, weight=ft.FontWeight.BOLD, expand=True)], spacing=10),
+            content=ft.Container(ft.Column([step(n + 1, words) for n, words in enumerate(steps)], spacing=13, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), width=310),
+            actions=[ft.TextButton("Close", on_click=lambda e: kit.page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE)),
+                     *([ft.ElevatedButton(there[1], on_click=go, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))] if there else [])], actions_alignment=ft.MainAxisAlignment.END))
+        kit.redraw()
