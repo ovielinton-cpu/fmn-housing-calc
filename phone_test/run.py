@@ -1529,7 +1529,72 @@ def store_run():
         sh("wm size 1600x2560; wm density 320"); wait(6); tidy_top()
         guarded(lambda: rounds("t"), "tablet"); guarded(lambda: win("t"), "tablet win"); guarded(lambda: draw_show("t"), "tablet draw"); logs("store3_tablet")
 
+    def fourth_round():
+        """The live group on the admin's phone and on a member's, and the widget."""
+        import datetime, subprocess
+        here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(here, "live"))
+        import live_ajo as L
+        subprocess.Popen([sys.executable, os.path.join(here, "live", "fake_place.py"), "8790", "/tmp/place.json"]); time.sleep(1)
+        post = L.Post("http://127.0.0.1:8790/"); sh("date 011409302027.00"); tidy_top()
+        day, before = "2027-01-14", "2027-01-13"
+        few = {"USD": 1, "NGN": 1393.86, "EUR": 0.9376, "GBP": 0.7829, "XOF": 615.03, "CNY": 7.01, "AED": 3.6725, "CAD": 1.392, "ZAR": 18.4, "GHS": 11.5, "KES": 129.2}
+        rates_too = {"rates_now": json.dumps({"day": day, "next": int(now_on_phone().timestamp()) + 864000, "by": 2, "rates": few}), "rates_days": json.dumps({before: dict(few, NGN=1390.94, EUR=0.9350, GBP=0.7817), day: few})}
+        v = store(now_on_phone(), True); groups = json.loads(v["ajo_groups"]); family = groups[0]
+        family["accounts"] = {"Emeka": {"bank": "Sunrise Bank", "number": "0123456789", "name": "EMEKA OKORO"}}
+        v["ajo_groups"] = json.dumps(groups)
+
+        def book():
+            return json.loads(saved(pkg, "ajo_live") or "{}")
+
+        def admin():
+            seed(pkg, dict(v, balance_every="0", live_notes="on", **rates_too)); start(pkg, "store_live", (10,)); o.popup(); menu("Ajo", 3); grab("live_before")
+            for _ in range(6):
+                at = find("Go live", exact=True)
+                if at and at[1][1] < p.size()[1] * .78:
+                    break
+                swipe_up(380)
+            tap("Go live", exact=True, after=2); tap("Go live", exact=True, after=6); tap("Close", exact=True, after=4)
+            entry = next(iter(book().values())); dev = L.new_key(12)
+            for who in ("Tunde", "Halima", "Ese", "Zainab", "Femi"):
+                post.say(entry["key"], L.new_key(12), {"me": who, "paid": {}, "app": "2.1"})
+            post.say(entry["key"], dev, {"me": "Bola", "paid": {"4": "2027-01-14T09:12"}, "slip": {"4": "2027-01-14T09:12:01"}, "app": "2.1"})
+            wait(16); w, h, _k = p.size()
+            for _ in range(5):
+                sh(f"input swipe {w // 2} {round(h * .3)} {w // 2} {round(h * .74)} 180")
+            wait(4); grab("live_admin"); swipe_up(1400); swipe_up(1400); wait(2); grab("live_card")
+
+        def member():
+            key, pen, (_secret, door) = L.new_key(), L.new_key(), L.new_door()
+            post.lay_down(key, pen, 5, L.state({k: x for k, x in family.items() if k != "is_admin"}, 5, "NGN", None, door, False, "₦", "Ajo"))
+            seed(pkg, dict(v, balance_every="0", live_notes="on", user_name="Bola", ajo_groups="[]", active_ajo_group_id="", **rates_too)); sh(f"am force-stop {pkg}")
+            sh(f"am start -W -a android.intent.action.VIEW -d 'lintonhub://ajo/{key}' {pkg}"); wait(15); tap("Bola", exact=True, after=9); grab("live_member")
+            tap("I have paid", after=2.5); grab("live_paid"); tap("Cancel", exact=True, after=1.5)
+
+        def widget():
+            seed(pkg, dict(v, balance_every="0", motion_effects="on", **rates_too)); start(pkg, "store_widget", (10,)); o.popup(); menu("Tools")
+            for _ in range(4):
+                at = find("on your phone's own screen")
+                if at and at[1][1] < p.size()[1] * .8:
+                    break
+                swipe_up(400)
+            tap("on your phone's own screen", after=4)
+            for label in ("Add automatically", "Add to home screen", "Add"):
+                if find(label, exact=True):
+                    tap(label, exact=True, after=3); break
+            p.key(3, 3)
+            w, h, _k = p.size()
+            if not find("Safe to spend"):
+                sh(f"input swipe {round(w * .9)} {h // 2} {round(w * .1)} {h // 2} 250"); wait(2)
+            for hour in ("0930", "1330", "1830", "2130"):
+                sh(f"date 0114{hour}2027.00"); sh(f"am broadcast -a nfh.NEW_DAY -n {pkg}/{pkg}.MoneyWidget"); wait(4)
+                for k in range(3):
+                    grab(f"widget_{hour}_{k}"); wait(1.1)
+        for step in (admin, member, widget):
+            guarded(step, "part"); logs("store4_" + step.__name__)
+
     tidy_top()
+    if what == "store4":
+        fourth_round(); return
     if what == "store3":
         third_round(); return
     if what == "store2":
@@ -1751,5 +1816,5 @@ def mini_run():
     say(sh("logcat -d -t 400 | grep -iE 'RemoteViews|AndroidRuntime|nfh_|VectorDrawable|ProgressBar' | tail -15"))
 
 
-guarded({"live": live_run, "live_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"live": live_run, "live_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
