@@ -264,11 +264,11 @@ def before_the_draw(group):
     return {**group, "order": [], "current_round": 1, "payments": {}, "history": [], "paid_ahead": {}}
 
 
-def state(group, number, code, draw=None, door="", must=False):
+def state(group, number, code, draw=None, door="", must=False, front="", circle=""):
     """What the members' phones get: the group itself, a draw that is planned or was held, and how to lock a receipt.
-    must: nobody can say "I have paid" without a receipt."""
+    must: nobody can say "I have paid" without a receipt. front, circle: "₦" and "Ajo", for the page in the browser."""
     out = {"v": number, "group": {**{k: v for k, v in group.items() if k not in LEFT_OUT}, "currency": group.get("currency") or code}}
-    return {**out, **{k: v for k, v in (("draw", draw), ("door", door), ("must", must)) if v}}
+    return {**out, **{k: v for k, v in (("draw", draw), ("door", door), ("must", must), ("front", front), ("circle", circle)) if v}}
 
 
 def print_of(group, *more):
@@ -408,10 +408,12 @@ def planned_draw(names, at_ms):
     return {"id": new_key(8), "at": int(at_ms), "names": list(names)}
 
 
-def held_draw(before, names, given, at_ms, labels, shorts, kinds, amount, when):
-    """The draw itself, for all the phones: given is the order (numbers in names), at the moment when the show begins."""
+def held_draw(before, names, given, at_ms, labels, shorts, kinds, amount, when, times):
+    """The draw itself, for all the phones: given is the order (numbers in names), at the moment when the show begins,
+    times: when each place begins and when its name is there, in seconds (for the page in the browser)."""
     return {"id": (before or {}).get("id") or new_key(8), "at": int(at_ms), "names": list(names), "given": list(given),
-            "labels": list(labels), "shorts": list(shorts), "kinds": list(kinds), "amount": amount, "when": when}
+            "labels": list(labels), "shorts": list(shorts), "kinds": list(kinds), "amount": amount, "when": when,
+            "times": [[round(a, 2), round(b, 2)] for a, b in times]}
 
 
 def draw_of(raw):

@@ -11568,7 +11568,7 @@ async def build_ui(page: ft.Page):
                         on_ajo_page=lambda: page_now["name"] == "Ajo Groups" and not ajo_draw_overlay_container.visible, load_groups=load_ajo_groups, save_groups=keep_groups_as_they_are, change_group=change_ajo_group,
                         open_group=open_group, refresh_ajo=lambda: refresh_if_open("Ajo Groups"), new_state=group_moved_on, news=group_news, send_file=send_group_file, money_of=money_of,
                         planet=lambda group, name, size: planet_pic(logic.ajo_planets(group).get(name, 0), size), crowned=lambda group, name, size: crowned_planet(logic.ajo_planets(group).get(name, 0), size),
-                        circle=countries.circle, code=lambda: countries.money().code, version=lambda: APP_VERSION, panel=panel, wide_button=wide_button, gold_button=gold_button, choice_row=choice_row, dlg_field=dlg_field,
+                        circle=countries.circle, code=lambda: countries.money().code, front=front_of, draw_times=draw_times, version=lambda: APP_VERSION, panel=panel, wide_button=wide_button, gold_button=gold_button, choice_row=choice_row, dlg_field=dlg_field,
                         show_dialog=show_dialog, snack=snack, redraw=redraw, refresh=_refresh, send_on_whatsapp=send_on_whatsapp, send_text=send_text, copy=copy_to_clipboard, read_clipboard=read_clipboard,
                         watch_draw=watch_draw, draw_length=draw_length, show_is_on=lambda: ajo_draw_overlay_container.visible, clear_result=clear_result, pick_receipt=pick_receipt, share_file=share_file, problem=remember_problem))
                     await it.load()
@@ -11612,6 +11612,15 @@ async def build_ui(page: ft.Page):
                                         persist=False, **({} if here else {"action": ft.SnackBarAction(label="Look", text_color="#FFD54F", on_click=look)})))
                 redraw()
             asyncio.create_task(tell())
+
+        def draw_times(names, given):
+            import draw_show as module
+            return module.moments(names, given)[:-1]
+
+        def front_of(group):
+            """The sign in front of the group's money."""
+            with countries.using(group.get("currency")):
+                return countries.money().front
 
         async def clear_result():
             """Makes room for a new draw, when only the result of the last one is on the screen."""

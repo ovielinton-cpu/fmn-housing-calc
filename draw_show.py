@@ -77,17 +77,21 @@ def spin_plan(n, steps_to_winner, pace):
 def timetable(names, given):
     """When each place is drawn, in seconds since the beginning, when everybody watches together. Every phone works out
     the same: the ring stands the same everywhere. (With some air in it, for phones that are slow.) The last one: the end."""
+    return [begins for begins, _told in moments(names, given)]
+
+
+def moments(names, given):
+    """[(a place begins, its name is there), ...] and the end: the page for phones without the app needs both."""
     ring, at, out = list(range(len(names))), OPENING, []
     for place, who in enumerate(given):
-        out.append(at)
-        pace = pace_of(place, len(names))
+        pace, turning = pace_of(place, len(names)), 0.0
         if len(ring) > 1:
             steps = ring.index(who)
-            at += spin_plan(len(ring), steps, pace)[1] + PACE[pace][2] + 1.45
+            turning = spin_plan(len(ring), steps, pace)[1] + 0.1
             ring = ring[steps + 1:] + ring[:steps]
-        else:
-            at += 1.5 + 1.35
-    return out + [at]
+        out.append((at, at + turning))
+        at += turning + (PACE[pace][2] + 1.35 if ring else 2.85)
+    return out + [(at, at)]
 
 
 def pace_of(place, count):

@@ -194,7 +194,7 @@ class Live:
         number = rules.next_number(entry.get("v", 0), now)
         for again in (True, False):
             try:
-                await self.there("lay_down", entry["key"], entry["pen"], number, rules.state(shown, number, self.kit.code(), *more))
+                await self.there("lay_down", entry["key"], entry["pen"], number, rules.state(shown, number, self.kit.code(), *more, front=self.kit.front(group), circle=self.kit.circle()))
             except rules.No as ex:
                 if "too large" in str(ex):
                     self.full.add(gid)
@@ -1141,7 +1141,7 @@ class Live:
         gid = group["id"]
         entry = self.book[gid]
         had, hold = entry.get("draw"), entry.get("hold")
-        entry["draw"] = rules.held_draw(had if had and "given" not in had else None, names, given, self.now() + READY * 1000, labels, shorts, kinds, amount, when)
+        entry["draw"] = rules.held_draw(had if had and "given" not in had else None, names, given, self.now() + READY * 1000, labels, shorts, kinds, amount, when, self.kit.draw_times(names, given))
         entry["hold"] = int(entry["draw"]["at"] + (self.kit.draw_length(entry["draw"]) + 2.5) * 1000)
         if await self.push(gid, group):
             return entry["draw"]
