@@ -42,13 +42,16 @@ try:
             break
         pull(200, 700, 200, 330)
     shot("share_2"); press("Add to Home Screen"); shot("add"); texts("the question")
-    for down in (62, 40, 0):  # (the list can stand lower than the phone tells)
-        if find("Add", True):
+    asked = lambda: find("Add", True) or find("Open as Web App")
+    for down in (62, 62, 40, 0):  # (the list can stand lower than the phone tells)
+        if until("the question is there", asked, 20):
             break
         say("not yet, once more"); open_page(URL, "Put it on your Home Screen"); tap("More", True, 2.5, 4) if find("More", True) else None; tap("Share", True, 3, 8); press("View More", 2) if find("View More", True) else None
-        n = rest("Add to Home Screen", True); say("it says", n); touch(n[1], n[2] + down, 3) if n else None; shot(f"add_{down}")
+        n = rest("Add to Home Screen", True); say("it says", n); touch(n[1], n[2] + down, 6) if n else None; shot(f"add_{down}")
     for _ in range(6):  # (the button is grey until the phone has fetched the picture)
-        if not tap("Add", True, 5, 12):
+        n = find("Add", True)
+        touch(*((n[1], n[2]) if n else (354, 110)), 5)
+        if not asked():
             break
     shot("added"); ask("home"); time.sleep(3); shot("home_screen"); at = icon(); shot("icon"); say("the icon:", at)
     if not at:
