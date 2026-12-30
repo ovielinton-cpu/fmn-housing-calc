@@ -10176,6 +10176,7 @@ async def build_ui(page: ft.Page):
                         dialog_title="Save Picture", file_name=f"{file_stub}.png",
                         file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=["png"], src_bytes=data,
                     )
+                    path = path or (page.web and path is None)  # web: the browser downloads it and returns nothing
                     status.value = "Picture saved. You can now send it on WhatsApp." if path else "Save cancelled."
                 except Exception:
                     status.value = "Couldn't save the picture. Please try again."

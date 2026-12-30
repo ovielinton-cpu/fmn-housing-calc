@@ -4,6 +4,7 @@ a server; GitHub Pages only hands out the files.
 Needs Python 3.12 or newer, `pip install flet-web==FLET` (see below), and the wheels of msgpack and Pillow for the browser:
 msgpack comes from PyPI, Pillow from Pyodide's own collection (--wheels FOLDER, or it is fetched)."""
 import argparse
+import ast
 import gzip
 import hashlib
 import io
@@ -28,7 +29,8 @@ BASE = "/hub/"
 NIGHT = (10, 6, 22)
 # The browser's Python brings everything along; these parts of it are never asked for here.
 NOT_NEEDED = ("_pyrepl", "cProfile", "curses", "dbm", "doctest", "ensurepip", "ftplib", "idlelib", "imaplib", "lib2to3", "mailbox", "multiprocessing", "pdb", "poplib", "profile", "pstats", "pty", "pyclbr", "pydoc", "pydoc_data",
-              "smtplib", "sqlite3", "test", "tkinter", "turtle", "turtledemo", "unittest", "venv", "wsgiref", "xmlrpc", "zipapp")
+              "smtplib", "sqlite3", "test", "tkinter", "turtle", "turtledemo", "venv", "wsgiref", "xmlrpc", "zipapp")
+FINE_WITHOUT = ("doctest", "ImageTk.py", "_tkinter_finder.py", "xmlrpc.py", "cli.py", "interpolatable.py")  # these ask for them only in corners that the app never enters
 # What only the Android app, the stores or the makers need.
 NOT_ONLINE = {"icon.png", "icon_android.png", "splash_android.png", "background.png", "logo.png", "notify_icon.png", "draw_music_credits.txt"}
 
@@ -56,6 +58,19 @@ def wheel(name, folder, *words):
             have = sorted(Path(t).glob("*.whl"))
         with zipfile.ZipFile(have[-1]) as z:
             z.extractall(folder)
+
+
+def nothing_missing(folder):
+    """Stops when something in there asks for a part of Python that is left out (NOT_NEEDED)."""
+    gaps = set()
+    for f in Path(folder).rglob("*.py"):
+        for node in ast.walk(ast.parse(f.read_bytes())):
+            names = [x.name for x in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) and not node.level else []
+            for n in names:
+                if n.split(".")[0] in NOT_NEEDED and n not in FINE_WITHOUT and f.name not in FINE_WITHOUT:
+                    gaps.add(f"{f.relative_to(folder)} needs {n}")
+    if gaps:
+        raise SystemExit("take these out of NOT_NEEDED (or into FINE_WITHOUT): " + "; ".join(sorted(gaps)))
 
 
 def archive(folder, to):
@@ -110,6 +125,7 @@ with tempfile.TemporaryDirectory() as t:
         shutil.rmtree(parts / x, ignore_errors=True)
     (app / "assets").mkdir()
     shutil.copy(APP / "assets" / "backup_card.png", app / "assets")
+    nothing_missing(app)
     archive(app, site / "app.tar.gz")
     # Later, beside the running app: what a receipt and a PDF need (in_browser.py)
     more = Path(t) / "more"
@@ -122,12 +138,13 @@ with tempfile.TemporaryDirectory() as t:
     wheel("pillow", more / "__pypackages__")
     a.wheels = ""
     for name in ("fpdf2", "fonttools", "defusedxml"):
-        wheel(name, more / "__pypackages__", name)
-    for x in ("Tests", "PIL/_avif*", "PIL/_imagingtk*", "PIL/_imagingcms*", "fontTools/designspaceLib", "fontTools/varLib", "fontTools/otlLib", "fontTools/ufoLib", "fontTools/voltLib", "fontTools/mtiLib", "fontTools/feaLib", "fontTools/merge", "fontTools/pens", "fontTools/qu2cu", "fontTools/cu2qu", "*.data"):
+        wheel(name, more / "__pypackages__", "--platform", "any", name)
+    for x in ("PIL/_avif*", "PIL/_imagingtk*", "PIL/_imagingcms*", "fontTools/ufoLib", "fontTools/voltLib", "fontTools/mtiLib", "fontTools/diff", "*.data"):  # (a PDF needs nearly everything else)
         for f in (more / "__pypackages__").glob(x):
             shutil.rmtree(f) if f.is_dir() else f.unlink()
     for f in ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf"):
         shutil.copy(APP / "assets" / f, more / "assets")
+    nothing_missing(more)
     archive(more, site / "more.tar.gz")
 
 # ---- pictures and sounds
