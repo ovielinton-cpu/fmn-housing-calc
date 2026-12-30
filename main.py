@@ -9970,7 +9970,7 @@ async def build_ui(page: ft.Page):
 
             actions = [ft.TextButton("Close", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT))]
             if copy_text:
-                actions.append(ft.TextButton("Copy text", on_click=on_copy, style=ft.ButtonStyle(color=PURPLE_TEXT)))
+                actions.append(ft.TextButton("Copy", on_click=on_copy, tooltip="Copy it as text", style=ft.ButtonStyle(color=PURPLE_TEXT)))
             actions.append(ft.TextButton("Save", on_click=on_save, style=ft.ButtonStyle(color=PURPLE_TEXT)))
             actions.append(ft.ElevatedButton(
                 content=ft.Row([ft.Icon(ft.Icons.IOS_SHARE_ROUNDED, color="white", size=16),
@@ -9985,7 +9985,7 @@ async def build_ui(page: ft.Page):
                     content=ft.Column([shot, status], tight=True, spacing=8, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
                     width=300,
                 ),
-                actions=actions,
+                actions=actions, actions_padding=ft.Padding(left=8, right=12, top=10, bottom=16),  # four buttons in one line
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
 
