@@ -66,7 +66,7 @@
     }
     setTimeout(() => refresh(cache).catch(() => {}), 9000);  // what can come later, and a newer version: that one is there the next time
     const worker = await Promise.race([keeper, pause(15)]);
-    if (!navigator.serviceWorker.controller) await Promise.race([new Promise(r => navigator.serviceWorker.addEventListener("controllerchange", r, { once: true })), pause(8)]);
+    if (worker && !navigator.serviceWorker.controller) await Promise.race([new Promise(r => navigator.serviceWorker.addEventListener("controllerchange", r, { once: true })), pause(8)]);
     (navigator.serviceWorker.controller || worker && worker.active || { postMessage() {} }).postMessage("again");
   }
   async function refresh(cache) {

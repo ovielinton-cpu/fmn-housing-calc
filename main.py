@@ -2108,7 +2108,7 @@ async def build_ui(page: ft.Page):
                 pass
 
         def build_light_background():
-            # The "h" picture glows at the top and fades into deep purple lower down, so it never
+            # The picture with the shield glows at the top and fades into deep purple lower down, so it never
             # cuts through the cards and text.
             return ft.Stack(
                 controls=[
