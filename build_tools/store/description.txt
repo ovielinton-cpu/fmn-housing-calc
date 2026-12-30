@@ -23,8 +23,8 @@ Linton Finance Hub shows you where your money goes, and makes it a pleasure to k
 • Today's rates: what dollars, pounds, euros and over 140 others cost in your money, with a converter
 
 🤝 SAVINGS GROUPS: AJO, ESUSU, SUSU, CHAMA, STOKVEL, TONTINE
-• 🔴 LIVE: send one link, and all members see on their own phones who has paid and who collects, seconds after you tap. Without the app it opens in the browser
-• A fair draw with music, where every member is a planet. Everybody watches it at the same moment
+• 🔴 LIVE: send one link, and all members see on their phones who has paid and who collects, seconds after you tap. No app? It opens in the browser
+• A fair draw with music, where every member is a planet. All watch it at the same moment
 • Everybody sees where to pay: name, bank and account number, with a Copy button
 • Members tap "I have paid" and add their receipt. You confirm
 • Weekly, every 2 weeks or monthly. Skip a member for now and let them collect later
@@ -40,8 +40,7 @@ The app keeps the records of your group. It never holds or moves money.
 • Watch your savings goals fill up
 
 📄 PDF, EXCEL, WORD AND POWERPOINT FILES
-• Open files from your phone and read them
-• Change words and numbers, add rows, fill in PDF forms, then save or send the file
+• Read files from your phone, change words and numbers, fill in PDF forms, then save or send them
 
 🔒 YOUR RECORDS STAY ON YOUR PHONE
 • No sign-up, no login, no account
