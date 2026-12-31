@@ -974,12 +974,10 @@ def row_run():
 
 def frames(pkg, seconds, label):
     """How smooth the app is while nothing (or something) happens: the pictures of the screen per second."""
-    log = f"/data/data/{pkg}/cache/console.log"
-    have = int((sh(f"wc -l < {log}").split() or ["0"])[0]) if sh(f"ls {log}") == log else 0
-    wait(seconds)
-    lines = sh(f"tail -n +{have + 1} {log}").splitlines()
-    rows = [l.split() for l in lines if l.startswith("NFH-FRAMES")]
-    stalls = [int(l.split()[1]) for l in lines if l.startswith("NFH-STALL")]
+    notes_ = lambda: [l.split("NFH-", 1)[1] for l in sh("logcat -d -s flutter:I | grep NFH-", timeout=60).splitlines() if "NFH-" in l]
+    have = len(notes_()); wait(seconds); lines = notes_()[have:]
+    rows = [l.split() for l in lines if l.startswith("FRAMES")]
+    stalls = [int(l.split()[1]) for l in lines if l.startswith("STALL")]
     middle = sorted(rows, key=lambda r: float(r[7]) if len(r) > 7 else 0)[len(rows) // 2] if rows else []
     say(f"{label}: {sum(int(r[1]) for r in rows) / max(1, seconds):.0f} pictures a second | one takes (ms, middle / 90 % / longest): build", "/".join(middle[3:6]), "paint", "/".join(middle[7:10]), "| stood still (ms):", stalls[:8])
     say(f"{label}: processor", sh(f"top -b -n 1 -d 1 | grep {pkg[:12]} | grep -v grep | head -2").replace("\n", " | ")[:200])
@@ -1607,6 +1605,38 @@ def store_run():
         place.kill()  # (otherwise the computer waits for it for ever)
 
     tidy_top()
+    def fifth_round():
+        """Version 2.2: the cash book, the clear sky with a finger that draws, and the game."""
+        import math, threading
+        sh("date 123109302026.00"); tidy_top(); k = p.size()[2]; at = lambda x, y: f"{round(x * k)} {round(y * k)}"
+
+        def small(name):
+            raw = adb("exec-out", "screencap", "-p", binary=True, timeout=40); Image.open(io.BytesIO(raw)).convert("RGB").save(f"{p.OUT}/r_{name}.jpg", quality=92)
+
+        def book():
+            opened("s5", True); tap("Tools", exact=True, after=2.5); tap("Petty Cash Book", after=3.5); tap("Look at an example first", after=3.5); wait(5); grab("cash"); texts("the example")
+            for n, dp in enumerate((60, 60, 60)):
+                w, h, _k = p.size(); y = round(h * 0.62); sh(f"input swipe {w // 2} {y} {w // 2} {round(y - (dp + 18) * k)} 900"); wait(1.8); grab(f"cash_{n}")
+
+        def sky():
+            opened("s5", True, motion_effects="off"); tap("Clear the screen", exact=True, after=3); grab("sky_names"); wait(6)
+            heart = [(206 + 9.4 * 16 * math.sin(t) ** 3, 480 - 9.4 * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t))) for t in (2 * math.pi * i / 46 for i in range(47))]
+            for n in range(5):
+                hand = subprocess.Popen(["adb", "shell", "; ".join(f"input motionevent {'DOWN' if i == 0 else 'MOVE'} {at(*q)}" for i, q in enumerate(heart)) + f"; input motionevent UP {at(*heart[-1])}"])
+                wait(1 + 0.35 * n); small(f"heart{n}"); hand.wait(timeout=60); wait(1.5)
+            sh(f"input tap {at(300, 420)}"); wait(2)
+
+        def game():
+            opened("s5", True, motion_effects="off"); tap("Tools", exact=True, after=2.5); swipe_up(420); tap("Bill Storm", after=5); grab("storm_first"); tap("Play", exact=True, after=0.5)
+            player = Player(pkg); hand = threading.Thread(target=player.play, args=(170,), kwargs={"pace": 0.3}); hand.start(); wait(28); n = 0
+            while hand.is_alive() and n < 60:
+                small(f"storm{n:02d}"); n += 1; wait(1.2)
+            player.stop = True; hand.join(); player.told("for the pictures")
+        for step in (game, book, sky):
+            guarded(step, "part"); logs("store5_" + step.__name__)
+
+    if what == "store5":
+        fifth_round(); return
     if what == "store4":
         fourth_round(); return
     if what == "store3":
@@ -1981,17 +2011,77 @@ def cash_run():
         guarded(step)
 
 
+class Player:
+    """Plays Bill Storm on the phone: reads what the test build writes down (stormwatch.py), and taps with the phone's own finger."""
+    def __init__(self, pkg):
+        self.pkg, self.k, self.file, self.taps, self.stop = pkg, p.size()[2], None, 0, False
+
+    def look(self):
+        """(the phone's clock, what is in the sky)"""
+        if not self.file:
+            self.file = (sh(f"find /data/data/{self.pkg} -name storm_now.json 2>/dev/null").split() or [None])[0]
+            if not self.file:
+                return 0, {}
+        raw = sh(f"cat /proc/uptime; cat {self.file}").split("\n", 1)
+        try:
+            st = json.loads(raw[1]); return float(raw[0].split()[0]) - st.get("off", 0), st
+        except Exception:
+            return 0, {}
+
+    def play(self, seconds, pace=0.35, lag=0.12, until_over=False):
+        end, blind = time.time() + seconds, 0
+        while time.time() < end and not self.stop:
+            read = time.time(); now, st = self.look()
+            if not st or not st.get("on") or st.get("paused"):
+                blind += 1
+                if until_over and st and st.get("over"):
+                    return True
+                wait(0.3); continue
+            best = None
+            for f in st["sky"]:
+                t = now + (time.time() - read) / 2 + lag; part = (t - f["sent"]) / f["takes"]
+                if not 0 <= part < 0.97:
+                    continue
+                x, y = (f["from"][i] + (f["to"][i] - f["from"][i]) * part for i in (0, 1))
+                if 8 < x < st["W"] - 8 and 30 < y < st["ground"] - 8 and (best is None or (1 - part) * f["takes"] + (1.5 if f["kind"] == "debt" else 0) < best[0]):
+                    best = ((1 - part) * f["takes"] + (1.5 if f["kind"] == "debt" else 0), x, y, f)
+            if best:
+                sh(f"input tap {round(best[1] * self.k)} {round(best[2] * self.k)}"); self.taps += 1
+                wait(pace * (0.5 if best[3]["left"] > 1 else 1))
+            else:
+                wait(0.1)
+        return False
+
+    def told(self, label):
+        now, st = self.look(); st = {k: v for k, v in st.items() if k not in ("sky", "ground", "W", "H", "off")}
+        say(f"the game {label}:", st, "| taps of the finger:", self.taps)
+        log = sh(f"cat {self.file.replace('storm_now.json', 'storm_log.txt')}").splitlines() if self.file else []
+        off = [((float(m[1]) - float(m[3])) ** 2 + (float(m[2]) - float(m[4])) ** 2) ** .5 for m in (re.search(r"seen (-?\d+),(-?\d+) reckoned (-?\d+),(-?\d+)", l) for l in log) if m]
+        say(f"   hits {sum(' struck ' in l for l in log)}, beside {sum(' missed ' in l for l in log)}, landed {sum(' landed ' in l for l in log)}; seen and reckoned lie apart (dp): middle {sorted(off)[len(off) // 2] if off else 0:.0f}, most {max(off or [0]):.0f}")
+        return st
+
+
 def storm_run():
     """The clear sky (a finger that draws with stars, a world that is moved), and the game Bill Storm: played, put aside,
-    left with the back key, played until the shield is gone, and shared."""
+    left with the back key, played until the shield is gone, and shared. storm_new: with everything that moves in the background;
+    Android can't say then what is on the screen, so the places are learned first, while it stands still."""
+    import math
     name, pkg = ("new", PERSONAL) if what == "storm_new" else ("play", PLAY)
+    alive = name == "new"
     prepare(); now = now_on_phone(); today = now.date()
     found = {k: "2026-12-01" for k in ("first", "todos", "newyear", "trust", "backup", "run7", "kept", "kept3")}
-    people = lambda **more: data(now, dict({"motion_effects": "on", "whats_new_seen": "2.1", "reminders_shown_on": str(today), "month_todos": "[]", "worlds_found": json.dumps(found)}, **more))
+    people = lambda **more: data(now, dict({"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": str(today), "month_todos": "[]", "worlds_found": json.dumps(found)}, **more))
     w, h, k = p.size()
     at = lambda x, y: f"{round(x * k)} {round(y * k)}"
-    worlds = {"first": (339, 119), "todos": (214, 329), "newyear": (105, 170), "trust": (247, 728), "backup": (66, 726), "run7": (56, 288), "kept": (361, 658), "kept3": (115, 439)}  # where they stand on this phone (dp)
-    ground = [(49, 832), (123, 806), (206, 700), (288, 806), (362, 832)]
+    player = Player(pkg)
+
+    def press(label, after=1.5, exact=True):
+        if alive and label in p.state.get("spots", {}):
+            return tap_again(label, after) or True
+        return tap(label, exact=exact, after=after)
+
+    def read(label):
+        return None if alive else texts(label)
 
     def film(label, seconds):
         path = f"/data/local/tmp/{label}.mp4"
@@ -2004,63 +2094,56 @@ def storm_run():
     def the_update():
         section("the version people have now, then the new one over it")
         install(apk("oldplay" if name == "play" else "old"), pkg); seed(pkg, people()); start(pkg, "old", (10,)); before = saved(pkg, "money_transactions_1"); sh(f"am force-stop {pkg}")
-        install(apk(name), pkg); start(pkg, "updated", (10,)); say("all entries are kept:", bool(before) and before == saved(pkg, "money_transactions_1")); texts("what is new"); tap("Got it", exact=True, after=3); shot("home"); logs("update"); memory("on Home")
+        install(apk(name), pkg); start(pkg, "updated", (10,)); say("all entries are kept:", bool(before) and before == saved(pkg, "money_transactions_1")); texts("what is new"); tap("Play", exact=True, after=5); shot("play_at_once"); texts("the game, from there")
+        tap("Play", exact=True, after=3); key(4, 2.5); shot("first_break"); texts("a break"); tap("Go on", exact=True, after=1); key(4, 2.5); tap("End the game", exact=True, after=2.5); shot("first_end"); texts("nothing was hit: the first window again"); tap("Not now", exact=True, after=2.5); shot("home"); texts("Home again")
+        tap("Tools", exact=True, after=2.5); swipe_up(420); shot("tools"); tap("Bill Storm", after=4.5); tap("Not now", exact=True, after=2); tap("Home", exact=True, after=2.5); find("Clear the screen", exact=True) and p.state["spots"].update({"Clear the screen": find("Clear the screen", exact=True)[1]}); logs("update"); memory("on Home")
+        if alive:
+            sh(f"am force-stop {pkg}"); seed(pkg, people(motion_effects="on", whats_new_seen="2.2")); start(pkg, "alive", (10,))
         frames(pkg, 10, "Home, nothing touched")
 
     def clear_sky():
         section("the clear sky")
-        tap("Clear the screen", exact=True, after=0.4); shot("sky_1"); wait(1); shot("sky_2"); texts("what stands there"); wait(6); shot("sky_3")
+        press("Clear the screen", after=0.4); shot("sky_1"); wait(1); shot("sky_2"); read("what stands there"); wait(5); shot("sky_3")
         done = film("draw", 34)
         for n, (a, b, ms) in enumerate((((60, 560), (350, 520), 1500), ((350, 500), (90, 620), 900), ((90, 640), (330, 380), 500), ((206, 860), (206, 420), 1800))):
             hand = subprocess.Popen(["adb", "shell", f"input swipe {at(*a)} {at(*b)} {ms}"]); wait(ms / 1000 * 0.75 + 0.2); shot(f"draw_{n}"); hand.wait(timeout=20); wait(1.2)
-        import math
         heart = [(206 + 9 * 16 * math.sin(t) ** 3, 470 - 9 * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t))) for t in (2 * math.pi * i / 46 for i in range(47))]
         hand = subprocess.Popen(["adb", "shell", "; ".join(f"input motionevent {'DOWN' if i == 0 else 'MOVE'} {at(*q)}" for i, q in enumerate(heart)) + f"; input motionevent UP {at(*heart[-1])}"])
         wait(1.5); shot("heart_1"); wait(1); shot("heart_2"); hand.wait(timeout=60); shot("heart_3"); wait(1.5)
         frames(pkg, 4, "after drawing"); done()
-        section("a world is moved"); sh(f"input swipe {at(*worlds['first'])} {at(206, 560)} 1200"); wait(2); shot("moved"); say("saved:", (saved(pkg, "sky_places") or "")[:300])
-        sh(f"input tap {at(300, 420)}"); wait(2); shot("back_home"); texts("a tap: everything is back")
-        tap("Clear the screen", exact=True, after=3); back(2); shot("back_key"); say("after the back key:", front(), "|", bool(find("Clear the screen", exact=True)))
-        tap("Clear the screen", exact=True, after=3); shot("moved_again"); key(3, 3); say("Home key:", front()); start(pkg, "sky_return", (4,)); say("the app is back, with its page:", bool(find("Clear the screen", exact=True))); logs("sky")
+        section("a world is moved"); sh(f"input swipe {at(339, 119)} {at(206, 560)} 1200"); wait(2); shot("moved"); say("saved:", (saved(pkg, "sky_places") or "")[:400])
+        sh(f"input tap {at(300, 420)}"); wait(2); shot("back_home"); read("a tap: everything is back")
+        press("Clear the screen", after=3); back(2); shot("back_key"); say("after the back key:", front(), "|", alive or bool(find("Clear the screen", exact=True)))
+        press("Clear the screen", after=3); shot("moved_again"); key(3, 3); say("Home key:", front()); start(pkg, "sky_return", (4,)); say("the app is back, with its page:", alive or bool(find("Clear the screen", exact=True))); logs("sky")
 
     def open_game():
-        tap("Tools", exact=True, after=2.5); swipe_up(420); tap("Bill Storm", after=5)
-
-    def shoot(rounds):
-        spots = list(worlds.values())[:] + ground
-        spots[0] = (206, 560)  # (that one was moved)
-        line = "; ".join(f"input tap {at(*s)}" for s in spots)
-        return subprocess.Popen(["adb", "shell", f"for n in $(seq {rounds}); do {line}; done"])
+        press("Tools", after=2.5); swipe_up(420); press("Bill Storm", after=5)
 
     def the_game():
+        import threading
         section("the game")
-        open_game(); shot("first"); texts("the window before it"); memory("before the game")
-        t = time.time(); done = film("game", 60); tap("Play", exact=True, after=2.5); shot("january"); wait(5); shot("game_1"); hand = shoot(25)
-        for n in range(2, 8):
-            wait(4); shot(f"game_{n}")
-        frames(pkg, 6, "in the game"); hand.terminate(); done(); memory("in the game"); logs("game")
-        section("put aside"); key(3, 3); say("Home key:", front()); start(pkg, "break", (3, 6)); texts("a break"); tap("Go on", exact=True, after=2.5); shot("goes_on")
-        back(2); shot("break_by_key"); texts("the back key: a break"); back(3); shot("left"); say("the back key again:", front()); texts("the game is closed"); say("the best game:", saved(pkg, "storm_best"))
+        open_game(); shot("first"); read("the window before it"); memory("before the game")
+        done = film("game", 75); press("Play", after=1.5); hand = threading.Thread(target=player.play, args=(70,)); hand.start()
+        for n in range(10):
+            wait(5); shot(f"game_{n}")
+        frames(pkg, 6, "in the game"); hand.join(); done(); player.told("after 70 seconds"); memory("in the game"); logs("game")
+        section("put aside"); key(3, 3); say("Home key:", front()); a = player.told("put aside"); start(pkg, "break", (3, 6)); read("a break"); b = player.told("still put aside"); say("nothing happened meanwhile:", a == b); press("Go on", after=2.5); shot("goes_on"); player.play(8); player.told("goes on")
+        back(2); shot("break_by_key"); read("the back key: a break"); back(3); shot("left"); say("the back key again:", front()); read("the game is closed"); say("the best game:", saved(pkg, "storm_best"))
 
     def to_the_end():
-        section("until the shield is gone")
-        swipe_up(-10); (find("Bill Storm") or open_game()); tap("Bill Storm", after=4) if not find("Not now", exact=True) else None
-        tap("Play", exact=True, after=1); t = time.time()
-        for n in range(30):
-            wait(7)
-            if n in (1, 3, 5):
-                shot(f"end_{n}")
-            if find("Play again", exact=True):
-                break
-        say(f"over after about {time.time() - t:.0f} s"); shot("over"); texts("the result"); say("the best game:", saved(pkg, "storm_best"))
-        if tap("Share my score", exact=True, after=4):
-            shot("share"); texts("the picture"); tap("Share", exact=True, after=6); say("on the screen now:", front()); shot("share_list"); back(2.5); tap("Close", exact=True, after=2)
+        section("until the shield is gone: a player who is too slow")
+        open_game() if alive or not find("Bill Storm") else press("Bill Storm", after=5)
+        shot("again"); press("Play", after=1); t = time.time(); player.taps = 0; over = player.play(240, pace=1.6, until_over=True); say("over:", over, f"after {time.time() - t:.0f} s"); wait(4.5); shot("over"); read("the result"); player.told("at the end"); say("the best game:", saved(pkg, "storm_best"))
+        if alive:
+            at_ = p.state["spots"].get("Play again") or (w // 2, round(h * 0.62)); say("(the picture shows where the buttons are)", at_)
         else:
-            tap("Done", exact=True, after=2)
-        shot("after_all"); texts("after it"); memory("at the end"); logs("end")
+            if tap("Share my score", exact=True, after=4):
+                shot("share"); texts("the picture"); tap("Share", exact=True, after=6); say("on the screen now:", front()); shot("share_list"); back(2.5); tap("Close", exact=True, after=2)
+            shot("after_all"); texts("after it")
+        memory("at the end"); logs("end")
     for step in (the_update, clear_sky, the_game, to_the_end):
         guarded(step)
 
 
-guarded({"storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")

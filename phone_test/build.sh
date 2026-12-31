@@ -8,6 +8,7 @@ cd code || exit 1
 {
   date
   python "$ROOT/tests/phone_test/marks.py" main.py
+  [ -f storm_page.py ] && cat "$ROOT/tests/phone_test/stormwatch.py" >> storm_page.py
   if [ $APP = play ] && [ -f live_ajo.py ]; then sed -i 's#^PLACE = .*#PLACE = "http://10.0.2.2:8790/"  \# the stand-in on the test computer#' live_ajo.py; fi; grep -n "^PLACE" live_ajo.py
   if [ $APP = fixedlist ]; then
     python - <<'L'

@@ -73,6 +73,27 @@ with sync_playwright() as p:
             q.touchscreen.tap(q.viewport_size["width"] - 74, 40); time.sleep(2); tap(how, after=.5); until(f"{tag} is made", lambda: find("Your file is ready"), 60); time.sleep(.8); shot(f"cash_{tag}"); tap("Save", exact=True, after=3.5); texts(tag); tap("Close", exact=True, after=1.5)
         q.touchscreen.tap(q.viewport_size["width"] - 74, 40); time.sleep(2); tap("As a picture", after=3); shot("cash_picture"); tap("Save", exact=True, after=4); tap("Close", exact=True, after=1.5)
         scroll(600); shot("cash_table"); scroll(3000); shot("cash_low"); q.reload(); opened("open again"); tap("Tools", exact=True, after=2); tap("Petty Cash Book", after=3); shot("cash_again"); texts("again")
+    def storm():
+        """The clear sky, stars that follow the finger, a world that is moved, and the game: played, put aside, ended, shared."""
+        import math
+        say("--- the clear sky"); W, H = q.viewport_size["width"], q.viewport_size["height"]; asked = []; q.on("request", lambda r: "/storm_" in r.url and asked.append(r.url.split("/")[-1].split("?")[0])); q.on("response", lambda r: r.status >= 400 and say("missing:", r.status, r.url[:200]))
+        q.evaluate("v => { for (const k in v) localStorage.setItem('flutter.' + k, JSON.stringify(v[k])); }", {"motion_effects": "on", "worlds_found": json.dumps({w: "2026-12-01" for w in ("first", "todos", "newyear", "trust", "backup", "run7", "kept", "kept3")})})
+        q.reload(); opened("open again, with 8 worlds"); time.sleep(2); shot("storm_home"); tap("Clear the screen", exact=True, after=2.6); shot("sky"); texts("in the sky"); time.sleep(5); shot("sky_only")
+        q.mouse.move(60, H * .62); q.mouse.down()
+        for i in range(71):
+            q.mouse.move(60 + i * (W - 120) / 70, H * .62 - 140 * math.sin(i / 11)); time.sleep(.016)
+            if i in (30, 60): shot(f"trail_{i}")
+        q.mouse.up(); time.sleep(.3); shot("trail_after"); q.mouse.move(W * .823, H * .13); q.mouse.down(); [(q.mouse.move(W * .823 - i * 6, H * .13 + i * 12), time.sleep(.016)) for i in range(26)]; q.mouse.up(); time.sleep(1.5); shot("moved"); say("kept:", prefs("sky_places"))
+        q.touchscreen.tap(W * .75, H * .5); time.sleep(2); shot("sky_back"); texts("back again")
+        say("--- the game"); tap("Clear the screen", exact=True, after=2.4); tap("Play Bill Storm", after=5); shot("storm_first"); texts("before it"); tap("Play", exact=True, after=1.5)
+        spots = [(203, 304), (99, 157), (234, 672), (62, 670), (53, 266), (342, 607), (109, 405), (46, 780), (117, 755), (195, 745), (273, 755), (343, 780)]; end, n, sofar = time.time() + 20, 0, time.time()
+        while time.time() < end:
+            x, y = spots[n % len(spots)]; q.touchscreen.tap(x * W / 390, y * H / 844); n += 1; time.sleep(.05)
+            if time.time() - sofar > 5: shot("storm_game"); sofar = time.time()
+        say("shots:", n, "| sounds and pictures asked for:", " ".join(sorted(set(asked)))); texts("in the game"); q.touchscreen.tap(W - 35, 34); time.sleep(1.5); shot("storm_break"); texts("a break"); tap("Go on", exact=True, after=2); shot("storm_on"); q.touchscreen.tap(W - 35, 34); time.sleep(1.5); tap("End the game", exact=True, after=2.5); shot("storm_result"); texts("the result")
+        tap("Share my score", exact=True, after=4); shot("storm_share"); texts("the picture"); tap("Save", exact=True, after=3); tap("Close", exact=True, after=2); shot("storm_after"); texts("after it"); say("kept:", prefs("storm_best"))
+    if os.environ.get("ONLY") == "storm":
+        storm(); b.close(); print("done"); sys.exit()
     if os.environ.get("ONLY") == "cash":
         cash(); b.close(); print("done"); sys.exit()
     say("--- an expense"); tap("Add income or expense", after=2); shot("add"); texts("the sheet")
