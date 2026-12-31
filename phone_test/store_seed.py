@@ -76,7 +76,7 @@ def store(now, night=True, motion="off", country="NG", scale=1.0, name="Amaka"):
     challenges = [{"id": "c1", "kind": "drops", "amount": fit(1000), "length": 30, "name": "A little every day", "start": day(-12), "ticks": ticked, "ended": "", "won": False},
                   {"id": "c2", "kind": "weeks", "amount": fit(500), "length": 52, "name": "52 weeks", "start": day(-70), "ticks": [0, 1, 2, 4, 7, 9, 12, 18, 25, 30], "ended": "", "won": False}]
     return {"terms_accepted": True, "country": country, "quiet_days": json.dumps(quiet), "challenges": json.dumps(challenges), "evening_question": json.dumps({"on": True, "hour": 20, "minute": 0}),
-            "worlds_found": json.dumps({k: day(-3 * n - 2) for n, k in enumerate(WORLDS)}), "week_seen": day(7), "user_name": name, "tutorial_seen": "1", "whats_new_seen": "2.1", "reminders_shown_on": str(today), "motion_effects": motion, "vibrate_on_tap": "off",
+            "worlds_found": json.dumps({k: day(-3 * n - 2) for n, k in enumerate(WORLDS)}), "week_seen": day(7), "user_name": name, "tutorial_seen": "1", "whats_new_seen": "2.2", "reminders_shown_on": str(today), "motion_effects": motion, "vibrate_on_tap": "off",
             "theme_override": "dark" if night else "light", "money_transactions_1": json.dumps(tx), "money_transactions_2": "[]",
             "category_budgets_1": json.dumps({"Food": fit(130000), "Transport": fit(70000), "Entertainment": fit(30000)}), f"year_card_hidden_{today.year}": "1", f"year_card_hidden_{today.year - 1}": "1",
             "profile_names": json.dumps({"1": "Personal", "2": "Shop", "3": "Family"}), "active_profile": "1",
