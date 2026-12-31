@@ -2100,7 +2100,7 @@ def storm_run():
     name, pkg = ("new", PERSONAL) if what == "storm_new" else ("play", PLAY)
     alive = name == "new"
     prepare(); now = now_on_phone(); today = now.date()
-    found = {k: "2026-12-01" for k in ("first", "todos", "newyear", "trust", "backup", "run7", "kept", "kept3")}
+    found = {k: "2026-12-01" for k in ("first", "todos", "newyear", "trust", "backup", "run7", "kept", "kept3", "budget")}
     people = lambda **more: data(now, dict({"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": str(today), "month_todos": "[]", "worlds_found": json.dumps(found)}, **more))
     w, h, k = p.size()
     at = lambda x, y: f"{round(x * k)} {round(y * k)}"
