@@ -67,6 +67,8 @@ class Habits:
         self.show = None
         self.looking = False
         self.known = {}      # the worlds, as they were read last (for the sky behind the pages)
+        self.places = {"size": None, "at": {}}  # where you have put them yourself
+        self.sky = None      # where they stand in it
         self.may_ask = False  # the evening question, at the next quiet moment (after "what is new")
 
     # ==================================================================
@@ -98,6 +100,7 @@ class Habits:
     async def found(self):
         """{world: the day you discovered it}"""
         self.known = {k: v for k, v in (await self._saved("worlds_found", dict, {})).items() if k in habits.WORLDS and isinstance(v, str)}
+        self.places = sound_places(await self._saved("sky_places", dict, {}))
         return dict(self.known)
 
     async def evening(self):
@@ -862,6 +865,11 @@ class Habits:
         body = [scene,
                 kit.panel([ft.Row([ft.Column([ft.Text(f"{len(found)} of {len(habits.WORLDS)} worlds", size=20, color="white", weight=ft.FontWeight.W_900), ft.Text("Every success adds one. Tap a world to see what it stands for.", size=12, color=SOFT)], spacing=0, tight=True, expand=True),
                                    ft.IconButton(ft.Icons.IOS_SHARE_ROUNDED, icon_color=GOLD, on_click=share, tooltip="Share my galaxy")], spacing=8), bar(len(found) / len(habits.WORLDS), GOLD)], spacing=10)]
+        body.append(kit.panel([kit.nav_row(ft.Icons.ROCKET_LAUNCH_ROUNDED, "#FF8A65", "Bill Storm", await kit.play_words(), kit.play)]))
+        if found and kit.night():
+            body.append(kit.wide_button("See and move them in the sky", ft.Icons.FULLSCREEN_ROUNDED, "#5E35B1", kit.clear_screen))
+            if self.places["at"]:
+                body.append(ft.Row([ft.TextButton("Put them back in their own places", on_click=self.sky_as_before, style=ft.ButtonStyle(color=GOLD))], alignment=ft.MainAxisAlignment.CENTER))
         if left:
             body.append(kit.panel([ft.Text("Next to discover", size=15, color="white", weight=ft.FontWeight.BOLD)] + [line(k, False) for k, _a, _b in left[:3]], spacing=6))
         if found:
@@ -882,10 +890,220 @@ class Habits:
             self.kit.refresh(self.galaxy_body)
 
     # ---- behind the pages, at night
-    def sky_layer(self, wide, high):
-        """The worlds you discovered, far away in the night sky. None when there are none."""
-        if not self.known:
+    def sky_layer(self, wide, high, near=False, moving=True):
+        """The worlds you discovered, far away in the night sky. None when there are none. near: the screen is clear, there
+        is nothing but the sky (clear_screen in main.py)."""
+        self.sky = None
+        keys = [key for key in SPOTS if key in self.known]
+        if not keys:
             return None
-        k = max(0.8, min(1.5, wide / 400))
-        return ft.Container(ft.Stack([ft.Container(world_pic(key, SPOTS[key][2] * k), left=SPOTS[key][0] * wide - SPOTS[key][2] * k / 2, top=SPOTS[key][1] * high - SPOTS[key][2] * k / 2) for key in self.known if key in SPOTS], width=wide, height=high),
-                            left=0, top=0, width=wide, height=high, ignore_interactions=True)
+        k, big = max(0.8, min(1.5, min(wide, high) / 400)), self.kit.letters()
+        slow, letters = ft.Animation(1500, CURVE.EASE_IN_OUT_CUBIC) if moving else None, 12 / max(1.0, big / 1.2)
+        worlds, far = {}, {}
+        for key in keys:
+            x, y, pinched = self.places["at"].get(key) or (*SPOTS[key][:2], 1.0)
+            size = SPOTS[key][2] * k
+            far[key] = [x * wide, y * high, size, pinched]
+            name = ft.Text(habits.WORLDS[key][0], size=letters, color="white", weight=ft.FontWeight.BOLD, max_lines=1, no_wrap=True)
+            worlds[key] = (ft.Container(world_pic(key, size), width=size, height=size, animate_position=slow, animate_scale=slow),
+                           ft.Container(ft.Row([ft.Container(name, bgcolor=ft.Colors.with_opacity(0.5, ft.Colors.BLACK), border_radius=9, padding=ft.Padding(left=7, right=7, top=1, bottom=1))], alignment=ft.MainAxisAlignment.CENTER),
+                                        width=NAME_BOX, opacity=0, animate_opacity=ft.Animation(700) if moving else None))
+        layer = ft.Container(ft.Stack([w[0] for w in worlds.values()] + [w[1] for w in worlds.values()], width=wide, height=high), left=0, top=0, width=wide, height=high, ignore_interactions=True)
+        self.sky = {"worlds": worlds, "far": far, "near": None, "names": False, "held": None, "size": (wide, high), "layer": layer, "letters": letters * big, "slow": slow}
+        self.sky_near(near)
+        return layer
+
+    def sky_near(self, near, names=False):
+        """Far: small, at the edges, where they shine out between the cards. Near: larger, and all of them in full view."""
+        sky = self.sky
+        if not sky:
+            return
+        if near and sky["near"] is None:
+            sky["near"] = near_spots(sky["far"], *sky["size"], self.places["at"], self.places["size"])
+            self._name_them()
+        sky["names"] = near and names
+        for key, (box, name) in sky["worlds"].items():
+            x, y, size, pinched = sky["far"][key]
+            larger = min(pinched, 1.6)  # (a very large one would shine through the cards)
+            if near:
+                x, y, larger = sky["near"][key]
+            box.animate_position, box.animate_scale = sky["slow"], sky["slow"]
+            box.left, box.top, box.scale = x - size / 2, y - size / 2, larger
+            name.opacity = 1 if near and names else 0
+
+    def _name_them(self):
+        sky, tall = self.sky, self.sky["letters"] * 1.25 + 2
+        places = name_places({key: (x, y, sky["far"][key][2] * larger / 2) for key, (x, y, larger) in sky["near"].items()},
+                             {key: len(habits.WORLDS[key][0]) * sky["letters"] * 0.56 + 14 for key in sky["near"]}, tall, *sky["size"])
+        for key, (middle, top) in places.items():
+            sky["worlds"][key][1].left, sky["worlds"][key][1].top = middle - NAME_BOX / 2, top
+
+    # ---- arranging them, while the screen is clear: one finger moves a world, two fingers make it larger or smaller
+    def sky_take(self, x, y, fingers=1):
+        """Fingers begin to move here. Which world do they take along?"""
+        sky = self.sky
+        if not sky or not sky["near"]:
+            return
+        nearest, key = min((math.hypot(at[0] - x, at[1] - y) - sky["far"][k][2] * at[2] / 2, k) for k, at in sky["near"].items())
+        if nearest > (30 if fingers < 2 else 90):
+            sky["held"] = None
+            return
+        sky["held"] = {"key": key, "from": (x, y), "was": tuple(sky["near"][key]), "to": None, "busy": False}
+
+    def sky_move(self, x, y, pinch=1.0):
+        held = self.sky and self.sky["held"]
+        if held:
+            held["to"] = (x, y, pinch)
+            if not held["busy"]:
+                held["busy"] = True
+                asyncio.create_task(self._follow(held))
+
+    async def _follow(self, held):
+        """The world goes where the finger is, thirty times a second at most: a phone reports every small step."""
+        sky, key = self.sky, held["key"]
+        (box, name), (wide, high), size = sky["worlds"][key], sky["size"], sky["far"][key][2]
+        try:
+            while held["to"] is not None:
+                (x, y, pinch), held["to"] = held["to"], None
+                x0, y0, larger = held["was"]
+                x, y = max(10.0, min(wide - 10, x0 + x - held["from"][0])), max(24.0, min(high - 24, y0 + y - held["from"][1]))
+                larger = max(26 / size, min(min(wide, high) * 0.8 / size, larger * pinch))
+                sky["near"][key] = (x, y, larger)
+                if sky["slow"]:
+                    box.animate_position, box.animate_scale = ft.Animation(60), ft.Animation(60)
+                box.left, box.top, box.scale = x - size / 2, y - size / 2, larger
+                name.left, name.top, name.opacity = x - NAME_BOX / 2, y + size * larger / 2 + 1, 1
+                self.kit.refresh(box, name)
+                await asyncio.sleep(0.033)
+        finally:
+            held["busy"] = False
+
+    async def sky_drop(self):
+        """The finger has gone: the worlds stay as they are now, behind the pages too."""
+        sky, held = self.sky, self.sky and self.sky["held"]
+        if not held:
+            return
+        while held["busy"]:
+            await asyncio.sleep(0.03)
+        if sky["held"] is held:  # (a second finger may have come: then it goes on)
+            sky["held"] = None
+        if tuple(sky["near"][held["key"]]) == held["was"] or self.sky is not sky:
+            return
+        (wide, high), usual = sky["size"], self.places["size"] or max(at[2] / sky["far"][k][3] for k, at in sky["near"].items() if k != held["key"] or len(sky["near"]) == 1)
+        self.places = {"size": round(usual, 3), "at": {**self.places["at"], **{k: [round(at[0] / wide, 4), round(at[1] / high, 4), round(at[2] / usual, 3)] for k, at in sky["near"].items()}}}
+        for k, (x, y, pinched) in self.places["at"].items():
+            if k in sky["far"]:
+                sky["far"][k] = [x * wide, y * high, sky["far"][k][2], pinched]
+        await self.kit.prefs.set("sky_places", json.dumps(self.places))
+        if sky["held"] is None:
+            await asyncio.sleep(1.2)
+            if self.sky is sky and sky["held"] is None:
+                self._name_them()
+                sky["worlds"][held["key"]][1].opacity = 1 if sky["names"] else 0
+                self.kit.refresh(sky["layer"])
+
+    async def sky_as_before(self, e=None):
+        """All worlds back to their own places."""
+        await self.kit.prefs.remove("sky_places")
+        await self.found()
+        self.kit.new_sky()
+        self.kit.snack("Your worlds are back in their own places.", color="#2E8B57")
+        await self.kit.refresh_open_page()
+
+
+def sound_places(saved):
+    """{"size": how large they are near by, "at": {world: [x, y, how much larger you made it]}}, x and y as parts of the screen."""
+    try:
+        size, at = float(saved.get("size") or 0), {}
+        for key, place in (saved.get("at") or {}).items():
+            x, y, pinched = (float(v) for v in place)
+            if key in SPOTS and 0 <= x <= 1 and 0 <= y <= 1 and 0.05 <= pinched <= 40:
+                at[key] = (x, y, pinched)
+        return {"size": size, "at": at} if at and 0.3 <= size <= 2 else {"size": None, "at": {}}
+    except Exception:
+        return {"size": None, "at": {}}
+
+
+NAME_BOX = 220
+
+
+def in_view(wide, high):
+    """(left, top, right, bottom) of the part of the sky in which the worlds stand when the screen is clear: at the top there
+    is the phone's clock, at the bottom the hint."""
+    return 8, 46, wide - 8, high - 128
+
+
+def name_places(worlds, words, tall, wide, high):
+    """Where the names stand: each under its world, or over it or a little to the side where that place is taken.
+    worlds: {key: (x, y, half its size)}, words: {key: how wide the name is}. Returns {key: (its middle, its top)}."""
+    left, top_edge, right, bottom = in_view(wide, high)
+    balls = {key: (x - r * 0.8, y - r * 0.8, x + r * 0.8, y + r * 0.8) for key, (x, y, r) in worlds.items()}
+    boxes = {}
+
+    def common(a, b):
+        w, h = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+        return w * h if w > 0 and h > 0 else 0.0
+    for _ in range(3):
+        crowded = False
+        for key in sorted(worlds, key=lambda k: -worlds[k][1]):  # from the bottom, where there is the least room
+            (x, y, r), w = worlds[key], words[key]
+            under, over, best = y + r + 1, y - r - tall - 1, None
+            for n, (aside, top) in enumerate([(0, under), (0, over), (-0.3, under), (0.3, under), (-0.3, over), (0.3, over), (-0.55, under), (0.55, under), (-0.55, over), (0.55, over), (0, under + tall * 0.8), (0, y - tall / 2)]):
+                if top < top_edge or top + tall > bottom:
+                    continue
+                middle = max(left + w / 2, min(right - w / 2, x + aside * w))
+                box = (middle - w / 2, top, middle + w / 2, top + tall)
+                covered = sum(common(box, b) for k, b in boxes.items() if k != key) * 3
+                bad = covered + sum(common(box, b) for b in balls.values()) + n * 9
+                if best is None or bad < best[0]:
+                    best = (bad, box, covered)
+            boxes[key] = best[1] if best else (x - w / 2, y - tall / 2, x + w / 2, y + tall / 2)
+            crowded = crowded or bool(best and best[2])
+        if not crowded:
+            break
+    return {key: ((box[0] + box[2]) / 2, box[1]) for key, box in boxes.items()}
+
+
+def near_spots(worlds, wide, high, placed=(), size=None):
+    """worlds: {key: (x, y, size, how much larger you made it)}. Returns {key: (x, y, how much larger)}: as large as there is
+    room for all of them, nobody over the edge or behind somebody else. placed: these stay where you have put them (at this size)."""
+    for larger in [n for n in (size, 1.6, 1.4, 1.2, 1.05, 0.9, 0.75, 0.6) if n and n <= (size or 9)]:
+        at, room = _apart(worlds, wide, high, larger, placed, size or larger)
+        if room:
+            break
+    return {key: (x, y, (size or larger) * worlds[key][3] if key in placed else larger) for key, (x, y, _r) in at.items()}
+
+
+def _apart(worlds, wide, high, larger, placed, size):
+    """({key: [x, y, half its size]}, is there room for all?). Who stands too close to another one steps aside."""
+    at, (left, top, right, bottom) = {}, in_view(wide, high)
+
+    def inside(key):
+        if key not in placed:
+            x, y, r = at[key]
+            at[key] = [max(left + r, min(right - r, x)), max(top + r, min(bottom - 22 - r, y)), r]
+    for key, (x, y, w, pinched) in worlds.items():
+        at[key] = [x, y, w * (size * pinched if key in placed else larger) / 2]
+        inside(key)
+    keys, closest = list(at), 999
+    for _ in range(70):
+        closest = 999
+        for i, a in enumerate(keys):
+            for b in keys[i + 1:]:
+                free = (a not in placed) + (b not in placed)
+                if not free:
+                    continue
+                dx, dy = at[b][0] - at[a][0], at[b][1] - at[a][1]
+                far, need = math.hypot(dx, dy), at[a][2] + at[b][2] + 20
+                closest = min(closest, far - need)
+                if far < need:
+                    if far < 1:
+                        dx, dy, far = 0.6, 0.8, 1.0
+                    step = (need - far) / free + 0.5
+                    for key, way in ((a, -step), (b, step)):
+                        if key not in placed:
+                            at[key][0], at[key][1] = at[key][0] + dx / far * way, at[key][1] + dy / far * way
+                            inside(key)
+        if closest >= 0:
+            break
+    return at, closest > -6

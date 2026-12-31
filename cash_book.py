@@ -15,8 +15,8 @@ import uuid
 import countries
 
 MOST_BOOKS, MOST_ENTRIES = 60, 5000
-KINDS = ("spent", "died", "sold", "more", "capital")  # what can be written down
-WITH_MONEY, WITH_COUNT = ("spent", "sold", "capital"), ("died", "sold", "more")
+KINDS = ("spent", "died", "sold", "income", "more", "capital")  # what can be written down (income: eggs, milk, anything but the animals themselves)
+WITH_MONEY, WITH_COUNT, WITH_NAME = ("spent", "sold", "income", "capital"), ("died", "sold", "more"), ("spent", "income", "capital")
 
 # What people count. The first ones are offered as one tap.
 OFTEN = ("birds", "goats", "pigs", "cows", "fish", "bags", "pieces")
@@ -136,7 +136,7 @@ def clean(raw):
             one["amount"] = _amount(e.get("amount"))
         if one["kind"] in WITH_COUNT:
             one["count"] = int(_amount(e.get("count"), 1e9))
-        if one["kind"] in ("spent", "capital"):
+        if one["kind"] in WITH_NAME:
             one["item"] = _words(e.get("item"), 40)
         if one.get("count") or one["kind"] not in WITH_COUNT and one["amount"]:
             entries.append(one)
@@ -197,7 +197,7 @@ def add_up(book):
     for e in entries:
         by_day.setdefault(e["date"], []).append(e)
     counts = bool(book["count"] or any(e["kind"] in WITH_COUNT for e in entries))
-    f = {"spent": 0.0, "capital": book["capital"], "sales": 0.0, "died": 0, "sold": 0, "more": 0, "here": book["count"], "days": []}
+    f = {"spent": 0.0, "capital": book["capital"], "came_in": 0.0, "died": 0, "sold": 0, "more": 0, "here": book["count"], "days": []}
     for date, written in by_day.items():
         rows = [{"kind": "start", "item": book["name"], "count": book["count"], "capital": book["capital"]}] if date == first else []
         for e in written:
@@ -206,12 +206,14 @@ def add_up(book):
                 f["spent"] += money
             elif kind == "capital":
                 f["capital"] += money
+            elif kind == "income":
+                f["came_in"] += money
             else:
                 if kind != "more":
                     n = min(n, f["here"])  # (more than there are can't die or be sold)
                 f[kind] += n
                 f["here"] += n if kind == "more" else -n
-                f["sales"] += money if kind == "sold" else 0
+                f["came_in"] += money
             rows.append({**e, "here": f["here"], **({"count": n} if kind in WITH_COUNT else {})})
         f["days"].append({"date": date, "rows": rows, "spent": round(f["spent"], 3), "left": round(f["capital"] - f["spent"], 3), "here": f["here"],
                           "cost": _cost(f, book) if counts else None})
@@ -219,6 +221,7 @@ def add_up(book):
     f["carry"] = f["began"] - f["died"]  # how many share the costs
     f["left"], f["cost"] = round(f["capital"] - f["spent"], 3), _cost(f, book) if counts else None
     f["counts"], f["has_capital"] = counts, bool(f["capital"])
+    f["in_hand"], f["profit"] = round(f["left"] + f["came_in"], 3), round(f["came_in"] - f["spent"], 3)  # (what has to be in the cash box now)
     return f
 
 
@@ -229,7 +232,7 @@ def _cost(f, book):
 
 def earned(f, price):
     """(what comes in when the rest is sold at this price, what is kept of it after all costs)"""
-    comes_in = f["sales"] + price * f["here"]
+    comes_in = f["came_in"] + price * f["here"]
     return comes_in, comes_in - f["spent"]
 
 
@@ -263,18 +266,21 @@ def items_for(book, most=10):
 
 def row_words(row, book, money=None):
     """What stands under "Items": the name of what was bought, or what happened. money: how an amount is written."""
-    kind, n = row["kind"], row.get("count") or 0
+    kind, n, amount = row["kind"], row.get("count") or 0, row.get("amount") or 0
+    amount = money(amount) if money else number(amount, book["currency"])
     if kind in ("start", "spent"):
         return row["item"] or "Expense"
+    if kind == "income":
+        return f"{row['item'] or 'Money in'}: {amount} came in"
     if kind == "capital":
         return "More capital" + (f", {row['item']}" if row.get("item") else "")
     said = f"{n:,} " + {"died": "died" if living(book) else "lost", "sold": "sold", "more": "more"}[kind]
-    return said + (f" for {money(row['amount']) if money else number(row['amount'], book['currency'])}" if kind == "sold" and row.get("amount") else "")
+    return said + (f" for {amount}" if kind == "sold" and row.get("amount") else "")
 
 
 def lines(book, f=None, money=None):
     """The whole book as lines for a picture, a PDF or an Excel file, with the six columns of the paper it comes from:
-    {"style": "start", "row" or "total", "date", "item", "count", "capital", "amount", "cost", "sales"}. None: an empty box."""
+    {"style": "start", "row" or "total", "date", "item", "count", "capital", "amount", "cost", "came_in"}. None: an empty box."""
     f, out = f or add_up(book), []
     for d in f["days"]:
         for n, r in enumerate(d["rows"]):
@@ -282,10 +288,10 @@ def lines(book, f=None, money=None):
             out.append({"style": "start" if kind == "start" else "row", "date": d["date"], "first": n == 0, "item": row_words(r, book, money),
                         "count": (r["count"] or None) if kind == "start" else r["here"] if kind in WITH_COUNT else None,
                         "capital": (r["capital"] or None) if kind == "start" else r["amount"] if kind == "capital" else None,
-                        "amount": r["amount"] if kind == "spent" else None, "cost": None, "sales": r["amount"] or None if kind == "sold" else None})
+                        "amount": r["amount"] if kind == "spent" else None, "cost": None, "came_in": r["amount"] or None if kind in ("sold", "income") else None})
         if any(r["kind"] != "start" for r in d["rows"]):
             out.append({"style": "total", "date": d["date"], "first": False, "item": "Total so far", "count": d["here"] if f["counts"] else None, "capital": d["left"] if f["has_capital"] else None,
-                        "amount": d["spent"], "cost": d["cost"], "sales": None})
+                        "amount": d["spent"], "cost": d["cost"], "came_in": None})
     return out
 
 
@@ -301,8 +307,9 @@ def summary(book, f=None):
         out.append(((book["what"] or "Number").capitalize(), f"{f['here']:,} of {f['began']:,}" + (f" ({', '.join(gone)})" if gone else ""), False))
         if f["cost"] is not None:
             out.append((f"Cost of one {one_of(book['what'])}".strip(), cost_of(f["cost"]), True))
-    if f["sales"]:
-        out += [("Sales", f["sales"], True), ("Profit so far" if f["sales"] >= f["spent"] else "Still to come in before there is a profit", abs(f["sales"] - f["spent"]), True)]
+    if f["came_in"]:
+        out += [("Money that came in", f["came_in"], True)] + ([("In hand now", f["in_hand"], True)] if f["has_capital"] else [])
+        out.append(("Profit so far" if f["profit"] >= 0 else "Still to come in before there is a profit", abs(f["profit"]), True))
     return out
 
 
@@ -318,20 +325,20 @@ def workbook(book, app_name):
     """The whole book as an Excel file, and what the money was spent on."""
     import finance_logic
     f = add_up(book)
-    code, sales = book["currency"], bool(f["sales"])
+    code, came_in = book["currency"], bool(f["came_in"])
     money_name = countries.CURRENCIES[code][0]
     top = [[(book["name"], "title")], [(f"Petty Cash Book from {app_name}. Amounts in {money_name}. As at {written_day(datetime.date.today().isoformat())}.", "text")], []]
     top += [[(label, "bold"), (value, "money_bold" if is_money else "text")] for label, value, is_money in summary(book, f)] + [[]]
-    head = [("Date", "head"), ("Items", "head"), ("Quantity", "head_r"), ("Capital", "head_r"), ("Expenses", "head_r"), ("Cost of one", "head_r")] + ([("Sales", "head_r")] if sales else [])
+    head = [("Date", "head"), ("Items", "head"), ("Quantity", "head_r"), ("Capital", "head_r"), ("Expenses", "head_r"), ("Cost of one", "head_r")] + ([("Money in", "head_r")] if came_in else [])
     rows = []
     for n in lines(book, f):
         total = n["style"] == "total"
         money, words = ("money_bold", "bold") if total else ("money", "text")
-        rows.append([(day(n["date"]), "date"), (n["item"], words), (n["count"], "bold" if total else "text"), (n["capital"], money), (n["amount"], money), (n["cost"] and cost_of(n["cost"]), money)] + ([(n["sales"], money)] if sales else []))
+        rows.append([(day(n["date"]), "date"), (n["item"], words), (n["count"], "bold" if total else "text"), (n["capital"], money), (n["amount"], money), (n["cost"] and cost_of(n["cost"]), money)] + ([(n["came_in"], money)] if came_in else []))
     spent = by_item(book)
     by = [[("Spent on", "head"), ("Amount", "head_r")]] + [[(name, "text"), (total, "money")] for name, total in spent] + [[("Total", "bold"), (f["spent"], "money_bold")]]
     return finance_logic.build_xlsx([
-        {"name": "Cash book", "widths": [19, 28, 11, 16, 16, 13] + ([14] if sales else []), "rows": top + [head] + rows, "freeze": 0, "one_wide": True},
+        {"name": "Cash book", "widths": [19, 28, 11, 16, 16, 13] + ([14] if came_in else []), "rows": top + [head] + rows, "freeze": 0, "one_wide": True},
         {"name": "Spent on", "widths": [30, 18], "rows": by, "freeze": 1, "one_wide": True}])
 
 
