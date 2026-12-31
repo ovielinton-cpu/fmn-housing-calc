@@ -5,7 +5,7 @@ Linton Finance Hub shows you where your money goes, and makes it a pleasure to k
 📊 MONEY
 • See what is left this month, and how much a day is safe to spend
 • Add income and expenses with categories, notes, dates and bank charges
-• See where your money went, and compare the months side by side
+• See where your money went, and compare the months
 • Set budgets with warnings, and entries that repeat by themselves
 • Search every month, and export to Excel or PDF
 • Keep up to 3 separate profiles, e.g. Personal, Shop, Family
@@ -14,27 +14,26 @@ Linton Finance Hub shows you where your money goes, and makes it a pleasure to k
 • Your streak: write your money down every day and watch the days add up
 • One question every evening, if you like. "Nothing today" counts too
 • Your own galaxy: every success adds a world, 22 in all
+• Bill Storm, a game in your galaxy: shoot the bills down before they land
 • Savings challenges: a little every day, 52 weeks and more
 • Your week and your year in one picture, ready to share
 • A living widget: safe to spend today, the rates, and what comes next
 
 🌍 IN YOUR OWN MONEY
 • Choose your country, and every amount shows its money sign: ₦, GH₵, KSh, USh, FCFA, R, $ and many more
-• Today's rates: what dollars, pounds, euros and over 140 others cost in your money, with a converter
+• Today's rates: what dollars, pounds, euros and over 140 others cost in your money
 
 🤝 SAVINGS GROUPS: AJO, ESUSU, SUSU, CHAMA, STOKVEL, TONTINE
 • 🔴 LIVE: send one link, and all members see who has paid and who collects, within seconds. No app, or an iPhone? It opens in the browser
 • A fair draw with music, where every member is a planet. All watch it at the same moment
 • Everybody sees where to pay, with a Copy button
 • Members tap "I have paid" and add their receipt. You confirm
-• Weekly, every 2 weeks or monthly
-• Remind members on WhatsApp in one tap
+• Weekly, every 2 weeks or monthly, with reminders on WhatsApp in one tap
 The app keeps the records of your group. It never holds or moves money.
 
 🐔 PETTY CASH BOOK FOR POULTRY, LIVESTOCK OR ANY SMALL BUSINESS
 • Write down what you buy, and see what is left of your capital and what each bird, goat or bag has cost you
-• Some died or were sold? The cost of one follows
-• Share the book with your partners: picture, PDF or Excel
+• Some died or were sold? The cost of one follows. Share the book as a picture, PDF or Excel
 
 💸 DEBTS
 • Write down who owes you and who you owe, with dates and reminders
@@ -45,13 +44,13 @@ The app keeps the records of your group. It never holds or moves money.
 • Watch your savings goals fill up
 
 📄 PDF, EXCEL, WORD AND POWERPOINT FILES
-• Read files from your phone, change words and numbers, fill in PDF forms, then save or send them
+• Read files, change words and numbers, fill in PDF forms, then save or send them
 
 🔒 YOUR RECORDS STAY ON YOUR PHONE
 • No sign-up, no login, no account
 • Your figures are never sent to us. A live group is locked before it leaves your phone: only people with your link can open it
 • Hide your amounts with one tap, and lock the app with a PIN
-• Your phone's Google backup can keep a copy, and you can back up everything to one file
+• Back up everything to one file, or let your phone's Google backup keep a copy
 
 💼 FOR NIGERIA: SALARY, PAYE AND HOUSING UPFRONT
 • Your take-home pay after pension, NHF and PAYE, with the Nigeria Tax Act 2025 bands, the ₦800,000 tax-free threshold and rent relief

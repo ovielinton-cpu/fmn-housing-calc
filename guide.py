@@ -97,6 +97,12 @@ def topics(personal=False, widget=True, online=False):
                 "Every success adds a world to My galaxy: a week in a row, a goal that is full, a month within your budgets. " + f"There are {len(habits.WORLDS)} to discover.",
                 "Tools, Savings challenges: put a little aside every day, or 52 weeks long, and tick it off.",
                 "Tools, My week shows how this week compares, in a picture that you can share."], ("My Galaxy", "Go to my galaxy")),
+            ("storm", I.ROCKET_LAUNCH_ROUNDED, "#FF8A65", "Bill Storm, the game", "Guard your galaxy against the bills", [
+                "Tools, Bill Storm. Bills fly at your worlds. Tap one, and your cannon shoots it down before it lands.",
+                "Large ones take more than one shot. Every third month a debt comes: keep tapping, and it gets smaller until it is paid.",
+                "Once a month your salary passes by. Catch it, and your shield gets stronger by 1. A bonus clears the whole sky.",
+                "You begin with a shield of 3, and 1 more for every world that you have discovered. When it is gone, the game is over.",
+                "Hits in a row count up to five times as much. How many months do you last?"], ("My Galaxy", "Go to my galaxy")),
             *([("widget", I.WIDGETS_ROUNDED, "#80D8FF", "The widget", "The app on your phone's own screen", [
                 "Tools, Widget: your phone asks, and you tap Add. It takes about a quarter of your screen.",
                 "It shows what is safe to spend today, the rates, and what comes next. The + on it opens a new entry at once.",
@@ -119,6 +125,7 @@ def topics(personal=False, widget=True, online=False):
             ("look", I.AUTO_AWESOME_ROUNDED, "#B39DDB", "The look", "Bright or galaxy, moving or still", [
                 "The moon on Home switches between the bright look and the night galaxy.",
                 "The corners beside the moon clear the screen: only the galaxy is left, and the worlds you discovered come closer. A tap anywhere brings everything back.",
+                "There, one finger moves a world and two fingers make it larger or smaller. Anywhere else your finger draws with shining stars.",
                 "Does your phone feel slow? Tools, Settings, Motion effects: switch them off, and nothing moves any more."], ("Settings", "Go to Settings")),
         ]),
     ]

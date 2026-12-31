@@ -865,6 +865,7 @@ class Habits:
         body = [scene,
                 kit.panel([ft.Row([ft.Column([ft.Text(f"{len(found)} of {len(habits.WORLDS)} worlds", size=20, color="white", weight=ft.FontWeight.W_900), ft.Text("Every success adds one. Tap a world to see what it stands for.", size=12, color=SOFT)], spacing=0, tight=True, expand=True),
                                    ft.IconButton(ft.Icons.IOS_SHARE_ROUNDED, icon_color=GOLD, on_click=share, tooltip="Share my galaxy")], spacing=8), bar(len(found) / len(habits.WORLDS), GOLD)], spacing=10)]
+        body.append(kit.panel([kit.nav_row(ft.Icons.ROCKET_LAUNCH_ROUNDED, "#FF8A65", "Bill Storm", await kit.play_words(), kit.play)]))
         if found and kit.night():
             body.append(kit.wide_button("See and move them in the sky", ft.Icons.FULLSCREEN_ROUNDED, "#5E35B1", kit.clear_screen))
             if self.places["at"]:

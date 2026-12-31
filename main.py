@@ -32,6 +32,7 @@ from finance_logic import split_transfer_fee
 import countries
 import guide
 import habit_pages
+import bill_storm
 import habits
 import moving_amount
 import phone_alarms
@@ -40,6 +41,7 @@ import phone_live
 import phone_widget
 from phone_text import java_text
 import rates_page
+import star_trail
 # Two add-ons that only the newer builds carry: reminders that ring while the app is closed (the Google Play
 # version has its own way for this, phone_alarms.py), and unlocking with a fingerprint.
 try:
@@ -1218,7 +1220,7 @@ BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "s
 # Your app settings, so a restore after reinstalling brings them back too (theme, animations,
 # vibration, hidden amounts, and how far the bank-SMS import had got).
 BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms", "sky_places",
-                       "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency", "evening_question")
+                       "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency", "evening_question", "storm_best")
 
 
 APP_VERSION = "2.2"  # decides who still has to see "what's new": only a big update changes it
@@ -1803,23 +1805,24 @@ async def build_ui(page: ft.Page):
             page.services.clear()
         except Exception:
             pass
-        # The music and the sounds of the Ajo draw (made for this app). They are loaded when a draw is near;
-        # loading them each time the app opened only made it slower.
+        # The music and the sounds of the Ajo draw and of the game (made for this app). They are loaded when a draw or a
+        # game is near; loading them each time the app opened only made it slower.
         draw_sound = {"on": True, "music_playing": False, "music": "draw_music"}
         sounds = {}
 
-        def load_draw_sounds():
-            for name, volume in (("draw_music", 0.42), ("draw_final", 0.75), ("draw_count", 0.9), ("draw_spin_a", 0.85), ("draw_spin_b", 0.85), ("draw_spin_c", 0.85),
-                                 ("draw_hit_a", 1), ("draw_hit_b", 0.95), ("draw_place", 0.8)):
+        def load_draw_sounds(these=(("draw_music", 0.42), ("draw_final", 0.75), ("draw_count", 0.9), ("draw_spin_a", 0.85), ("draw_spin_b", 0.85), ("draw_spin_c", 0.85),
+                                    ("draw_hit_a", 1), ("draw_hit_b", 0.95), ("draw_place", 0.8))):
+            for name, volume in these:
                 if name not in sounds:
-                    mode = fta_audio.ReleaseMode.LOOP if name == "draw_music" else fta_audio.ReleaseMode.STOP  # STOP: ready to be played again at once
+                    mode = fta_audio.ReleaseMode.LOOP if name in ("draw_music", "storm_music") else fta_audio.ReleaseMode.STOP  # STOP: ready to be played again at once
                     sounds[name] = fta_audio.Audio(src=f"{name}.{'m4a' if ONLINE else 'ogg'}", autoplay=False, volume=volume, release_mode=mode)
 
         def play_sound(name, wait=0.0, start=0.0):
             """wait: seconds until it begins; start: seconds of it that are left out."""
             async def play():
                 try:
-                    load_draw_sounds()
+                    if name not in sounds:
+                        load_draw_sounds()
                     if wait > 0:
                         await asyncio.sleep(wait)
                     await sounds[name].play(ft.Duration(milliseconds=round(start * 1000)))
@@ -1893,7 +1896,8 @@ async def build_ui(page: ft.Page):
             draw_sound["music"] = name or draw_sound["music"]
             if draw_sound["on"] and not draw_sound["music_playing"]:
                 try:
-                    load_draw_sounds()
+                    if draw_sound["music"] not in sounds:
+                        load_draw_sounds()
                     draw_sound["music_playing"] = True
                     music = sounds[draw_sound["music"]]
                     await (music.play() if fresh else music.resume())
@@ -1966,7 +1970,7 @@ async def build_ui(page: ft.Page):
         # and scrolling stuttered. Now nothing fades: a whole layer of stars is one drawing that moves
         # in one piece, and the phone makes the moves without asking Python.
         galaxy_now = {"anim": None}  # only the newest galaxy keeps moving
-        sky_only = {"on": False, "turn": 0, "advert_gone": False, "sky": None}  # is the screen clear? See clear_screen()
+        sky_only = {"on": False, "turn": 0, "advert_gone": False, "sky": None, "game": False}  # is the screen clear? See clear_screen() and play_storm()
         STAR_COLOURS = ["#FFFFFF", "#9CC4FF", "#FFFFFF", "#FFD08A", "#8DF0FF", "#FF9AD5"]
         SPARKLES = ("sparkle.png", "sparkle_cyan.png", "sparkle_pink.png", "sparkle.png", "sparkle_gold.png")
         SHOOTERS = ("shooting_star.png", "shooting_star_cyan.png", "shooting_star_pink.png")
@@ -2007,7 +2011,7 @@ async def build_ui(page: ft.Page):
         def paint_background():
             """The picture behind everything, for the look that is on now."""
             galaxy_now["anim"] = None  # the old one stops moving
-            if not dark_mode_state["value"]:
+            if not dark_mode_state["value"] and not sky_only["game"]:
                 background_layer.bgcolor = None
                 background_layer.content = build_light_background()
                 return
@@ -2081,6 +2085,12 @@ async def build_ui(page: ft.Page):
                 while galaxy_now["anim"] is anim and build_gen["n"] == my_gen:
                     if not app_active["value"] or not motion["on"]:
                         await asyncio.sleep(1.0)  # resting while the app is out of sight
+                        continue
+                    if sky_only["game"]:  # only the stars move on: what flies by and lights up would look like a part of the game
+                        for layer in anim["layers"]:
+                            if time.monotonic() >= layer["until"]:
+                                await float_on(layer)
+                        await asyncio.sleep(1.1)
                         continue
                     now = time.monotonic()
                     for layer in anim["layers"]:
@@ -4333,6 +4343,8 @@ async def build_ui(page: ft.Page):
             b_settings = extras.get("settings")
             if isinstance(b_settings, dict):
                 for key, val in b_settings.items():
+                    if key == "storm_best" and not await better_game(val):
+                        continue
                     if key in BACKUP_SETTING_KEYS and isinstance(val, str):
                         await prefs.set(key, val)
 
@@ -8601,24 +8613,34 @@ async def build_ui(page: ft.Page):
                 pass
             return items
 
-        CASH_WORDS = "For livestock, or any small business: write down what you buy, and see what is left of your capital and what each bird, goat or bag has cost you. It is in Tools."
+        NEW_NOW = (  # what came with 2.2
+            (ft.Icons.MENU_BOOK_ROUNDED, "#8E24AA", "A Petty Cash Book", "For livestock, or any small business: what is left of your capital, and what each bird, goat or bag has cost you."),
+            (ft.Icons.ROCKET_LAUNCH_ROUNDED, "#E64A19", "Bill Storm, the game", "Bills fly at your galaxy. Shoot them down before they land! Every world you have discovered makes your shield stronger."),
+            (ft.Icons.FULLSCREEN_ROUNDED, "#3949AB", "A clear sky", "Tap the corners at the top of Home, and only your galaxy is left. Move your worlds, and draw with shining stars."))
 
-        async def tell_about_cash_book():
+        def new_line(icon, colour, title, words):
+            sign = ft.Container(ft.Icon(icon, color="white", size=24), width=46, height=46, border_radius=14, bgcolor=colour, alignment=ft.Alignment(0, 0))
+            return ft.Row([sign, ft.Column([ft.Text(title, color=PURPLE_TEXT, size=14, weight=ft.FontWeight.BOLD), ft.Text(words, color=DARK_TEXT, size=12)], spacing=2, tight=True, expand=True)],
+                          spacing=12, vertical_alignment=ft.CrossAxisAlignment.START)
+
+        async def tell_what_is_new():
             """What is new since 2.1, in one small window."""
             await prefs.set("whats_new_seen", APP_VERSION)
 
-            async def close(e):
-                page.pop_dialog()
-                await asyncio.sleep(0.4)
-                await maybe_show_reminders_popup()
+            def then(what):
+                async def go(e):
+                    page.pop_dialog()
+                    await asyncio.sleep(0.4)
+                    await what()
+                return go
 
-            async def show_me(e):
-                page.pop_dialog()
+            async def to_book():
                 await open_page("Cash Book")
             show_dialog(ft.AlertDialog(
-                scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("New: the Petty Cash Book", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
-                content=ft.Container(ft.Row([ft.Icon(ft.Icons.MENU_BOOK_ROUNDED, color="#8E24AA", size=34), ft.Text(CASH_WORDS, color=DARK_TEXT, size=14, expand=True)], spacing=14, vertical_alignment=ft.CrossAxisAlignment.START), width=300),
-                actions=[ft.TextButton("Got it", on_click=close, style=ft.ButtonStyle(color=PURPLE_TEXT)), ft.ElevatedButton("Show me", on_click=show_me, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
+                scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("New in this version", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(ft.Column([new_line(*n) for n in NEW_NOW], spacing=14, tight=True), width=300),
+                actions=[ft.TextButton("Cash book", on_click=then(to_book), style=ft.ButtonStyle(color=PURPLE_TEXT)), ft.TextButton("Play", on_click=then(play_storm), style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                         ft.ElevatedButton("Got it", on_click=then(maybe_show_reminders_popup), style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
                 actions_alignment=ft.MainAxisAlignment.END))
             redraw()
 
@@ -8634,7 +8656,7 @@ async def build_ui(page: ft.Page):
                 await maybe_show_reminders_popup()
                 return
             if seen == "2.1":
-                await tell_about_cash_book()
+                await tell_what_is_new()
                 return
             await read_all_books()
             worlds = await my.already()
@@ -8667,7 +8689,7 @@ async def build_ui(page: ft.Page):
                           APP_NAME, f"The new name of {OLD_NAME}, with an L in its shield. It is the same app, and all your records are still here.")]
             lines.append(line(sign(ft.Icons.SENSORS_ROUNDED, "#C62828"), f"Live groups for your {countries.circle()}",
                               "Tap “Go live” and send one link: every member sees who has paid and who collects on their own phone, and watches the draw with you."))
-            lines.append(line(sign(ft.Icons.MENU_BOOK_ROUNDED, "#8E24AA"), "A Petty Cash Book", CASH_WORDS))
+            lines += [line(sign(icon, colour), title, words) for icon, colour, title, words in NEW_NOW]
             if seen != "2.0":  # who comes from the time before the bar at the bottom
                 lines += [line(sign(ft.Icons.SPACE_DASHBOARD_ROUNDED, "#8E24AA"), "The menu is now at the bottom", "Tap + to add income or an expense. Everything else is in Tools"),
                           line(sign(ft.Icons.EMOJI_EVENTS_ROUNDED, "#EF6C00"), f"A new live draw for your {countries.circle()}", "Planets, music and a crown")]
@@ -11072,6 +11094,7 @@ async def build_ui(page: ft.Page):
                 ], spacing=8),
                 panel([
                     nav_row(ft.Icons.PUBLIC_ROUNDED, "#B39DDB", "My galaxy", f"{len(await my.found())} of {len(habits.WORLDS)} worlds discovered", page_opener("My Galaxy")),
+                    nav_row(ft.Icons.ROCKET_LAUNCH_ROUNDED, "#FF8A65", "Bill Storm", await storm_words(), play_storm),
                     nav_row(ft.Icons.EMOJI_EVENTS_ROUNDED, "#FFB74D", "Savings challenges", "A little every day, 52 weeks and more", page_opener("Challenges")),
                     nav_row(ft.Icons.INSIGHTS_ROUNDED, "#80E8D0", "My week", "How it compares, in one picture", page_opener("My Week")),
                 ], spacing=8),
@@ -12099,10 +12122,115 @@ async def build_ui(page: ft.Page):
         async def only_the_sky(e=None):
             await clear_screen()
 
+        async def best_game():
+            """Your best game of Bill Storm: {"score", "month" ...}, or None."""
+            try:
+                return bill_storm.sound_best(json.loads(await prefs.get("storm_best") or "null"))
+            except Exception:
+                return None
+
+        async def storm_words():
+            best = await best_game()
+            return f"Your best: {best['score']:,} points, {bill_storm.month_name(best['month'])}" if best else "The game: guard your galaxy against the bills"
+
+        async def better_game(saved):
+            """Is the best game in a backup better than the one on this phone?"""
+            try:
+                game = bill_storm.sound_best(json.loads(saved))
+            except Exception:
+                return False
+            return game is not None and bill_storm.better(game, await best_game())
+
+        # -------------------- BILL STORM, THE GAME IN YOUR GALAXY --------------------
+        # The rules are in bill_storm.py, everything you see in storm_page.py. The galaxy behind it is the one behind the
+        # pages: the screen is cleared for it (clear_screen), so your worlds stand where you have put them.
+        storm_now = {"it": None, "module": None}
+
+        async def play_storm(e=None):
+            if sky_only["game"] or lock_state["locked"] or ajo_draw_overlay_container.visible:
+                return
+            if motion["still"]:
+                snack("The game needs movement, and the animations are switched off on your phone (Settings, Accessibility).", color="#5B1372", seconds=7)
+                return
+            if storm_now["it"] is None:
+                module = await asyncio.to_thread(__import__, "storm_page")
+                if storm_now["it"] is None:
+                    storm_now.update(module=module, it=module.BillStorm(storm_kit(), ajo_draw_overlay_container))
+            if sky_only["game"]:
+                return  # a second tap
+            storm = storm_now["it"]
+            sky_only["turn"] += 1
+            sky_only["on"] = sky_only["game"] = True
+            sky_overlay.visible, sky_hint.opacity = False, 0
+            if dark_mode_state["value"]:
+                sky_comes_near()
+            else:
+                paint_background()
+            advert_away()
+            draw_stage["world"], ajo_draw_overlay_container.bgcolor = storm, None  # (the galaxy shines through)
+            load_draw_sounds(storm_now["module"].SOUNDS)
+            result = None
+            try:
+                await storm.open()
+                result = storm.to_share
+            except Exception as ex:
+                remember_problem("Bill Storm", ex)
+            finally:
+                await storm.close()
+                draw_stage["world"], ajo_draw_overlay_container.bgcolor, draw_sound["music"] = None, STAGE_COLOUR, "draw_music"
+                sky_only["game"] = False
+                await screen_back(slowly=True)
+                if not dark_mode_state["value"]:
+                    paint_background()
+                    redraw()
+            await refresh_if_open("Tools", "My Galaxy")
+            if result:
+                share_game(result)
+            asyncio.create_task(open_waiting_file())
+
+        def storm_kit():
+            def opened():
+                place_bottom()
+                redraw()
+
+            def worlds():
+                """[(x, y, half its size, which one)]: where your worlds stand when the screen is clear."""
+                return [(x, y, my.sky["far"][key][2] * larger / 2, key) for key, (x, y, larger) in my.sky["near"].items()] if my.sky and my.sky["near"] else []
+
+            async def own():
+                """What you spend most on, from this month and the two before: those bills come flying too."""
+                since, sums = (datetime.date.today() - datetime.timedelta(days=92)).isoformat(), {}
+                for t in await load_transactions():
+                    if t.get("type") == "expense" and str(t.get("date") or "") >= since and t.get("category") not in (None, "", "Other"):
+                        sums[t["category"]] = sums.get(t["category"], 0) + float(t.get("amount") or 0)
+                return sorted(sums, key=sums.get, reverse=True)[:8]
+
+            def set_sound(on):
+                draw_sound["on"] = bool(on)
+            return SimpleNamespace(
+                page=page, prefs=prefs, refresh=_refresh, insets=lambda: screen_space()[:2], letters=lambda: draw_stage["letters"], ON_SKY=ON_SKY, play=play_sound, start_music=start_draw_music, stop_music=stop_draw_music,
+                sound_on=lambda: draw_sound["on"], set_sound=set_sound, buzz=_on_any_tap, round_button=round_button, gold_button=gold_button, wide_button=wide_button, opened=opened, worlds=worlds, count=lambda: len(my.known), own=own,
+                money=naira, sign=lambda: countries.money().sign, debt_step=lambda month: countries.example(5_000) * (1 + month // 9), problem=remember_problem)
+
+        def share_game(result):
+            """Your score as a picture, for your friends."""
+            big, middle = draw_stage["letters"], dict(text_align=ft.TextAlign.CENTER, color="white")
+            month = bill_storm.month_name(result["month"])
+            debts = f" and {result['debts']} debt{'s' if result['debts'] != 1 else ''} paid off" if result["debts"] else ""
+            sky = ft.Container(ft.Stack([
+                ft.Image(src="night_sky.jpg", width=264, height=178, fit=ft.BoxFit.COVER), ft.Container(ft.Image(src="storm_home.webp", width=264, height=66), left=0, bottom=0),
+                ft.Container(ft.Image(src="storm_debt.webp", width=112, height=173.6), left=76, top=-22), ft.Container(ft.Image(src="storm_bill_a.webp", width=36, height=68.4), left=26, top=22, rotate=-0.35),
+                ft.Container(ft.Image(src="storm_bill_c.webp", width=34, height=64.6), left=204, top=14, rotate=0.35), ft.Container(ft.Image(src="storm_boom_a.webp", width=70, height=70), left=184, top=78)], width=264, height=178), border_radius=16, clip_behavior=ft.ClipBehavior.ANTI_ALIAS)
+            card = share_card_shell([
+                brand_header("Bill Storm"), sky, ft.Text(f"{result['score']:,}", size=40 / big, weight=ft.FontWeight.W_900, color=GOLD, text_align=ft.TextAlign.CENTER), ft.Text(f"I made it to {month}", size=18 / big, weight=ft.FontWeight.BOLD, **middle),
+                ft.Text(f"{result['shot']:,} bills shot down{debts}", size=13 / big, **middle), ft.Text("How far do you get?", size=13 / big, weight=ft.FontWeight.BOLD, color=GOLD, text_align=ft.TextAlign.CENTER), ft.Text(f"From the {APP_NAME} app", size=10, color=SOFT_TEXT, text_align=ft.TextAlign.CENTER)])
+            plain = [(f"{APP_NAME}", "brand"), ("Bill Storm", "sub"), ("", "gap"), (f"{result['score']:,} points", "big"), (f"I made it to {month}", "title"), (f"{result['shot']:,} bills shot down{debts}", "text"), ("", "gap"), ("How far do you get?", "text"), (f"From the {APP_NAME} app", "soft")]
+            open_share_card("Share my score", card, "Bill_Storm", share_text=storm_now["module"].share_words(result), plain_lines=plain)
+
         my = habit_pages.Habits(SimpleNamespace(
             page=page, prefs=prefs, box=lambda: ajo_draw_overlay_container, stage=stage_kit, on_stage=on_stage, off_stage=off_stage, free=nothing_on_top, facts=habit_facts, all_days=all_days,
             load_transactions=load_transactions, safe_a_day=safe_a_day, open_add=write_it_down, open_add_on=add_on_day, ask_permission=ask_for_notifications,
-            can_ring=lambda: alarms["phone"] is not None or os.getenv("NFH_RING") == "1", new_sky=lambda: paint_background(), night=lambda: dark_mode_state["value"], clear_screen=only_the_sky, motion=lambda: motion["on"], side=lambda: side_pad["v"], letters=lambda: draw_stage["letters"],
+            can_ring=lambda: alarms["phone"] is not None or os.getenv("NFH_RING") == "1", new_sky=lambda: paint_background(), night=lambda: dark_mode_state["value"], clear_screen=only_the_sky, play=play_storm, play_words=storm_words, motion=lambda: motion["on"], side=lambda: side_pad["v"], letters=lambda: draw_stage["letters"],
             mask=hide_amounts_in, naira=naira, fmt_money=fmt_money, to_number=to_number, panel=panel, nav_row=nav_row, wide_button=wide_button, dlg_field=dlg_field, field_with_caption=field_with_caption,
             brand_header=brand_header, share_card_shell=share_card_shell, share_line=share_line, open_share_card=open_share_card, show_dialog=show_dialog, snack=snack, redraw=redraw, refresh=_refresh,
             open_page=lambda name: open_page(name), refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names), problem=remember_problem))
@@ -12481,6 +12609,8 @@ async def build_ui(page: ft.Page):
             if galaxy_now["anim"] is not None and abs(galaxy_now["anim"]["size"][0] - (page.width or 0)) > 60:
                 paint_background()  # turned: the stars need the new shape of the screen
                 _refresh(background_layer)
+            if turned and sky_only["game"]:
+                asyncio.create_task(storm_now["it"].reshape())
             # The page itself only changes when the phone is turned, not each time the keyboard opens.
             _refresh(top_bar, bottom_holder, lock_overlay, *([page_area] if turned else []))
             if sheet_strip["box"] is not None:
@@ -12544,7 +12674,13 @@ async def build_ui(page: ft.Page):
             before = page_now["name"]
             if name not in PAGES:
                 return
-            if sky_only["on"]:
+            if sky_only["game"]:
+                storm_now["it"].leave()
+                for _ in range(60):
+                    if not sky_only["game"]:
+                        break
+                    await asyncio.sleep(0.05)
+            elif sky_only["on"]:
                 await screen_back()
             if name == before:
                 await refresh_open_page()
@@ -12592,7 +12728,7 @@ async def build_ui(page: ft.Page):
                 await page.views[0].confirm_pop(False)
             except Exception:
                 pass
-            if sky_only["on"] and not lock_state["locked"]:
+            if sky_only["on"] and not sky_only["game"] and not lock_state["locked"]:
                 await screen_back()
             elif lock_state["locked"] or (page_now["name"] == "Home" and not ajo_draw_overlay_container.visible):
                 if not leave_app():
@@ -12655,9 +12791,10 @@ async def build_ui(page: ft.Page):
 
         settings_actions["motion"] = set_motion_effects
 
+        STAGE_COLOUR = "#0D0D1A"
         ajo_draw_overlay_container = ft.Container(
             visible=False,
-            bgcolor="#0D0D1A",
+            bgcolor=STAGE_COLOUR,
             left=0, top=0, right=0, bottom=0,
         )
 
@@ -12668,23 +12805,32 @@ async def build_ui(page: ft.Page):
         async def sky_tapped(e):
             await screen_back(slowly=True)
 
+        stardust = star_trail.StarTrail(_refresh)  # shining stars follow the finger
+
         def fingers_come(e):
             ft.context.mark_update_called()
             my.sky_take(e.local_focal_point.x, e.local_focal_point.y, e.pointer_count or 1)
+            stardust.begin(e.local_focal_point.x, e.local_focal_point.y)
 
         def fingers_move(e):
             ft.context.mark_update_called()
             my.sky_move(e.local_focal_point.x, e.local_focal_point.y, (e.scale or 1.0) if (e.pointer_count or 1) > 1 else 1.0)
+            stardust.move(e.local_focal_point.x, e.local_focal_point.y)
 
         async def fingers_go(e):
             ft.context.mark_update_called()
+            stardust.end()
             await my.sky_drop()
 
         sky_words = ft.Text("", size=14, color=GOLD, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER)
         sky_how = ft.Text("", size=13, color="white", text_align=ft.TextAlign.CENTER)
-        sky_hint = ft.Container(ft.Column([sky_words, sky_how], spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
-                                bgcolor=ft.Colors.with_opacity(0.6, ft.Colors.BLACK), border_radius=17, padding=ft.Padding(left=18, right=18, top=7, bottom=8), opacity=0, animate_opacity=ft.Animation(500))
-        sky_front = ft.Container(ft.Column([sky_hint], alignment=ft.MainAxisAlignment.END, horizontal_alignment=ft.CrossAxisAlignment.CENTER, expand=True), bgcolor=ft.Colors.with_opacity(0.004, ft.Colors.BLACK))
+        sky_play = ft.Container(ft.Row([ft.Icon(ft.Icons.ROCKET_LAUNCH_ROUNDED, color=INK, size=18), ft.Text("Play Bill Storm", color=INK, size=14, weight=ft.FontWeight.BOLD)], spacing=8, tight=True), bgcolor=GOLD, border_radius=21,
+                                padding=ft.Padding(left=18, right=20, top=10, bottom=10), on_click=play_storm, ink=True)
+        sky_hint = ft.Container(ft.Column([
+            sky_play, ft.Container(ft.Column([sky_words, sky_how], spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
+                                   bgcolor=ft.Colors.with_opacity(0.6, ft.Colors.BLACK), border_radius=17, padding=ft.Padding(left=18, right=18, top=7, bottom=8))], spacing=10, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
+            opacity=0, animate_opacity=ft.Animation(500), ignore_interactions=True)
+        sky_front = ft.Container(ft.Stack([stardust.layer, ft.Container(sky_hint, left=20, right=20, bottom=26, alignment=ft.Alignment(0, 1))]), bgcolor=ft.Colors.with_opacity(0.004, ft.Colors.BLACK))
         sky_overlay = ft.GestureDetector(sky_front, visible=False, left=0, top=0, right=0, bottom=0, on_tap=sky_tapped, on_scale_start=fingers_come, on_scale_update=fingers_move, on_scale_end=fingers_go)
 
         async def clear_screen(e=None):
@@ -12700,15 +12846,24 @@ async def build_ui(page: ft.Page):
             place_bottom()
             found = len(my.known)
             sky_words.value = f"{found} of {len(habits.WORLDS)} worlds discovered" if found else "Every success adds a world here"
-            sky_how.value = ("Move them with your finger. " if found > 1 else "Move it with your finger. " if found else "") + "Tap to come back"
-            sky_front.padding = ft.Padding(left=20, right=20, top=0, bottom=26 + screen_space()[1])
+            sky_how.value = ("Move a world, or draw with stars. " if found else "Draw with stars. ") + "Tap to come back"
+            sky_front.content.controls[1].bottom = 26 + screen_space()[1]
             sky_overlay.visible = True
+            sky_comes_near()
+            redraw()
+            asyncio.create_task(tell_and_leave(turn))
+
+        def sky_comes_near():
             my.sky_near(True)
             sky = sky_only["sky"]
             sky.animate_scale, sky.animate_rotation = (ft.Animation(1500 if motion["on"] else 1, ft.AnimationCurve.EASE_IN_OUT_CUBIC) for _ in "ab")
             sky.scale, sky.rotate = 1.0, 0  # as large as the screen: the finger is where the world is
-            redraw()
-            asyncio.create_task(tell_and_leave(turn))
+
+        def advert_away():
+            """Google would go on changing the advert that nobody sees: it is given back, and asked for again later."""
+            if on_phone and banner_ad_slot.content is not None:
+                banner_ad_slot.content, sky_only["advert_gone"] = None, True
+                _refresh(banner_ad_slot)
 
         async def tell_and_leave(turn):
             """The names and the hint are there for a moment. Then it is really only the sky."""
@@ -12718,21 +12873,19 @@ async def build_ui(page: ft.Page):
                 await asyncio.sleep(wait)
                 if not still():
                     return
-                sky_hint.opacity = 1 if seen else 0
+                sky_hint.opacity, sky_hint.ignore_interactions = (1, False) if seen else (0, True)
                 my.sky_near(True, names=seen)
                 _refresh(sky_hint, *([my.sky["layer"]] if my.sky else []))
             await asyncio.sleep(18)
-            if still() and on_phone and banner_ad_slot.content is not None:
-                # Google would go on changing the advert that nobody sees: it is given back, and asked for again later.
-                banner_ad_slot.content, sky_only["advert_gone"] = None, True
-                _refresh(banner_ad_slot)
+            if still():
+                advert_away()
 
         async def screen_back(e=None, slowly=False):
             """Everything is there again."""
-            if not sky_only["on"]:
+            if not sky_only["on"] or sky_only["game"]:
                 return
             sky_only["on"] = False
-            sky_overlay.visible, sky_hint.opacity = False, 0
+            sky_overlay.visible, sky_hint.opacity, sky_hint.ignore_interactions = False, 0, True
             my.sky_near(False)
             if galaxy_now["anim"] is not None:
                 galaxy_now["anim"]["turn_at"] = 0.0  # it goes on turning
@@ -12923,13 +13076,15 @@ async def build_ui(page: ft.Page):
             state = getattr(e, "state", None)
             if state in (ft.AppLifecycleState.HIDE, ft.AppLifecycleState.PAUSE):
                 app_active["value"] = False
-                if sky_only["on"]:
+                if sky_only["game"]:
+                    storm_now["it"].rest()
+                elif sky_only["on"]:
                     asyncio.create_task(screen_back())  # who comes back later finds the app, not an empty screen
                 if lock_state["hidden_at"] is None:
                     lock_state["hidden_at"] = time.time()
                 if office_ui["it"] is not None:
                     asyncio.create_task(office_ui["it"].leave())
-                if draw_sound["music_playing"]:
+                if draw_sound["music_playing"] and not sky_only["game"]:
                     draw_sound["resume_after"] = True
                     try:
                         # The phone may stop answering while the app is hidden; never wait forever.

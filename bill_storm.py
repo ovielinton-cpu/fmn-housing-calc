@@ -21,12 +21,12 @@ SAID = {1: "The longest month of them all", 2: "Short, but not cheap", 3: "A deb
 POINTS = {"bill": 10, "fast": 20, "big": 30, "debt": 200}
 CHIP = 5                                       # for every shot that only makes a big one smaller
 LOSS = {"bill": 1, "fast": 1, "big": 2, "debt": 4}
-MOST = 14                                      # nobody begins with a stronger shield
+BEGIN = 3
 
 
 def shield_for(worlds):
-    """With how strong a shield you begin: 3, and 1 more for every second world, from the first one on."""
-    return min(MOST, 3 + (max(0, int(worlds)) + 1) // 2)
+    """With how strong a shield you begin: 3, and 1 more for every world you have discovered."""
+    return BEGIN + max(0, int(worlds))
 
 
 def month_name(n):
@@ -76,8 +76,8 @@ class Storm:
     def plan(self):
         """What comes in this month: [(after how many seconds, what, the word on it)]."""
         n, r = self.month, self.r
-        many, pause = min(42, 9 + 2 * n), max(0.44, 1.52 - 0.090 * n)
-        fast, big = min(0.34, 0.055 * (n - 1)), min(0.24, 0.055 * (n - 2)) if n > 2 else 0.0
+        many, pause = min(40, 9 + 2 * n), 0.36 + 1.16 * math.exp(-n / 10)
+        fast, big = min(0.34, 0.050 * (n - 1)), min(0.22, 0.045 * (n - 2)) if n > 2 else 0.0
         out, at, last = [], 0.0, ""
         for k in range(many):
             dice = r.random()
@@ -87,7 +87,7 @@ class Storm:
             last = word
             at += pause * r.uniform(0.55, 1.45)
             if n >= 4 and r.random() < 0.10:   # now and then two at once
-                at -= pause * 0.6
+                at = max(out[-1][0], at - pause * 0.6)
         out.append((at * r.uniform(0.45, 0.80), "coin", "Salary"))
         if n >= 3 and r.random() < 0.55:
             out.append((at * r.uniform(0.60, 0.92), "gift", "Bonus"))
@@ -208,12 +208,12 @@ def way(r, targets, wide, high, tall, kind="bill"):
         x = wide / 2 if kind == "debt" else r.uniform(0.10, 0.90) * wide
         goal = (x, ground(x, wide, high, tall) + 6, 0, "home")
         if kind == "debt":
-            return wide / 2 + r.uniform(-0.12, 0.12) * wide, -0.16 * high, goal
+            return wide / 2 + r.uniform(-0.12, 0.12) * wide, -max(0.16 * high, 150.0), goal
     else:
         goal = r.choice(targets)
     far = 0.52 * high
     best = None
-    for _ in range(24):
+    for _ in range(50):
         side = r.random()
         if side < 0.62:
             x, y = r.uniform(-0.05, 1.05) * wide, -90.0
