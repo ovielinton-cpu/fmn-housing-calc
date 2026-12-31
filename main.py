@@ -1372,7 +1372,11 @@ async def build_ui(page: ft.Page):
         if not isinstance(dlg, (ft.SnackBar, ft.DatePicker, ft.TimePicker)):
             open_popups.append(dlg)
             del open_popups[:-4]
-        page.show_dialog(dlg)
+        try:
+            page.show_dialog(dlg)
+        except RuntimeError as ex:
+            if "already open" not in str(ex):
+                raise  # (else: two quick taps on the same button. The window is there.)
 
     def redraw():
         if ui_theme["dark"]:
