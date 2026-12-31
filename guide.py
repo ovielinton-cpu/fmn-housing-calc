@@ -118,6 +118,7 @@ def topics(personal=False, widget=True, online=False):
                 "Save it, or send it on."], ("Office", "Go to the files"))]),
             ("look", I.AUTO_AWESOME_ROUNDED, "#B39DDB", "The look", "Bright or galaxy, moving or still", [
                 "The moon on Home switches between the bright look and the night galaxy.",
+                "The corners beside the moon clear the screen: only the galaxy is left, and the worlds you discovered come closer. A tap anywhere brings everything back.",
                 "Does your phone feel slow? Tools, Settings, Motion effects: switch them off, and nothing moves any more."], ("Settings", "Go to Settings")),
         ]),
     ]

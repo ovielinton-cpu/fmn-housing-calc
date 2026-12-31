@@ -1217,7 +1217,7 @@ BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "s
                      "debts", "quiet_days", "challenges", "worlds_found", "ajo_live", "cash_books")
 # Your app settings, so a restore after reinstalling brings them back too (theme, animations,
 # vibration, hidden amounts, and how far the bank-SMS import had got).
-BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms",
+BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms", "sky_places",
                        "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency", "evening_question")
 
 
@@ -1938,8 +1938,8 @@ async def build_ui(page: ft.Page):
         async def animate_wave_loop():
             try:
                 while build_gen["n"] == my_gen:
-                    if not app_active["value"] or not motion["on"]:
-                        await asyncio.sleep(1.0)  # resting while the app is in the background
+                    if not app_active["value"] or not motion["on"] or page_now["name"] != "Home" or sky_only["on"]:
+                        await asyncio.sleep(1.0)  # resting while the app is in the background, or it can't be seen
                         continue
                     for angle, pause in ((0.35, 0.3), (-0.35, 0.3), (0.35, 0.3), (0, 6)):
                         wave_hand.rotate = angle
@@ -1966,6 +1966,7 @@ async def build_ui(page: ft.Page):
         # and scrolling stuttered. Now nothing fades: a whole layer of stars is one drawing that moves
         # in one piece, and the phone makes the moves without asking Python.
         galaxy_now = {"anim": None}  # only the newest galaxy keeps moving
+        sky_only = {"on": False, "turn": 0, "advert_gone": False, "sky": None}  # is the screen clear? See clear_screen()
         STAR_COLOURS = ["#FFFFFF", "#9CC4FF", "#FFFFFF", "#FFD08A", "#8DF0FF", "#FF9AD5"]
         SPARKLES = ("sparkle.png", "sparkle_cyan.png", "sparkle_pink.png", "sparkle.png", "sparkle_gold.png")
         SHOOTERS = ("shooting_star.png", "shooting_star_cyan.png", "shooting_star_pink.png")
@@ -2012,10 +2013,11 @@ async def build_ui(page: ft.Page):
                 return
             background_layer.bgcolor = "#020108"
             picture = ft.Image(src="night_sky.jpg", fit=ft.BoxFit.COVER)
-            worlds = my.sky_layer(page.width or 400, page.height or 800)  # the ones you discovered, far away between the stars
+            worlds = my.sky_layer(page.width or 400, page.height or 800, sky_only["on"], motion["on"])  # the ones you discovered, far away between the stars
             sky = ft.Container(content=ft.Stack([ft.Container(picture, left=0, top=0, right=0, bottom=0), worlds]) if worlds else picture, left=0, top=0, right=0, bottom=0,
-                               scale=1.1, rotate=0, animate_scale=ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT),
+                               scale=1.0 if sky_only["on"] else 1.1, rotate=0, animate_scale=ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT),
                                animate_rotation=ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT))
+            sky_only["sky"] = sky
             if not motion["on"]:
                 background_layer.content = ft.Stack([sky])
                 return
@@ -2031,7 +2033,7 @@ async def build_ui(page: ft.Page):
             # A page of its own for the moving things: the rest of the screen isn't painted again with them.
             background_layer.content = ft.Screenshot(ft.Stack([sky] + [d["box"] for d in layers] + [nova, sparkle_box] + shooters))
             anim = galaxy_now["anim"] = {"sky": sky, "layers": layers, "sparkles": sparkles, "sparkle_box": sparkle_box, "nova": nova,
-                                         "shooters": shooters, "size": (wide, high)}
+                                         "shooters": shooters, "size": (wide, high), "turn_at": 0.0}
             asyncio.create_task(move_galaxy(anim))
 
         async def float_on(layer):
@@ -2073,7 +2075,7 @@ async def build_ui(page: ft.Page):
         async def move_galaxy(anim):
             """Starts the next move of each part. The phone does the moving, so this has little to do."""
             wide, high = anim["size"]
-            turn_at, shoot_at, flash_at = 0.0, time.monotonic() + 1.5, time.monotonic() + 3.5
+            shoot_at, flash_at = time.monotonic() + 1.5, time.monotonic() + 3.5
             sky = anim["sky"]
             try:
                 while galaxy_now["anim"] is anim and build_gen["n"] == my_gen:
@@ -2091,10 +2093,11 @@ async def build_ui(page: ft.Page):
                             s.left, s.top = random.uniform(-16, wide - 46), random.uniform(0, high * 0.86)
                             s.scale, s.data = random.uniform(0.5, 1.3), "lit"
                     _refresh(anim["sparkle_box"])
-                    if now >= turn_at:  # the whole galaxy slowly turns and breathes
+                    if now >= anim["turn_at"] and not sky_only["on"]:  # the whole galaxy slowly turns and breathes
+                        sky.animate_scale, sky.animate_rotation = ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT), ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT)
                         sky.scale = 1.1 if sky.scale > 1.12 else 1.16
                         sky.rotate = -0.035 if (sky.rotate or 0) >= 0 else 0.035
-                        turn_at = now + 26
+                        anim["turn_at"] = now + 26
                         _refresh(sky)
                     if now >= shoot_at:  # one, two or sometimes three shooting stars, a moment apart
                         for i, shooter in enumerate(anim["shooters"][:random.choice([1, 1, 2, 2, 3])]):
@@ -2165,7 +2168,7 @@ async def build_ui(page: ft.Page):
         async def animate_logo_pulse_loop():
             try:
                 while build_gen["n"] == my_gen:
-                    if not app_active["value"] or not motion["on"]:
+                    if not app_active["value"] or not motion["on"] or page_now["name"] != "Home" or sky_only["on"]:  # (only Home shows it)
                         await asyncio.sleep(1.0)
                         continue
                     logo_container.scale = 1.08
@@ -2182,7 +2185,7 @@ async def build_ui(page: ft.Page):
             full_turn = 6.28318530718
             try:
                 while build_gen["n"] == my_gen:
-                    if not app_active["value"] or not motion["on"]:
+                    if not app_active["value"] or not motion["on"] or page_now["name"] != "Home" or sky_only["on"]:
                         await asyncio.sleep(1.0)
                         continue
                     square_angle -= full_turn
@@ -12070,7 +12073,7 @@ async def build_ui(page: ft.Page):
 
         def nothing_on_top():
             """Is this a good moment for a party?"""
-            return (build_gen["n"] == my_gen and not build_gen["covered"] and app_active["value"] and not lock_state["locked"] and not ajo_draw_overlay_container.visible
+            return (build_gen["n"] == my_gen and not build_gen["covered"] and app_active["value"] and not lock_state["locked"] and not ajo_draw_overlay_container.visible and not sky_only["on"]
                     and page_now["name"] != "Office file" and not screen_state["typing"] and not any(getattr(d, "open", False) for d in open_popups))
 
         def on_stage(show):
@@ -12093,10 +12096,13 @@ async def build_ui(page: ft.Page):
             asyncio.create_task(prefs.set("notify_asked", "1"))
             request_notify_permission()
 
+        async def only_the_sky(e=None):
+            await clear_screen()
+
         my = habit_pages.Habits(SimpleNamespace(
             page=page, prefs=prefs, box=lambda: ajo_draw_overlay_container, stage=stage_kit, on_stage=on_stage, off_stage=off_stage, free=nothing_on_top, facts=habit_facts, all_days=all_days,
             load_transactions=load_transactions, safe_a_day=safe_a_day, open_add=write_it_down, open_add_on=add_on_day, ask_permission=ask_for_notifications,
-            can_ring=lambda: alarms["phone"] is not None or os.getenv("NFH_RING") == "1", new_sky=lambda: paint_background(), motion=lambda: motion["on"], side=lambda: side_pad["v"], letters=lambda: draw_stage["letters"],
+            can_ring=lambda: alarms["phone"] is not None or os.getenv("NFH_RING") == "1", new_sky=lambda: paint_background(), night=lambda: dark_mode_state["value"], clear_screen=only_the_sky, motion=lambda: motion["on"], side=lambda: side_pad["v"], letters=lambda: draw_stage["letters"],
             mask=hide_amounts_in, naira=naira, fmt_money=fmt_money, to_number=to_number, panel=panel, nav_row=nav_row, wide_button=wide_button, dlg_field=dlg_field, field_with_caption=field_with_caption,
             brand_header=brand_header, share_card_shell=share_card_shell, share_line=share_line, open_share_card=open_share_card, show_dialog=show_dialog, snack=snack, redraw=redraw, refresh=_refresh,
             open_page=lambda name: open_page(name), refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names), problem=remember_problem))
@@ -12287,6 +12293,7 @@ async def build_ui(page: ft.Page):
                 top_sub.value = "Good morning" if 4 <= hour < 12 else ("Good afternoon" if 12 <= hour < 17 else "Good evening")
                 top_title.value = saved_name_state["value"] or "Welcome"
                 top_actions.controls = [
+                    *([round_button(ft.Icons.FULLSCREEN_ROUNDED, only_the_sky, "Clear the screen")] if dark_mode_state["value"] and (page.width or 400) >= 350 else []),  # (on a very small phone: Tools, My galaxy)
                     round_button(ft.Icons.DARK_MODE_ROUNDED if dark_mode_state["value"] else ft.Icons.LIGHT_MODE_ROUNDED, toggle_dark_mode, "Galaxy mode on or off", GOLD),
                     round_button(ft.Icons.SETTINGS_ROUNDED, page_opener("Settings"), "Settings")]
             elif name == "Money Tracker":
@@ -12415,12 +12422,12 @@ async def build_ui(page: ft.Page):
                 return (28.0, 0.0, False) if on_phone else (0.0, 0.0, False)
 
         def place_bottom():
-            """The buttons and the advert step aside while you type, while the app is locked and
-            during the Ajo draw. (The advert stays loaded; it is only out of sight.)"""
-            main_layer.opacity = 0 if lock_state["locked"] else SEEN  # a screen reader finds nothing behind the PIN page
+            """The buttons and the advert step aside while you type, while the app is locked, while there is only the sky,
+            and during the Ajo draw. (The advert stays loaded; it is only out of sight.)"""
+            main_layer.opacity = 0 if lock_state["locked"] or sky_only["on"] else SEEN  # a screen reader finds nothing behind the PIN page
             _top, phone_buttons, _typing = screen_space()
             ad_strip.height = AD_HEIGHT if ad_state["room"] else 1
-            hide = (screen_state["typing"] or lock_state["locked"] or ajo_draw_overlay_container.visible
+            hide = (screen_state["typing"] or lock_state["locked"] or sky_only["on"] or ajo_draw_overlay_container.visible
                     or page_now["name"] == "Office file" and (page.height or 800) < 500)  # a sheet on a phone that lies on its side
             bottom_holder.height = 0 if hide else NAV_HEIGHT + (AD_HEIGHT if ad_state["room"] else 0) + phone_buttons
             night = dark_mode_state["value"]
@@ -12537,6 +12544,8 @@ async def build_ui(page: ft.Page):
             before = page_now["name"]
             if name not in PAGES:
                 return
+            if sky_only["on"]:
+                await screen_back()
             if name == before:
                 await refresh_open_page()
                 return
@@ -12583,7 +12592,9 @@ async def build_ui(page: ft.Page):
                 await page.views[0].confirm_pop(False)
             except Exception:
                 pass
-            if lock_state["locked"] or (page_now["name"] == "Home" and not ajo_draw_overlay_container.visible):
+            if sky_only["on"] and not lock_state["locked"]:
+                await screen_back()
+            elif lock_state["locked"] or (page_now["name"] == "Home" and not ajo_draw_overlay_container.visible):
                 if not leave_app():
                     back_state["we_leave"] = False
                     set_back_button()
@@ -12650,11 +12661,100 @@ async def build_ui(page: ft.Page):
             left=0, top=0, right=0, bottom=0,
         )
 
+        # -------------------- ONLY THE SKY --------------------
+        # The corners at the top of Home clear the screen: there is nothing but the galaxy, and the worlds you discovered
+        # come closer. A finger moves them, two fingers make them larger or smaller (habit_pages.py). A tap anywhere, or the
+        # phone's back button, brings everything back as it was.
+        async def sky_tapped(e):
+            await screen_back(slowly=True)
+
+        def fingers_come(e):
+            ft.context.mark_update_called()
+            my.sky_take(e.local_focal_point.x, e.local_focal_point.y, e.pointer_count or 1)
+
+        def fingers_move(e):
+            ft.context.mark_update_called()
+            my.sky_move(e.local_focal_point.x, e.local_focal_point.y, (e.scale or 1.0) if (e.pointer_count or 1) > 1 else 1.0)
+
+        async def fingers_go(e):
+            ft.context.mark_update_called()
+            await my.sky_drop()
+
+        sky_words = ft.Text("", size=14, color=GOLD, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER)
+        sky_how = ft.Text("", size=13, color="white", text_align=ft.TextAlign.CENTER)
+        sky_hint = ft.Container(ft.Column([sky_words, sky_how], spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
+                                bgcolor=ft.Colors.with_opacity(0.6, ft.Colors.BLACK), border_radius=17, padding=ft.Padding(left=18, right=18, top=7, bottom=8), opacity=0, animate_opacity=ft.Animation(500))
+        sky_front = ft.Container(ft.Column([sky_hint], alignment=ft.MainAxisAlignment.END, horizontal_alignment=ft.CrossAxisAlignment.CENTER, expand=True), bgcolor=ft.Colors.with_opacity(0.004, ft.Colors.BLACK))
+        sky_overlay = ft.GestureDetector(sky_front, visible=False, left=0, top=0, right=0, bottom=0, on_tap=sky_tapped, on_scale_start=fingers_come, on_scale_update=fingers_move, on_scale_end=fingers_go)
+
+        async def clear_screen(e=None):
+            if sky_only["on"] or not dark_mode_state["value"] or lock_state["locked"] or ajo_draw_overlay_container.visible:
+                return
+            turn = sky_only["turn"] = sky_only["turn"] + 1
+            sky_only["on"] = True
+            if motion["on"]:
+                for seen in (0.7, 0.35):
+                    main_layer.opacity = seen
+                    _refresh(main_layer)
+                    await asyncio.sleep(0.05)
+            place_bottom()
+            found = len(my.known)
+            sky_words.value = f"{found} of {len(habits.WORLDS)} worlds discovered" if found else "Every success adds a world here"
+            sky_how.value = ("Move them with your finger. " if found > 1 else "Move it with your finger. " if found else "") + "Tap to come back"
+            sky_front.padding = ft.Padding(left=20, right=20, top=0, bottom=26 + screen_space()[1])
+            sky_overlay.visible = True
+            my.sky_near(True)
+            sky = sky_only["sky"]
+            sky.animate_scale, sky.animate_rotation = (ft.Animation(1500 if motion["on"] else 1, ft.AnimationCurve.EASE_IN_OUT_CUBIC) for _ in "ab")
+            sky.scale, sky.rotate = 1.0, 0  # as large as the screen: the finger is where the world is
+            redraw()
+            asyncio.create_task(tell_and_leave(turn))
+
+        async def tell_and_leave(turn):
+            """The names and the hint are there for a moment. Then it is really only the sky."""
+            def still():
+                return sky_only["on"] and sky_only["turn"] == turn and build_gen["n"] == my_gen
+            for wait, seen in ((1.0, True), (5.5, False)):
+                await asyncio.sleep(wait)
+                if not still():
+                    return
+                sky_hint.opacity = 1 if seen else 0
+                my.sky_near(True, names=seen)
+                _refresh(sky_hint, *([my.sky["layer"]] if my.sky else []))
+            await asyncio.sleep(18)
+            if still() and on_phone and banner_ad_slot.content is not None:
+                # Google would go on changing the advert that nobody sees: it is given back, and asked for again later.
+                banner_ad_slot.content, sky_only["advert_gone"] = None, True
+                _refresh(banner_ad_slot)
+
+        async def screen_back(e=None, slowly=False):
+            """Everything is there again."""
+            if not sky_only["on"]:
+                return
+            sky_only["on"] = False
+            sky_overlay.visible, sky_hint.opacity = False, 0
+            my.sky_near(False)
+            if galaxy_now["anim"] is not None:
+                galaxy_now["anim"]["turn_at"] = 0.0  # it goes on turning
+            else:
+                sky_only["sky"].scale = 1.1
+            place_bottom()
+            if slowly and motion["on"]:
+                main_layer.opacity = 0.4
+                redraw()
+                await asyncio.sleep(0.06)
+                place_bottom()
+            redraw()
+            if sky_only["advert_gone"]:
+                sky_only["advert_gone"] = False
+                load_banner_ad()
+
         view_container = ft.Stack(
             controls=[
                 ft.Container(ft.Container(ft.Text("0000000000", size=13, no_wrap=True), on_size_change=letters_measured), left=0, top=0, opacity=0),
                 background_layer,
                 main_layer,
+                sky_overlay,
                 ajo_draw_overlay_container,
                 lock_overlay,
             ],
@@ -12823,6 +12923,8 @@ async def build_ui(page: ft.Page):
             state = getattr(e, "state", None)
             if state in (ft.AppLifecycleState.HIDE, ft.AppLifecycleState.PAUSE):
                 app_active["value"] = False
+                if sky_only["on"]:
+                    asyncio.create_task(screen_back())  # who comes back later finds the app, not an empty screen
                 if lock_state["hidden_at"] is None:
                     lock_state["hidden_at"] = time.time()
                 if office_ui["it"] is not None:
