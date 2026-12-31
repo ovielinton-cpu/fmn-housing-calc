@@ -1229,7 +1229,16 @@ def widget_run():
             say(f"after {hour}:", now_on_phone().strftime("%H:%M:%S"), "colour", [round(v) for v in after], "| CHANGED" if np.abs(after - before).max() > 9 else "| STILL THE SAME"); shot(f"w_sky_{hour:02d}_after")
         sh(now.strftime("date %m%d%H%M%Y.%S"))
 
-    for step in ((pin, taps, changes, skies)):
+    def letters():
+        """Ten days in a row until yesterday, and nothing yet today: does the last line fit, with usual and with large letters?"""
+        section("the last line"); now = now_on_phone().date(); d = people(quiet_days=json.dumps([str(now - datetime.timedelta(days=n)) for n in range(1, 11)]))
+        d["money_transactions_1"] = json.dumps([t for t in json.loads(d["money_transactions_1"]) if t["date"] < str(now)])
+        seed(pkg, d); start(pkg, "w_letters", (9,)); wait(3); there(); shot("w_line_usual"); words("usual letters")
+        for scale in ("1.15", "1.3", "1.5"):
+            sh(f"settings put system font_scale {scale}"); wait(5); there(); sh(f"am broadcast -a nfh.NEW_DAY -n {pkg}/{pkg}.MoneyWidget"); wait(4); shot("w_line_" + scale); words("letters " + scale)
+        sh("settings put system font_scale 1.0"); wait(3)
+
+    for step in (pin, letters, changes):
         guarded(step); logs(step.__name__)
 
 
