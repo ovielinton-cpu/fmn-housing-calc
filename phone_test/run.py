@@ -1614,7 +1614,12 @@ def store_run():
             raw = adb("exec-out", "screencap", "-p", binary=True, timeout=40); Image.open(io.BytesIO(raw)).convert("RGB").save(f"{p.OUT}/r_{name}.jpg", quality=92)
 
         def book():
-            opened("s5", True); tap("Tools", exact=True, after=2.5); tap("Petty Cash Book", after=3.5); tap("Look at an example first", after=3.5); wait(5); grab("cash"); texts("the example")
+            import datetime
+            day = lambda n: str(now_on_phone().date() + datetime.timedelta(days=n)); e = lambda n, kind, **more: dict({"id": f"e{n}{len(rows)}", "date": day(n), "kind": kind}, **more); rows = []
+            for n, item, amount in ((-9, "Chicks", 190000), (-9, "Feed", 84000), (-9, "Drugs", 14500), (-9, "Wood shavings", 6000), (-9, "Transport", 5500), (-3, "Feed", 42000), (-3, "Vaccine", 8000)):
+                rows.append(e(n, "spent", item=item, amount=amount))
+            rows.append(e(-1, "died", count=3))
+            opened("s5", True, cash_books=json.dumps([{"id": "s5", "name": "Broilers", "what": "birds", "count": 200, "capital": 1200000, "start": day(-9), "currency": "NGN", "entries": rows}])); tap("Tools", exact=True, after=2.5); tap("Petty Cash Book", after=3.5); wait(5); grab("cash"); texts("the book")
             for n, dp in enumerate((60, 60, 60)):
                 w, h, _k = p.size(); y = round(h * 0.62); sh(f"input swipe {w // 2} {y} {w // 2} {round(y - (dp + 18) * k)} 900"); wait(1.8); grab(f"cash_{n}")
 
