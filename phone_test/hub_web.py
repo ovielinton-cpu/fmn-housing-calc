@@ -64,6 +64,17 @@ with sync_playwright() as p:
     shot("loading"); opened("the app is open"); shot("terms")
     tap("I agree", exact=True, after=2); texts("the country"); tap("Search a country", after=1, most=4); q.keyboard.type("Niger", delay=60); time.sleep(1.2); shot("country"); tap("Nigeria", after=1.2); tap("Continue with", after=2.5); shot("tour"); tap("Skip", exact=True, after=2.5)
     texts("the name"); q.keyboard.type("Ada", delay=80); time.sleep(.6); shot("name"); tap("Save", exact=True, after=2.5); shot("home"); texts("home")
+    def cash():
+        """The Petty Cash Book: the example, a line of one's own, the files for partners, and the page again after closing."""
+        say("--- the petty cash book"); tap("Tools", exact=True, after=2); tap("Petty Cash Book", after=3); shot("cash_first"); texts("nothing yet"); tap("Look at an example first", after=3); shot("cash_example"); texts("the example")
+        tap("Expense", exact=True, after=2); shot("cash_expense"); tap("Water", exact=True, after=1.2); q.keyboard.type("3000", delay=60); time.sleep(.6); shot("cash_typed"); tap("Save", exact=True, after=2.5); shot("cash_saved"); say("the last line:", json.loads(prefs("cash_books") and json.dumps(prefs("cash_books")))[0]["entries"][-1])
+        tap("Died or sold", after=2); tap("Some were sold", after=2); shot("cash_sold"); tap("Cancel", exact=True, after=1.5)
+        for how, tag in (("As a PDF", "pdf"), ("As an Excel file", "excel")):
+            q.touchscreen.tap(q.viewport_size["width"] - 74, 40); time.sleep(2); tap(how, after=.5); until(f"{tag} is made", lambda: find("Your file is ready"), 60); time.sleep(.8); shot(f"cash_{tag}"); tap("Save", exact=True, after=3.5); texts(tag); tap("Close", exact=True, after=1.5)
+        q.touchscreen.tap(q.viewport_size["width"] - 74, 40); time.sleep(2); tap("As a picture", after=3); shot("cash_picture"); tap("Save", exact=True, after=4); tap("Close", exact=True, after=1.5)
+        scroll(600); shot("cash_table"); scroll(3000); shot("cash_low"); q.reload(); opened("open again"); tap("Tools", exact=True, after=2); tap("Petty Cash Book", after=3); shot("cash_again"); texts("again")
+    if os.environ.get("ONLY") == "cash":
+        cash(); b.close(); print("done"); sys.exit()
     say("--- an expense"); tap("Add income or expense", after=2); shot("add"); texts("the sheet")
     for ch in "2500":
         tap(ch, exact=True, after=.25, most=2)

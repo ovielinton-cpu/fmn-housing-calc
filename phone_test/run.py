@@ -1896,5 +1896,90 @@ def mini_run():
     say(sh("logcat -d -t 400 | grep -iE 'RemoteViews|AndroidRuntime|nfh_|VectorDrawable|ProgressBar' | tail -15"))
 
 
-guarded({"live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+def cash_run():
+    """The Petty Cash Book on a phone: the update from the version people have, the window "New", the whole sheet of the man with
+    the poultry written down by finger and keyboard, sent to partners, and still there after the app was closed."""
+    name, pkg = ("new", PERSONAL) if what == "cash_new" else ("play", PLAY)
+    prepare(); say("the phone is on for", sh("cat /proc/uptime").split(".")[0], "s")
+    now = now_on_phone(); today = now.date(); day = lambda n: str(today - __import__("datetime").timedelta(days=n))
+    people = lambda **more: data(now, dict({"motion_effects": "off", "whats_new_seen": "2.1", "reminders_shown_on": str(today), "month_todos": "[]"}, **more))
+    books = lambda: json.loads(saved(pkg, "cash_books") or "[]")
+    sh("settings put secure show_ime_with_hard_keyboard 1")
+
+    def field(caption, words, keep_open=""):
+        """Taps the box under its caption, and types."""
+        at = find(caption)
+        if not at:
+            return say("NO FIELD", caption)
+        _w, _h, k = p.size(); x, y = at[2][0] + 60 * k, at[2][3] + 26 * k
+        if at[2][3] - at[2][1] > 40 * k:  # the caption and its box are one
+            y = at[2][3] - 24 * k
+        sh(f"input tap {round(x)} {round(y)}"); wait(1.6); sh(f"input text '{words}'"); wait(0.8)
+        if keep_open:
+            shot(keep_open)
+        key(111, 0.8)  # Escape: the keyboard goes
+
+    def open_tool():
+        tap("Tools", exact=True, after=2.5); shot("tools"); tap("Petty Cash Book", after=4)
+
+    def the_update():
+        section("the version people have now, then the new one over it")
+        install(apk("oldplay" if name == "play" else "old"), pkg); seed(pkg, people()); start(pkg, "old", (10,)); before = saved(pkg, "money_transactions_1"); sh(f"am force-stop {pkg}")
+        install(apk(name), pkg); start(pkg, "updated", (5, 10)); say("all entries are kept:", bool(before) and before == saved(pkg, "money_transactions_1"), len(json.loads(before or "[]")))
+        texts("what is new"); tap("Show me", after=4); shot("first"); texts("the empty page"); logs("update")
+
+    def the_sheet():
+        section("the sheet, written down by hand")
+        at, (_w, _h, k) = find("Look at an example first"), p.size()
+        sh(f"input tap {at[1][0]} {round(at[1][1] - 55 * k)}"); wait(2.5); shot("form"); texts("a new book")
+        field("What is it for?", "Broilers", "form_keyboard"); field("Your capital", "600000"); field("How many?", "100", "form_keyboard2"); tap("birds", exact=True, after=1); shot("form_full"); tap("Start", exact=True, after=3); shot("started"); texts("the new book"); say(books())
+        for item, amount in (("Food", 20000), ("Birds", 100000), ("Drugs", 10000), ("Transport", 2000), ("Wood", 6000)):
+            if item == "Food":
+                tap("Expense", exact=True, after=2); shot("expense")
+            tap(item, exact=True, after=1.6)
+            if item == "Food":
+                shot("expense_keyboard")
+            sh(f"input text '{amount}'"); wait(0.8)
+            if item in ("Food", "Wood"):
+                shot(f"typed_{item}")
+            key(111, 0.8); tap("Save, and write the next one" if item != "Wood" else "Save", exact=item == "Wood", after=2.5)
+        shot("first_day"); texts("the first day"); say([(e.get("item"), e.get("amount")) for e in books()[0]["entries"]])
+        tap("Died or sold", after=2); shot("other"); tap("Some died", after=2); field("How many died?", "2", "died_keyboard"); tap("Save", exact=True, after=2.5); shot("died"); texts("after 2 died")
+        swipe_up(520); shot("table"); swipe_up(700); swipe_up(500); shot("lower"); texts("the lower part"); logs("sheet")
+
+    def to_partners():
+        section("to the partners")
+        for how, tag in (("As a PDF", "pdf"), ("As an Excel file", "excel")):
+            tap("Share this book", after=2.5); shot(f"share_{tag}_menu"); t = time.time(); tap(how, after=0.5)
+            for _ in range(25):
+                if find("Your file is ready"):
+                    break
+                wait(0.7)
+            say(f"{tag}: made after about {time.time() - t:.1f} s"); shot(f"share_{tag}_ready"); texts(tag); tap("Share", exact=True, after=5); say("on the screen now:", front()); shot(f"share_{tag}_sheet"); texts("the phone's list"); back(2.5)
+            tap("Save", exact=True, after=5); say("on the screen now:", front()); shot(f"share_{tag}_save"); texts("where to"); tap("SAVE" if find("SAVE", exact=True) else "Save", exact=True, after=4); shot(f"share_{tag}_saved"); texts("afterwards"); tap("Close", exact=True, after=2)
+        say("in Downloads:", sh("ls -la /sdcard/Download").replace("\n", " | ")[:400])
+        tap("Share this book", after=2.5); tap("As a picture", after=4); shot("share_picture"); tap("Share", exact=True, after=6); say("on the screen now:", front()); shot("share_picture_sheet"); back(2.5); tap("Close", exact=True, after=2); logs("partners")
+
+    def again():
+        section("closed, and opened again")
+        before = books(); sh(f"am force-stop {pkg}"); start(pkg, "again", (10,)); say("the book is the same:", before == books()); texts("Home"); swipe_up(300); shot("again_home")
+        tap("Broilers", after=4); shot("again_page"); texts("the page"); back(2.5); say("after Back:", front()); shot("again_back")
+
+    def a_long_one():
+        section("a long book")
+        many = [{"id": f"e{n}", "date": day(150 - n // 3), "kind": "died" if n % 41 == 7 else "spent", **({"count": 1} if n % 41 == 7 else {"item": ("Food", "Water", "Transport", "Layers mash, 25 kg")[n % 4], "amount": 1500.0 + 730 * (n % 9)})} for n in range(450)]
+        seed(pkg, people(whats_new_seen="2.2", cash_books=json.dumps([{"id": "long", "name": "Layers", "what": "layers", "count": 1200, "capital": 9000000, "start": day(150), "currency": "NGN", "entries": many}]))); start(pkg, "long_home", (10,))
+        tap("Tools", exact=True, after=2.5); at = find("Petty Cash Book"); t = time.time(); sh(f"input tap {at[1][0]} {at[1][1]}")
+        for _ in range(20):
+            if find("Cost of one layer"):
+                break
+        say(f"the long book is open after {time.time() - t:.1f} s (one look at the screen takes about 2)"); shot("long_page"); texts("long")
+        for _ in range(3):
+            swipe_up(500, 0.7)
+        shot("long_table"); tap("Expense", exact=True, after=2); shot("long_expense"); back(2); shot("long_back"); logs("long")
+    for step in (the_update, the_sheet, to_partners, again, a_long_one):
+        guarded(step)
+
+
+guarded({"cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
