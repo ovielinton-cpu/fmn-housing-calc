@@ -74,10 +74,12 @@ class MoneyWidget : AppWidgetProvider() {
             val size = manager.getAppWidgetOptions(id)
             manager.updateAppWidget(id, paint(context, size.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0), size.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)))
         }
-        // Once more just after midnight: a new day has another amount. (The phone needn't wake up for it.)
+        // Once more when the sky gets its next colour, and just after midnight: a new day has another amount. (The phone
+        // needn't wake up for it.)
         val next = Calendar.getInstance()
-        next.add(Calendar.DATE, 1)
-        next.set(Calendar.HOUR_OF_DAY, 0)
+        val hour = SKIES.firstOrNull { it > next.get(Calendar.HOUR_OF_DAY) }
+        if (hour == null) next.add(Calendar.DATE, 1)
+        next.set(Calendar.HOUR_OF_DAY, hour ?: 0)
         next.set(Calendar.MINUTE, 0)
         next.set(Calendar.SECOND, 20)
         clock(context).setWindow(AlarmManager.RTC, next.timeInMillis, 10 * 60 * 1000L, newDay(context))
@@ -275,11 +277,12 @@ class MoneyWidget : AppWidgetProvider() {
         else -> "${-away} days late"
     }
 
-    // The sky behind everything has the colour of the time of day. It is painted here, because older phones can't cut
-    // the corners of a picture round by themselves.
+    // The sky behind everything has the colour of the time of day: a pink sunrise, turquoise, a red evening, a blue night.
+    // It is painted here, because older phones can't cut the corners of a picture round by themselves.
     private fun sky(context: Context, wide: Int, high: Int): Bitmap {
         val now = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val which = when (now) { in 5..9 -> R.drawable.nfh_sky_morning; in 10..16 -> R.drawable.nfh_sky_day; in 17..19 -> R.drawable.nfh_sky_evening; else -> R.drawable.nfh_sky_night }
+        val (morning, day, evening, night) = SKIES
+        val which = when (now) { in morning until day -> R.drawable.nfh_sky_morning; in day until evening -> R.drawable.nfh_sky_day; in evening until night -> R.drawable.nfh_sky_evening; else -> R.drawable.nfh_sky_night }
         val picture = BitmapFactory.decodeResource(context.resources, which, BitmapFactory.Options().apply { inScaled = false })
         val w = 640
         val h = max(80, min(1100, w * high / max(1, wide)))
@@ -389,5 +392,6 @@ class MoneyWidget : AppWidgetProvider() {
         const val OPENS = "nfh_opens"
         private const val NEWS = "nfh.WIDGET"
         private const val NEW_DAY = "nfh.NEW_DAY"
+        private val SKIES = listOf(5, 10, 17, 20)  // the hours in which the morning, the day, the evening and the night begin
     }
 }

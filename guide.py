@@ -106,6 +106,7 @@ def topics(personal=False, widget=True, online=False):
             *([("widget", I.WIDGETS_ROUNDED, "#80D8FF", "The widget", "The app on your phone's own screen", [
                 "Tools, Widget: your phone asks, and you tap Add. It takes about a quarter of your screen.",
                 "It shows what is safe to spend today, the rates, and what comes next. The + on it opens a new entry at once.",
+                "Its sky follows the clock: pink in the morning, turquoise from 10, red from 5 in the evening, and deep blue from 8 at night.",
                 "Is it too small? Hold it and pull its lower edge down. Some phones can't do that: then pull it to Remove, and add it again from Tools.",
                 "If you hide your amounts, the widget hides them too."], ("Tools", "Go to Tools"))] if widget else []),
         ]),
