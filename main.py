@@ -12852,6 +12852,7 @@ async def build_ui(page: ft.Page):
             sky_words.value = f"{found} of {len(habits.WORLDS)} worlds discovered" if found else "Every success adds a world here"
             sky_how.value = ("Move a world, or draw with stars. " if found else "Draw with stars. ") + "Tap to come back"
             sky_front.content.controls[1].bottom = 26 + screen_space()[1]
+            stardust.ready()
             sky_overlay.visible = True
             sky_comes_near()
             redraw()
