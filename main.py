@@ -11831,7 +11831,8 @@ async def build_ui(page: ft.Page):
                 return names[0], data
             try:
                 if draw_stage["world"] is not None:
-                    draw_stage["world"].leave()  # the party makes room; then it is looked at again (off_stage)
+                    if await asyncio.to_thread(waiting) and draw_stage["world"] is not None:
+                        draw_stage["world"].leave()  # the party (or the game) makes room; then it is looked at again (off_stage)
                     return False
                 if ajo_draw_overlay_container.visible and await asyncio.to_thread(waiting):
                     if not draw_stage["show"].over:

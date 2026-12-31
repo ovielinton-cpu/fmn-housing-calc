@@ -334,6 +334,9 @@ class BillStorm:
         x, y = e.local_position.x, e.local_position.y
         if y > self.g.ground - 6:
             return  # (nobody shoots at the own planet)
+        self.miss(x, y)
+
+    def miss(self, x, y):
         self.game.missed()
         self.shoot(x, y)
         self.app.play("storm_miss")
@@ -506,6 +509,18 @@ class BillStorm:
 
     # ---------------------------------------------------------------- a break
     async def tap_pause(self, e=None):
+        """The pause at the top right. When a bill flies by right there, your finger meant the bill."""
+        ft.context.mark_update_called()
+        if self.on and not self.paused:
+            x, y = self.g.W - 34, self.g.top + 26
+            near = [(math.dist(self.where(f), (x, y)) - f.room / 2, n) for n, f in enumerate(self.fliers) if f.flies]
+            beside, n = min(near, default=(999, 0))
+            if beside < 14:
+                self.struck(self.fliers[n], *self.where(self.fliers[n]))
+                return
+            if beside < 40:
+                self.miss(x, y)
+                return
         self.rest()
 
     def rest(self):
@@ -689,6 +704,10 @@ class BillStorm:
         self.leave()
 
     async def close(self):
+        if self.on and self.game is not None and self.game.score > 0:  # you left in the middle of it: a record counts all the same
+            new = self.game.result()
+            if rules.better(new, await self.best()):
+                await self.app.prefs.set("storm_best", json.dumps(new))
         self.alive = self.on = self.paused = False
         for t in self.tasks:
             t.cancel()
