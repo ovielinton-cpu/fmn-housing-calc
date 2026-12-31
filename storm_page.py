@@ -689,6 +689,10 @@ class BillStorm:
         self.leave()
 
     async def close(self):
+        if self.on and self.game is not None and self.game.score > 0:  # you left in the middle of it: a record counts all the same
+            new = self.game.result()
+            if rules.better(new, await self.best()):
+                await self.app.prefs.set("storm_best", json.dumps(new))
         self.alive = self.on = self.paused = False
         for t in self.tasks:
             t.cancel()
