@@ -12241,7 +12241,7 @@ async def build_ui(page: ft.Page):
             share_line=share_line, open_share_card=open_share_card, show_dialog=show_dialog, snack=snack, redraw=redraw, open_link=lambda url: open_link(url), open_page=lambda name: open_page(name),
             refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names)))
         help_pages = guide.Guide(SimpleNamespace(page=page, panel=panel, nav_row=nav_row, show_dialog=show_dialog, redraw=redraw, tour=lambda: show_tutorial_screen(), open_page=lambda name: open_page(name),
-                                                 personal=is_personal_build, has_widget=lambda: widget["it"] is not None))
+                                                 play=play_storm, personal=is_personal_build, has_widget=lambda: widget["it"] is not None))
         world_check = {"at": 0.0, "task": None}
         WORLD_KEYS = ("savings_goals", "debts", "ajo_groups", "month_todos", "quiet_days", "last_backup_on")
 
