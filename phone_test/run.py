@@ -1628,10 +1628,36 @@ def store_run():
 
         def game():
             opened("s5", True, motion_effects="off"); tap("Tools", exact=True, after=2.5); swipe_up(420); tap("Bill Storm", after=5); grab("storm_first"); tap("Play", exact=True, after=0.5)
-            player = Player(pkg); hand = threading.Thread(target=player.play, args=(170,), kwargs={"pace": 0.3}); hand.start(); wait(28); n = 0
-            while hand.is_alive() and n < 60:
-                small(f"storm{n:02d}"); n += 1; wait(1.2)
-            player.stop = True; hand.join(); player.told("for the pictures")
+            player = Player(pkg); player.play(75, pace=0.25); player.told("before the film")  # (a few months first: later there is more in the sky)
+            path, many = "/data/local/tmp/storm_full.mp4", 100
+            cam = subprocess.Popen(["adb", "shell", f"screenrecord --bit-rate 24000000 --time-limit {many} {path}"]); wait(1.5)
+            hand = threading.Thread(target=player.play, args=(many,), kwargs={"pace": 1.0}); hand.start(); cam.wait(timeout=many + 60); player.stop = True; hand.join(); player.told("for the pictures")
+            adb("pull", path, "/tmp/storm_full.mp4", timeout=300); say("the film:", os.path.getsize("/tmp/storm_full.mp4") // 1000, "kB")
+            say(subprocess.run([sys.executable, "-m", "pip", "install", "-q", "opencv-python-headless", "numpy"], capture_output=True, text=True).stderr[-300:])
+            import cv2, numpy as np
+            film_, rows = cv2.VideoCapture("/tmp/storm_full.mp4"), []
+            while True:
+                ok, f = film_.read()
+                if not ok:
+                    break
+                rows.append((film_.get(cv2.CAP_PROP_POS_MSEC) / 1000, cv2.resize(f, (108, 240)).astype(np.int16)))
+            say(len(rows), "pictures in the film")
+            still = np.median(np.stack([r[1] for r in rows[::max(1, len(rows) // 150)]]), axis=0)
+            marks = [(float((np.abs(r[1] - still).max(axis=2) > 60).mean()), n) for n, r in enumerate(rows)]; taken = []
+            for mark, n in sorted(marks, reverse=True):  # the ones in which most is going on
+                if all(abs(rows[n][0] - rows[m][0]) > 0.45 for m in taken):
+                    taken.append(n)
+                if len(taken) >= 45:
+                    break
+            film_, n = cv2.VideoCapture("/tmp/storm_full.mp4"), 0
+            while True:
+                ok, f = film_.read()
+                if not ok:
+                    break
+                if n in taken:
+                    cv2.imwrite(f"{p.OUT}/r_film{sorted(taken).index(n):02d}.jpg", f, [cv2.IMWRITE_JPEG_QUALITY, 90])
+                n += 1
+
         for step in (game, book, sky):
             guarded(step, "part"); logs("store5_" + step.__name__)
 
@@ -2111,28 +2137,29 @@ def storm_run():
         hand = subprocess.Popen(["adb", "shell", "; ".join(f"input motionevent {'DOWN' if i == 0 else 'MOVE'} {at(*q)}" for i, q in enumerate(heart)) + f"; input motionevent UP {at(*heart[-1])}"])
         wait(1.5); shot("heart_1"); wait(1); shot("heart_2"); hand.wait(timeout=60); shot("heart_3"); wait(1.5)
         frames(pkg, 4, "after drawing"); done()
-        section("a world is moved"); sh(f"input swipe {at(339, 119)} {at(206, 560)} 1200"); wait(2); shot("moved"); say("saved:", (saved(pkg, "sky_places") or "")[:400])
+        section("a world is moved"); sh(f"input swipe {at(339, 119)} {at(206, 560)} 1200"); wait(6); shot("moved"); say("saved:", (saved(pkg, "sky_places") or "")[:400])
         sh(f"input tap {at(300, 420)}"); wait(2); shot("back_home"); read("a tap: everything is back")
         press("Clear the screen", after=3); back(2); shot("back_key"); say("after the back key:", front(), "|", alive or bool(find("Clear the screen", exact=True)))
         press("Clear the screen", after=3); shot("moved_again"); key(3, 3); say("Home key:", front()); start(pkg, "sky_return", (4,)); say("the app is back, with its page:", alive or bool(find("Clear the screen", exact=True))); logs("sky")
 
     def open_game():
-        press("Tools", after=2.5); swipe_up(420); press("Bill Storm", after=5)
+        press("Tools", after=2.5); swipe_up(420); press("Bill Storm", after=5, exact=False)
 
     def the_game():
         import threading
         section("the game")
         open_game(); shot("first"); read("the window before it"); memory("before the game")
-        done = film("game", 75); press("Play", after=1.5); hand = threading.Thread(target=player.play, args=(70,)); hand.start()
-        for n in range(10):
-            wait(5); shot(f"game_{n}")
-        frames(pkg, 6, "in the game"); hand.join(); done(); player.told("after 70 seconds"); memory("in the game"); logs("game")
+        done = film("game", 40); press("Play", after=1.5); hand = threading.Thread(target=player.play, args=(35,)); hand.start()
+        frames(pkg, 8, "in the game")
+        for n in range(4):
+            wait(4); shot(f"game_{n}")
+        hand.join(); done(); player.told("after 35 seconds"); memory("in the game"); logs("game")
         section("put aside"); key(3, 3); say("Home key:", front()); a = player.told("put aside"); start(pkg, "break", (3, 6)); read("a break"); b = player.told("still put aside"); say("nothing happened meanwhile:", a == b); press("Go on", after=2.5); shot("goes_on"); player.play(8); player.told("goes on")
         back(2); shot("break_by_key"); read("the back key: a break"); back(3); shot("left"); say("the back key again:", front()); read("the game is closed"); say("the best game:", saved(pkg, "storm_best"))
 
     def to_the_end():
         section("until the shield is gone: a player who is too slow")
-        open_game() if alive or not find("Bill Storm") else press("Bill Storm", after=5)
+        open_game() if alive or not find("Bill Storm") else press("Bill Storm", after=5, exact=False)
         shot("again"); press("Play", after=1); t = time.time(); player.taps = 0; over = player.play(240, pace=1.6, until_over=True); say("over:", over, f"after {time.time() - t:.0f} s"); wait(4.5); shot("over"); read("the result"); player.told("at the end"); say("the best game:", saved(pkg, "storm_best"))
         if alive:
             at_ = p.state["spots"].get("Play again") or (w // 2, round(h * 0.62)); say("(the picture shows where the buttons are)", at_)
