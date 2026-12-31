@@ -1974,7 +1974,7 @@ async def build_ui(page: ft.Page):
         # and scrolling stuttered. Now nothing fades: a whole layer of stars is one drawing that moves
         # in one piece, and the phone makes the moves without asking Python.
         galaxy_now = {"anim": None}  # only the newest galaxy keeps moving
-        sky_only = {"on": False, "turn": 0, "advert_gone": False, "sky": None, "game": False}  # is the screen clear? See clear_screen() and play_storm()
+        sky_only = {"on": False, "turn": 0, "advert_gone": False, "sky": None, "size": None, "game": False}  # is the screen clear? See clear_screen() and play_storm()
         STAR_COLOURS = ["#FFFFFF", "#9CC4FF", "#FFFFFF", "#FFD08A", "#8DF0FF", "#FF9AD5"]
         SPARKLES = ("sparkle.png", "sparkle_cyan.png", "sparkle_pink.png", "sparkle.png", "sparkle_gold.png")
         SHOOTERS = ("shooting_star.png", "shooting_star_cyan.png", "shooting_star_pink.png")
@@ -2016,12 +2016,13 @@ async def build_ui(page: ft.Page):
             """The picture behind everything, for the look that is on now."""
             galaxy_now["anim"] = None  # the old one stops moving
             if not dark_mode_state["value"] and not sky_only["game"]:
-                background_layer.bgcolor = None
+                background_layer.bgcolor = sky_only["size"] = None
                 background_layer.content = build_light_background()
                 return
             background_layer.bgcolor = "#020108"
+            wide, high = sky_only["size"] = float(page.width or 412), float(page.height or 900)
             picture = ft.Image(src="night_sky.jpg", fit=ft.BoxFit.COVER)
-            worlds = my.sky_layer(page.width or 400, page.height or 800, sky_only["on"], motion["on"])  # the ones you discovered, far away between the stars
+            worlds = my.sky_layer(wide, high, sky_only["on"], motion["on"])  # the ones you discovered, far away between the stars
             sky = ft.Container(content=ft.Stack([ft.Container(picture, left=0, top=0, right=0, bottom=0), worlds]) if worlds else picture, left=0, top=0, right=0, bottom=0,
                                scale=1.0 if sky_only["on"] else 1.1, rotate=0, animate_scale=ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT),
                                animate_rotation=ft.Animation(26000, ft.AnimationCurve.EASE_IN_OUT))
@@ -2029,7 +2030,6 @@ async def build_ui(page: ft.Page):
             if not motion["on"]:
                 background_layer.content = ft.Stack([sky])
                 return
-            wide, high = float(page.width or 412), float(page.height or 900)
             room = max(wide, high, 700)
             layers = [star_layer(460, 990, 28, [2.4, 3.2], 88, room), star_layer(540, 1160, 15, [4.5, 5.5, 4.5, 6.5], 54, room)]
             sparkles = [ft.Container(ft.Image(src=SPARKLES[n % len(SPARKLES)], width=SPARKLE, height=SPARKLE), width=SPARKLE, height=SPARKLE, left=0, top=0, scale=0,
@@ -12610,8 +12610,8 @@ async def build_ui(page: ft.Page):
                 office_ui["it"].on_keyboard(opened)
                 if turned:
                     office_ui["it"].on_turn()
-            if galaxy_now["anim"] is not None and abs(galaxy_now["anim"]["size"][0] - (page.width or 0)) > 60:
-                paint_background()  # turned: the stars need the new shape of the screen
+            if sky_only["size"] and abs(sky_only["size"][0] - (page.width or 0)) > 60:
+                paint_background()  # turned: the stars and the worlds need the new shape of the screen
                 _refresh(background_layer)
             if turned and sky_only["game"]:
                 asyncio.create_task(storm_now["it"].reshape())
