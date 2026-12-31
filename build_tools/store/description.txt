@@ -8,32 +8,37 @@ Linton Finance Hub shows you where your money goes, and makes it a pleasure to k
 • See where your money went, and compare the months side by side
 • Set budgets with warnings, and entries that repeat by themselves
 • Search every month, and export to Excel or PDF
-• Keep up to 3 separate books, e.g. Personal, Shop, Family
+• Keep up to 3 separate profiles, e.g. Personal, Shop, Family
 
 🌌 KEEP GOING
 • Your streak: write your money down every day and watch the days add up
-• One question every evening, if you like: what did you spend today? "Nothing today" counts too
-• Your own galaxy: every success adds a new world, and there are 22 to discover
-• Savings challenges: a little every day, 52 weeks, a month on a daily amount, or a weekend without spending
-• Your week and your year in one picture, ready to share, with or without the amounts
-• A living widget for your phone's screen: safe to spend today, the rates, and what comes next
+• One question every evening, if you like. "Nothing today" counts too
+• Your own galaxy: every success adds a world, 22 in all
+• Savings challenges: a little every day, 52 weeks and more
+• Your week and your year in one picture, ready to share
+• A living widget: safe to spend today, the rates, and what comes next
 
 🌍 IN YOUR OWN MONEY
-• Choose your country once, and every amount shows your own money sign: ₦, GH₵, KSh, USh, TSh, FRw, FCFA, K, R, $ and many more
+• Choose your country, and every amount shows its money sign: ₦, GH₵, KSh, USh, FCFA, R, $ and many more
 • Today's rates: what dollars, pounds, euros and over 140 others cost in your money, with a converter
 
 🤝 SAVINGS GROUPS: AJO, ESUSU, SUSU, CHAMA, STOKVEL, TONTINE
 • 🔴 LIVE: send one link, and all members see who has paid and who collects, within seconds. No app, or an iPhone? It opens in the browser
 • A fair draw with music, where every member is a planet. All watch it at the same moment
-• Everybody sees where to pay: name, bank and account number, with a Copy button
+• Everybody sees where to pay, with a Copy button
 • Members tap "I have paid" and add their receipt. You confirm
-• Weekly, every 2 weeks or monthly. Skip a member for now and let them collect later
+• Weekly, every 2 weeks or monthly
 • Remind members on WhatsApp in one tap
 The app keeps the records of your group. It never holds or moves money.
 
+🐔 PETTY CASH BOOK FOR POULTRY, LIVESTOCK OR ANY SMALL BUSINESS
+• Write down what you buy, and see what is left of your capital and what each bird, goat or bag has cost you
+• Some died or were sold? The cost of one follows
+• Share the book with your partners: picture, PDF or Excel
+
 💸 DEBTS
 • Write down who owes you and who you owe, with dates and reminders
-• When the money shows up in your records with the same name and amount, the app marks the debt as paid
+• When the money shows up in your records, the app marks the debt as paid
 
 ✅ TO-DO LIST AND SAVINGS GOALS
 • Plan what to do with your salary, with amounts, dates and reminders

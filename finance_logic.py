@@ -1179,7 +1179,8 @@ def _cell(ref, value, kind):
 
 def build_xlsx(sheets):
     """sheets: [{"name", "widths": [..], "rows": [[(value, kind), ...], ...], "freeze": rows on top
-    that stay in view, "filter": header row number or None}]. Returns the file as bytes."""
+    that stay in view, "filter": header row number or None, "one_wide": printed on paper, all columns stand beside each
+    other}]. Returns the file as bytes."""
     used = set()
     names = []
     for s in sheets:
@@ -1257,8 +1258,10 @@ def build_xlsx(sheets):
             z.writestr(f"xl/worksheets/sheet{i}.xml",
                        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                       f'{"<sheetPr><pageSetUpPr fitToPage=" + chr(34) + "1" + chr(34) + "/></sheetPr>" if s.get("one_wide") else ""}'
                        f'<sheetViews><sheetView workbookViewId="0"{" tabSelected=" + chr(34) + "1" + chr(34) if i == 1 else ""}>{pane}</sheetView></sheetViews>'
-                       f'<cols>{cols}</cols><sheetData>{"".join(rows)}</sheetData>{flt}</worksheet>')
+                       f'<cols>{cols}</cols><sheetData>{"".join(rows)}</sheetData>{flt}'
+                       + ('<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>' if s.get("one_wide") else "") + "</worksheet>")
     return out.getvalue()
 
 
