@@ -1205,7 +1205,31 @@ def widget_run():
         sh(f"am force-stop {pkg}"); start(pkg, "w_told", (14,)); shot("w_told"); texts("the app says"); tap("Large one", after=4); shot("w_large_asked"); texts("the phone asks")
         back(2); tap("Tools", exact=True, after=2); swipe_up(500); swipe_up(500); texts("tools"); shot("w_tools_small")
 
-    for step in (pin, taps, changes, larger, moving, small):
+    def skies():
+        """The colour of the sky changes on time, while the app is closed and nobody touches the phone."""
+        import datetime
+        import numpy as np
+        section("the sky follows the clock"); seed(pkg, richer(people())); start(pkg, "w_sky", (9,)); wait(3); there(); sh(f"am kill {pkg}"); now = now_on_phone()
+
+        def colour(box):
+            import io
+            from PIL import Image
+            im = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True, timeout=40))).convert("RGB")
+            a = np.asarray(im.crop((box[0], box[1] + 10, box[0] + 900, box[1] + 760))).reshape(-1, 3).astype(float); dark = a[a.sum(1) < np.percentile(a.sum(1), 60)]
+            return dark.mean(0)
+        for hour in (5, 10, 17, 20):
+            sh((now.replace(hour=hour, minute=0, second=0) - datetime.timedelta(seconds=40)).strftime("date %m%d%H%M%Y.%S")); wait(8); at = find("Safe to spend")
+            if not at:
+                say("NO WIDGET on the screen"); continue
+            before = colour(at[2]); shot(f"w_sky_{hour:02d}_before"); say(f"before {hour}:", now_on_phone().strftime("%H:%M:%S"), "colour", [round(v) for v in before]); after = before
+            for _ in range(36):  # (the phone may take up to ten minutes over it)
+                wait(20); after = colour(at[2])
+                if np.abs(after - before).max() > 9:
+                    break
+            say(f"after {hour}:", now_on_phone().strftime("%H:%M:%S"), "colour", [round(v) for v in after], "| CHANGED" if np.abs(after - before).max() > 9 else "| STILL THE SAME"); shot(f"w_sky_{hour:02d}_after")
+        sh(now.strftime("date %m%d%H%M%Y.%S"))
+
+    for step in ((pin, taps, changes, skies)):
         guarded(step); logs(step.__name__)
 
 
