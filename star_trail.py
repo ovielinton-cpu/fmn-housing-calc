@@ -2,7 +2,7 @@
 
 A bright star stays under the finger. On its way it leaves puffs of stardust behind, which grow, sink a little and fade.
 As with everything that moves here, Python only says once where a puff is and how it goes out; the phone does the rest.
-All of them are there from the beginning, out of sight, and each is used again and again.
+All of them are there as soon as the screen is clear, out of sight, and each is used again and again.
 """
 import asyncio
 import math
@@ -20,7 +20,15 @@ NOW, CURVE = ft.Animation(1), ft.AnimationCurve
 class StarTrail:
     def __init__(self, refresh):
         self.refresh, self.r = refresh, random.Random()
-        self.puffs = []
+        self.puffs, self.head, self.layer = [], None, ft.Stack([], left=0, top=0, right=0, bottom=0)
+        self.next = 0
+        self.finger = self.last = None  # where the finger is, and where the last puff was left
+        self.busy = self.sweeping = False
+
+    def ready(self):
+        """The stars are made when the screen is cleared for the first time: the app opens without them."""
+        if self.puffs:
+            return
         for n in range(MANY):
             puff = ft.Container(ft.Image(src=f"trail_{n % KINDS}.webp", width=PUFF, height=PUFF, gapless_playback=True), left=-400, top=0, width=PUFF, height=PUFF, ignore_interactions=True,
                                 scale=0.7, offset=ft.Offset(0, 0), opacity=1, rotate=self.r.uniform(0, 6.28), animate_scale=NOW, animate_offset=NOW, animate_opacity=NOW)
@@ -28,10 +36,7 @@ class StarTrail:
             self.puffs.append(puff)
         self.head = ft.Container(ft.Image(src="trail_head.webp", width=HEAD, height=HEAD, gapless_playback=True), left=-400, top=0, width=HEAD, height=HEAD, ignore_interactions=True, scale=0, rotate=0,
                                  animate_scale=NOW, animate_position=NOW, animate_rotation=NOW)
-        self.layer = ft.Stack(self.puffs + [self.head], left=0, top=0, right=0, bottom=0)
-        self.next = 0
-        self.finger = self.last = None  # where the finger is, and where the last puff was left
-        self.busy = self.sweeping = False
+        self.layer.controls = self.puffs + [self.head]
 
     # ---- the finger
     def begin(self, x, y):
