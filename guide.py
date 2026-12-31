@@ -102,7 +102,7 @@ def topics(personal=False, widget=True, online=False):
                 "Large ones take more than one shot. Every third month a debt comes: keep tapping, and it gets smaller until it is paid.",
                 "Once a month your salary passes by. Catch it, and your shield gets stronger by 1. A bonus clears the whole sky.",
                 "You begin with a shield of 3, and 1 more for every world that you have discovered. When it is gone, the game is over.",
-                "Hits in a row count up to five times as much. How many months do you last?"], ("My Galaxy", "Go to my galaxy")),
+                "Hits in a row count up to five times as much. How many months do you last?"], ("Bill Storm", "Play it now")),
             *([("widget", I.WIDGETS_ROUNDED, "#80D8FF", "The widget", "The app on your phone's own screen", [
                 "Tools, Widget: your phone asks, and you tap Add. It takes about a quarter of your screen.",
                 "It shows what is safe to spend today, the rates, and what comes next. The + on it opens a new entry at once.",
@@ -173,7 +173,7 @@ class Guide:
 
         async def go(e):
             kit.page.pop_dialog()
-            await kit.open_page(there[0])
+            await (kit.play() if there[0] == "Bill Storm" else kit.open_page(there[0]))
 
         def step(n, words):
             return ft.Row([ft.Container(ft.Text(str(n), size=13, color="white", weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER), width=26, height=26, border_radius=13, bgcolor="#8E24AA", alignment=ft.Alignment(0, 0)),
