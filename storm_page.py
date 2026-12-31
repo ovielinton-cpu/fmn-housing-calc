@@ -449,6 +449,8 @@ class BillStorm:
                 self.head_line()
                 await self.say(f"{rules.month_name(game.month)} is over", f"+{points} for your shield", 1.6)
                 await asyncio.sleep(0.35)
+                while self.paused:  # (a break between two months: the next one waits as well)
+                    await asyncio.sleep(0.1)
             if self.alive:
                 await self.finish()
         except asyncio.CancelledError:
@@ -587,7 +589,11 @@ class BillStorm:
             inside = ft.Column([ft.Container(ft.Column(kids, spacing=9, scroll=ft.ScrollMode.AUTO, **look), expand=True), *buttons], spacing=9, **look)
         else:
             inside = ft.Column(kids + buttons, spacing=12, tight=True, **look)
-        self.panel.content = ft.Container(inside, width=min(wide, g.W - 36), height=min(room, 560) if g.H < 700 and (which == "first" or room < 400) else 400 if g.H < 700 and which == "result" else 280 if g.H < 700 else None, padding=20 if g.H >= 700 else 16, border_radius=24,
+        high = None
+        if g.H < 700:  # (as much as the words need, where that is known; else they scroll)
+            need = {"first": (488 if g.W >= 355 and self.big <= 1.1 else 560) + 26 * (len(kids) > 5), "result": 400}.get(which, 280)
+            high = min(room, 560 if room < 400 else need)
+        self.panel.content = ft.Container(inside, width=min(wide, g.W - 36), height=high, padding=20 if g.H >= 700 else 16, border_radius=24,
                                           bgcolor=ft.Colors.with_opacity(0.90, "#0B0616"), border=ft.Border.all(1.2, ft.Colors.with_opacity(0.75, "#8E6BFF")), margin=ft.Margin(left=0, right=0, top=g.top + 52, bottom=g.bottom + 16))
         self.panel.visible = True
         self.show(self.panel)
