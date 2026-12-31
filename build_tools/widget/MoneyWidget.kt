@@ -15,6 +15,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.text.Spannable
@@ -102,7 +103,9 @@ class MoneyWidget : AppWidgetProvider() {
             // the plain dark ground stays
         }
 
-        val title = money(look, news, big, wide in 1..219)
+        val worlds = news.optString("worlds").let { if (it.isEmpty()) "" else (if (Build.VERSION.SDK_INT >= 29) "\uD83E\uDE90 " else "\uD83C\uDF0D ") + it }
+        val roomForLine = (if (wide > 0) wide else 340) - (if (big) 48f + length(context, worlds) else 110f)
+        val title = money(context, look, news, big, wide in 1..219, roomForLine)
         if (big) {
             val rates = room >= 178 && rates(context, look, news)
             look.setViewVisibility(R.id.nfh_rates, if (rates) View.VISIBLE else View.GONE)
@@ -112,7 +115,7 @@ class MoneyWidget : AppWidgetProvider() {
             look.setViewVisibility(R.id.nfh_foot, if (foot) View.VISIBLE else View.GONE)
             if (foot) left -= 22
             lines(context, look, news, if (left < 38) 0 else min(4, floor((left - 17) / 21.5).toInt()))
-            look.setTextViewText(R.id.nfh_worlds, news.optString("worlds").let { if (it.isEmpty()) "" else (if (Build.VERSION.SDK_INT >= 29) "\uD83E\uDE90 " else "\uD83C\uDF0D ") + it })
+            look.setTextViewText(R.id.nfh_worlds, worlds)
             look.setOnClickPendingIntent(R.id.nfh_worlds, opens(context, "My Galaxy", 703))
         } else {
             look.setViewVisibility(R.id.nfh_line, if (high in 1..71) View.GONE else View.VISIBLE)
@@ -134,8 +137,15 @@ class MoneyWidget : AppWidgetProvider() {
         return look
     }
 
-    // Fills in the amount, and gives back the words above it.
-    private fun money(look: RemoteViews, news: JSONObject, big: Boolean, narrow: Boolean): String {
+    // How long these words are in the bold letters of the line at the bottom, in dp. (Phones have letters of their own, and some are wide.)
+    private fun length(context: Context, words: String): Float {
+        val phone = context.resources.displayMetrics
+        val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12 * phone.scaledDensity; typeface = Typeface.DEFAULT_BOLD }
+        return pen.measureText(words) / phone.density
+    }
+
+    // Fills in the amount, and gives back the words above it. room: for the line about your streak.
+    private fun money(context: Context, look: RemoteViews, news: JSONObject, big: Boolean, narrow: Boolean, room: Float): String {
         val today = day(0)
         val front = news.optString("front")
         val hide = news.optBoolean("hide")
@@ -177,13 +187,14 @@ class MoneyWidget : AppWidgetProvider() {
         look.setTextViewText(R.id.nfh_amount, amount)
         val streak = news.optInt("streak", 0)
         val last = news.optString("last")
-        look.setTextViewText(R.id.nfh_line, when {
-            streak >= 2 && last == today -> "\uD83D\uDD25 $streak days" + (if (narrow) "" else " in a row")
-            last == today -> "\uD83D\uDD25 Today is written down"
-            streak >= 2 && last == day(-1) -> "\uD83D\uDD25 $streak days in a row. And today?"
-            streak == 1 && last == day(-1) -> "\uD83D\uDD25 Make it 2 days in a row"
-            else -> "Start a new streak today"
-        })
+        val line = when {  // the long words, and shorter ones for when there is no room
+            streak >= 2 && last == today -> listOf("\uD83D\uDD25 $streak days in a row", "\uD83D\uDD25 $streak days")
+            last == today -> listOf("\uD83D\uDD25 Today is written down", "\uD83D\uDD25 Today is done")
+            streak >= 2 && last == day(-1) -> listOf("\uD83D\uDD25 $streak days in a row. And today?", "\uD83D\uDD25 $streak days. And today?", "\uD83D\uDD25 $streak days")
+            streak == 1 && last == day(-1) -> listOf("\uD83D\uDD25 Make it 2 days in a row", "\uD83D\uDD25 Make it 2 days")
+            else -> listOf("Start a new streak today", "Start a new streak")
+        }
+        look.setTextViewText(R.id.nfh_line, line.firstOrNull { length(context, it) + 2 <= room } ?: line.last())
         if (big) {
             val used = if (fresh && !hide) news.optInt("used", -1) else -1
             look.setViewVisibility(R.id.nfh_bar, if (used < 0) View.GONE else View.VISIBLE)
