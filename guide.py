@@ -87,7 +87,7 @@ def topics(personal=False, widget=True, online=False):
             ("cash", I.MENU_BOOK_ROUNDED, GOLD, "Keep a petty cash book", "What each bird, goat or bag has cost you", [
                 "Tools, Petty Cash Book: tap Start a book. Write down your capital, and how many you begin with, for example 100 birds.",
                 "Tap Expense for everything you buy: food, drugs, transport. The app takes it off your capital, and shares all costs among your birds. That is the cost of one.",
-                "Tap Died or sold when some die. The costs are then shared by fewer, so each one costs more. Write down there what you sell, too.",
+                "Tap Died or sold when some die. The costs are then shared by fewer, so each one costs more. Write down there what you sell, too, and money for eggs or milk.",
                 "Type a price under What would you earn, and you see your profit before you sell.",
                 "With Share this book you send it to your partners: as a picture, a PDF or an Excel file. A backup file takes it to a new phone."], ("Cash Book", "Go to the cash book")),
         ]),

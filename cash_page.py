@@ -153,11 +153,12 @@ class CashBooks:
             boxes.append(box((book["what"] or "Number").capitalize(), f"{f['here']:,}", f"of {f['began']:,}" + (f", {' and '.join(gone)}" if gone else "")))
         if boxes:
             kids.append(ft.Row(boxes, spacing=10, intrinsic_height=True, vertical_alignment=ft.CrossAxisAlignment.STRETCH))
-        if f["sales"]:
-            more = f["sales"] - f["spent"]
-            words = f"Profit so far: {said(more)}" if more >= 0 else f"{said(-more)} more has to come in before you make a profit"
+        if f["came_in"]:
+            more = f["profit"]
+            words = f"Profit so far: {said(more)}" if more >= 0 else f"{said(-more)} more, and you make a profit"
             kids.append(ft.Row([ft.Icon(ft.Icons.PAYMENTS_ROUNDED, size=20, color=GREEN if more >= 0 else "#FFB74D"),
-                                ft.Column([ft.Text(f"Sold for {said(f['sales'])} so far", size=13, color="white", weight=BOLD), ft.Text(words, size=12, color=GREEN if more >= 0 else SOFT)], spacing=0, tight=True, expand=True)], spacing=10))
+                                ft.Column([ft.Text(f"{said(f['came_in'])} came in so far", size=13, color="white", weight=BOLD), ft.Text(words, size=12, color=GREEN if more >= 0 else SOFT)]
+                                          + ([ft.Text(f"In hand now, with your capital: {said(f['in_hand'])}", size=12, color=SOFT)] if f["has_capital"] else []), spacing=0, tight=True, expand=True)], spacing=10))
         if book.get("example"):
             async def away(e):
                 await self.delete_book(book)
@@ -168,7 +169,7 @@ class CashBooks:
         def pill(words, icon, handler):
             return ft.Container(ft.Row([ft.Icon(icon, size=19, color="white"), ft.Text(words, size=14 / max(1.0, self.kit.letters() / 1.12), color="white", weight=BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)], spacing=7, alignment=ft.MainAxisAlignment.CENTER),
                                 height=48, border_radius=24, expand=True, on_click=handler, ink=True, bgcolor=faint(0.42, ft.Colors.BLACK), border=ft.Border.all(1, faint(0.35)), padding=ft.Padding(left=8, right=8, top=0, bottom=0))
-        other = pill("Died or sold" if rules.living(book) else "Lost or sold", ft.Icons.SYNC_ALT_ROUNDED, self.open_other) if f["counts"] else pill("More capital", ft.Icons.SAVINGS_ROUNDED, lambda e: self.open_event("capital"))
+        other = pill(("Died or sold" if rules.living(book) else "Lost or sold") if f["counts"] else "Money in", ft.Icons.SYNC_ALT_ROUNDED, self.open_other)
         return ft.Row([ft.Container(self.kit.gold_button("Expense", ft.Icons.ADD_ROUNDED, lambda e: self.open_expense()), expand=True), other], spacing=10)
 
     # ------------------------------------------------------------------ the book itself
@@ -213,6 +214,8 @@ class CashBooks:
                     cells = figures(amount=plain(r["amount"]))
                 elif kind == "capital":
                     cells = figures(capital="+" + plain(r["amount"]))
+                elif kind == "income":
+                    cells = figures()
                 else:
                     cells = figures(f"{r['here']:,}")
                 shown.append((kind, rules.row_words(r, book, said), cells, r))
@@ -223,7 +226,7 @@ class CashBooks:
 
         def line(words, cells, first=None, colour="white", weight=None, last=None, letters=size):
             """The words, and the figures under their heads. A long name reaches over the empty boxes beside it."""
-            full = next((n for n, c in enumerate(cells) if c), 0)
+            full = next((n for n, c in enumerate(cells) if c), len(cells))
             boxes = [ft.Container(ft.Text(c, size=letters, color=last if last and n == len(cells) - 1 else colour, weight=weight, text_align=ft.TextAlign.RIGHT, max_lines=1), width=widths[n], alignment=ft.Alignment(1, 0))
                      for n, c in enumerate(cells) if n >= full]
             name = ft.Text(words, size=letters, color=first or colour, weight=weight, expand=not tight or full > 1, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS)
@@ -248,7 +251,7 @@ class CashBooks:
             elif kind == "total":
                 out.append(ft.Container(line(words, cells, colour="white", weight=HEAVY, last=GOLD if f["counts"] else None), bgcolor=faint(0.09), border_radius=9, padding=side))
             else:
-                look = {"start": dict(weight=BOLD), "died": dict(first=RED), "sold": dict(first=GREEN), "more": dict(first=SKY), "capital": dict(first=SKY)}.get(kind, {})
+                look = {"start": dict(weight=BOLD), "died": dict(first=RED), "sold": dict(first=GREEN), "income": dict(first=GREEN), "more": dict(first=SKY), "capital": dict(first=SKY)}.get(kind, {})
                 out.append(ft.Container(line(words, cells, **look), on_click=opener(entry), ink=True, border_radius=9, padding=side))
         if hidden:
             async def show_more(e):
@@ -278,11 +281,11 @@ class CashBooks:
             price = self.kit.to_number(self.price_box.value)
         except ValueError:
             price = 0.0
-        rest = "" if not f["sales"] else f", with the {said(f['sales'])} from your sales"
+        rest = "" if not f["came_in"] else f", with the {said(f['came_in'])} that came in"
         if not price:
-            least = (f["spent"] - f["sales"]) / f["here"]
+            least = (f["spent"] - f["came_in"]) / f["here"]
             self.earn_big.value = ""
-            self.earn_low.value = f"Above {said_cost(least)} for each{' of the others' if f['sales'] else ''}, you make a profit." if least > 0 else "All your costs are back already: whatever you get now is profit."
+            self.earn_low.value = f"Above {said_cost(least)} for each{' of the others' if f['sold'] else ''}, you make a profit." if least > 0 else "All your costs are back already: whatever you get now is profit."
         else:
             comes_in, kept = rules.earned(f, price)
             self.earn_big.value = f"You keep {said(kept)}" if kept >= 0 else f"You lose {said(-kept)}"
@@ -409,6 +412,8 @@ class CashBooks:
     def open_expense(self, entry=None):
         """Something was bought. entry: one that is there already, to change it."""
         kit, book = self.kit, self.book
+        if book is None:
+            return
         item = kit.dlg_field(value=(entry or {}).get("item", ""), hint_text="e.g. Food", max_length=40, capitalization=ft.TextCapitalization.SENTENCES)
         with countries.using(book["currency"]):
             sign, sample = countries.money().front.strip("\u00a0"), countries.example(20_000)
@@ -472,7 +477,9 @@ class CashBooks:
     def open_other(self, e=None):
         """Something other than an expense."""
         kit, book = self.kit, self.book
-        alive, what = rules.living(book), book["what"] or "them"
+        if book is None:
+            return
+        alive, what, counts = rules.living(book), book["what"] or "them", bool(book["count"] or any(e["kind"] in rules.WITH_COUNT for e in book["entries"]))
 
         def go(kind):
             def on(e):
@@ -480,25 +487,28 @@ class CashBooks:
                 self.open_event(kind)
             return on
         rows = [kit.choice_row(ft.Icons.HEART_BROKEN_ROUNDED if alive else ft.Icons.REPORT_ROUNDED, "#C62828", "Some died" if alive else "Some were lost", "The others then cost more each", go("died")),
-                kit.choice_row(ft.Icons.SELL_ROUNDED, "#2E8B57", "Some were sold", "With the money that came in", go("sold")),
-                kit.choice_row(ft.Icons.ADD_CIRCLE_ROUNDED, "#1E88E5", f"More {what}" if book["what"] else "More were added", "Bought, or born" if alive else "Bought or made", go("more")),
-                kit.choice_row(ft.Icons.SAVINGS_ROUNDED, "#EF6C00", "More capital", "You or a partner put money in", go("capital"))]
+                kit.choice_row(ft.Icons.SELL_ROUNDED, "#2E8B57", "Some were sold", "With the money you got for them", go("sold")),
+                kit.choice_row(ft.Icons.ADD_CIRCLE_ROUNDED, "#1E88E5", f"More {what}" if book["what"] else "More were added", "Bought, or born" if alive else "Bought or made", go("more"))] if counts else []
+        rows.insert(2, kit.choice_row(ft.Icons.PAYMENTS_ROUNDED, "#2E8B57", "Other money came in" if counts else "Money came in", "For eggs, milk or anything else" if alive else "What you sold, or were paid", go("income")))
+        rows.append(kit.choice_row(ft.Icons.SAVINGS_ROUNDED, "#EF6C00", "More capital", "You or a partner put money in", go("capital")))
         kit.show_dialog(ft.AlertDialog(scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("What happened?", color=PURPLE, weight=BOLD), content=ft.Container(ft.Column(rows, spacing=10, tight=True), width=300),
                                        actions=[ft.TextButton("Cancel", on_click=lambda e: kit.page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE))], actions_alignment=ft.MainAxisAlignment.END))
         kit.redraw()
 
     def open_event(self, kind, entry=None):
-        """Some died, were sold or came in addition, or there is more capital."""
+        """Some died, were sold or came in addition; other money came in; or there is more capital."""
         kit, book, old = self.kit, self.book, entry or {}
+        if book is None:
+            return
         alive, what = rules.living(book), book["what"]
         with countries.using(book["currency"]):
             sign, f = countries.money().front.strip("\u00a0"), rules.add_up(book)
             sample = countries.example(200_000)
         here = f["here"] + (old.get("count") or 0 if kind in ("died", "sold") else 0)
-        title = {"died": "Some died" if alive else "Some were lost", "sold": "Some were sold", "more": f"More {what}" if what else "More were added", "capital": "More capital"}[kind]
+        title = {"died": "Some died" if alive else "Some were lost", "sold": "Some were sold", "more": f"More {what}" if what else "More were added", "income": "Money came in", "capital": "More capital"}[kind]
         count = kit.dlg_field(value=str(old["count"]) if old.get("count") else "", hint_text="e.g. 2" if kind == "died" else "e.g. 20", keyboard_type=ft.KeyboardType.NUMBER, max_length=9)
         money = kit.dlg_field(value=kit.plain_number(old.get("amount")), hint_text=f"e.g. {sample:,}", keyboard_type=ft.KeyboardType.NUMBER, max_length=15)
-        who = kit.dlg_field(value=old.get("item", ""), hint_text="e.g. Emeka", max_length=40, capitalization=ft.TextCapitalization.WORDS)
+        who = kit.dlg_field(value=old.get("item", ""), hint_text="e.g. Emeka" if kind == "capital" else "e.g. Eggs" if alive else "e.g. Sales", max_length=40, capitalization=ft.TextCapitalization.WORDS if kind == "capital" else ft.TextCapitalization.SENTENCES)
         state, busy, wrong = {"date": old.get("date") or self._likely_day(book)}, {"v": False}, ft.Text("", color="red", size=12, visible=False)
         ask = {"died": "How many died?" if alive else "How many were lost?", "sold": "How many were sold?", "more": "How many more?"}.get(kind)
         kids = []
@@ -508,6 +518,8 @@ class CashBooks:
             kids.append(kit.field_with_caption(f"What did you get for all of them? ({sign})", money, on_white=True))
         elif kind == "more" and entry is None:
             kids.append(kit.field_with_caption(f"What did they cost? ({sign}, empty if nothing)", money, on_white=True))
+        elif kind == "income":
+            kids += [kit.field_with_caption("What for?", who, on_white=True), kit.field_with_caption(f"How much? ({sign})", money, on_white=True)]
         elif kind == "capital":
             kids += [kit.field_with_caption(f"How much? ({sign})", money, on_white=True), kit.field_with_caption("From whom? (optional)", who, on_white=True)]
         kids += [kit.field_with_caption("When?", self._day_button(state), on_white=True), wrong]
@@ -524,7 +536,9 @@ class CashBooks:
                 return complain("Enter how many, as a whole number.")
             if kind in ("died", "sold") and n > here:
                 return complain(f"There {'is' if here == 1 else 'are'} only {rules.how_many(here, what)}.")
-            if kind == "capital" and value is None:
+            if kind == "income" and not (who.value or "").strip():
+                return complain("What did it come in for?")
+            if kind in ("income", "capital") and value is None:
                 return complain("Enter the amount.")
             if (money.value or "").strip() and value is None:
                 return complain("Enter the amount as a number.")
@@ -532,9 +546,9 @@ class CashBooks:
             new = {"id": old.get("id") or rules.new_id(), "date": state["date"], "kind": kind}
             if ask:
                 new["count"] = n
-            if kind in ("sold", "capital"):
+            if kind in ("sold", "income", "capital"):
                 new["amount"] = value or 0.0
-            if kind == "capital":
+            if kind in ("income", "capital"):
                 new["item"] = " ".join((who.value or "").split())
 
             def put(b):
