@@ -1214,15 +1214,15 @@ def darken(control, on_button=False):
 
 
 BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "salary_history", "alert_category_rules", "savings_goals", "month_todos",
-                     "debts", "quiet_days", "challenges", "worlds_found", "ajo_live")
+                     "debts", "quiet_days", "challenges", "worlds_found", "ajo_live", "cash_books")
 # Your app settings, so a restore after reinstalling brings them back too (theme, animations,
 # vibration, hidden amounts, and how far the bank-SMS import had got).
 BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms",
                        "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency", "evening_question")
 
 
-APP_VERSION = "2.1"  # decides who still has to see "what's new": only a big update changes it
-RELEASE = "2.1.0"  # what Settings shows; the same as in pyproject.toml
+APP_VERSION = "2.2"  # decides who still has to see "what's new": only a big update changes it
+RELEASE = "2.2.0"  # what Settings shows; the same as in pyproject.toml
 BUILD = ""  # the number of your personal build, filled in by build_tools/prepare.py
 PRIVACY_URL = "https://ovielinton-cpu.github.io/fmn-housing-calc/privacy.html"
 
@@ -1547,7 +1547,7 @@ async def build_ui(page: ft.Page):
             (ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED, "#FFB74D", "Keep going",
              "Write your money down every day, and your streak grows. Every success adds a world to your own galaxy. " + ("" if ONLINE else "A widget shows it all on your phone's screen.")),
             (ft.Icons.GRID_VIEW_ROUNDED, "#81C784", "Tools",
-             ("Your pay after tax, housing upfront, debts" if home else "Debts") + f", today's rates, Excel{'' if ONLINE else ' and PDF'} files, backup, app lock and more. “How to use the app” is there too, with simple steps for everything."),
+             ("Your pay after tax, housing upfront, debts" if home else "Debts") + f", a petty cash book for your business, today's rates, Excel{'' if ONLINE else ' and PDF'} files, backup, app lock and more. “How to use the app” is there too, with simple steps for everything."),
         ]
 
     def show_tutorial_screen():
@@ -4236,7 +4236,7 @@ async def build_ui(page: ft.Page):
                 content=ft.Text(
                     (f"Made on {made}, with {entries} entries.\n\n" if made else "") +
                     "Your money entries, budgets, Quick Add shortcuts and repeating entries on this phone will be "
-                    f"REPLACED by the ones in it. {countries.circle()} groups, debts, categories, to-dos and savings goals are added to what "
+                    f"REPLACED by the ones in it. {countries.circle()} groups, debts, cash books, categories, to-dos and savings goals are added to what "
                     "you already have.",
                     color=DARK_TEXT, size=13),
                 actions=[
@@ -4367,6 +4367,16 @@ async def build_ui(page: ft.Page):
                 have = {d.get("id") for d in cur if isinstance(d, dict)}
                 cur.extend(d for d in b_debts if d["id"] not in have)
                 await prefs.set("debts", json.dumps(cur))
+
+            # Cash books: add the ones this phone doesn't have yet. Of the same book, the one in which more is written stays.
+            if "cash_books" in extras:
+                import cash_book
+                try:
+                    b_books = cash_book.read(extras["cash_books"])
+                except Exception:
+                    b_books = []
+                if b_books:
+                    await prefs.set("cash_books", cash_book.write(cash_book.together(cash_book.read(await prefs.get("cash_books")), b_books)))
 
             # Days marked "nothing today", challenges, and the worlds you discovered: both sides together.
             b_quiet = [d for d in parse("quiet_days", []) if isinstance(d, str)]
@@ -8588,6 +8598,27 @@ async def build_ui(page: ft.Page):
                 pass
             return items
 
+        CASH_WORDS = "For livestock, or any small business: write down what you buy, and see what is left of your capital and what each bird, goat or bag has cost you. It is in Tools."
+
+        async def tell_about_cash_book():
+            """What is new since 2.1, in one small window."""
+            await prefs.set("whats_new_seen", APP_VERSION)
+
+            async def close(e):
+                page.pop_dialog()
+                await asyncio.sleep(0.4)
+                await maybe_show_reminders_popup()
+
+            async def show_me(e):
+                page.pop_dialog()
+                await open_page("Cash Book")
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("New: the Petty Cash Book", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(ft.Row([ft.Icon(ft.Icons.MENU_BOOK_ROUNDED, color="#8E24AA", size=34), ft.Text(CASH_WORDS, color=DARK_TEXT, size=14, expand=True)], spacing=14, vertical_alignment=ft.CrossAxisAlignment.START), width=300),
+                actions=[ft.TextButton("Got it", on_click=close, style=ft.ButtonStyle(color=PURPLE_TEXT)), ft.ElevatedButton("Show me", on_click=show_me, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
+                actions_alignment=ft.MainAxisAlignment.END))
+            redraw()
+
         async def opening_popups():
             """After an update: what is new, once. Then today's urgent reminders."""
             if lock_state["locked"] or build_gen["n"] != my_gen or await tell_records_came_back():
@@ -8598,6 +8629,9 @@ async def build_ui(page: ft.Page):
                 seen = APP_VERSION
             if seen == APP_VERSION:
                 await maybe_show_reminders_popup()
+                return
+            if seen == "2.1":
+                await tell_about_cash_book()
                 return
             await read_all_books()
             worlds = await my.already()
@@ -8630,6 +8664,7 @@ async def build_ui(page: ft.Page):
                           APP_NAME, f"The new name of {OLD_NAME}, with an L in its shield. It is the same app, and all your records are still here.")]
             lines.append(line(sign(ft.Icons.SENSORS_ROUNDED, "#C62828"), f"Live groups for your {countries.circle()}",
                               "Tap “Go live” and send one link: every member sees who has paid and who collects on their own phone, and watches the draw with you."))
+            lines.append(line(sign(ft.Icons.MENU_BOOK_ROUNDED, "#8E24AA"), "A Petty Cash Book", CASH_WORDS))
             if seen != "2.0":  # who comes from the time before the bar at the bottom
                 lines += [line(sign(ft.Icons.SPACE_DASHBOARD_ROUNDED, "#8E24AA"), "The menu is now at the bottom", "Tap + to add income or an expense. Everything else is in Tools"),
                           line(sign(ft.Icons.EMOJI_EVENTS_ROUNDED, "#EF6C00"), f"A new live draw for your {countries.circle()}", "Planets, music and a crown")]
@@ -9696,6 +9731,15 @@ async def build_ui(page: ft.Page):
                     cards.append(rates_card)
             except Exception as ex:
                 remember_problem("Rates", ex)
+
+            # ---- the petty cash book, for who keeps one
+            try:
+                if (await prefs.get("cash_books") or "[]") != "[]":
+                    cash_card = await (await cash()).strip(mask_text)
+                    if cash_card is not None:
+                        cards.append(cash_card)
+            except Exception as ex:
+                remember_problem("Petty Cash Book", ex)
 
             # ---- reminders (only when there is something to say)
             reminders = await compute_reminders(transactions)
@@ -11014,6 +11058,7 @@ async def build_ui(page: ft.Page):
                     *([nav_row(ft.Icons.WORK_ROUNDED, "#FF8A80", "Salary and PAYE", "Your take-home pay after tax, pension and NHF", page_opener("Salary")),
                        nav_row(ft.Icons.HOME_WORK_ROUNDED, "#FFB74D", "Housing upfront", "Your housing money for the year, at once", page_opener("Housing"))] if countries.at_home() else []),
                     nav_row(ft.Icons.HANDSHAKE_ROUNDED, "#CE93D8", "Debts", (debt_text if debt_text and not hidden else "") or "Who owes you, and who you owe", page_opener("Debts")),
+                    nav_row(ft.Icons.MENU_BOOK_ROUNDED, GOLD, "Petty Cash Book", "What each bird, goat or bag costs you", page_opener("Cash Book")),
                 ], spacing=8),
                 panel([
                     nav_row(ft.Icons.AUTO_AWESOME_ROUNDED, GOLD, f"My {year}", "Your year in one picture, ready to share", open_this_year),
@@ -11656,6 +11701,32 @@ async def build_ui(page: ft.Page):
                     card=card, card_colour=card_colour, GOLD=GOLD, INK=INK, SOFT_TEXT=SOFT_TEXT, PURPLE_TEXT=PURPLE_TEXT, DARK_TEXT=DARK_TEXT, ON_SKY=ON_SKY))
             return office_ui["it"]
 
+        # -------------------- PETTY CASH BOOK --------------------
+        # What a small business spends, and what each bird has cost so far. The rules are in cash_book.py, the page is in
+        # cash_page.py: loaded when somebody opens it, or keeps a book already.
+        cash_body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+        cash_ui = {"it": None}
+
+        async def cash():
+            if cash_ui["it"] is None:
+                cash_page = await asyncio.to_thread(__import__, "cash_page")
+
+                async def pdf_ready():
+                    if ONLINE:
+                        await in_browser.parts()
+                cash_ui["it"] = cash_ui["it"] or cash_page.CashBooks(SimpleNamespace(
+                    page=page, prefs=prefs, body=cash_body, letters=lambda: draw_stage["letters"], side=lambda: side_pad["v"], card=card, panel=panel, panel_title=panel_title, gold_button=gold_button, wide_button=wide_button,
+                    choice_row=choice_row, round_button=round_button, make_option_row=make_option_row, show_menu_dialog=show_menu_dialog, dlg_field=dlg_field, page_field=page_field, field_with_caption=field_with_caption,
+                    show_dialog=show_dialog, snack=snack, undo_snack=undo_snack, redraw=redraw, to_number=to_number, plain_number=plain_number, picked_to_date=picked_to_date, problem=remember_problem,
+                    open_page=lambda name: open_page(name), refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names), brand_header=brand_header, share_card_shell=share_card_shell,
+                    open_share_card=open_share_card, share_file=share_file, save_file=picker_save_file, make_pdf=make_pdf, pdf_text=pdf_text, pdf_ready=pdf_ready))
+            return cash_ui["it"]
+
+        async def refresh_cash_ui():
+            await (await cash()).refresh()
+            if page_now["name"] == "Cash Book":
+                paint_top_bar()  # the name of the open book stands there
+
         def gold_button(text, icon, handler):
             return ft.Container(ft.Row([ft.Icon(icon, color=INK, size=20), ft.Text(text, color=INK, size=15, weight=ft.FontWeight.BOLD)],
                                        spacing=8, alignment=ft.MainAxisAlignment.CENTER),
@@ -12173,6 +12244,7 @@ async def build_ui(page: ft.Page):
             "Salary": ("Salary and PAYE", salary_tab_content, refresh_calculators),
             "Housing": ("Housing upfront", housing_tab_content, refresh_calculators),
             "Debts": ("Debts", debts_body, refresh_debts_ui),
+            "Cash Book": ("Petty Cash Book", cash_body, refresh_cash_ui),
             "My Year": ("My year", year_body, refresh_year_ui),
             "Search": ("Search", search_tab_content, run_search),
             "Office": ("Office and PDF files", office_body, refresh_office_ui),
@@ -12234,9 +12306,11 @@ async def build_ui(page: ft.Page):
                 top_sub.value = profile_name()
             elif name == "Office file" and office_ui["it"] is not None:
                 office_ui["it"].paint_top(top_title, top_sub, top_actions)
+            elif name == "Cash Book" and cash_ui["it"] is not None:
+                cash_ui["it"].paint_top(top_sub, top_sub_arrow, top_text, top_actions)
             else:
                 top_sub.value = "Tools"
-            if name not in ("Money Tracker", "Ajo Groups"):
+            if name not in ("Money Tracker", "Ajo Groups") and not (name == "Cash Book" and top_sub_arrow.visible):
                 top_sub.color = "#EADFF6"
             top_lead.content = logo_wrapper if name in MAIN_PAGES else round_button(ft.Icons.ARROW_BACK_ROUNDED, go_back, "Back")
 
@@ -12254,8 +12328,14 @@ async def build_ui(page: ft.Page):
 
         nav_items = [nav_item("Home", ft.Icons.HOME_ROUNDED, "Home"), nav_item("Money Tracker", ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED, "Money"),
                      nav_item("Ajo Groups", ft.Icons.GROUPS_ROUNDED, countries.circle()), nav_item("Tools", ft.Icons.GRID_VIEW_ROUNDED, "Tools")]
+        async def plus(e):
+            """Money in or out. On the page of a cash book: a line for that book."""
+            if page_now["name"] == "Cash Book" and cash_ui["it"] is not None and cash_ui["it"].book is not None:
+                cash_ui["it"].open_expense()
+            else:
+                await open_add_sheet(e)
         add_button = ft.Container(ft.Icon(ft.Icons.ADD_ROUNDED, color=INK, size=32), width=54, height=54, border_radius=27, bgcolor=GOLD,
-                                  alignment=ft.Alignment(0, 0), on_click=open_add_sheet, ink=True, tooltip="Add income or expense")
+                                  alignment=ft.Alignment(0, 0), on_click=plus, ink=True, tooltip="Add income or expense")
         nav_bar = ft.Container(
             ft.Row([nav_items[0], nav_items[1], add_button, nav_items[2], nav_items[3]], spacing=2, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             height=NAV_HEIGHT, padding=ft.Padding(left=6, right=6, top=0, bottom=0))

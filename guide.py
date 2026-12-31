@@ -83,6 +83,14 @@ def topics(personal=False, widget=True, online=False):
                 "Type an amount at the top, and choose from what into what you want to change it.",
                 "Tap Change to choose which ones you see. The first three stand on Home" + (", and on the widget." if widget else ".")], ("Rates", "Go to the rates")),
         ]),
+        ("Your business", [
+            ("cash", I.MENU_BOOK_ROUNDED, GOLD, "Keep a petty cash book", "What each bird, goat or bag has cost you", [
+                "Tools, Petty Cash Book: tap Start a book. Write down your capital, and how many you begin with, for example 100 birds.",
+                "Tap Expense for everything you buy: food, drugs, transport. The app takes it off your capital, and shares all costs among your birds. That is the cost of one.",
+                "Tap Died or sold when some die. The costs are then shared by fewer, so each one costs more. Write down there what you sell, too.",
+                "Type a price under What would you earn, and you see your profit before you sell.",
+                "With Share this book you send it to your partners: as a picture, a PDF or an Excel file. A backup file takes it to a new phone."], ("Cash Book", "Go to the cash book")),
+        ]),
         ("Keep going", [
             ("streak", I.LOCAL_FIRE_DEPARTMENT_ROUNDED, "#FFB74D", "Your streak and your galaxy", "Every success adds a world", [
                 "Write something down every day, and your streak grows. Spent nothing? Tap Nothing today: that counts too.",
@@ -99,7 +107,7 @@ def topics(personal=False, widget=True, online=False):
             ("phone", I.PHONE_ANDROID_ROUNDED, "#64B5F6", "A new phone", "Take everything with you", [
                 "On the old phone: Tools, Backup & restore, Save a backup file. Keep it in " + ("Files or iCloud" if online else "Google Drive") + ", or send it to yourself on WhatsApp as a document, not as a photo.",
                 f"On the new phone: open {APP_NAME} (Android: from Google Play, iPhone: {HUB.split('//')[1].strip('/')}). There, tap Backup & restore, and Restore from a file.",
-                "All three profiles, your groups, debts, goals and to-dos come back. Live groups go on where they were."], ("Tools", "Go to Tools")),
+                "All three profiles, your groups, debts, cash books, goals and to-dos come back. Live groups go on where they were."], ("Tools", "Go to Tools")),
             ("private", I.LOCK_ROUNDED, "#FF8A80", "Keep it private", "A PIN, and hidden amounts", [
                 "Tools, Settings, App lock: set a PIN. The app asks for it every time.",
                 "The eye on Home hides your amounts, for when somebody looks over your shoulder.",
