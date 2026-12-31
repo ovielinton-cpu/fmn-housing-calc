@@ -4431,7 +4431,7 @@ async def build_ui(page: ft.Page):
                             ),
                             ft.Text("Saving a backup file", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
                             ft.Text(
-                                f"One file holds everything: all 3 profiles, your {countries.circle()} groups, debts, savings goals, to-dos, categories "
+                                f"One file holds everything: all 3 profiles, your {countries.circle()} groups, debts, savings goals, to-dos, cash books, categories "
                                 "and saved salary calculations. Your app lock PIN is not in it. Save it to Google Drive or email it to "
                                 "yourself, not only to this phone.",
                                 color=DARK_TEXT, size=12
