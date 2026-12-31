@@ -124,8 +124,10 @@ class BillStorm:
                                        scale=1, animate_scale=ft.Animation(160, CURVE.EASE_OUT), ignore_interactions=True)
         self.points = self.text("0", 25, weight=BLACK_BOLD)
         self.month_line = self.text("", 12.5, GOLD, BOLD)
+        numbers = ft.Container(ft.Column([self.points, self.month_line], spacing=-2, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER), border_radius=20, padding=ft.Padding(left=17, right=17, top=1, bottom=5),
+                               bgcolor=ft.Colors.with_opacity(0.45, ft.Colors.BLACK))  # (a world can stand behind them)
         pause = app.round_button(ft.Icons.PAUSE_ROUNDED, self.tap_pause, "Pause")
-        self.head = ft.Container(ft.Row([ft.Container(ft.Row([self.shield_box], tight=True), width=96, alignment=ft.Alignment(-1, 0)), ft.Container(ft.Column([self.points, self.month_line], spacing=-2, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER), expand=True, ignore_interactions=True, alignment=ft.Alignment(0, 0)),
+        self.head = ft.Container(ft.Row([ft.Container(ft.Row([self.shield_box], tight=True), width=96, alignment=ft.Alignment(-1, 0)), ft.Container(numbers, expand=True, ignore_interactions=True, alignment=ft.Alignment(0, -1)),
                                          ft.Container(ft.Row([pause], alignment=ft.MainAxisAlignment.END), width=96)], vertical_alignment=ft.CrossAxisAlignment.START),
                                  left=14, right=14, top=top + 6, opacity=0, animate_opacity=ft.Animation(400))
         self.sign, self.sub = self.text("", 34, weight=BLACK_BOLD), self.text("", 15, GOLD, BOLD)
