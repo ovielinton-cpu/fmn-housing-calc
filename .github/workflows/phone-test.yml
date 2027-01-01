@@ -18,6 +18,7 @@ jobs:
       phones: ${{ steps.p.outputs.phones }}
       apk_run: ${{ steps.p.outputs.apk_run }}
       facts: ${{ steps.p.outputs.facts }}
+      mt5: ${{ steps.p.outputs.mt5 }}
       zoom: ${{ steps.p.outputs.zoom }}
       iphone: ${{ steps.p.outputs.iphone }}
     steps:
@@ -26,7 +27,7 @@ jobs:
         run: |
           python3 -c "
           import json; d = json.load(open('phone_test/plan.json'))
-          print('builds=' + json.dumps(d['builds'])); print('phones=' + json.dumps(d['phones'])); print('apk_run=' + str(d.get('apk_run') or '')); print('facts=' + str(d.get('facts') or '')); print('zoom=' + json.dumps(d.get('zoom') or [])); print('iphone=' + json.dumps(d.get('iphone') or []))" >> "$GITHUB_OUTPUT"
+          print('builds=' + json.dumps(d['builds'])); print('phones=' + json.dumps(d['phones'])); print('apk_run=' + str(d.get('apk_run') or '')); print('facts=' + str(d.get('facts') or '')); print('mt5=' + str(d.get('mt5') or '')); print('zoom=' + json.dumps(d.get('zoom') or [])); print('iphone=' + json.dumps(d.get('iphone') or []))" >> "$GITHUB_OUTPUT"
   site:
     needs: plan
     if: contains(needs.plan.outputs.iphone, 'hub') || contains(needs.plan.outputs.iphone, 'look') || contains(needs.plan.outputs.facts, 'hub')
@@ -54,6 +55,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "out-facts", path: out }
+  mt5:
+    needs: plan
+    if: needs.plan.outputs.mt5 != ''
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q certifi
+      - run: pwsh -File phone_test/mt5/run.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "out-mt5", path: out }
   iphone:
     needs: [plan, site]
     if: always() && needs.plan.outputs.iphone != '[]'
