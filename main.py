@@ -9000,6 +9000,7 @@ async def build_ui(page: ft.Page):
             (ft.Icons.GROUPS_ROUNDED, "#C2185B", f"Live {countries.circle()}: welcome!", "Everybody says welcome to a new member. Members type their own bank account, and get a receipt when a payment is confirmed."),
             (ft.Icons.CALENDAR_MONTH_ROUNDED, "#00838F", "Money calendar", "Your paydays, bills, debts and rounds, day by day. It warns you before money gets tight."),
             *([] if ONLINE else [(ft.Icons.PHOTO_CAMERA_ROUNDED, "#D84315", "Photos of receipts", "Tap the little camera when you write something down. Tools, My receipts shows them all.")]),
+            *([] if ONLINE else [(ft.Icons.BADGE_ROUNDED, "#00695C", "Your documents", ("NIN slip, licence, voter's card, passport" if countries.at_home() else "ID card, licence, passport and more") + ": both sides, only on this phone. It tells you before one runs out.")]),
             (ft.Icons.DIAMOND_ROUNDED, "#5E35B1", "What I own, minus what I owe", "Watch it grow, and see for how many months your savings would last. Debts has a plan to get out of them."),
             (ft.Icons.PUSH_PIN_ROUNDED, "#AD1457", "Your favourites on Home", "Choose the four tools that you open most."),
             (ft.Icons.MENU_BOOK_ROUNDED, "#8E24AA", "A Petty Cash Book", "For livestock, or any small business: what is left of your capital, and what each bird, goat or bag has cost you."),

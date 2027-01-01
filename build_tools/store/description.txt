@@ -6,8 +6,8 @@ Linton Finance Hub shows you where your money goes, and makes it a pleasure to k
 • See what is left this month, and how much a day is safe to spend
 • Add income and expenses with categories, notes, dates and bank charges
 • See where your money went, set budgets with warnings, and let entries repeat by themselves
-• Photos of your receipts on your entries, and a month of them as a PDF
-• Search every month, and export to Excel or PDF
+• Photos of your receipts on your entries
+• Search by word or amount, and export to Excel or PDF
 • Up to 3 profiles: Personal, Shop, Family
 
 📅 LOOK AHEAD
@@ -19,21 +19,21 @@ Linton Finance Hub shows you where your money goes, and makes it a pleasure to k
 • Your streak: every day you write something down counts
 • One question every evening, if you like. Answer in the notification: "lunch 1500, bus 300"
 • Your own galaxy: every success adds a world
-• Bill Storm, a game in your galaxy: shoot the bills down, and never touch a bomb
-• Savings challenges, your week in one picture, and your year as a show
+• Bill Storm, a game: shoot the bills down, and never touch a bomb
+• Savings challenges, and your year as a show
 • A living widget: safe to spend today, the weather, the rates, and what comes next
 
 ⛅ THE WEATHER
-• When rain comes, hour by hour, at home and at work, and a word in the morning about rain or great heat
+• When rain comes, hour by hour, at home and at work, and a word about it in the morning
 
 🌍 IN YOUR OWN MONEY
-• Every amount shows the money sign of your country: ₦, GH₵, KSh, FCFA, R, $ and many more
+• The money sign of your country on every amount: ₦, GH₵, KSh, FCFA, R, $ and more
 • Today's rates: what dollars, pounds, euros and over 140 others cost
 
 🤝 SAVINGS GROUPS: AJO, ESUSU, SUSU, CHAMA, STOKVEL, TONTINE
 • 🔴 LIVE: send one link, and all members see who has paid and who collects, within seconds. No app, or an iPhone? It opens in the browser
 • A fair draw with music, where every member is a planet. All watch it at the same moment
-• Members type their own bank account, you approve it. Everybody sees where to pay, with a Copy button
+• Members type their own bank account. Everybody sees where to pay, with a Copy button
 • Members tap "I have paid" and add the bank's receipt. You confirm, and they get the app's receipt as proof
 The app keeps the records of your group. It never holds or moves money.
 
@@ -52,8 +52,9 @@ The app never trades, and it gives no advice.
 ✅ TO-DO LIST AND SAVINGS GOALS
 • Plan your salary, with amounts, dates and reminders, and watch your goals fill up
 
-📄 PDF, EXCEL, WORD AND POWERPOINT FILES
-• Read and change files, fill in PDF forms, save or send them
+📄 DOCUMENTS AND FILES
+• Your NIN slip, licence, voter's card and passport, only on your phone. A reminder comes before one runs out
+• Read and change PDF, Excel, Word and PowerPoint files, and fill in PDF forms
 
 🔒 YOUR RECORDS STAY ON YOUR PHONE
 • No sign-up, no account

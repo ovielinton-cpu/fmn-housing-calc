@@ -36,12 +36,19 @@ def topics(personal=False, widget=True, online=False):
             ("correct", I.EDIT_ROUNDED, "#64B5F6", "Correct or delete an entry", "And find an old one", [
                 "Open Money and tap the entry. Change what is wrong, and save.",
                 "To delete it, tap the entry and then Delete. Undo brings it back.",
-                "Tools, Search finds any entry of any month: type a word, a category or an amount."], ("Money Tracker", "Go to Money")),
+                "Tools, Search finds any entry of any month: type a word, a category or an amount.",
+                "With an amount, tap Above or Below: then you see all that was more, or less. Between asks for a second amount, and Largest first puts the big ones at the top."], ("Money Tracker", "Go to Money")),
             *([] if online else [("receipts", I.RECEIPT_LONG_ROUNDED, "#FFAB91", "Photos of receipts", "Never look for one again", [
                 "When you write something down, tap the little camera beside the bank charge. Take a photo, or choose one that is on your phone.",
                 "For an entry that is there already: tap it in Money, and then Add a photo of the receipt.",
                 "Tools, My receipts shows all of them, month by month. With PDF you send the receipts of a month to your office or your partner.",
-                "The photos stay on your phone. In Backup & restore, leave With my receipts on: then they come along to a new phone."], ("Receipts", "Go to my receipts"))]),
+                "The photos stay on your phone. In Backup & restore, leave With my receipts on: then they come along to a new phone."], ("Receipts", "Go to my receipts")),
+            ("documents", I.BADGE_ROUNDED, "#80CBC4", "Your documents", ("NIN slip, driver's licence, voter's card, passport" if home else "ID card, driver's licence, passport and more"), [
+                "Tools, My documents. Tap what it is, and take a photo of the front, then of the back. A photo or a PDF that is on your phone already will do as well.",
+                "The app finds the card in the photo and cuts it out straight. When the gold line around it isn't right, pull the corners.",
+                "Write down its number and the day it runs out. Then you copy the number with one tap, and your phone tells you in good time.",
+                "Send a copy asks who it is for, and writes that across the copy with the day. So it is no use to anybody else.",
+                "They stay on this phone. With a PIN (Tools, Settings, App lock) the app asks for it before it shows them. In Backup & restore they go into your backup file, locked with a word that you choose."], ("Documents", "Go to my documents"))]),
             ("favourites", I.PUSH_PIN_ROUNDED, "#F48FB1", "Your favourites on Home", "The four tools that you open most", [
                 "On Home, tap Change beside the small pictures under your balance.",
                 "Tap the tools you want, up to four, in the order you want them. Tap one again to take it away.",
