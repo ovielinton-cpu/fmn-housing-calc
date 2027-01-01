@@ -1117,7 +1117,8 @@ class Trading:
                 kit.snack("Your phone tells you 30 minutes before.", color=OK_GREEN, seconds=4)
             kit.alarms_changed()
         news = forex.news(now, 8, self.days)
-        kit.bodies["Market"].controls = [panel, kit.panel([kit.panel_title("The big news"), *[line(n) for n in news], *([ft.Row([ft.Column([ft.Text("Tell me 30 minutes before", size=14, color="white", weight=ft.FontWeight.BOLD), ft.Text("Then you can look at your open trades", size=12, color=SOFT)], spacing=0, tight=True, expand=True), ft.Switch(value=bool(self.set.get("bell")), on_change=bell, active_color="#43A047")])] if kit.can_ring() else []),
+        tell = [ft.Row([ft.Column([ft.Text("Tell me 30 minutes before", size=14, color="white", weight=ft.FontWeight.BOLD), ft.Text("Then you can look at your open trades", size=12, color=SOFT)], spacing=0, tight=True, expand=True), ft.Switch(value=bool(self.set.get("bell")), on_change=bell, active_color="#43A047")])] if kit.can_ring() else []
+        kit.bodies["Market"].controls = [panel, kit.panel([kit.panel_title("The big news"), *tell, *[line(n) for n in news],
                                                                 ft.Text("Dates from the calendars of the US labour office, the Fed, the ECB and the Bank of England. They can change a date: then the app gets the new one, when it has internet.", size=11, color=SOFT)], spacing=9)]
         if not self.asked_days and now - float(self.set.get("days_at") or 0) > 7 * 86400:
             self.asked_days = True
