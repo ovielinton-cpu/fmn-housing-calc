@@ -144,6 +144,21 @@ def update():
     guarded(lambda: new_user(PERSONAL))
 
 
+def moving_up():
+    """From Build 81 to the next one, with a town chosen in the old way: it stays, and a second place can be added."""
+    import datetime
+    here = os.path.dirname(os.path.abspath(__file__)); sys.path.append(os.path.join(here, "live"))
+    import fake_weather, towns, weather
+    prepare(); pkg = PERSONAL; section("Build 81, with the weather of one town"); install(apk("old"), pkg); now = now_on_phone().replace(tzinfo=datetime.timezone(datetime.timedelta(hours=1))).timestamp()
+    place = towns.to_keep(towns.find("festac", "NG")[0]); real = weather.town(place); k = weather.read(fake_weather.made_up(now, rule=lambda h: ("fair", 0.0) if h - now // 3600 < 5 else ("rain", 1.5), humid=60.0), now); k.update(next=int(now + 500 * 3600), of=f"{real['lat']},{real['lon']}")
+    seed(pkg, data(now_on_phone(), dict(motion_effects="off", whats_new_seen="2.2", reminders_shown_on=str(now_on_phone().date()), notify_asked="1", weather_town=json.dumps(place), weather_now=json.dumps(k), weather_morning="on", weather_hot="on")))
+    start(pkg, "old", (10,)); scroll_to("Festac", dp=220); shot("old_strip"); texts("Build 81"); entries = saved(pkg, "money_transactions_1"); was = json.loads(saved(pkg, "weather_now") or "{}").get("asked"); sh(f"am force-stop {pkg}")
+    section("the new one, installed over it"); install(apk("new"), pkg, grant=False); start(pkg, "new", (12,)); say("records kept:", entries is not None and entries == saved(pkg, "money_transactions_1")); scroll_to("Festac", dp=220); shot("new_strip"); texts("the new one")
+    tap("Festac", after=5); shot("page"); texts("its page"); tap("Add a place", after=2.5); tap("Work", exact=True, after=2.5); shot("lga"); tap("Apapa", exact=True, after=7); shot("work"); texts("work")
+    kept = json.loads(saved(pkg, "weather_now") or "{}"); say("places:", [(x["name"], x.get("state"), x["tag"]) for x in json.loads(saved(pkg, "weather_town") or "[]")], "| forecasts:", list(kept), "| the old forecast is still used:", kept.get(f"{real['lat']},{real['lon']}", {}).get("asked") == was)
+    say("the notices of the morning:", {a: b for a, b in json.loads(saved(pkg, "phone_alarms") or "{}").items() if a.startswith("weather")}); tap("Home", exact=True, after=3); scroll_to("Work, Apapa", dp=220); shot("both"); texts("Home"); logs("moving_up")
+
+
 def reminders():
     section("a reminder with the app closed")
     seed(PERSONAL, dict(data(now_on_phone(), {"motion_effects": "off", "whats_new_seen": "2.2", "reminders_shown_on": str(now_on_phone().date())}, todo_minutes=4)))
@@ -2753,5 +2768,5 @@ def ahead_run():
         guarded(step)
 
 
-guarded({"ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "mini_rain": mini_rain_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "store6": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "moving_up": moving_up, "mini": mini_run, "mini_rain": mini_rain_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "store6": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
