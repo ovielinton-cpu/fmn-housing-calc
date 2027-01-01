@@ -20,7 +20,7 @@ CENTRE, MIDDLE = ft.Alignment(0, 0), ft.CrossAxisAlignment.CENTER
 FAR = 92  # the calendar looks so many days ahead at least
 LOOK = {"bill": (ft.Icons.REPEAT_ROUNDED, "#4DD0E1"), "payday": (ft.Icons.PAYMENTS_ROUNDED, GREEN), "todo": (ft.Icons.CHECKLIST_ROUNDED, "#90CAF9"), "debt": (ft.Icons.HANDSHAKE_ROUNDED, "#CE93D8"), "ajo": (ft.Icons.GROUPS_ROUNDED, GOLD), "loan": (ft.Icons.ACCOUNT_BALANCE_ROUNDED, "#CE93D8")}
 THINGS = {"cash": (ft.Icons.PAYMENTS_ROUNDED, "#81C784"), "bank": (ft.Icons.ACCOUNT_BALANCE_ROUNDED, "#64B5F6"), "savings": (ft.Icons.SAVINGS_ROUNDED, "#F48FB1"), "invest": (ft.Icons.TRENDING_UP_ROUNDED, "#80E8D0"), "land": (ft.Icons.HOME_WORK_ROUNDED, "#FFB74D"),
-          "car": (ft.Icons.DIRECTIONS_CAR_ROUNDED, "#90CAF9"), "stock": (ft.Icons.INVENTORY_2_ROUNDED, "#CE93D8"), "other": (ft.Icons.DIAMOND_ROUNDED, "#B39DDB"), "goal": (ft.Icons.FLAG_ROUNDED, "#81C784"), "debt": (ft.Icons.HANDSHAKE_ROUNDED, "#CE93D8"), "ajo": (ft.Icons.GROUPS_ROUNDED, GOLD)}
+          "car": (ft.Icons.DIRECTIONS_CAR_ROUNDED, "#90CAF9"), "stock": (ft.Icons.INVENTORY_2_ROUNDED, "#CE93D8"), "other": (ft.Icons.DIAMOND_ROUNDED, "#B39DDB"), "goal": (ft.Icons.FLAG_ROUNDED, "#81C784"), "debt": (ft.Icons.HANDSHAKE_ROUNDED, "#CE93D8"), "ajo": (ft.Icons.GROUPS_ROUNDED, GOLD), "broker": (ft.Icons.CANDLESTICK_CHART_ROUNDED, "#80E8D0")}
 
 
 def short(value):
@@ -275,7 +275,7 @@ class Planner:
         # Money for a goal mostly lies in one of the accounts that are typed in: it must not be counted twice. Until you say so, it isn't.
         both = any(t["kind"] in ("cash", "bank", "savings") for t in things) and any(planner._amount(g.get("saved")) > 0 for g in goals)
         said = await kit.prefs.get("goals_apart")
-        now = planner.standing(things, goals, debts, groups, me, code, goals_inside=both and said != "yes")
+        now = planner.standing(things, goals, debts, groups, me, code, goals_inside=both and said != "yes", more=await kit.broker_money())
         history = planner.remember(await self._kept("worth_months", {}), now, today)
         if history != await self._kept("worth_months", {}):
             await self._keep("worth_months", history)
@@ -283,59 +283,116 @@ class Planner:
         plan = await self._kept("debt_plan", {})
         loans = [{"name": d.get("person"), "least": ((plan.get("loans") or {}).get(str(d.get("id"))) or {}).get("least")} for d in debts if d.get("kind") == "i_owe" and logic.debt_left(d) > 0]
         bills = planner.fixed_bills(recurring, groups, me, loans, code)
-        self.standing_body.controls = [self._total(now, history, today, money, hidden), *([self._about_goals(goals, money)] if both and said not in ("yes", "no") else []), self._how_long(now, cost, months, goals, money), self._fixed(bills, came, recurring, money),
-                                       self._list("I own", now["own"], now["sum_own"], GREEN, money, said if both else None), self._list("I owe", now["owe"], now["sum_owe"], RED, money), *self._who(groups, me)]
+        need = planner.need_of(await kit.prefs.get("month_need"))
+        self.standing_body.controls = [self._total(now, history, today, money, hidden), *([self._about_goals(goals, money)] if both and said not in ("yes", "no") else []), self._how_long(now, need, cost, months, goals, money), self._fixed(bills, came, recurring, money),
+                                       self._list("What I have", now["own"], now["sum_own"], GREEN, money, said if both else None), self._list("What I owe", now["owe"], now["sum_owe"], RED, money), *self._who(groups, me)]
+
+    def _at_hand(self, now):
+        """Did you type in an account, savings or cash?"""
+        return any(r["id"] and r["kind"] in ("cash", "bank", "savings") for r in now["own"])
+
+    def _first_ones(self):
+        """The two things everybody can type in at once."""
+        kit = self.kit
+        return ft.Row([kit.small_button("My bank account", ft.Icons.ACCOUNT_BALANCE_ROUNDED, "#1E88E5", lambda e: self.thing_window(kind="bank")), kit.small_button("My cash", ft.Icons.PAYMENTS_ROUNDED, "#2E8B57", lambda e: self.thing_window(kind="cash"))], spacing=8, run_spacing=8, wrap=True)
 
     def _total(self, now, history, today, money, hidden):
-        kit = self.kit
+        """The sum as you would write it on paper: what you have, minus what you owe, is yours."""
+        kit, known = self.kit, self._at_hand(now) or any(r["id"] for r in now["own"])
         words = ("−" if now["total"] < -0.5 else "") + money(abs(now["total"]))
-        size = kit.fit_size(words, (kit.page.width or 400) - 2 * kit.side() - 28, 38, 18)
+        wide = (kit.page.width or 400) - 2 * kit.side() - 36
+
+        def line(sign, name, value, colour):
+            return ft.Row([ft.Text(sign, size=18, color=colour, weight=ft.FontWeight.W_800, width=18, text_align=ft.TextAlign.CENTER), ft.Text(name, size=14, color="white", expand=True), ft.Text(value, size=kit.fit_size(value, wide * 0.5, 16, 11), color=colour, weight=ft.FontWeight.W_800, max_lines=1)], spacing=8)
+        rows = [ft.Text("If you sold all you have and paid all you owe, how much would be left?", size=15, color="white", weight=ft.FontWeight.BOLD),
+                line("", "What I have", money(now["sum_own"]) if now["own"] else "?", GREEN), line("−", "What I owe", money(now["sum_owe"]), RED if now["owe"] else SOFT),
+                ft.Container(height=1, bgcolor=ft.Colors.with_opacity(0.35, ft.Colors.WHITE))]
+        if not known:  # a minus in large letters would only frighten: nobody has typed in yet what he has
+            rows += [line("=", "Really mine", "?", GOLD),
+                     ft.Text("The app knows what you owe, but not yet what you have. Begin with the money in your bank account." if now["owe"] else "Begin with the money in your bank account. Your debts, savings goals and groups come in by themselves.", size=13, color=SOFT), self._first_ones()]
+            return kit.panel(rows, spacing=9)
+        rows += [ft.Text("Really mine", size=13, color=SOFT), ft.Text(words, size=kit.fit_size(words, wide, 36, 18), color=GOLD if now["total"] >= 0 else RED, weight=ft.FontWeight.W_800, max_lines=1)]
+        if now["total"] < 0:
+            rows.append(ft.Text("You owe more than you have. With every debt that you pay off this number goes up." if self._at_hand(now) else "Your bank account and your cash are not in it yet.", size=13, color=SOFT))
+        if not self._at_hand(now):
+            rows.append(self._first_ones())
         before = [(k, v[0] - v[1]) for k, v in history.items() if k < f"{today:%Y-%m}"]
         moved = now["total"] - before[-1][1] if before else None
-        rows = [ft.Text("What I own, minus what I owe", size=13, color=SOFT), ft.Text(words, size=size, color="white" if now["total"] >= 0 else RED, weight=ft.FontWeight.W_800, max_lines=1)]
         if moved is not None and not hidden and abs(moved) >= 1:
             name = logic.MONTH_NAMES[int(before[-1][0][5:]) - 1]
-            rows.append(ft.Row([ft.Icon(ft.Icons.TRENDING_UP_ROUNDED if moved > 0 else ft.Icons.TRENDING_DOWN_ROUNDED, color=GREEN if moved > 0 else RED, size=20), ft.Text(f"{money(abs(moved))} {'more' if moved > 0 else 'less'} than in {name}", size=13, color=GREEN if moved > 0 else RED, weight=ft.FontWeight.BOLD)], spacing=6))
-        line = [(k, v[0] - v[1]) for k, v in history.items()][-12:]
-        if len(line) >= 2:
-            low, high = min(0, min(v for _k, v in line)), max(0, max(v for _k, v in line))
+            rows.append(ft.Row([ft.Icon(ft.Icons.TRENDING_UP_ROUNDED if moved > 0 else ft.Icons.TRENDING_DOWN_ROUNDED, color=GREEN if moved > 0 else RED, size=20), ft.Text(f"{money(abs(moved))} {'more' if moved > 0 else 'less'} than in {name}", size=13, color=GREEN if moved > 0 else RED, weight=ft.FontWeight.BOLD, expand=True)], spacing=6))
+        line_ = [(k, v[0] - v[1]) for k, v in history.items()][-12:]
+        if len(line_) >= 2:
+            low, high = min(0, min(v for _k, v in line_)), max(0, max(v for _k, v in line_))
             span = max(high - low, 1)
 
             def bar(k, v):
                 tall = max(3, round(64 * abs(v) / span))
                 return ft.Column([ft.Container(height=max(0, 64 * high / span - (tall if v >= 0 else 0))), ft.Container(height=tall if v >= 0 else 0, width=16, border_radius=4, bgcolor=GOLD if k == f"{today:%Y-%m}" else ft.Colors.with_opacity(0.45, GOLD)),
                                   ft.Container(height=tall if v < 0 else 0, width=16, border_radius=4, bgcolor=RED), ft.Container(height=max(0, 64 * -low / span - (tall if v < 0 else 0))), ft.Text(logic.MONTH_NAMES[int(k[5:]) - 1][:3], size=10, color=SOFT)], spacing=0, tight=True, horizontal_alignment=MIDDLE, expand=True)
-            rows.append(ft.Row([bar(k, v) for k, v in line], spacing=2, vertical_alignment=ft.CrossAxisAlignment.END))
-        elif not now["own"] and not now["owe"]:
-            rows = [ft.Row([ft.Icon(ft.Icons.DIAMOND_ROUNDED, size=46, color=GOLD)], alignment=ft.MainAxisAlignment.CENTER), ft.Text("How much is all of it worth?", size=18, color="white", weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER),
-                    ft.Text("Write down what you have: cash, your bank accounts, land, a car. Your savings goals, debts and groups are added by themselves. Once a month you look whether it grows.", size=13, color=SOFT, text_align=ft.TextAlign.CENTER),
-                    kit.wide_button("Write down the first one", ft.Icons.ADD_ROUNDED, "#2E8B57", lambda e: self.thing_window())]
+            rows.append(ft.Row([bar(k, v) for k, v in line_], spacing=2, vertical_alignment=ft.CrossAxisAlignment.END))
         else:
-            rows.append(ft.Text("Next month you see here whether it grows.", size=12, color=SOFT))
+            rows.append(ft.Text("Look again next month: then you see here whether it grows.", size=12, color=SOFT))
         return kit.panel(rows, spacing=8)
 
-    def _how_long(self, now, cost, months, goals, money):
-        kit = self.kit
-        title = kit.panel_title("How long would it last?")
-        if not months:
-            return kit.panel([title, ft.Text("When you have written down a full month, you see here for how many months your savings would pay for everything.", size=13, color=SOFT)], spacing=8)
+    def _how_long(self, now, need, counted, months, goals, money):
+        """need: what you typed in as your need for one month. counted: what the app made of your last full months."""
+        kit, cost = self.kit, need or counted
+        title = kit.panel_title("If no salary came")
+
+        def link(words):
+            return ft.Row([kit.link_button(words, lambda e: self.need_window(need, counted, months))])
+        if cost <= 0:
+            return kit.panel([title, ft.Text("How long could you live from the money you have now? To work that out, the app must know how much you need in one month.", size=13, color=SOFT),
+                              ft.Row([kit.small_button("Type what I need", ft.Icons.EDIT_ROUNDED, "#1E88E5", lambda e: self.need_window(need, counted, months))]), ft.Text("Or write down your spending for a full month: then it counts that for you.", size=12, color=SOFT)], spacing=8)
+        whose = f"You need {money(cost)} for a month." if need else f"You need about {money(cost)} a month: so much went out in {'your last full month' if months == 1 else f'an ordinary one of your last {months} months'}."
+        if now["liquid"] <= 0:
+            return kit.panel([title, ft.Text("How long could you live from the money you have now? Type it in (the buttons above), and you see for how many weeks or months it is enough.", size=13, color=SOFT),
+                              ft.Text(whose, size=13, color="white"), link("That is not right for me")], spacing=8)
         n = planner.lasts(now["liquid"], cost)
         word, colour, want = planner.how_safe(n)
-        big = f"{n:.1f} months" if n < 24 else planner.in_words(round(n))
+        big = planner.how_long(n)
         parts = [ft.Container(expand=True, height=12, border_radius=6, bgcolor=colour if n >= k + 1 else ft.Colors.with_opacity(0.18, ft.Colors.WHITE), content=ft.Row([ft.Container(expand=max(1, round((n - k) * 100)), height=12, border_radius=6, bgcolor=colour), ft.Container(expand=max(1, round((1 - n + k) * 100)))], spacing=0) if k < n < k + 1 else None) for k in range(6)]
-        rows = [title, ft.Row([ft.Text(big, size=kit.fit_size(big, (kit.page.width or 400) - 2 * kit.side() - 36 - (26 + 6.7 * len(word)) * kit.letters(), 27, 15), color=colour, weight=ft.FontWeight.W_800, expand=True, max_lines=1), ft.Container(ft.Text(word, size=12, color=INK, weight=ft.FontWeight.W_800), bgcolor=colour, border_radius=10, padding=ft.Padding(left=10, right=10, top=3, bottom=3))], spacing=8), ft.Row(parts, spacing=4),
-                ft.Text(f"If nothing more came in, your cash, bank and savings ({money(now['liquid'])}) would pay for that long. You spend about {money(cost)} a month.", size=13, color=SOFT)]
+        rows = [title, ft.Row([ft.Text(big, size=kit.fit_size(big, (kit.page.width or 400) - 2 * kit.side() - 36 - (26 + 6.7 * len(word)) * kit.letters(), 25, 14), color=colour, weight=ft.FontWeight.W_800, expand=True, max_lines=1), ft.Container(ft.Text(word, size=12, color=INK, weight=ft.FontWeight.W_800), bgcolor=colour, border_radius=10, padding=ft.Padding(left=10, right=10, top=3, bottom=3))], spacing=8),
+                ft.Column([ft.Row(parts, spacing=4), ft.Row([ft.Text(f"{k + 1}" + (" months" if k == 5 else ""), size=10, color=SOFT, expand=True, text_align=ft.TextAlign.RIGHT, max_lines=1, no_wrap=True) for k in range(6)], spacing=4)], spacing=2, tight=True),
+                ft.Text(f"You have {money(now['liquid'])} at hand (bank, cash, savings). It would be enough for that long.", size=13, color="white"), ft.Text(whose, size=13, color=SOFT), link("That is not right for me" if not need else "Change what I need")]
         if want:
             there = next((g for g in goals if str(g.get("name") or "").lower().startswith("emergency")), None)
 
             async def goal(e):
                 await kit.safety_goal(round(cost * want / 1000) * 1000 if cost * want >= 20_000 else round(cost * want))
-            rows.append(ft.Text(f"{'One month is' if want == 1 else f'{want} months are'} the next step: {money(max(0, cost * want - now['liquid']))} more.", size=13, color="white", weight=ft.FontWeight.BOLD))
+            rows.append(ft.Text(f"Next step: {'one full month' if want == 1 else f'{want} months'}. {money(max(0, cost * want - now['liquid']))} more, and you are there.", size=13, color="white", weight=ft.FontWeight.BOLD))
             if there is None:
                 rows.append(ft.Row([kit.small_button("Make it a savings goal", ft.Icons.FLAG_ROUNDED, "#2E8B57", goal)]))
-        if not any(r["id"] and r["kind"] in ("cash", "bank", "savings") for r in now["own"]):
-            rows += [ft.Text("Your bank account and your cash are not counted yet.", size=12, color=ORANGE), ft.Row([kit.small_button("Add them", ft.Icons.ADD_ROUNDED, "#1E88E5", lambda e: self.thing_window())])]
+        else:
+            rows.append(ft.Text("Three to six months is what many people aim for. You are there.", size=13, color=SOFT))
         return kit.panel(rows, spacing=9)
+
+    def need_window(self, need, counted, months):
+        """What you need to live for one month: your own number, or the one that the app counted."""
+        kit = self.kit
+        field, wrong = kit.dlg_field(label="I need for one month", value=f"{need:.0f}" if need else "", keyboard_type=ft.KeyboardType.NUMBER, max_length=15), ft.Text("", color="red", size=12, visible=False)
+
+        async def keep(value):
+            await kit.prefs.set("month_need", str(value)) if value else await kit.prefs.remove("month_need")
+            kit.page.pop_dialog()
+            await kit.refresh_open_page()
+
+        async def save(e):
+            value = planner.need_of(kit.to_number(field.value))
+            if not value:
+                wrong.value, wrong.visible = "Type how much you need.", True
+                kit.redraw()
+                return
+            await keep(value)
+
+        async def back(e):
+            await keep(0)
+        words = [ft.Text("Food, rent, transport, light, data, school fees: what you cannot do without.", size=13, color="#666666")]
+        if counted > 0:
+            words.append(ft.Text(f"The app counted {kit.naira(about(counted))}: all that went out in {'your last full month' if months == 1 else f'the last {months} full months, divided by {months}'}. Money that you moved to your own accounts, or lent to somebody, is in it too.", size=13, color="#666666"))
+        kit.show_dialog(ft.AlertDialog(scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("What do you need?", color=PURPLE, weight=ft.FontWeight.BOLD), content=ft.Container(ft.Column([*words, field, wrong], spacing=11, tight=True), width=300),
+                                       actions=([ft.TextButton("Let the app count", on_click=back, style=ft.ButtonStyle(color=PURPLE))] if need and counted > 0 else []) + [ft.TextButton("Cancel", on_click=lambda e: kit.page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE)), ft.ElevatedButton("Save", on_click=save, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))], actions_alignment=ft.MainAxisAlignment.END))
 
     def _fixed(self, bills, came, recurring, money):
         kit = self.kit
@@ -367,11 +424,11 @@ class Planner:
                           ft.Row([kit.small_button("In my accounts here", ft.Icons.ACCOUNT_BALANCE_ROUNDED, "#1E88E5", self._say_goals("no")), kit.small_button("Somewhere else", ft.Icons.SAVINGS_ROUNDED, "#2E8B57", self._say_goals("yes"))], spacing=8, run_spacing=8, wrap=True)], spacing=8)
 
     def _list(self, title, lines, total, colour, money, goals_apart=None):
-        kit, own = self.kit, title == "I own"
+        kit, own = self.kit, title == "What I have"
 
         def one(r):
             icon, tint = THINGS[r["kind"]]
-            sub = "" if r["id"] else {"goal": "Savings goal" + (", in your accounts already" if r.get("inside") else ""), "debt": "From Debts", "ajo": f"From {countries.circle()}"}[r["kind"]]
+            sub = "" if r["id"] else {"goal": "Savings goal" + (", in your accounts already" if r.get("inside") else ""), "debt": "From Debts", "ajo": f"From {countries.circle()}", "broker": "From Trading"}[r["kind"]]
             if r["id"] and r.get("on"):
                 on = planner._day(r["on"])
                 sub = f"As of {on.day} {on.strftime('%B')}" + (f" {on.year}" if on.year != datetime.date.today().year else "") if on else ""
@@ -397,9 +454,9 @@ class Planner:
         if one:
             self.thing_window(one)
 
-    def thing_window(self, one=None):
+    def thing_window(self, one=None, kind="bank"):
         """Something that you own: what it is, and what it is worth."""
-        kit, state = self.kit, {"kind": (one or {}).get("kind") or "bank"}
+        kit, state = self.kit, {"kind": (one or {}).get("kind") or kind}
         name = kit.dlg_field(label="Name (optional)", value=(one or {}).get("name", ""), hint_text="e.g. GTBank", max_length=40, capitalization=ft.TextCapitalization.WORDS)
         amount = kit.dlg_field(label="How much is it worth?", value=f"{one['amount']:.0f}" if one else "", keyboard_type=ft.KeyboardType.NUMBER, max_length=15)
         wrong, chips = ft.Text("", color="red", size=12, visible=False), ft.Row([], wrap=True, spacing=6, run_spacing=6)

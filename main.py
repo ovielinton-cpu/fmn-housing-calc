@@ -1253,7 +1253,7 @@ BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "s
 # vibration, hidden amounts, and how far the bank-SMS import had got).
 BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms", "sky_places",
                        "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency", "evening_question", "storm_best",
-                       "weather_town", "weather_unit", "weather_on_home", "weather_morning", "weather_hot", "home_tools", "goals_apart")
+                       "weather_town", "weather_unit", "weather_on_home", "weather_morning", "weather_hot", "home_tools", "goals_apart", "month_need")
 
 
 APP_VERSION = "2.2"  # decides who still has to see "what's new": only a big update changes it
@@ -12244,9 +12244,13 @@ async def build_ui(page: ft.Page):
                     show_dialog=show_dialog, snack=snack, redraw=redraw, refresh=_refresh, to_number=to_number, naira=naira, fmt_money=fmt_money, fit_size=fit_size, month_stats=month_stats,
                     category_icon=category_icon, category_colour=category_colour, load_transactions=load_transactions, load_recurring=load_recurring, load_todos=load_todos, load_debts=load_debts, load_goals=load_goals,
                     load_ajo_groups=load_ajo_groups, names_in_groups=names_in_groups, my_name=lambda: saved_name_state["value"], open_page=lambda name: open_page(name), refresh_open_page=lambda: refresh_open_page(),
-                    open_repeating=manage_recurring_dialog, open_add_on=add_on_day, plan_on=lambda day: open_todo_dialog(day=day), safety_goal=safety_goal, new_debt=new_debt,
+                    open_repeating=manage_recurring_dialog, open_add_on=add_on_day, plan_on=lambda day: open_todo_dialog(day=day), safety_goal=safety_goal, new_debt=new_debt, broker_money=broker_money,
                     brand_header=brand_header, share_card_shell=share_card_shell, share_line=share_line, open_share_card=open_share_card))
             return ahead_ui["it"]
+
+        async def broker_money():
+            """What lies with your brokers, in your own money, as lines for "What I own"."""
+            return []
 
         async def refresh_calendar():
             await (await looking_ahead()).refresh_calendar()
