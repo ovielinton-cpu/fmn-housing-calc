@@ -37,6 +37,15 @@ def topics(personal=False, widget=True, online=False):
                 "Open Money and tap the entry. Change what is wrong, and save.",
                 "To delete it, tap the entry and then Delete. Undo brings it back.",
                 "Tools, Search finds any entry of any month: type a word, a category or an amount."], ("Money Tracker", "Go to Money")),
+            *([] if online else [("receipts", I.RECEIPT_LONG_ROUNDED, "#FFAB91", "Photos of receipts", "Never look for one again", [
+                "When you write something down, tap the little camera beside the bank charge. Take a photo, or choose one that is on your phone.",
+                "For an entry that is there already: tap it in Money, and then Add a photo of the receipt.",
+                "Tools, My receipts shows all of them, month by month. With PDF you send the receipts of a month to your office or your partner.",
+                "The photos stay on your phone. In Backup & restore, leave With my receipts on: then they come along to a new phone."], ("Receipts", "Go to my receipts"))]),
+            ("favourites", I.PUSH_PIN_ROUNDED, "#F48FB1", "Your favourites on Home", "The four tools that you open most", [
+                "On Home, tap Change beside the small pictures under your balance.",
+                "Tap the tools you want, up to four, in the order you want them. Tap one again to take it away.",
+                "When you choose none, Home shows none. Tools, My favourites on Home brings them back."], ("Home", "Go to Home")),
         ]),
         (f"Your {word}", [
             ("group", I.GROUPS_ROUNDED, "#CE93D8", f"Start {an} group" if circle != "Circle" else "Start a savings group", "For the one who keeps the list", [
@@ -70,6 +79,16 @@ def topics(personal=False, widget=True, online=False):
                 "The order is saved for everybody. With Share the order you send a picture of it to the group chat."], None),
         ]),
         ("Plan your money", [
+            ("calendar", I.CALENDAR_MONTH_ROUNDED, "#4DD0E1", "The money calendar", "What comes and what goes, day by day", [
+                f"Tools, Money calendar. Your bills, paydays, to-dos, debts and {circle} rounds stand in it already: green comes in, red goes out.",
+                "Tap a day to see what is on it, or to plan something for it.",
+                "When your money may not reach until the next payday, those days are red. Home tells you ten days before.",
+                "Put your salary, rent and bills under Repeating entries: the more the app knows, the better it looks ahead."], ("Calendar", "Go to the calendar")),
+            ("own", I.DIAMOND_ROUNDED, "#B39DDB", "What I own, minus what I owe", "And for how many months it would last", [
+                "Tools, What I own: tap Add something, and write down your bank account, your cash, land or a car. Your savings goals, debts and groups are counted by themselves.",
+                "Once a month, tap a line and bring its amount up to date. Then you see whether it grows.",
+                "How long would it last? tells you for how many months your savings would pay for everything, if nothing came in.",
+                "Fixed every month shows how much of your income is gone before you begin."], ("Standing", "Go to What I own")),
             ("budget", I.SAVINGS_ROUNDED, "#81C784", "Budgets, and what repeats", "Before the money is gone", [
                 "Money, Budgets: set how much a month may go to Food, Transport and so on. The app warns you before it is used up.",
                 "Tools, Repeating entries: rent, salary and bills are written down by themselves on their day.",
@@ -81,7 +100,9 @@ def topics(personal=False, widget=True, online=False):
             ("debts", I.HANDSHAKE_ROUNDED, "#F48FB1", "Who owes who", "Debts, with reminders", [
                 "Tools, Debts: write down who owes you, and whom you owe, with a date.",
                 "When a part is paid back, tap the debt and write down the payment. You can also remind somebody on WhatsApp there.",
-                "When the money shows up in Money with the same name and amount, the app marks the debt as paid."], ("Debts", "Go to Debts")),
+                "When the money shows up in Money with the same name and amount, the app marks the debt as paid.",
+                "Before you borrow: What does a loan cost? shows what you pay every month, and the real interest. Some loans cost twice what they say.",
+                "My plan out of debt shows which one to pay first, and in which month you are free."], ("Debts", "Go to Debts")),
             ("rates", I.CURRENCY_EXCHANGE_ROUNDED, "#AED581", "Today's rates", "Dollars, pounds, euros and many more", [
                 "Tools, Today's rates shows what other money costs in yours, every day.",
                 "Type an amount at the top, and choose from what into what you want to change it.",

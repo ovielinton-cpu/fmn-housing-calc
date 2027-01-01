@@ -4514,8 +4514,8 @@ async def build_ui(page: ft.Page):
                             ),
                             ft.Text("Saving a backup file", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
                             ft.Text(
-                                f"One file holds everything: all 3 profiles, your {countries.circle()} groups, debts, savings goals, to-dos, cash books, categories "
-                                "and saved salary calculations. Your app lock PIN is not in it. Save it to Google Drive or email it to "
+                                f"One file holds everything: all 3 profiles, your {countries.circle()} groups, debts, savings goals, to-dos, cash books, categories, "
+                                "what you own and, if you want, the photos of your receipts. Your app lock PIN is not in it. Save it to Google Drive or email it to "
                                 "yourself, not only to this phone.",
                                 color=DARK_TEXT, size=12
                             ),
@@ -8846,9 +8846,12 @@ async def build_ui(page: ft.Page):
         NEW_NOW = (  # what came with 2.2
             (ft.Icons.BEACH_ACCESS_ROUNDED, "#0277BD", "The weather", "When rain comes, hour by hour, in the town you choose. It stands on Home" + ("." if ONLINE else " and on the widget, and your phone can tell you in the morning about rain or great heat.")),
             (ft.Icons.GROUPS_ROUNDED, "#C2185B", f"Live {countries.circle()}: welcome!", "Everybody says welcome to a new member. Members type their own bank account, and get a receipt when a payment is confirmed."),
+            (ft.Icons.CALENDAR_MONTH_ROUNDED, "#00838F", "Money calendar", "Your paydays, bills, debts and rounds, day by day. It warns you before money gets tight."),
+            *([] if ONLINE else [(ft.Icons.PHOTO_CAMERA_ROUNDED, "#D84315", "Photos of receipts", "Tap the little camera when you write something down. Tools, My receipts shows them all.")]),
+            (ft.Icons.DIAMOND_ROUNDED, "#5E35B1", "What I own, minus what I owe", "Watch it grow, and see for how many months your savings would last. Debts has a plan to get out of them."),
+            (ft.Icons.PUSH_PIN_ROUNDED, "#AD1457", "Your favourites on Home", "Choose the four tools that you open most."),
             (ft.Icons.MENU_BOOK_ROUNDED, "#8E24AA", "A Petty Cash Book", "For livestock, or any small business: what is left of your capital, and what each bird, goat or bag has cost you."),
             (ft.Icons.ROCKET_LAUNCH_ROUNDED, "#E64A19", "Bill Storm, the game", "Bills fly at your galaxy. Shoot them down before they land! Every world you have discovered makes your shield stronger."),
-            (ft.Icons.EDIT_NOTE_ROUNDED, "#00897B", "Several at once", f'Write "{one_line.example()}" in one line, and each is an entry of its own.' + ("" if ONLINE else " You can also answer the evening question like that, right in the notification.")),
             (ft.Icons.PLAY_CIRCLE_ROUNDED, "#F9A825", "Your year as a show", "Your best month, your longest streak, and the day big money came. It is under Tools."))
 
         def new_line(icon, colour, title, words):
