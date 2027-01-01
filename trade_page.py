@@ -717,8 +717,11 @@ class Trading:
             def take(name):
                 async def go(e):
                     words = " ".join((new.value or "").split()) if name is None else name
-                    if words:
-                        await self._name([t["id"]], words, state["usual"])
+                    if not words:
+                        new.error = "Type a name first"
+                        kit.refresh(new)
+                        return
+                    await self._name([t["id"]], words, state["usual"])
                     await following()
                 return go
 
