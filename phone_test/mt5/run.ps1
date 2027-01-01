@@ -27,20 +27,13 @@ foreach ($n in "Linton_Link", "Linton_Test") {
   Get-Content "out\$n.log" -Encoding Unicode | Select-String "error|warning"
 }
 $url = "https://linton-live-default-rtdb.europe-west1.firebasedatabase.app"
-"[Experts]`nAllowLiveTrading=0`nAllowDllImport=0`nEnabled=1`nAccount=0`nProfile=0" | Out-File -Encoding Unicode first.ini
 "[Experts]`nAllowLiveTrading=0`nAllowDllImport=0`nEnabled=1`nAccount=0`nProfile=0`n[StartUp]`nExpert=Linton_Test`nSymbol=EURUSD`nPeriod=H1" | Out-File -Encoding Unicode start.ini
-Start-Process "$dir\terminal64.exe" -ArgumentList "/portable", "/config:`"$PWD\first.ini`""
-Start-Sleep 25
+Start-Process "$dir\terminal64.exe" -ArgumentList "/portable", "/config:`"$PWD\start.ini`""
+Start-Sleep 30
 Picture "first"
 python phone_test/mt5/allow.py $url
 Picture "allowed"
-Get-Process terminal64 -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null }
-Start-Sleep 8
-Get-Process terminal64 -ErrorAction SilentlyContinue | Stop-Process -Force
-"===== its settings"
-Get-Content "$dir\Config\common.ini" -Encoding Unicode -ErrorAction SilentlyContinue | Select-Object -First 60
-Start-Process "$dir\terminal64.exe" -ArgumentList "/portable", "/config:`"$PWD\start.ini`""
-for ($i = 0; $i -lt 20; $i++) { Start-Sleep 5; if ($i -eq 5) { Picture "running" }; if (-not (Get-Process terminal64 -ErrorAction SilentlyContinue)) { break } }
+for ($i = 0; $i -lt 16; $i++) { Start-Sleep 5; if ($i -eq 3) { Picture "running" }; if (-not (Get-Process terminal64 -ErrorAction SilentlyContinue)) { break } }
 Picture "end"
 "===== what MT5 wrote"
 Get-ChildItem "$dir\MQL5\Logs\*.log" -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Encoding Unicode | Select-Object -Last 40 }

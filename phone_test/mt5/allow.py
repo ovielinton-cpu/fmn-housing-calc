@@ -38,7 +38,10 @@ box.click(); time.sleep(.7); print("TICKED", box.get_check_state())
 views = [c for c in dlg.descendants() if c.class_name() == "SysListView32" and c.is_visible()]
 v = views[-1]; print("LIST", v.item_count(), [v.item(i).text() for i in range(v.item_count())])
 r = v.item(0).rectangle(); v.double_click_input(coords=(r.left + 40, (r.top + r.bottom) // 2)); time.sleep(1)
-keyboard.send_keys(URL + "{ENTER}", with_spaces=True, pause=.01); time.sleep(1)
+print("BOXES", [(c.class_name(), c.window_text()[:50]) for c in dlg.descendants() if c.class_name() == "Edit" and c.is_visible()])
+keyboard.send_keys("^a" + URL.replace("(", "{(}") + "{ENTER}", with_spaces=True, pause=.02); time.sleep(1)
+from PIL import ImageGrab
+ImageGrab.grab().save("out/options.png")
 print("LIST", [v.item(i).text() for i in range(v.item_count())])
 next(c for c in dlg.descendants() if c.class_name() == "Button" and c.window_text() == "OK").click(); time.sleep(2)
 print("ALLOWED")
