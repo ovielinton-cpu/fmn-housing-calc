@@ -452,11 +452,15 @@ def _slant(to, come_from):
     return [row[8] for row in rows]
 
 
+def is_pdf(data):
+    return data[:1024].lstrip()[:5] == b"%PDF-"
+
+
 def take_in(data, reads=None):
     """What was chosen on the phone or photographed, kept: {"pages": [names], "file": name of the PDF, "of": its pages}. reads:
     the phone's own way to read a picture that Pillow doesn't know. Raises ValueError with words for the reader, or another error
     when it is no picture."""
-    if data[:1024].lstrip()[:5] != b"%PDF-":
+    if not is_pdf(data):
         try:
             small = picture(data)
         except Exception:

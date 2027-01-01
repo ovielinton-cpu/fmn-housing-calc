@@ -142,7 +142,7 @@ class Documents:
                     kit.page.pop_dialog()
                 await self.take(kind)
             return ft.Container(ft.Row([ft.Icon(icon, size=20, color=PURPLE if on_white else colour), ft.Text(papers.name_of(kind, land), size=13, color=PURPLE if on_white else "white", weight=BOLD, max_lines=2, expand=True)], spacing=9, vertical_alignment=MIDDLE),
-                                on_click=go, ink=True, border_radius=14, height=52, expand=True, padding=ft.Padding(left=11, right=8, top=4, bottom=4), bgcolor="#F3EEF8" if on_white else ft.Colors.with_opacity(0.13, colour))
+                                on_click=go, ink=True, border_radius=14, height=max(52, 16 + 32 * kit.letters()), expand=True, padding=ft.Padding(left=11, right=8, top=4, bottom=4), bgcolor="#F3EEF8" if on_white else ft.Colors.with_opacity(0.13, colour))
         tiles = [tile(k) for k in papers.KINDS]
         if kit.letters() > 1.2 and (kit.page.width or 400) < 400:
             return [ft.Row([t]) for t in tiles]
@@ -199,7 +199,10 @@ class Documents:
 
         async def pick():
             picked["it"] = True
-            return await kit.pick_document()
+            data = await kit.pick_document()
+            if data and papers.is_pdf(data):
+                kit.snack("Reading the PDF…", seconds=4)
+            return data
         title = papers.name_of(kind, kit.land()) if paper is None else f"The back of your {what}" if instead is None and len(paper["pages"]) == 1 and papers.KINDS[kind][3] else "Another page" if instead is None else "This side again"
         await kit.photo(then, {"paper": paper["id"] if paper else "", "kind": kind, "instead": instead}, (title, "Lay it flat on a plain table, in good light", "A photo, a screenshot or a PDF on your phone"), self.take_in, pick)
 
@@ -273,7 +276,7 @@ class Documents:
             state["busy"] = False
             kit.redraw()
 
-        async def keep(picture):
+        async def keep(picture, says):
             """The new picture of this side. The one before it stays for a while, in case of Undo."""
             new = await asyncio.to_thread(papers.keep, picture)
             one = self.of(paper["id"])
@@ -290,7 +293,7 @@ class Documents:
                     now["pages"][side] = name
                     await self.save()
                     await kit.refresh_open_page()
-            kit.undo_snack("Cut out and straight.", undo)
+            kit.undo_snack(says, undo)
 
         async def cut(e):
             if state["busy"]:
@@ -299,7 +302,7 @@ class Documents:
             words.value = "One moment…"
             kit.redraw()
             try:
-                await keep(await asyncio.to_thread(papers.cut, state["cut"].data, state["cut"].at))
+                await keep(await asyncio.to_thread(papers.cut, state["cut"].data, state["cut"].at), "Cut out and straight.")
             except Exception as ex:
                 kit.problem("Cutting a document", ex)
                 state["busy"], words.value = False, "That did not work. Please pull the corners a little."
@@ -307,7 +310,7 @@ class Documents:
 
         async def as_it_is(e):
             if state["cut"].data is not data:  # it was only turned
-                await keep(state["cut"].data)
+                await keep(state["cut"].data, "Turned.")
             else:
                 page.pop_dialog()
 
@@ -362,7 +365,7 @@ class Documents:
         chips, back = [chip(papers.side_name(one, n) if len(one["pages"]) < 5 else str(n + 1), n == self.side, go_to(n)) for n in range(len(one["pages"]))] if len(one["pages"]) > 1 else [], papers.KINDS[one["kind"]][3]
         if not one["file"] and len(one["pages"]) < (2 if back else papers.PAGES):  # (a third page of a card: in the menu)
             chips.append(chip("Add the back" if back and one["pages"] else "Front" if back else "Another page", False, another, I.ADD_A_PHOTO_ROUNDED))
-        body.controls = [kit.card(ft.Column([ft.Container(picture, on_click=lambda e: self.look(one), ink=True, border_radius=12, alignment=CENTRE), *([ft.Row(chips, spacing=7, run_spacing=7, wrap=True, alignment=ft.MainAxisAlignment.CENTER)] if chips else [])], spacing=10, tight=True, horizontal_alignment=STRETCH),
+        body.controls = [kit.card(ft.Column([ft.Container(picture, on_click=lambda e: self.look(one), ink=True, border_radius=12, alignment=CENTRE, tooltip="Make it large"), *([ft.Row(chips, spacing=7, run_spacing=7, wrap=True, alignment=ft.MainAxisAlignment.CENTER)] if chips else [])], spacing=10, tight=True, horizontal_alignment=STRETCH),
                                   padding=10, border_radius=20), self._details(one, land)]
 
         async def send(e):
@@ -436,7 +439,10 @@ class Documents:
             await self.take(one["kind"], one, side)
 
         async def away(e):
-            gone = one["pages"].pop(side)
+            here = self.of(one["id"])
+            if here is None or side >= len(here["pages"]):
+                return
+            gone = here["pages"].pop(side)
             await self.save()
             await kit.refresh_open_page()
 
@@ -463,9 +469,10 @@ class Documents:
         kit = self.kit
 
         async def yes(e):
+            gone = self.of(one["id"]) or one
             self.papers = [p for p in self.papers if p["id"] != one["id"]]
             await self.save()
-            await asyncio.to_thread(papers.forget, one, self.papers)
+            await asyncio.to_thread(papers.forget, gone, self.papers)
             kit.page.pop_dialog()
             await kit.go_back()
             kit.snack("The document is deleted.", seconds=3)
