@@ -2850,11 +2850,26 @@ def trade_run():
     def open_trading():
         tap("Tools", exact=True, after=2.5); scroll_to("Forex trading"); tap("Forex trading", after=3.5)
 
+    def switches():
+        """Where the switches on the screen are."""
+        import xml.etree.ElementTree as ET
+        sh("uiautomator dump /sdcard/u.xml", timeout=40); out = []
+        for e in ET.fromstring(adb("exec-out", "cat", "/sdcard/u.xml", binary=True).decode("utf-8", "replace")).iter("node"):
+            m = re.findall(r"\d+", e.get("bounds", ""))
+            if e.get("class", "").endswith("Switch") and len(m) == 4:
+                l, tp, r, b = map(int, m); out.append(((l + r) // 2, (tp + b) // 2, e.get("checked")))
+        return out
+
     def lots():
         section("how large the trade may be"); seed(pkg, people()); start(pkg, "app", (9,)); tap("Tools", exact=True, after=2.5); scroll_to("Forex trading"); shot("tools"); tap("Forex trading", after=3.5); shot("empty"); texts("trading, still empty")
-        tap("Lot size", exact=True, after=3); shot("lots"); tap("Cent account", exact=True, after=1.5); type_into(0, "10000"); hide(); shot("balance"); swipe_up(430); n = len(boxes()); say("boxes:", n)
-        for k_, words in ((3, "2650"), (2, "2645"), (1, "2665")):
-            type_into(n - k_, words); hide()
+        tap("Lot size", exact=True, after=3); shot("lots"); tap("Cent account", exact=True, after=1.5); type_into(0, "10000"); hide(); shot("balance"); swipe_up(300); done_ = {"10000", "1", "2650", "2645", "2665"}
+        for words in ("2650", "2645", "2665"):
+            for _ in range(5):  # the next box that is still empty
+                free = [n for n, (t, _at) in enumerate(boxes()) if t.strip() not in done_]
+                if free:
+                    break
+                swipe_up(200)
+            say("boxes:", [t for t, _at in boxes()], "| the next empty one:", free[:1]); type_into(free[0] if free else 99, words); hide()
         shot("typed"); swipe_up(380); shot("answer"); t = " ".join(texts("the answer"))
         right = F.size("XAUUSD", "USC", 100, 2650, 2645, 2665, 500); say("IT IS RIGHT:" if f"{right['lots']:.2f} lot" in t else "WRONG, it should be", f"{right['lots']:.2f} lots", right); swipe_up(500); shot("lots_low"); back(2.5); say("one page back:", bool(find("Journal", exact=True))); logs("lots")
 
@@ -2863,7 +2878,7 @@ def trade_run():
         say("kept:", [(t["sym"], t["net"], t["own"], t["feel"], t["cur"]) for t in trades()]); swipe_up(500); tap("Breakout", after=2.5); shot("again"); texts("opened again"); tap("Cancel", exact=True, after=2); back(2.5)
 
     def limits():
-        section("the loss limit"); to_top(); scroll_to("Set a loss limit"); tap("Set a loss limit", after=2.5); type_into(0, "10"); hide(); type_into(1, "50"); hide(); shot("limit"); tap("Save", exact=True, after=3); shot("limit_set"); t = texts("the limit"); say("it says stop:", any("top" in x and ("limit" in x.lower() or "today" in x.lower()) for x in t)); logs("limits")
+        section("the loss limit"); to_top(); scroll_to("Set a loss limit"); tap("Set a loss limit", after=2.5); type_into(0, "10"); hide(); type_into(1, "50"); hide(); shot("limit"); tap("Save", exact=True, after=3); shot("limit_set"); t = texts("the limit"); say("it says stop:", any("is reached" in x for x in t)); logs("limits")
 
     def broker():
         section("money with a broker, and what I own"); to_top(); swipe_up(160); tap("Broker", exact=True, after=3); shot("broker_empty"); tap("I put money in", after=2.5); type_into(0, "74500"); hide(); type_into(1, "50"); hide(); shot("put_in"); texts("the window"); tap("Save", exact=True, after=3); tap("Add an account", after=2.5); type_into(0, "Exness"); hide(); type_into(1, "62"); hide(); shot("account"); tap("Save", exact=True, after=3); shot("broker"); texts("the broker page")
@@ -2878,9 +2893,15 @@ def trade_run():
         section("half an hour before big news"); day = datetime.datetime(2027, 1, 8, 12, 50, 0); sh(day.strftime("date %m%d%H%M%Y.%S")); wait(3); seed(pkg, people())
         if real:
             sh(f"cmd appops set {pkg} SCHEDULE_EXACT_ALARM allow")
-        start(pkg, "news_app", (10,)); open_trading(); to_top(); swipe_up(160); tap("Market", exact=True, after=3.5); shot("market"); texts("the market"); scroll_to("Tell me 30 minutes before"); _w, _h, k = p.size(); at = find("Tell me 30 minutes before")
-        if at:
-            sh(f"input tap {round(p.size()[0] - 48 * k)} {at[1][1]}"); wait(2.5)
+        start(pkg, "news_app", (10,)); open_trading(); to_top(); swipe_up(160); tap("Market", exact=True, after=3.5); shot("market"); texts("the market"); 
+        for _ in range(8):  # (the words of a panel are one thing for Android: the switch itself is looked for)
+            there = switches()
+            if there and there[0][1] < p.size()[1] * .8:
+                break
+            swipe_up(300)
+        say("the switch:", there)
+        if there:
+            sh(f"input tap {there[0][0]} {there[0][1]}"); wait(2.5)
         shot("bell"); texts("the switch"); wait(4); handed = json.loads(saved(pkg, "phone_alarms") or "{}"); say("handed over:", {a: b for a, b in handed.items() if a.startswith("news")} or "NOTHING"); say("settings:", saved(pkg, "trading")); key(3, 2); sh(f"am kill {pkg}")
         sh(day.replace(hour=13, minute=59, second=15).strftime("date %m%d%H%M%Y.%S")); wait(3); end, came = time.time() + 600, None
         while time.time() < end and not came:
@@ -2918,7 +2939,7 @@ def trade_run():
         section("turned off, and on again"); seed(pkg, people()); start(pkg, "off_app", (9,)); open_trading()
         scroll_to("Turn trading off", dp=420)
         tap("Turn trading off", after=2); shot("off_ask"); tap("Turn it off", exact=True, after=3); shot("off"); texts("turned off"); back(2.5); scroll_to("Forex trading"); texts("Tools"); tap("Forex trading", after=3); tap("Turn it on again", after=3); shot("on_again"); say("it is back:", bool(find("Lot size", exact=True))); logs("off")
-    for step in (before_news, link, many, off) if what.startswith("link") else (lots, typed, limits, broker, rate):
+    for step in (before_news, link, many, off) if what.startswith("link") else (lots, before_news) if what.startswith("news") else (lots, typed, limits, broker, rate):
         guarded(step)
     for one in links:
         try:
@@ -2928,5 +2949,5 @@ def trade_run():
     place.kill()
 
 
-guarded({"trade": trade_run, "trade_new": trade_run, "link": trade_run, "link_new": trade_run, "ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "moving_up": moving_up, "mini": mini_run, "mini_rain": mini_rain_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "store6": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"trade": trade_run, "trade_new": trade_run, "link": trade_run, "link_new": trade_run, "news": trade_run, "news_new": trade_run, "ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "moving_up": moving_up, "mini": mini_run, "mini_rain": mini_rain_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "store6": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
