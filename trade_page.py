@@ -517,8 +517,8 @@ class Trading:
         share = got["loss"] / balance * 100 if balance > 0 else 0
         rows = [ft.Row([ft.Text(big, size=34, color=GOLD, weight=ft.FontWeight.W_800, expand=True), ft.Container(ft.Text("Buy" if got["buy"] else "Sell", size=13, color=INK, weight=ft.FontWeight.W_800), bgcolor=SKY if got["buy"] else "#F48FB1", border_radius=10, padding=ft.Padding(left=12, right=12, top=4, bottom=4))])]
         if got["small"]:
-            rows.append(ft.Text(f"Careful: even the smallest lot would lose {forex.written(got['loss'], cur)}, that is {share:.1f}% of your balance. Put the stop nearer, or let this trade go.", size=13, color=ORANGE, weight=ft.FontWeight.BOLD))
-        rows.append(line("At your stop you lose", f"{forex.written(got['loss'], cur)}", RED, ", ".join(x for x in (f"{share:.1f}%", self.in_own(got["loss"], cur)) if x)))
+            rows.append(ft.Text(f"Careful: even the smallest lot would lose {forex.written(got['loss'], cur)}, that is {f'{share:.1f}% of your balance' if share <= 100 else 'more than your whole balance'}. Put the stop nearer, or let this trade go.", size=13, color=ORANGE, weight=ft.FontWeight.BOLD))
+        rows.append(line("At your stop you lose", f"{forex.written(got['loss'], cur)}", RED, ", ".join(x for x in (f"{share:.1f}%" if share <= 100 else "", self.in_own(got["loss"], cur)) if x)))
         if got["win"] is not None:
             rows.append(line("At your target you win", forex.written(got["win"], cur), GREEN, ", ".join(x for x in (f"{got['times']:.1f} times the loss", self.in_own(got["win"], cur)) if x)))
         rows.append(line("One pip" if got["pips"] else "When the price moves by 1.00", forex.written(got["move"], cur), more=f"your stop is {got['pips']:.1f} pips away" if got["pips"] else ""))
