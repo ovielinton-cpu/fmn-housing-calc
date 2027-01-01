@@ -60,7 +60,7 @@ class Trading:
         self.on, self.ready = False, False
         self.trades, self.link, self.moves, self.balances, self.days = [], None, [], [], None
         self.set = {}  # limits, chosen account, the last numbers in the calculator, names of strategies ...
-        self.period, self.reach, self.month, self.day, self.many, self.only = "month", "all", None, None, SHOWN, None  # (a module is judged by all its trades, until you choose another time)
+        self.chosen, self.reach, self.month, self.day, self.many, self.only = None, "all", None, None, SHOWN, None  # (a module is judged by all its trades, until you choose another time)
         self.post, self.looking, self.next_look, self.asked_days = None, asyncio.Lock(), 0.0, False
         self.rates, self.hidden, self.run = None, False, None
         self.waiting = None  # the small line "waiting for MT5" on the page of the link
@@ -140,6 +140,15 @@ class Trading:
             newest = forex.accounts_in(self.trades)
             acc = newest[0][0] if newest else next(iter(there), "typed")
         return acc, there.get(acc, ("", self.calc()["account"], False))[1]
+
+    @property
+    def period(self):
+        """The time you chose. Before that: this month, but on the first days of a month there is nothing in it yet."""
+        return self.chosen or ("all" if not self.mine("month") and self.mine("all") else "month")
+
+    @period.setter
+    def period(self, value):
+        self.chosen = value
 
     def told(self, acc):
         """What MT5 said last about this account."""
@@ -542,15 +551,14 @@ class Trading:
         await self.load()
         kit, (acc, cur), today = self.kit, self.account(), datetime.date.today()
         mine = [t for t in self.trades if t["acc"] == acc]
-        if self.month is None:
-            self.month = (today.year, today.month)
         add = kit.wide_button("Type a trade in", ft.Icons.ADD_ROUNDED, OK_GREEN, lambda e: self.trade_window())
         if not mine:
             async def link(e):
                 await kit.open_page("MT5")
             kit.bodies["Journal"].controls = [*self.which(None), kit.panel([ft.Text("No trades yet", size=18, color="white", weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER), ft.Text("Link MT5, and they come by themselves, with the name of the module that opened them. Or type them in.", size=13, color=SOFT, text_align=ft.TextAlign.CENTER), kit.wide_button("Link MT5", ft.Icons.LINK_ROUNDED, BLUE, link), add], spacing=12)]
             return
-        y, m = self.month
+        newest = forex.local_day(mine[0]["out"])
+        y, m = self.month or (newest.year, newest.month)
         shown = [t for t in mine if (lambda d: d == self.day if self.day else (d.year, d.month) == (y, m))(forex.local_day(t["out"]))]
         title = f"{self.day.day} {self.day.strftime('%B')}" if self.day else datetime.date(y, m, 1).strftime("%B %Y")
         n = forex.numbers(shown)
@@ -569,12 +577,12 @@ class Trading:
             rows.append(ft.Row([kit.link_button(f"Show more ({len(shown) - self.many})", more)], alignment=ft.MainAxisAlignment.CENTER))
         if self.day:
             rows.append(ft.Row([kit.link_button("The whole month", whole)], alignment=ft.MainAxisAlignment.CENTER))
-        kit.bodies["Journal"].controls = [*self.which(None), self._month(mine, cur), *self._untold(), kit.panel(rows, spacing=6), *self._plan(mine, cur), add]
+        kit.bodies["Journal"].controls = [*self.which(None), self._month(mine, cur, y, m), *self._untold(), kit.panel(rows, spacing=6), *self._plan(mine, cur), add]
         self.start()
 
-    def _month(self, mine, cur):
+    def _month(self, mine, cur, y, m):
         """The month in green and red."""
-        kit, (y, m), today = self.kit, self.month, datetime.date.today()
+        kit, today = self.kit, datetime.date.today()
         days = {d: v for d, v in forex.each_day(mine).items() if (d.year, d.month) == (y, m)}
         most = max((abs(v[0]) for v in days.values()), default=1) or 1
 

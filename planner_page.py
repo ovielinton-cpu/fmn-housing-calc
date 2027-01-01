@@ -298,7 +298,7 @@ class Planner:
 
     def _total(self, now, history, today, money, hidden):
         """The sum as you would write it on paper: what you have, minus what you owe, is yours."""
-        kit, known = self.kit, self._at_hand(now) or any(r["id"] for r in now["own"])
+        kit, known = self.kit, self._at_hand(now) or any(r["id"] for r in now["own"]) or now["total"] > 0.5
         words = ("−" if now["total"] < -0.5 else "") + money(abs(now["total"]))
         wide = (kit.page.width or 400) - 2 * kit.side() - 36
 
@@ -312,10 +312,10 @@ class Planner:
                      ft.Text("The app knows what you owe, but not yet what you have. Begin with the money in your bank account." if now["owe"] else "Begin with the money in your bank account. Your debts, savings goals and groups come in by themselves.", size=13, color=SOFT), self._first_ones()]
             return kit.panel(rows, spacing=9)
         rows += [ft.Text("Really mine", size=13, color=SOFT), ft.Text(words, size=kit.fit_size(words, wide, 36, 18), color=GOLD if now["total"] >= 0 else RED, weight=ft.FontWeight.W_800, max_lines=1)]
-        if now["total"] < 0:
-            rows.append(ft.Text("You owe more than you have. With every debt that you pay off this number goes up." if self._at_hand(now) else "Your bank account and your cash are not in it yet.", size=13, color=SOFT))
         if not self._at_hand(now):
-            rows.append(self._first_ones())
+            rows += [ft.Text("Your bank account and your cash are not in it yet.", size=13, color=SOFT), self._first_ones()]
+        elif now["total"] < 0:
+            rows.append(ft.Text("You owe more than you have. With every debt that you pay off this number goes up.", size=13, color=SOFT))
         before = [(k, v[0] - v[1]) for k, v in history.items() if k < f"{today:%Y-%m}"]
         moved = now["total"] - before[-1][1] if before else None
         if moved is not None and not hidden and abs(moved) >= 1:
@@ -457,7 +457,9 @@ class Planner:
     def thing_window(self, one=None, kind="bank"):
         """Something that you own: what it is, and what it is worth."""
         kit, state = self.kit, {"kind": (one or {}).get("kind") or kind}
-        name = kit.dlg_field(label="Name (optional)", value=(one or {}).get("name", ""), hint_text="e.g. GTBank", max_length=40, capitalization=ft.TextCapitalization.WORDS)
+        words = {"cash": ("How much cash do you have?", "e.g. Box at home"), "bank": ("How much is in it?", "e.g. GTBank"), "savings": ("How much is in it?", "e.g. PiggyVest"), "invest": ("How much is it worth?", "e.g. Shares of MTN"),
+                 "land": ("How much is it worth?", "e.g. Land at Ikorodu"), "car": ("How much is it worth?", "e.g. Toyota Camry"), "stock": ("How much is it worth?", "e.g. 40 bags of rice")}
+        name = kit.dlg_field(label="Name (optional)", value=(one or {}).get("name", ""), max_length=40, capitalization=ft.TextCapitalization.WORDS)
         amount = kit.dlg_field(label="How much is it worth?", value=f"{one['amount']:.0f}" if one else "", keyboard_type=ft.KeyboardType.NUMBER, max_length=15)
         wrong, chips = ft.Text("", color="red", size=12, visible=False), ft.Row([], wrap=True, spacing=6, run_spacing=6)
 
@@ -468,6 +470,7 @@ class Planner:
                     paint()
                     kit.redraw()
                 return go
+            amount.label, name.hint_text = words.get(state["kind"], ("How much is it worth?", "e.g. Generator"))
             chips.controls = [ft.Container(ft.Row([ft.Icon(THINGS[k][0], size=16, color="white" if k == state["kind"] else PURPLE), ft.Text(n, size=12, color="white" if k == state["kind"] else PURPLE, weight=ft.FontWeight.BOLD)], spacing=5, tight=True), on_click=choose(k), ink=True, border_radius=14,
                                            bgcolor="#2E8B57" if k == state["kind"] else "#F3EEF8", padding=ft.Padding(left=10, right=11, top=7, bottom=7)) for k, n, _c in planner.KINDS]
         paint()
@@ -483,14 +486,14 @@ class Planner:
         async def save(e):
             value = kit.to_number(amount.value)
             if value <= 0:
-                wrong.value, wrong.visible = "Type what it is worth.", True
+                wrong.value, wrong.visible = "Type how much it is.", True
                 kit.redraw()
                 return
             await change({"id": one["id"] if one else f"t{int(datetime.datetime.now().timestamp() * 1000)}", "kind": state["kind"], "name": " ".join((name.value or "").split())[:40], "amount": value, "on": datetime.date.today().isoformat()})
 
         async def drop(e):
             await change(None)
-        kit.show_dialog(ft.AlertDialog(scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("What do you own?" if not one else "Change it", color=PURPLE, weight=ft.FontWeight.BOLD), content=ft.Container(ft.Column([chips, name, amount, wrong, ft.Text("Only on this phone. For land or a car, take the price you could get for it today.", size=12, color="#666666")], spacing=11, tight=True), width=300),
+        kit.show_dialog(ft.AlertDialog(scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("What do you own?" if not one else "Change it", color=PURPLE, weight=ft.FontWeight.BOLD), content=ft.Container(ft.Column([chips, amount, name, wrong, ft.Text("Only on this phone. For land or a car, take the price you could get for it today.", size=12, color="#666666")], spacing=11, tight=True), width=300),
                                        actions=([ft.TextButton("Remove", on_click=drop, style=ft.ButtonStyle(color="#C62828"))] if one else []) + [ft.TextButton("Cancel", on_click=lambda e: kit.page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE)), ft.ElevatedButton("Save", on_click=save, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))], actions_alignment=ft.MainAxisAlignment.END))
 
     # ==================================================================
