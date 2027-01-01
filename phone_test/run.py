@@ -2213,7 +2213,7 @@ def storm_run():
 def bell_run():
     """Reminders in one way for both apps: an update from Build 79, a day with a bank alert, an answer typed in the notification, the ring of 20 seconds, a question the phone threw away."""
     import datetime, html
-    new = what == "bell_new"
+    new = what.endswith("_new")
     name, older, pkg = ("new", "old", PERSONAL) if new else ("play", "oldplay", PLAY)
     prepare()
 
@@ -2269,6 +2269,26 @@ def bell_run():
     def closed():
         key(3, 2); sh(f"am kill {pkg}"); wait(1); say("process:", sh(f"pidof {pkg}") or "gone")
 
+    def press(label, after=2.0):
+        """A button of a notification: Android gives its text and its description, the same word twice."""
+        for _ in range(2):
+            hit = next((c for t, c, _b in p.nodes() if t in (label, f"{label} {label}", label.upper())), None)
+            if hit:
+                say("press", repr(label), hit); sh(f"input tap {hit[0]} {hit[1]}"); wait(after); return True
+            wait(1)
+        say("NO BUTTON:", label); return False
+
+    def unfold(title):
+        """Open the notification with this title, if the phone shows it folded."""
+        seen = p.nodes(); mine = next((c for t, c, _b in seen if title in t), None)
+        near = sorted((c for t, c, _b in seen if t.startswith("Expand")), key=lambda c: abs(c[1] - (mine or c)[1]))
+        if mine and near and abs(near[0][1] - mine[1]) < 260:
+            say("unfold", title, near[0]); sh(f"input tap {near[0][0]} {near[0][1]}"); wait(1.5); return True
+        return False
+
+    def clean():
+        sh("cmd statusbar collapse; service call notification 1"); wait(1)
+
     def channels():
         x = sh("dumpsys notification | grep -E \"mId='(reminders|live|todo)\"")
         say("channels:\n" + "\n".join(l.strip()[:420] for l in sorted(set(x.splitlines()))[:6]))
@@ -2295,10 +2315,11 @@ def bell_run():
         sh("logcat -c")
         if not wait_for(due):
             return
-        sounds("short sound:"); t = shade("bank_shade")
-        tap("Answer", exact=True, after=2) or tap("Expand", after=2) and tap("Answer", exact=True, after=2)
+        sounds("short sound:"); shade("bank_shade")
+        if not press("Answer"):
+            unfold("Did you pay cash"); shot("bank_unfolded"); press("Answer")
         shot("bank_field"); texts("the field"); sh("input text 'lunch%s1500,%sbus%s300%sand%sshoes'"); wait(1.5); shot("bank_typed")
-        tap("Send", after=1.5) or key(66, 1.5); shot("bank_sent"); texts("thanks"); say("there:", there()[0]); wait(9); say("nine seconds later:", there()[0]); say("kept for the app:", kept("said"))
+        press("Send", 1.2) or key(66, 1.2); shot("bank_sent"); say("there:", there()[0]); texts("thanks"); wait(9); say("nine seconds later:", there()[0]); say("kept for the app:", kept("said"))
         sh("cmd statusbar collapse"); start(pkg, "bank_opened", (6, 12)); texts("the window"); tap("OK", exact=True, after=2); shot("bank_home"); texts("home after")
         say("written down:", [(t["note"], t["category"], t["amount"], t["date"], t.get("time")) for t in json.loads(saved(pkg, "money_transactions_1"))[:4]]); phone_list("the next one:"); logs("bank")
 
@@ -2318,14 +2339,16 @@ def bell_run():
 
     def the_ring():
         section("they ring: chosen in Settings, tried with the app closed")
-        tap("Sound", after=2); shot("sound"); texts("the choice"); tap("Listen", after=3); sounds("in the app:"); tap("They ring", after=2.5); shot("ring_chosen"); say("saved:", saved(pkg, "reminder_ring"))
+        clean(); say("louder or not:", " | ".join(sh("dumpsys audio | grep -iE 'ringer mode|STREAM_RING|STREAM_NOTIFICATION' -A3 | grep -E 'ringer|STREAM|Muted|Current|streamVolume'").split("\n"))[:700])
+        sh("logcat -c"); tap("Sound", after=2); shot("sound"); texts("the choice"); tap("Listen", after=3); sounds("in the app:"); tap("They ring", after=2.5); shot("ring_chosen"); say("saved:", saved(pkg, "reminder_ring"))
         tap("Try a reminder", after=1.5); due = now_on_phone() + datetime.timedelta(seconds=18); shot("try"); texts("the window"); closed()
         if wait_for(due, 240):
-            shot("ring_heads_up"); wait(24); sounds("the ring:"); channels(); shade("ring_shade"); sh("cmd statusbar collapse; service call notification 1")
+            wait(1); shot("ring_heads_up"); wait(7); say("rings now:", sh("dumpsys audio | grep -E 'usage=USAGE_NOTIFICATION_RINGTONE' | tail -3")[:500]); wait(18); sounds("the ring:"); channels()
+            say("who played it:\n" + sh("logcat -d | grep -iE 'NotificationPlayer|RingtonePlayer|MediaPlayer|nfh_ring|ExoPlayer' | tail -12")[:1800]); shade("ring_shade"); clean()
         section("once more: pulling down the list stops it")
-        start(pkg, "ring_again", (9,)); news(); tap("Try a reminder", after=1.5); closed(); due = now_on_phone()
+        start(pkg, "ring_again", (6,)); tap("OK", exact=True, after=1, tries=1); tap("Try a reminder", after=1.5) or (news(), tap("Try a reminder", after=1.5)); closed(); due = now_on_phone()
         if wait_for(due, 240):
-            wait(3); sh("cmd statusbar expand-notifications"); wait(4); sounds("stopped:"); sh("cmd statusbar collapse; service call notification 1")
+            wait(3); sh("cmd statusbar expand-notifications"); wait(4); sounds("stopped:"); clean()
         logs("ring")
 
     def thrown_away():
@@ -2335,9 +2358,37 @@ def bell_run():
         while now_on_phone() < due + datetime.timedelta(seconds=100 if new else 800):
             wait(10)
         say("there:", there()[0], "| time", now_on_phone()); start(pkg, "stopped_again", (12,)); phone_list("after opening it again:"); news(); logs("stopped")
-    for step in (the_update, bank_day, news, the_ring, thrown_away):
+
+    def other_answers():
+        section("two more answers: nothing today, and only a word")
+        more, due = in_minutes(3)
+        seed(pkg, person(**more)); start(pkg, "nothing", (9,)); closed()
+        if wait_for(due):
+            shade("nothing_shade"); press("Nothing today", 1.5) or (unfold("") or press("Nothing today", 1.5)); shot("nothing_said"); say("there:", there()[0]); wait(8); say("later:", there()[0], "| kept:", kept("said"))
+            sh("cmd statusbar collapse"); start(pkg, "nothing_opened", (9,)); texts("home"); say("quiet days:", saved(pkg, "quiet_days"), "| the next:", phone_list(""))
+
+    def the_year():
+        section("My 2026: the banner, the show, the day big money came, the picture to share")
+        import random
+        r, rows = random.Random(3), []
+        for m in range(3, 13):
+            rows.append({"type": "income", "category": "Salary", "amount": 285000.0, "charge": 0.0, "note": "Auto: SALARY PAYMENT FMN", "alert": "Auto: SALARY PAYMENT FMN", "date": f"2026-{m:02d}-25", "time": "08:12"})
+            for _ in range(22):
+                c, a, n = r.choice([("Food", 6500, "Market"), ("Transport", 1200, "Bus fare"), ("Utilities", 9000, "NEPA prepaid"), ("Airtime/Data", 2000, "MTN data"), ("Health", 5200, "Pharmacy")])
+                rows.append({"type": "expense", "category": c, "amount": float(round(a * r.uniform(0.5, 2)) // 100 * 100), "charge": 0.0, "note": n, "date": f"2026-{m:02d}-{r.randint(1, 28):02d}", "time": f"{r.randint(7, 21):02d}:{r.randint(0, 59):02d}"})
+        rows.append({"type": "income", "category": "Gift", "amount": 1450000.0, "charge": 0.0, "note": "Auto: TRF FROM CHUKWUEMEKA OBI", "alert": "Auto: TRF FROM CHUKWUEMEKA OBI", "date": "2026-08-14", "time": "16:42"})
+        rows.sort(key=lambda t: (t["date"], t["time"]), reverse=True)
+        seed(pkg, person(motion_effects="") | {"money_transactions_1": json.dumps(rows)}); sh("logcat -c")
+        start(pkg, "year_home", (12,)); w, h, _k = p.size()
+        if not (tap("is ready. Watch it", after=3) or tap("Watch it", after=3)):
+            swipe_up(300); shot("year_lower"); tap("Watch it", after=3)
+        for n in range(1, 9):
+            shot(f"year_{n}"); frames(pkg, 3, f"page {n}"); sh(f"input tap {round(w * 0.75)} {round(h * 0.5)}"); wait(3.2)
+        shot("year_end"); wait(5); shot("year_end_later"); texts("the end")
+        tap("Share", after=6); shot("year_share"); say("in front:", front()); key(4, 2); shot("year_after"); texts("after"); logs("year")
+    for step in (bank_day, other_answers, news, the_ring, the_year) if what.startswith("bell2") else (the_update, bank_day, other_answers, news, the_ring, thrown_away, the_year):
         guarded(step)
 
 
-guarded({"bell": bell_run, "bell_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
