@@ -109,7 +109,7 @@ class Planner:
         until = max(ends, today + FAR * planner.DAY)
         plans, groups, me, entries = await self._plans(until)
         hidden = (await kit.prefs.get("hide_amounts")) == "1"
-        money = (lambda v: f"{countries.money().sign} •••••") if hidden else kit.naira
+        money = (lambda v: f"{countries.money().sign}\u00a0•••••") if hidden else kit.naira
         this = kit.month_stats(entries, today.year, today.month)
         left, a_day = this["net"], planner.everyday(entries, today)
         pays = [p for p in plans if p["kind"] == "payday" and p["day"] and p["day"] > today]
@@ -246,6 +246,8 @@ class Planner:
             return kit.panel([fact("Came in", money(came), GREEN), fact("Went out", money(went), RED), fact("Left", money(came - went), "white" if came >= went else RED)], spacing=6)
         if first > today:
             return kit.panel([fact("Planned to come in", money(plus), GREEN), fact("Planned to go out", money(minus), RED), *([ft.Text("Put your salary on the list of what repeats: then you see here whether a month will be tight.", size=12, color=SOFT)] if not plus else [])], spacing=6)
+        if not done and not here:
+            return kit.panel([ft.Text("Your calendar fills itself: with what you write down, your to-dos, debts and groups. Put your salary, rent and bills on the list of what repeats, and it can look ahead.", size=13, color=SOFT)])
         end, usual = left + plus - minus, a_day * (ends - today).days
         last = end - usual
         rows = [fact("Left this month, today", money(left)), fact("Still to come in", money(plus), GREEN), fact("Still to go out", money(minus), RED)]
@@ -269,7 +271,7 @@ class Planner:
         groups, entries, goals, debts, recurring = await kit.load_ajo_groups(), await kit.load_transactions(), await kit.load_goals(), await kit.load_debts(), await kit.load_recurring()
         me, things = await self.mine(groups), planner.sound_things(await self._kept("my_things", []))
         code, hidden = countries.money().code, (await kit.prefs.get("hide_amounts")) == "1"
-        money = (lambda v: f"{countries.money().sign} •••••") if hidden else (lambda v: kit.naira(about(v)))
+        money = (lambda v: f"{countries.money().sign}\u00a0•••••") if hidden else (lambda v: kit.naira(about(v)))
         now = planner.standing(things, goals, debts, groups, me, code)
         history = planner.remember(await self._kept("worth_months", {}), now, today)
         if history != await self._kept("worth_months", {}):
