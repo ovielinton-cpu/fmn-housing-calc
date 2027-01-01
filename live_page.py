@@ -10,7 +10,7 @@ import flet as ft
 
 import finance_logic as logic
 import live_ajo as rules
-from brand import APP_NAME, ONLINE
+from brand import ONLINE
 
 GOLD, INK, SOFT, GREEN, ORANGE, RED = "#FFD54F", "#2A0845", "#D9CFE6", "#5DE88C", "#FFB74D", "#FF5252"
 PURPLE, DARK = "#4B0082", "#222222"  # on the white pop-ups; at night main.py turns them light
@@ -176,11 +176,15 @@ class Live:
             ticks = (g.get("payments") or {}).get(str(number)) or {}
             one = {"id": g["id"], "key": entry["key"], "at": rules.place(entry["key"]), "name": g["name"], "round": number}
             if "pen" in entry:
-                said = [s for s in (self.said.get(g["id"]) or {}).values() if s["paid"].get(str(number))]
-                one.update(admin=True, unpaid=[m for m in order if m != collector and not ticks.get(m)], known=[rules.claim_name(number, s["me"], s["paid"][str(number)]) for s in said] + list(entry.get("no") or []))
+                all_said = list((self.said.get(g["id"]) or {}).values())
+                said = [s for s in all_said if s["paid"].get(str(number))]
+                known = [rules.claim_name(number, s["me"], s["paid"][str(number)]) for s in said] + list(entry.get("no") or [])
+                known += [f"in|{m}" for m in entry.get("joined") or {}] + [f"acct|{s['me']}|{s['acct']['at']}" for s in all_said if s.get("acct")] + [f"acct|{m}|{at}" for m, at in (entry.get("refused") or {}).items()]
+                one.update(admin=True, unpaid=[m for m in order if m != collector and not ticks.get(m)], known=known, names=rules.members_of(g) if entry.get("joined") is not None else [])
             else:
                 draw = entry.get("draw") or {}
-                one.update(v=entry["v"], me=entry.get("me") or "", paid=bool(ticks.get(entry.get("me"))), order=len(order), account=(logic.ajo_account(g, collector) or {}).get("number", ""), draw="" if "given" in draw else draw.get("id", ""))
+                one.update(v=entry["v"], me=entry.get("me") or "", paid=bool(ticks.get(entry.get("me"))), order=len(order), account=(logic.ajo_account(g, collector) or {}).get("number", ""), draw="" if "given" in draw else draw.get("id", ""),
+                           joined=list(entry.get("joined") or {}), typed=(entry.get("acct") or {}).get("number", ""), hand=rules.hand_of(g, entry.get("me") or ""))
             out.append(one)
         await asyncio.to_thread(self.kit.watch.hand_over, rules.PLACE, out)
 
@@ -254,14 +258,14 @@ class Live:
             self.push_at = time.monotonic() + (entry["hold"] - now) / 1000 + 0.2
             if entry.get("held") == draw["id"]:  # they have the draw; what comes after it goes out when the show is over
                 return True
-        more = (draw, entry.get("door", ""), bool(entry.get("must")))
-        what = rules.print_of(shown, *more)
+        more, people = (draw, entry.get("door", ""), bool(entry.get("must"))), {"joined": entry.get("joined"), "refused": entry.get("refused")}
+        what = self.print_of(shown, entry, draw)
         if entry.get("sent") == what:
             return True
         number = rules.next_number(entry.get("v", 0), now)
         for again in (True, False):
             try:
-                await self.there("lay_down", entry["key"], entry["pen"], number, rules.state(shown, number, self.kit.code(), *more, front=self.kit.front(group), circle=self.kit.circle()))
+                await self.there("lay_down", entry["key"], entry["pen"], number, rules.state(shown, number, self.kit.code(), *more, front=self.kit.front(group), circle=self.kit.circle(), **people))
             except rules.No as ex:
                 if "too large" in str(ex):
                     self.full.add(gid)
@@ -288,6 +292,11 @@ class Live:
             break
         self.paint(gid)
         return True
+
+    @staticmethod
+    def print_of(group, entry, draw):
+        """Tells whether the members' phones have to get something new."""
+        return rules.print_of(group, draw, entry.get("door", ""), bool(entry.get("must")), rules.newcomers(entry.get("joined")), entry.get("refused") or {})
 
     def missed(self, gid):
         first = not self.away.get(gid)
@@ -332,12 +341,24 @@ class Live:
             return
         said = await self.there("listen", entry["key"])
         await self.drop_receipts(gid, entry, said)
+        await self.count_who_came(gid, entry, said)
         if said != self.said.get(gid):
             before, self.said[gid] = self.said.get(gid), said
             self.hand_at = time.monotonic() + 1
             self.moved = time.monotonic()
             await self.tell_admin(gid, before, said)
             self.paint(gid)
+
+    async def count_who_came(self, gid, entry, said):
+        """Somebody new is in: the phones of all the members get to know it, and say welcome."""
+        group = await self.group(gid)
+        joined = rules.who_came(entry.get("joined"), group, said, datetime.datetime.now()) if group else None
+        if joined is not None and joined != entry.get("joined"):
+            news = rules.newcomers(joined) != rules.newcomers(entry.get("joined"))
+            entry["joined"] = joined
+            await self.keep()
+            if news:
+                self.push_at = time.monotonic() + 0.3
 
     async def drop_receipts(self, gid, entry, said):
         """Receipts that are not needed any more are deleted: the payment is confirmed, or its round is over."""
@@ -406,10 +427,16 @@ class Live:
         before = entry.get("draw")
         door, must = str(value.get("door") or "")[:60], bool(value.get("must"))
         entry.update(v=value["v"], draw=draw, at=int(time.time()), must=must)
+        joined, refused = rules.newcomers(value.get("joined")), {str(k)[:60]: str(v)[:19] for k, v in value["refused"].items()} if isinstance(value.get("refused"), dict) else {}
         if "pen" in entry:
-            entry["sent"] = rules.print_of(new, draw, entry.get("door", ""), must)
+            entry.update(joined={**(entry.get("joined") or {}), **joined}, refused=refused)
+            entry["sent"] = self.print_of(new, entry, draw)
         else:
-            entry["door"] = door
+            came = [m for m in rules.to_welcome(joined, datetime.datetime.now(), entry.get("me"), entry.get("greeted")) if m not in (entry.get("joined") or {})] if "joined" in entry else []
+            entry.update(door=door, joined=joined, refused=refused, own=bool(value.get("own")))
+            approved = rules.same_account(logic.ajo_account(new, entry.get("me")), entry.get("acct"))
+            if approved:
+                entry.pop("acct")
             number = str(new["current_round"])
             if (new["payments"].get(number) or {}).get(entry.get("me")):  # confirmed: nothing more to say about it
                 entry["paid"].pop(number, None)
@@ -422,6 +449,8 @@ class Live:
         await self.keep()
         self.moved = time.monotonic()
         news = rules.what_changed(old, new, entry.get("me") or "")
+        if "pen" not in entry:
+            news = "Your bank account is approved." if approved else news or (self.welcome_words(came) if came else "")
         if draw and "given" not in draw and (before or {}).get("id") != draw["id"]:
             news = f"The admin draws the order {self.when_words(draw)}. Everybody can watch."
         await self.kit.new_state(old, new, news)
@@ -434,10 +463,10 @@ class Live:
         group = await self.group(gid)
         if group is None:
             return False
-        fresh, had = rules.new_place(), self.book.get(gid)
+        fresh, had = {**rules.new_place(), "joined": {}}, self.book.get(gid)
         if had and "pen" in had:
             fresh["old"] = (had.get("old") or []) + [{k: had[k] for k in ("key", "pen", "v")}]
-            fresh.update({k: had[k] for k in ("draw", "hold", "must") if k in had})
+            fresh.update({k: had[k] for k in ("draw", "hold", "must", "joined", "refused") if k in had})
         self.book[gid] = fresh
         self.said.pop(gid, None)
         self.away.pop(gid, None)
@@ -504,7 +533,7 @@ class Live:
         if group is None:
             kit.snack("This group is not live any more. Ask your admin for a new link." if got is None else "This link is damaged. Ask your admin to send it again.", color="#C62828", seconds=7)
             return False
-        return await self.follow(group, key, got["v"], rules.draw_of(got.get("draw")), {"door": str(got.get("door") or "")[:60], "must": bool(got.get("must"))})
+        return await self.follow(group, key, got["v"], rules.draw_of(got.get("draw")), {"door": str(got.get("door") or "")[:60], "must": bool(got.get("must")), "own": bool(got.get("own")), "joined": rules.newcomers(got.get("joined"))})
 
     async def no_more_joining(self):
         if self.joining:
@@ -523,7 +552,7 @@ class Live:
         entry = rules.new_member(key)
         had = self.book.get(gid)
         if had and "dev" in had:
-            entry.update({k: had[k] for k in ("me", "paid", "slip", "dev") if k in had})
+            entry.update({k: had[k] for k in ("me", "paid", "slip", "dev", "acct", "greeted") if k in had})
         entry.update(v=number, at=int(time.time()), **(more or {}))
         if draw:
             entry["draw"] = draw
@@ -654,6 +683,10 @@ class Live:
         elif rules.members_of(group):  # (who has not chosen yet has the question at the top)
             rows.append(ft.Row(([kit.planet(group, me, 26)] if me else []) + [ft.Text(f"You are {me}" if me else "You only look on" if me == "" else "Which one are you?", color=SOFT, size=13, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
                                 self.quiet_button("Change" if me is not None else "Choose", lambda e: self.ask_who(group))], spacing=8, vertical_alignment=CENTRE))
+            have = logic.ajo_account(group, me) if me and entry.get("own") else None
+            if have and not entry.get("acct"):
+                rows.append(ft.Row([ft.Icon(ft.Icons.ACCOUNT_BALANCE_ROUNDED, color=GOLD, size=20), ft.Text(f"Your money goes to {have['number']}" + (f", {have['bank']}" if have["bank"] else ""), color=SOFT, size=13, expand=True),
+                                    self.quiet_button("Change", lambda e: self.my_account_window(group))], spacing=8, vertical_alignment=CENTRE))
         draw, more = entry.get("draw"), [self.quiet_button("Options", lambda e: self.member_window(group))]
         if draw and "given" in draw and [draw["names"][k] for k in draw["given"]] == group.get("order"):
             more.insert(0, self.quiet_button("Watch the draw again", lambda e: asyncio.create_task(self.play(group["id"], draw, None))))
@@ -702,10 +735,174 @@ class Live:
                                          for i, name in enumerate(order)],
                                        ft.Text("The rest comes as soon as the admin's phone is online again.", color=SOFT, size=13)], spacing=8))
         if self.mine(group):
-            out += self.claims_card(group, entry)
+            out += self.claims_card(group, entry) + self.accounts_card(group, entry) + self.welcome_card(group, entry)
         elif "pen" not in entry:
-            out += self.my_card(group, entry)
+            out += self.my_card(group, entry) + self.my_account_card(group, entry) + self.welcome_card(group, entry)
         return out
+
+    # ---- somebody new
+    @staticmethod
+    def welcome_words(names):
+        return f"Welcome, {rules.names_in_words(names)}! {'You are' if not names else names[0] + ' has' if len(names) == 1 else 'They have'} joined the group."
+
+    def welcome_card(self, group, entry):
+        """Everybody in the group says welcome to the one who has just come in."""
+        kit, gid = self.kit, group["id"]
+        new = [m for m in rules.to_welcome(entry.get("joined"), datetime.datetime.now(), entry.get("me"), entry.get("greeted")) if m in rules.members_of(group)]
+        if not new:
+            return []
+
+        async def away(e):
+            entry["greeted"] = ((entry.get("greeted") or []) + [f"{m}|{entry['joined'][m]}" for m in new if m in entry["joined"]])[-60:]
+            await self.keep()
+            self.paint(gid)
+
+        async def whatsapp(e):
+            await kit.send_on_whatsapp(self.welcome_text(group, new))
+        return [kit.panel([ft.Row([self.faces(group, new, 46, 3),
+                                   ft.Column([ft.Text(f"🎉 Welcome, {rules.names_in_words(new)}!", color=GOLD, size=17, weight=ft.FontWeight.W_800),
+                                              ft.Text(f"{new[0] + ' has' if len(new) == 1 else 'They have'} joined {group['name']}. Glad that you are here!", color=SOFT, size=13)], spacing=1, tight=True, expand=True),
+                                   ft.IconButton(icon=ft.Icons.CLOSE_ROUNDED, icon_color=SOFT, icon_size=20, on_click=away, tooltip="Close")], spacing=12, vertical_alignment=CENTRE),
+                           *([ft.Row([self.small_button("Say it on WhatsApp too", ft.Icons.CHAT_ROUNDED, "#2E8B57", whatsapp)])] if "pen" in entry else [])], spacing=8)]
+
+    def welcome_text(self, group, names):
+        """For the group chat."""
+        naira, _full = self.kit.money_of(group)
+        lines, order = [f"🎉 Welcome to *{group['name']}*, {rules.names_in_words(names)}!"], group.get("order") or []
+        if len(names) == 1 and names[0] in order:
+            at = order.index(names[0]) + 1
+            label = logic.ajo_round_label(group, at - 1)
+            if at >= group.get("current_round", 1):
+                lines.append(f"You collect in round {at} of {len(order)}" + (f", {label}." if label else "."))
+        if logic.ajo_each(group):
+            lines.append(f"Each of us pays {naira(logic.ajo_each(group))} {({'week': 'every week', '2weeks': 'every 2 weeks'}).get(group.get('every'), 'every month')}.")
+        return "\n".join(lines + ["We are glad that you are here. 🤝"]).replace("\u2009", "")
+
+    def welcome_window(self, group, name):
+        """For the one who has just come in: the planet, light and confetti, and what to do first."""
+        kit, entry = self.kit, self.book.get(group["id"]) or {}
+        order, moves = group.get("order") or [], kit.motion()
+        wide, high, go = min(300.0, (kit.page.width or 400) - 84), 168.0, lambda ms, curve=ft.AnimationCurve.LINEAR: ft.Animation(ms, curve)
+        rays = ft.Container(ft.Image(src="draw_rays.webp", width=260, height=260, opacity=0.85), left=wide / 2 - 130, top=high / 2 - 130, rotate=0, animate_rotation=go(16000))
+        ball = ft.Container(kit.planet(group, name, 96), left=wide / 2 - 48, top=high / 2 - 48, scale=0.15 if moves else 1, animate_scale=go(900, ft.AnimationCurve.ELASTIC_OUT))
+        fall = ft.Container(ft.Image(src="draw_confetti_near.webp", width=wide, height=wide * 1.388), left=0, top=0, offset=ft.Offset(0, -1.05 if moves else -0.3), animate_offset=go(4200))
+        sky = ft.Container(ft.Stack([ft.Image(src="night_sky.jpg", width=wide, height=high, fit=ft.BoxFit.COVER, opacity=0.75), rays, ball, fall], width=wide, height=high, clip_behavior=ft.ClipBehavior.HARD_EDGE), width=wide, height=high, border_radius=18, bgcolor="#0A0618", clip_behavior=ft.ClipBehavior.ANTI_ALIAS)
+        naira, _full = kit.money_of(group)
+        facts = []
+        if name in order:
+            at = order.index(name) + 1
+            label = logic.ajo_round_label(group, at - 1)
+            facts.append(f"You collect {naira(logic.ajo_each(group) * len(order))} in round {at} of {len(order)}" + (f", {label}." if label else "."))
+        elif logic.ajo_each(group):
+            facts.append(f"{len(rules.members_of(group))} members, and each pays {naira(logic.ajo_each(group))}. The admin draws who collects when.")
+        facts.append("The whole group sees that you are in, and says welcome.")
+        wants = bool(entry.get("own")) and logic.ajo_account(group, name) is None and not entry.get("acct")
+
+        async def account(e):
+            kit.page.pop_dialog()
+            self.my_account_window(group)
+
+        async def done(e):
+            kit.page.pop_dialog()
+            await self.ask_to_tell_once()
+        self.window(f"Welcome, {name}!", [sky, ft.Text(f"You are in {group['name']} now.", color=PURPLE, size=16, weight=ft.FontWeight.BOLD), *[ft.Text(f, color=DARK, size=14) for f in facts],
+                                          *([kit.choice_row(ft.Icons.ACCOUNT_BALANCE_ROUNDED, "#00897B", "Type your bank account", "So that your money finds you when it is your turn", account)] if wants else [])],
+                    [ft.ElevatedButton("Good", on_click=done, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))], wide)
+
+        async def celebrate():
+            await asyncio.sleep(0.25)
+            for box, what, value in ((ball, "scale", 1), (rays, "rotate", 1.4), (fall, "offset", ft.Offset(0, 0.62))):
+                setattr(box, what, value)
+                kit.refresh(box)
+        if moves:
+            asyncio.create_task(celebrate())
+
+    async def ask_to_tell_once(self):
+        """After joining: may the phone say something while the app is closed? Asked once."""
+        if self.notes is None and self.kit.watch is not None:
+            await asyncio.sleep(0.5)
+            self.ask_to_tell()
+
+    # ---- bank accounts: each member types the own one, and the admin approves it
+    def accounts_card(self, group, entry):
+        """For the admin: what members typed in. Nothing of it counts before the tap."""
+        kit, gid = self.kit, group["id"]
+        waiting = rules.accounts_waiting(group, self.said.get(gid), entry.get("refused"))
+        if not waiting:
+            return []
+
+        def approve(one):
+            async def go(e):
+                await kit.change_group(gid, lambda g: logic.ajo_set_account(g, one["member"], one["bank"], one["number"], one["name"]) or None, f"{one['member']}'s bank account is saved.")
+            return go
+
+        def refuse(one):
+            async def go(e):
+                entry["refused"] = {**{m: at for m, at in (entry.get("refused") or {}).items() if m in rules.members_of(group)}, one["member"]: one["at"]}
+                await self.keep()
+                self.push_at = time.monotonic()
+                self.paint(gid)
+                kit.snack(f"{one['member']} sees that you did not approve it, and can type it again.", color="#8E24AA", seconds=5)
+            return go
+        rows = []
+        for one in waiting[:10]:
+            had = one["before"]
+            rows += [ft.Row([kit.planet(group, one["member"], 32),
+                             ft.Column([ft.Text(one["member"], color="white", size=15, weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                                        ft.Text(one["number"], color="white", size=18, weight=ft.FontWeight.W_800), ft.Text(", ".join(x for x in (one["bank"], one["name"]) if x), color=SOFT, size=13),
+                                        *([ft.Text(f"Until now: {logic.account_words(had)}", color=ORANGE, size=12)] if had else []),
+                                        *([ft.Text(f"{one['phones']} phones say that they are {one['member']}. Ask before you approve!", color=RED, size=12, weight=ft.FontWeight.BOLD)] if one["phones"] > 1 else [])], spacing=0, tight=True, expand=True)], spacing=10, vertical_alignment=ft.CrossAxisAlignment.START),
+                     ft.Row([self.small_button("Approve", ft.Icons.CHECK_ROUNDED, "#2E8B57", approve(one)), self.quiet_button("Not right", refuse(one), SOFT)], spacing=8)]
+        return [kit.panel([ft.Row([ft.Icon(ft.Icons.ACCOUNT_BALANCE_ROUNDED, color=GOLD, size=20), ft.Text("A bank account waits for you" if len(waiting) == 1 else f"{len(waiting)} bank accounts wait for you", color=GOLD, size=15, weight=ft.FontWeight.BOLD, expand=True)], spacing=8),
+                           *rows, ft.Text("The members pay to this account when it is that member's turn. If you are not sure who typed it, ask first.", color=SOFT, size=12)], spacing=8)]
+
+    def my_account_window(self, group):
+        """A member types where the own money should go."""
+        kit, gid = self.kit, group["id"]
+        entry = self.book.get(gid)
+        if entry is None or not entry.get("me"):
+            return
+        me = rules.hand_of(group, entry["me"])
+
+        async def save(bank, number, holder):
+            entry["acct"] = {"bank": " ".join(str(bank).split())[:40], "number": str(number)[:40], "name": " ".join(str(holder).split())[:60], "at": datetime.datetime.now().isoformat(timespec="seconds")}
+            if rules.same_account(logic.ajo_account(group, me), entry["acct"]) and logic.ajo_account(group, me)["name"] == entry["acct"]["name"]:
+                entry.pop("acct")
+                kit.snack("This account is there already.", color="#2E8B57")
+                return
+            await self.said_something(gid)
+            kit.snack("The admin gets it now, and approves it with one tap.", color="#2E8B57", seconds=5)
+            await self.ask_to_tell_once()
+        kit.account_form(group, me, entry.get("acct") or logic.ajo_account(group, me) or {}, "Your money goes here when it is your turn to collect. The admin approves it, then all members see it.", save, title="Your bank account")
+
+    def my_account_card(self, group, entry):
+        """For a member, when there is something to do about the own account: it is missing, it waits, or it was not approved."""
+        kit, me = self.kit, entry.get("me")
+        if not me or not entry.get("own") or me not in rules.members_of(group):
+            return []
+        order, acct = group.get("order") or [], entry.get("acct")
+
+        async def open_it(e):
+            self.my_account_window(group)
+
+        async def later(e):
+            entry["acct_later"] = True
+            await self.keep()
+            self.paint(group["id"])
+        if acct:
+            no = (entry.get("refused") or {}).get(rules.hand_of(group, me)) == acct["at"]
+            words = ", ".join(x for x in (acct["number"], acct["bank"]) if x)
+            return [kit.panel([ft.Row([ft.Icon(ft.Icons.ERROR_ROUNDED if no else ft.Icons.HOURGLASS_TOP_ROUNDED, color=RED if no else ORANGE, size=22),
+                                       ft.Column([ft.Text("The admin did not approve your account" if no else "Your account waits for the admin", color=RED if no else ORANGE, size=15, weight=ft.FontWeight.BOLD),
+                                                  ft.Text(f"{words}. Ask the admin what is wrong, and type it again." if no else words, color=SOFT, size=13)], spacing=1, tight=True, expand=True),
+                                       self.quiet_button("Change", open_it)], spacing=10, vertical_alignment=CENTRE)])]
+        over = bool(order) and me in order and order.index(me) + 1 < group.get("current_round", 1)
+        if logic.ajo_account(group, me) or entry.get("acct_later") or over:
+            return []
+        return [kit.panel([ft.Row([ft.Icon(ft.Icons.ACCOUNT_BALANCE_ROUNDED, color=GOLD, size=22),
+                                   ft.Column([ft.Text("Where shall your money go?", color="white", size=15, weight=ft.FontWeight.BOLD), ft.Text("Type your bank account yourself, so that there is no mistake in it.", color=SOFT, size=13)], spacing=1, tight=True, expand=True),
+                                   ft.IconButton(icon=ft.Icons.CLOSE_ROUNDED, icon_color=SOFT, icon_size=20, on_click=later, tooltip="Later")], spacing=10, vertical_alignment=CENTRE),
+                           ft.Row([self.small_button("Type my account", ft.Icons.EDIT_ROUNDED, "#00897B", open_it)])], spacing=8)]
 
     def claims_card(self, group, entry):
         kit, gid, number = self.kit, group["id"], group.get("current_round", 1)
@@ -825,7 +1022,9 @@ class Live:
         if me == collector:
             return row(f"{me}, it is your turn!", f"You collect {naira(each * len(order))} now. {paid} of {len(order) - 1} have paid so far.", GOLD)
         if ticks.get(me):
-            return row("You have paid for this round", turn if at > number else "Thank you!", GREEN)
+            async def receipt(e):
+                kit.receipt(group, me, number)
+            return row("You have paid for this round", turn if at > number else "Thank you!", GREEN, [ft.Row([self.small_button("My receipt", ft.Icons.RECEIPT_LONG_ROUNDED, "#1E88E5", receipt)])])
         if claimed:
             told = entry.get("told") == json.dumps(rules.says(entry, kit.version()), sort_keys=True)
             slip = (entry.get("slip") or {}).get(str(number))
@@ -833,7 +1032,10 @@ class Live:
                 say = f"You told the admin, {clock_words(claimed)}{', with your receipt' if slip else ''}. The tick comes when the admin has seen the money."
             else:
                 say = "The admin gets it as soon as there is internet." if self.away.get(group["id"]) else "Sending the receipt..." if slip else "Telling the admin..."
-            return row("Waiting for the admin", say, ORANGE, [ft.Row([self.quiet_button("I have not paid yet", i_have_not, SOFT)], alignment=ft.MainAxisAlignment.END)])
+            async def add(e):
+                await self.choose_receipt(group, number)
+            return row("Waiting for the admin", say, ORANGE, [ft.Row(([self.small_button("Add the receipt", ft.Icons.RECEIPT_LONG_ROUNDED, "#1E88E5", add)] if entry.get("door") and not slip else [])
+                                                                     + [self.quiet_button("I have not paid yet", i_have_not, SOFT)], spacing=8, wrap=True, alignment=ft.MainAxisAlignment.SPACE_BETWEEN if entry.get("door") and not slip else ft.MainAxisAlignment.END)])
         due = logic.ajo_due_date(group, number - 1)
         account = kit.pay_block(group, collector)
         return row(f"You pay {naira(each)} this round", f"{collector} collects." + (f" Due {due.strftime('%A')}, {due.day} {due.strftime('%B')}." if due else ""), "white",
@@ -855,41 +1057,15 @@ class Live:
         if entry is None:
             return
 
-        async def tell(picture=None):
-            now = stamp()
-            if picture is not None:
-                await kit.prefs.set("ajo_receipt_" + gid, await asyncio.to_thread(rules.lock_receipt, entry["door"], picture))
-                entry.setdefault("slip", {})[str(number)] = datetime.datetime.now().isoformat(timespec="seconds")
-                entry["send"] = True
-            else:
-                entry.setdefault("slip", {}).pop(str(number), None)
-            entry.setdefault("paid", {})[str(number)] = now
-            await self.said_something(gid)
-
         async def without(e):
             kit.page.pop_dialog()
-            await tell()
+            entry.setdefault("slip", {}).pop(str(number), None)
+            entry.setdefault("paid", {})[str(number)] = stamp()
+            await self.said_something(gid)
 
         async def choose(e):
             kit.page.pop_dialog()
-            picture = await kit.pick_receipt()
-            if picture is None:
-                return
-            if picture is False:
-                kit.snack("This file can't be used. Take a screenshot of your receipt, and choose that.", color="#C62828", seconds=6)
-                return
-
-            async def send(ev):
-                kit.page.pop_dialog()
-                await tell(picture)
-
-            async def another(ev):
-                await choose(ev)
-            wide = min(280.0, (kit.page.width or 400) - 110)
-            self.window("Send this receipt?", [
-                ft.Container(ft.Image(src=picture, fit=ft.BoxFit.CONTAIN, width=wide, height=min(380.0, (kit.page.height or 800) * 0.46), gapless_playback=True), border_radius=10, clip_behavior=ft.ClipBehavior.ANTI_ALIAS, bgcolor="#EEEEEE"),
-                ft.Text("Only the admin can open it. When your payment is confirmed, it is deleted from the internet.", color="#666666", size=12)],
-                [ft.TextButton("Another one", on_click=another, style=ft.ButtonStyle(color=PURPLE)), ft.ElevatedButton("Send", on_click=send, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))], wide)
+            await self.choose_receipt(group, number)
 
         rows = []
         if entry.get("door"):
@@ -897,6 +1073,49 @@ class Live:
         if not entry.get("must") or not rows:
             rows.append(kit.choice_row(ft.Icons.CHECK_ROUNDED, "#2E8B57", "Without a receipt", "For example when you paid in cash", without))
         self.window(f"You have paid {amount}", [ft.Text("Your admin wants to see a receipt." if len(rows) == 1 and entry.get("must") else "A receipt helps the admin to find your money.", color=DARK, size=14), *rows], [self.close_button("Cancel")])
+
+    async def choose_receipt(self, group, number):
+        """The bank's receipt, as a picture for the admin: together with "I have paid", or afterwards."""
+        kit, gid = self.kit, group["id"]
+        picture = await kit.pick_receipt()
+        if picture is None:
+            return
+        if picture is False:
+            kit.snack("This file can't be used. Take a screenshot of your receipt, and choose that.", color="#C62828", seconds=6)
+            return
+
+        async def send(e):
+            kit.page.pop_dialog()
+            entry = self.book.get(gid)
+            if entry is None or not entry.get("door"):
+                return
+            await kit.prefs.set("ajo_receipt_" + gid, await asyncio.to_thread(rules.lock_receipt, entry["door"], picture))
+            entry.setdefault("slip", {})[str(number)] = datetime.datetime.now().isoformat(timespec="seconds")
+            entry["send"] = True
+            entry.setdefault("paid", {})[str(number)] = stamp()
+            await self.said_something(gid)
+
+        async def another(e):
+            kit.page.pop_dialog()
+            await self.choose_receipt(group, number)
+        wide = min(280.0, (kit.page.width or 400) - 110)
+        self.window("Send this receipt?", [
+            ft.Container(ft.Image(src=picture, fit=ft.BoxFit.CONTAIN, width=wide, height=min(380.0, (kit.page.height or 800) * 0.46), gapless_playback=True), border_radius=10, clip_behavior=ft.ClipBehavior.ANTI_ALIAS, bgcolor="#EEEEEE"),
+            ft.Text("Only the admin can open it. When your payment is confirmed, it is deleted from the internet.", color="#666666", size=12)],
+            [ft.TextButton("Another one", on_click=another, style=ft.ButtonStyle(color=PURPLE)), ft.ElevatedButton("Send", on_click=send, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))], wide)
+
+    def receipts_window(self, group):
+        """All my payments of this cycle, each with its receipt."""
+        kit, me = self.kit, (self.of(group) or {}).get("me")
+        naira, _full = kit.money_of(group)
+
+        def show(number):
+            def go(e):
+                kit.page.pop_dialog()
+                kit.receipt(group, me, number)
+            return go
+        rows = [kit.choice_row(ft.Icons.RECEIPT_LONG_ROUNDED, "#1E88E5", f"Round {r['round']}, to {r['collector']}", ", ".join(x for x in (naira(r["amount"]), clock_words(r["on"]) if "T" in r["on"] else r["on"]) if x), show(r["round"])) for r in logic.ajo_receipts(group, me)]
+        self.window("My receipts", rows, [self.close_button()])
 
     async def said_something(self, gid):
         """The member's phone has something new to say: at once, and again later when there is no internet."""
@@ -917,8 +1136,10 @@ class Live:
         came = [m for m in rules.who_is_in(group, said)[0] if m not in rules.who_is_in(group, before)[0]]
         if fresh:
             self.kit.news(gid, f"{rules.names_in_words(fresh)} say{'s' if len(fresh) == 1 else ''}: “I have paid”{', with a receipt' if any(rules.slip_of(group, said, m) for m in fresh) else ''}.")
+        elif [a for a in rules.accounts_waiting(group, said, self.book[gid].get("refused")) if a not in rules.accounts_waiting(group, before, self.book[gid].get("refused"))]:
+            self.kit.news(gid, "A member typed in a bank account. Please look at it, and approve it.")
         elif came:
-            self.kit.news(gid, f"{rules.names_in_words(came)} follow{'s' if len(came) == 1 else ''} the group now.")
+            self.kit.news(gid, self.welcome_words(came))
 
     # ==================================================================
     # WINDOWS
@@ -1102,7 +1323,19 @@ class Live:
                 body = f"I want to report the live group with the number {rules.place(entry['key'])}.\n\nWhat is wrong with it:\n"
                 await kit.open_link(f"mailto:{HELP}?subject={quote('Report a live group')}&body={quote(body)}")
 
+        entry = self.of(group) or {}
+        me = entry.get("me")
+
+        async def account(e):
+            kit.page.pop_dialog()
+            self.my_account_window(group)
+
+        async def receipts(e):
+            kit.page.pop_dialog()
+            self.receipts_window(group)
         self.window(group["name"], [
+            *([kit.choice_row(ft.Icons.RECEIPT_LONG_ROUNDED, "#1E88E5", "My receipts", "The proof of every payment", receipts)] if me and logic.ajo_receipts(group, me) else []),
+            *([kit.choice_row(ft.Icons.ACCOUNT_BALANCE_ROUNDED, "#00897B", "My bank account", "Where your money goes when you collect", account)] if me and entry.get("own") and me in rules.members_of(group) else []),
             *self.bell_choice(),
             kit.choice_row(ft.Icons.PERSON_SEARCH_ROUNDED, "#8E24AA", "I am somebody else", None, who),
             kit.choice_row(ft.Icons.LOGOUT_ROUNDED, "#EF6C00", "Leave this group", "It goes off this phone", leave),
@@ -1118,18 +1351,20 @@ class Live:
                 entry = self.book.get(gid)
                 if entry is None:
                     return
-                if entry.get("me") != name:
-                    entry["me"], entry["paid"] = name, {}
+                fresh = entry.get("me") != name
+                if fresh:
+                    entry["me"], entry["paid"], entry["slip"] = name, {}, {}
+                    entry.pop("acct", None)
                 await self.said_something(gid)
-                kit.snack(f"Welcome, {name}!" if name else "You look on. The admin sees that somebody does.", color="#2E8B57", seconds=4)
-                if name and self.notes is None and kit.watch is not None:
-                    await asyncio.sleep(0.8)
-                    self.ask_to_tell()
+                if name and fresh:
+                    self.welcome_window(await self.group(gid) or group, name)
+                    return
+                kit.snack(f"You are {name}." if name else "You look on. The admin sees that somebody does.", color="#2E8B57", seconds=4)
             return go
 
         rows = [ft.Container(ft.Row([kit.planet(group, m, 32), ft.Text(m, color=PURPLE, size=15, weight=ft.FontWeight.BOLD, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)], spacing=12, vertical_alignment=CENTRE),
                              on_click=pick(m), ink=True, border_radius=12, bgcolor="#F3EEF8", padding=ft.Padding(left=12, right=12, top=8, bottom=8)) for m in rules.members_of(group)]
-        self.window("Which one are you?", [ft.Text(f"Tap your name in {group['name']}. The admin sees that you are in.", color=DARK, size=14), *rows],
+        self.window("Which one are you?", [ft.Text(f"Tap your name in {group['name']}. The group sees that you are in.", color=DARK, size=14), *rows],
                     [ft.TextButton("I only look on", on_click=pick(""), style=ft.ButtonStyle(color=PURPLE))])
 
     def ask_to_tell(self):

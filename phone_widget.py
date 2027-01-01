@@ -1,5 +1,5 @@
-"""The widget for the phone's own screen: what is safe to spend today, the rates of the day, what comes next, your
-streak, and a + for a new entry, in front of a galaxy that turns.
+"""The widget for the phone's own screen: what is safe to spend today, the weather of your town, the rates of the day, what
+comes next, your streak, and a + for a new entry, in front of a galaxy that turns.
 
 The painting is done by a small part in Android's own language, build_tools/widget/MoneyWidget.kt, also while the app
 is closed. The app writes a note for it whenever something changes."""
@@ -15,14 +15,14 @@ WIDGET = ".MoneyWidget"
 TAPS = "nfh_reminders"  # where MainActivity.kt keeps the page that a tap asked for (phone_alarms.py reads it too)
 
 
-def note(net, count, safe, streak, front, hide, income=0.0, spent=0.0, worlds="", still=False, lines=(), worth=None):
+def note(net, count, safe, streak, front, hide, income=0.0, spent=0.0, worlds="", still=False, lines=(), worth=None, weather=None):
     """What the widget has to know. (It works out the amount a day itself, so that a new day has the right one.)
     net, count: this month so far. safe: see safe_to_spend(). streak: see habits.in_a_row(), "now" and the last day.
-    lines: see what_comes(). worth: see three_rates(). still: nothing moves."""
+    lines: see what_comes(). worth: see three_rates(). weather: see for_the_widget() in weather.py. still: nothing moves."""
     n, last = streak
     return {"state": "none" if not count else "over" if net < 0 else "ok", "net": round(net, 2), "free": round(safe["free"], 2), "until": safe["until"].isoformat(),
             "step": safe["step"], "front": front, "hide": bool(hide), "streak": int(n), "last": last.isoformat() if last else "",
-            "used": max(0, min(100, round(spent / income * 100))) if income > 0 else -1, "worlds": worlds, "still": bool(still), "lines": [list(x) for x in lines], "rates": worth or {}}
+            "used": max(0, min(100, round(spent / income * 100))) if income > 0 else -1, "worlds": worlds, "still": bool(still), "lines": [list(x) for x in lines], "rates": worth or {}, "weather": weather or {}}
 
 
 def three_rates(kept, history, mine, own):

@@ -43,6 +43,7 @@ import phone_widget
 from phone_text import java_text
 import rates_page
 import star_trail
+import weather_page
 import year_page
 # An add-on that only the newer builds carry: unlocking with a fingerprint.
 try:
@@ -291,6 +292,19 @@ def phone_country():
         from jnius import autoclass, cast
         phone = cast("android.telephony.TelephonyManager", _android_activity().getSystemService("phone"))
         return countries.guess((phone.getNetworkCountryIso(), phone.getSimCountryIso()), autoclass("java.util.TimeZone").getDefault().getID())
+    except Exception:
+        return ""
+
+
+def phone_zone():
+    """What the phone's clock is set to, for example "Africa/Lagos"."""
+    if ONLINE:
+        return in_browser.time_zone() or ""
+    if os.getenv("NFH_ZONE") is not None:  # only used in tests
+        return os.environ["NFH_ZONE"]
+    try:
+        from jnius import autoclass
+        return autoclass("java.util.TimeZone").getDefault().getID() or ""
     except Exception:
         return ""
 
@@ -1217,7 +1231,8 @@ BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "s
 # Your app settings, so a restore after reinstalling brings them back too (theme, animations,
 # vibration, hidden amounts, and how far the bank-SMS import had got).
 BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms", "sky_places",
-                       "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency", "evening_question", "storm_best")
+                       "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency", "evening_question", "storm_best",
+                       "weather_town", "weather_unit", "weather_on_home", "weather_morning", "weather_hot")
 
 
 APP_VERSION = "2.2"  # decides who still has to see "what's new": only a big update changes it
@@ -1465,7 +1480,7 @@ async def build_ui(page: ft.Page):
         ("Live savings groups",
          "When you make a savings group live, everybody who has its link can follow it. Put nothing in it that is offensive, unlawful or meant to cheat somebody. The app only keeps the records of a group: it does not hold or move money, and it cannot check whether a payment or a bank account is right. Members can report a group in its options, and we can take such a group off the internet."),
         ("Privacy",
-         "Your salary figures, transactions, savings groups and other entries are stored only on your device and are never sent to the developer. The one exception is a savings group that you make live yourself: it is kept online, locked, so that only people with its link can read it. The app shows ads from Google AdMob; to serve and measure ads, Google may collect device information such as your advertising ID and approximate location, as described in Google's privacy policy (policies.google.com/privacy). You can reset or delete your advertising ID in your phone's Settings → Google → Ads."),
+         "Your salary figures, transactions, savings groups and other entries are stored only on your device and are never sent to the developer. The one exception is a savings group that you make live yourself: it is kept online, locked, so that only people with its link can read it. When you choose a town for the weather, the town's place on the map goes to MET Norway, Norway's weather service, which sends the forecast. The app shows ads from Google AdMob; to serve and measure ads, Google may collect device information such as your advertising ID and approximate location, as described in Google's privacy policy (policies.google.com/privacy). You can reset or delete your advertising ID in your phone's Settings → Google → Ads."),
     ]
 
     def show_terms_screen():
@@ -6161,6 +6176,7 @@ async def build_ui(page: ft.Page):
                 if g.get("order") and not g.get("round_since"):
                     g["round_since"] = now_iso[:16]  # a round begins: money from now on counts for it (logic.ajo_follow_money)
                 prev = old.get(g.get("id"))
+                logic.ajo_stamp_payments(prev, g, now_iso[:16])  # the proof of every payment (logic.ajo_receipt)
                 if prev is None or group_fingerprint(prev) != group_fingerprint(g) or not g.get("updated_at"):
                     g["updated_at"] = now_iso
             return (await prefs.set("ajo_groups", json.dumps(groups))) is not False
@@ -6413,7 +6429,22 @@ async def build_ui(page: ft.Page):
             group = next((g for g in await load_ajo_groups() if g["id"] == gid), None)
             if group is None or not group.get("is_admin", True):
                 return
-            have, code = logic.ajo_account(group, name) or {}, group.get("currency") or countries.money().code
+            async def save(bank, number, holder):
+                await change_ajo_group(gid, lambda g: logic.ajo_set_account(g, name, bank, number, holder) or None, f"{name}'s bank account is saved.")
+                await after()
+
+            async def remove():
+                await change_ajo_group(gid, lambda g: logic.ajo_set_account(g, name) or None, f"{name}'s bank account is taken away.")
+                await after()
+
+            async def after():
+                if then:
+                    await then()
+            account_form(group, name, logic.ajo_account(group, name) or {}, f"The members see it when {name} collects.", save, remove, after)
+
+        def account_form(group, name, have, words, save_it, remove_it=None, after=None, title=None):
+            """Bank, number and the name on the account. save_it(bank, number, holder), remove_it() and after() are what comes then."""
+            code = group.get("currency") or countries.money().code
             nigeria = code == "NGN"
             bank = dlg_field(label="Bank" if nigeria else "Bank or mobile money", value=have.get("bank", ""), max_length=40, capitalization=ft.TextCapitalization.WORDS)
             number = dlg_field(label="Account number" if nigeria else "Account or phone number", value=have.get("number", ""), max_length=14 if nigeria else 40, keyboard_type=ft.KeyboardType.NUMBER if nigeria else ft.KeyboardType.TEXT)
@@ -6433,10 +6464,6 @@ async def build_ui(page: ft.Page):
                 redraw()
             bank.on_change = suggest
 
-            async def after():
-                if then:
-                    await then()
-
             async def save(e):
                 clean, wrong = logic.account_number(number.value, code)
                 if not wrong and not (bank.value or "").strip():
@@ -6446,21 +6473,20 @@ async def build_ui(page: ft.Page):
                     redraw()
                     return
                 page.pop_dialog()
-                await change_ajo_group(gid, lambda g: logic.ajo_set_account(g, name, bank.value, clean, holder.value) or None, f"{name}'s bank account is saved.")
-                await after()
+                await save_it(bank.value, clean, holder.value)
 
             async def remove(e):
                 page.pop_dialog()
-                await change_ajo_group(gid, lambda g: logic.ajo_set_account(g, name) or None, f"{name}'s bank account is taken away.")
-                await after()
+                await remove_it()
 
             async def cancel(e):
                 page.pop_dialog()
-                await after()
+                if after:
+                    await after()
             show_dialog(ft.AlertDialog(
-                scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Row([planet_pic(logic.ajo_planets(group).get(name, 0), 40), ft.Text(f"{name}'s bank account", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=19, expand=True, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS)], spacing=12),
-                content=ft.Container(ft.Column([ft.Text(f"The members see it when {name} collects.", color=DARK_TEXT, size=13), number, bank, hints, holder, problem], spacing=10, tight=True), width=300),
-                actions=([ft.TextButton("Remove", on_click=remove, style=ft.ButtonStyle(color="#C62828"))] if have else [])
+                scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Row([planet_pic(logic.ajo_planets(group).get(name, 0), 40), ft.Text(title or f"{name}'s bank account", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, size=19, expand=True, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS)], spacing=12),
+                content=ft.Container(ft.Column([ft.Text(words, color=DARK_TEXT, size=13), number, bank, hints, holder, problem], spacing=10, tight=True), width=300),
+                actions=([ft.TextButton("Remove", on_click=remove, style=ft.ButtonStyle(color="#C62828"))] if have and remove_it else [])
                 + [ft.TextButton("Cancel", on_click=cancel, style=ft.ButtonStyle(color=PURPLE_TEXT)), ft.ElevatedButton("Save", on_click=save, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))], actions_alignment=ft.MainAxisAlignment.END))
             redraw()
 
@@ -7339,7 +7365,12 @@ async def build_ui(page: ft.Page):
                             actions=[ft.TextButton("Cancel", on_click=lambda ev2: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)), ft.TextButton("Save", on_click=save, style=ft.ButtonStyle(color="#2E8B57"))]))
                         redraw()
 
+                    def receipt(ev):
+                        page.pop_dialog()
+                        share_ajo_receipt(active_group, name, active_group.get("current_round", 1))
                     rows = [choice_row(ft.Icons.IOS_SHARE_ROUNDED, "#8E24AA", "Share this card", "", share)] if m["round"] else []
+                    if m["now"] and (is_admin or (lively.of(active_group) or {}).get("me") == name):
+                        rows.append(choice_row(ft.Icons.RECEIPT_LONG_ROUNDED, "#1E88E5", "Payment receipt", "To send as the proof" if is_admin else "The proof that you have paid", receipt))
                     if m["now"] is False or m["owes"]:
                         rows.append(choice_row(ft.Icons.SEND_ROUNDED, "#2E8B57", "Remind on WhatsApp", "", remind))
                     async def copy_number(ev):
@@ -8660,11 +8691,12 @@ async def build_ui(page: ft.Page):
             return items
 
         NEW_NOW = (  # what came with 2.2
+            (ft.Icons.BEACH_ACCESS_ROUNDED, "#0277BD", "The weather", "When rain comes, hour by hour, in the town you choose. It stands on Home" + ("." if ONLINE else " and on the widget, and your phone can tell you in the morning about rain or great heat.")),
+            (ft.Icons.GROUPS_ROUNDED, "#C2185B", f"Live {countries.circle()}: welcome!", "Everybody says welcome to a new member. Members type their own bank account, and get a receipt when a payment is confirmed."),
             (ft.Icons.MENU_BOOK_ROUNDED, "#8E24AA", "A Petty Cash Book", "For livestock, or any small business: what is left of your capital, and what each bird, goat or bag has cost you."),
             (ft.Icons.ROCKET_LAUNCH_ROUNDED, "#E64A19", "Bill Storm, the game", "Bills fly at your galaxy. Shoot them down before they land! Every world you have discovered makes your shield stronger."),
             (ft.Icons.EDIT_NOTE_ROUNDED, "#00897B", "Several at once", f'Write "{one_line.example()}" in one line, and each is an entry of its own.' + ("" if ONLINE else " You can also answer the evening question like that, right in the notification.")),
-            (ft.Icons.PLAY_CIRCLE_ROUNDED, "#F9A825", "Your year as a show", "Your best month, your longest streak, and the day big money came. It is under Tools."),
-            (ft.Icons.FULLSCREEN_ROUNDED, "#3949AB", "A clear sky", "Tap the corners at the top of Home, and only your galaxy is left. Move your worlds, and draw with shining stars."))
+            (ft.Icons.PLAY_CIRCLE_ROUNDED, "#F9A825", "Your year as a show", "Your best month, your longest streak, and the day big money came. It is under Tools."))
 
         def new_line(icon, colour, title, words):
             sign = ft.Container(ft.Icon(icon, color="white", size=24), width=46, height=46, border_radius=14, bgcolor=colour, alignment=ft.Alignment(0, 0))
@@ -8682,12 +8714,12 @@ async def build_ui(page: ft.Page):
                     await what()
                 return go
 
-            async def to_book():
-                await open_page("Cash Book")
+            async def to_weather():
+                await open_page("Weather")
             show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("New in this version", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(ft.Column([new_line(*n) for n in NEW_NOW], spacing=14, tight=True), width=300),
-                actions=[ft.TextButton("Cash book", on_click=then(to_book), style=ft.ButtonStyle(color=PURPLE_TEXT)), ft.TextButton("Play", on_click=then(play_storm), style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                actions=[ft.TextButton("Weather", on_click=then(to_weather), style=ft.ButtonStyle(color=PURPLE_TEXT)), ft.TextButton("Play", on_click=then(play_storm), style=ft.ButtonStyle(color=PURPLE_TEXT)),
                          ft.ElevatedButton("Got it", on_click=then(maybe_show_reminders_popup), style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
                 actions_alignment=ft.MainAxisAlignment.END))
             redraw()
@@ -9210,7 +9242,7 @@ async def build_ui(page: ft.Page):
         # -------------------- REMINDERS, ALSO WHILE THE APP IS CLOSED --------------------
         # The phone itself keeps the alarms (phone_alarms.py): a reminder comes with the app closed, and also after a restart
         # or an update. Where that doesn't work, the app looks at the clock every minute while it is open.
-        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "ajo_live", "hide_amounts", "evening_question", "quiet_days", "challenges", "reminder_ring",  # a change here changes the alarms
+        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "ajo_live", "hide_amounts", "evening_question", "quiet_days", "challenges", "reminder_ring", "weather_now", "weather_town", "weather_unit", "weather_morning", "weather_hot",  # a change here changes the alarms
                       *(f"money_transactions_{n}" for n in range(1, PROFILE_COUNT + 1)))
         alarms = {"phone": None, "known": {}, "task": None, "at": 0.0, "open": "", "evening": False, "ring": False}  # evening: is the evening question on. ring: 20 seconds, not one short sound
 
@@ -9247,7 +9279,7 @@ async def build_ui(page: ft.Page):
             alarms["ring"] = (await prefs.get("reminder_ring")) == "1"
             # (A phone can be late: an alarm of the last hour may still be about to come, so it is left alone.)
             lately, fast = now - habits.PATIENCE, time.time() * 1000 - live_ui["it"].now() if live_ui["it"] else 0
-            recent = logic.phone_reminders(*lists, lately, show_amounts, me=await names_in_groups()) + logic.draw_reminders(lists[2], await known_live(), lately, fast) + await my.coming_questions(now, show_amounts, lately)
+            recent = logic.phone_reminders(*lists, lately, show_amounts, me=await names_in_groups()) + logic.draw_reminders(lists[2], await known_live(), lately, fast) + await my.coming_questions(now, show_amounts, lately) + await my_weather.coming_rain(lately)
             waiting = await phone.get_pending()
             for n in waiting - {alarm_id(r["key"]) for r in recent} - {TEST_ALARM}:
                 await phone.cancel(n)
@@ -9940,6 +9972,14 @@ async def build_ui(page: ft.Page):
             except Exception as ex:
                 remember_problem("Days in a row", ex)
 
+            # ---- the weather of your town
+            try:
+                weather_card = await my_weather.strip()
+                if weather_card is not None:
+                    cards.append(weather_card)
+            except Exception as ex:
+                remember_problem("Weather", ex)
+
             # ---- what the money of other countries costs today
             try:
                 rates_card = await todays.strip()
@@ -10621,6 +10661,30 @@ async def build_ui(page: ft.Page):
                 + ([(star, "good")] if star else []) + [("", "gap"), (f"{group.get('name', countries.circle())} · from the {APP_NAME} app", "soft")]
             open_share_card(f"Card of {name}", share_card_shell(children), f"{countries.circle()}_{safe_filename(group.get('name', countries.circle()))}_{safe_filename(name)}", share_text=f"{name} {says} in the {countries.circle()} {group.get('name', '')}. {about}.", plain_lines=plain)
 
+        def share_ajo_receipt(group, name, number):
+            """The proof that a member has paid for a round, as a picture: for the member to keep, and for the admin to send."""
+            r = logic.ajo_receipt(group, name, number)
+            if r is None:
+                snack("This payment is not confirmed yet.", color="#8E24AA")
+                return
+            big, naira, circle = draw_stage["letters"], money_of(group)[0], countries.circle()
+            planets, ink, soft = logic.ajo_planets(group), "#2A0845", "#6B6078"
+            amount, about = naira(r["amount"]), f"Round {r['round']} of {r['of']}" + (f", {r['label']}" if r["label"] else "")
+            when = f"{fmt_day(r['on'][:10])}" + (f", {datetime.datetime.fromisoformat(r['on']).strftime('%I:%M %p').lstrip('0')}" if "T" in r["on"] else "") if r["on"] else ""
+
+            def line(label, value, colour=ink):
+                return ft.Row([ft.Text(label, color=soft, size=13 / big), ft.Text(value, color=colour, size=13 / big, weight=ft.FontWeight.BOLD, expand=True, text_align=ft.TextAlign.RIGHT, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS)], spacing=10, vertical_alignment=ft.CrossAxisAlignment.START)
+            facts = [("From", name), ("To", r["collector"]), ("For", about), ("Group", group.get("name", circle)), *([("Paid late" if r["late"] else "Confirmed", when)] if when else []), ("Receipt", r["code"])]
+            stamp = ft.Container(ft.Text("PAID", size=21 / big, weight=ft.FontWeight.W_900, color="#2E8B57"), rotate=-0.22, border=ft.Border.all(3, "#2E8B57"), border_radius=8, padding=ft.Padding(left=10, right=10, top=1, bottom=1), opacity=0.9)
+            paper = ft.Container(ft.Column([
+                ft.Row([planet_pic(planets.get(name, 0), 46), ft.Column([ft.Text(name, color=ink, size=17 / big, weight=ft.FontWeight.W_900, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS), ft.Text("has paid", color=soft, size=12 / big)], spacing=0, tight=True, expand=True), stamp], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                ft.Text(amount, color=ink, size=fit_size(amount, 232, 34 / big, 14 / big), weight=ft.FontWeight.W_900, text_align=ft.TextAlign.CENTER),
+                ft.Divider(height=1, color="#D8CFE3"), *[line(a, b) for a, b in facts]], spacing=9, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), bgcolor="#FFFFFF", border_radius=14, padding=14)
+            card = share_card_shell([brand_header("Payment receipt"), paper, ft.Text("The admin of the group has confirmed this payment.", color="white", size=12 / big, text_align=ft.TextAlign.CENTER), ft.Text(f"From the {APP_NAME} app", color=SOFT_TEXT, size=10, text_align=ft.TextAlign.CENTER)])
+            plain = [(f"{APP_NAME}", "brand"), ("Payment receipt", "sub"), ("", "gap"), (amount, "big"), ("PAID", "good"), ("", "gap"), *[(a, b, "text") for a, b in facts], ("", "gap"), ("The admin of the group has confirmed this payment.", "soft"), (f"From the {APP_NAME} app", "soft")]
+            open_share_card("Payment receipt", card, f"Receipt_{safe_filename(name)}_{safe_filename(group.get('name', circle))}_round_{r['round']}",
+                            share_text=f"Receipt: {name} has paid {amount} to {r['collector']}. {group.get('name', circle)}, {about[0].lower()}{about[1:]}. Receipt {r['code']}.".replace("\u2009", ""), plain_lines=plain)
+
         def share_ajo_finish(group):
             """The whole cycle in one picture, when its last round is over."""
             order, big, planets = list(group.get("order") or []), draw_stage["letters"], logic.ajo_planets(group)
@@ -11160,6 +11224,7 @@ async def build_ui(page: ft.Page):
                 ], spacing=8),
                 panel([
                     nav_row(ft.Icons.AUTO_AWESOME_ROUNDED, GOLD, f"My {year}", "Watch your year, and share it as a picture", open_this_year),
+                    nav_row(ft.Icons.BEACH_ACCESS_ROUNDED, "#4FC3F7", "Weather", await my_weather.in_a_line(), page_opener("Weather")),
                     nav_row(ft.Icons.CURRENCY_EXCHANGE_ROUNDED, "#AED581", "Today's rates", "What dollars, pounds and others cost today", page_opener("Rates")),
                     nav_row(ft.Icons.SEARCH_ROUNDED, "#64B5F6", "Search", "Find any entry, in any month", open_search),
                     nav_row(ft.Icons.TABLE_CHART_ROUNDED, "#81C784", "Export to Excel", "Your entries as a file, with totals", export_excel),
@@ -11942,7 +12007,7 @@ async def build_ui(page: ft.Page):
                     it = live_page.Live(SimpleNamespace(
                         page=page, prefs=prefs, alive=lambda: build_gen["n"] == my_gen, awake=lambda: app_active["value"], motion=lambda: motion["on"], free=nothing_on_top,
                         on_ajo_page=lambda: page_now["name"] == "Ajo Groups" and not ajo_draw_overlay_container.visible, load_groups=load_ajo_groups, save_groups=keep_groups_as_they_are, change_group=change_ajo_group,
-                        open_group=open_group, refresh_ajo=lambda: refresh_if_open("Ajo Groups"), new_state=group_moved_on, news=group_news, send_file=send_group_file, pay_block=pay_block, leave=ask_delete_group, open_link=lambda url: open_link(url), money_of=money_of,
+                        open_group=open_group, refresh_ajo=lambda: refresh_if_open("Ajo Groups"), new_state=group_moved_on, news=group_news, send_file=send_group_file, pay_block=pay_block, account_form=account_form, receipt=lambda group, name, number: share_ajo_receipt(group, name, number), leave=ask_delete_group, open_link=lambda url: open_link(url), money_of=money_of,
                         planet=lambda group, name, size: planet_pic(logic.ajo_planets(group).get(name, 0), size), crowned=lambda group, name, size: crowned_planet(logic.ajo_planets(group).get(name, 0), size),
                         circle=countries.circle, code=lambda: countries.money().code, front=front_of, draw_times=draw_times, version=lambda: APP_VERSION, panel=panel, wide_button=wide_button, gold_button=gold_button, choice_row=choice_row, dlg_field=dlg_field,
                         show_dialog=show_dialog, snack=snack, redraw=redraw, refresh=_refresh, send_on_whatsapp=send_on_whatsapp, send_text=send_text, copy=copy_to_clipboard, read_clipboard=read_clipboard,
@@ -12336,6 +12401,11 @@ async def build_ui(page: ft.Page):
             page=page, prefs=prefs, to_number=to_number, card=card, panel=panel, wide_button=wide_button, page_field=page_field, dlg_field=dlg_field, brand_header=brand_header, share_card_shell=share_card_shell,
             share_line=share_line, open_share_card=open_share_card, show_dialog=show_dialog, snack=snack, redraw=redraw, open_link=lambda url: open_link(url), open_page=lambda name: open_page(name),
             refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names)))
+        my_weather = weather_page.Weather(SimpleNamespace(
+            page=page, prefs=prefs, version=RELEASE, card=card, panel=panel, panel_title=panel_title, wide_button=wide_button, dlg_field=dlg_field, show_dialog=show_dialog, snack=snack, redraw=redraw, refresh=_refresh,
+            open_link=lambda url: open_link(url), open_page=lambda name: open_page(name), refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names),
+            is_open=lambda name: page_now["name"] == name and build_gen["n"] == my_gen, in_front=lambda: app_active["value"] and build_gen["n"] == my_gen, zone=phone_zone, motion=lambda: motion["on"], side=lambda: side_pad["v"],
+            letters=lambda: draw_stage["letters"], can_ring=lambda: alarms["phone"] is not None or os.getenv("NFH_RING") == "1", ask_permission=ask_for_notifications, problem=remember_problem))
         help_pages = guide.Guide(SimpleNamespace(page=page, panel=panel, nav_row=nav_row, show_dialog=show_dialog, redraw=redraw, tour=lambda: show_tutorial_screen(), open_page=lambda name: open_page(name),
                                                  play=play_storm, personal=is_personal_build, has_widget=lambda: widget["it"] is not None))
         world_check = {"at": 0.0, "task": None}
@@ -12361,7 +12431,7 @@ async def build_ui(page: ft.Page):
         # -------------------- THE WIDGET ON THE PHONE'S SCREEN --------------------
         widget = {"it": None, "at": 0.0, "task": None}
         WIDGET_KEYS = ("money_transactions_", "recurring_rules_", "month_todos", "quiet_days", "hide_amounts", "active_profile", "country", "currency", "app_pin_hash",
-                       "ajo_groups", "ajo_live", "debts", "worlds_found", "rates_now", "rates_mine", "motion_effects")
+                       "ajo_groups", "ajo_live", "debts", "worlds_found", "rates_now", "rates_mine", "motion_effects", "weather_now", "weather_town", "weather_unit")
 
         def widget_later(key="money_transactions_"):
             """Something changed that the widget shows: write it a new note, when everything of this round is saved."""
@@ -12401,7 +12471,11 @@ async def build_ui(page: ft.Page):
             last = (today_d if row["today"] else today_d - habits.DAY) if row["now"] else None
             locked = bool(await prefs.get("app_pin_hash"))
             hide = locked or (await prefs.get("hide_amounts")) == "1"
-            lines, worth = [], {}
+            lines, worth, rain = [], {}, {}
+            try:
+                rain = await my_weather.for_the_widget()
+            except Exception as ex:
+                remember_problem("Weather", ex)
             try:
                 lines = phone_widget.what_comes(reminder_todos(await load_todos()), await load_debts(), await load_ajo_groups(), today_d, not hide, not locked, await names_in_groups())
                 if todays.kept is None:
@@ -12410,7 +12484,7 @@ async def build_ui(page: ft.Page):
             except Exception as ex:
                 remember_problem("Widget", ex)
             return phone_widget.note(this["net"], this["count"], await safe_now(today_d, this["net"]), (row["now"], last), countries.money().front, hide, this["income"], this["spent"],
-                                     f"{len(await my.found())} of {len(habits.WORLDS)} worlds", not motion["wanted"] or motion["still"], lines, worth)
+                                     f"{len(await my.found())} of {len(habits.WORLDS)} worlds", not motion["wanted"] or motion["still"], lines, worth, rain)
 
         def start_widget():
             if on_android(page):
@@ -12485,6 +12559,7 @@ async def build_ui(page: ft.Page):
             "Challenges": ("Savings challenges", my.challenge_body, my.refresh_challenges),
             "My Galaxy": ("My galaxy", my.galaxy_body, my.refresh_galaxy),
             "Rates": ("Today's rates", todays.body, todays.refresh),
+            "Weather": ("Weather", my_weather.body, my_weather.refresh),
         }
         trail = []  # the pages the back arrow returns to
         NAV_HEIGHT, AD_HEIGHT = 62, 66
@@ -13098,6 +13173,7 @@ async def build_ui(page: ft.Page):
             await asyncio.sleep(3)
             if build_gen["n"] == my_gen:
                 asyncio.create_task(new_rates())
+                asyncio.create_task(new_weather())
             if alerts_on and build_gen["n"] == my_gen:
                 try:
                     await ingest_then_refresh()  # alerts found again when the listener was restarted (MainActivity.kt)
@@ -13114,6 +13190,14 @@ async def build_ui(page: ft.Page):
                 await todays.look_for_new()
             except Exception as ex:
                 remember_problem("Rates", ex)
+
+        async def new_weather():
+            """Every few hours, when there is internet and you chose a town (see weather.py for the rules of MET Norway)."""
+            try:
+                await my_weather.load()
+                await my_weather.look_for_new()
+            except Exception as ex:
+                remember_problem("Weather", ex)
 
         async def look_back():
             """Did the phone close the app because something was wrong? Then keep the reason for a report."""
@@ -13160,9 +13244,10 @@ async def build_ui(page: ft.Page):
                 if away > 60 or page_now["day"] != datetime.date.today():
                     paint_top_bar()  # the greeting follows the clock
                     _refresh(top_bar)
-                    await asyncio.wait_for(refresh_if_open("Home", "Money Tracker", "Tools", "Debts", "Settings", "My Week", "Challenges"), timeout=10)
+                    await asyncio.wait_for(refresh_if_open("Home", "Money Tracker", "Tools", "Debts", "Settings", "My Week", "Challenges", "Weather"), timeout=10)
             except Exception:
                 pass
+            asyncio.create_task(new_weather())
             if alerts_on and app_active["value"]:
                 await asyncio.sleep(0.7)
                 last_auto_ingest["t"] = time.monotonic()

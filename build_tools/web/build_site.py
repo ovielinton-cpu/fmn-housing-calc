@@ -31,6 +31,7 @@ NIGHT = (10, 6, 22)
 NOT_NEEDED = ("_pyrepl", "cProfile", "curses", "dbm", "doctest", "ensurepip", "ftplib", "idlelib", "imaplib", "lib2to3", "mailbox", "multiprocessing", "pdb", "poplib", "profile", "pstats", "pty", "pyclbr", "pydoc", "pydoc_data",
               "smtplib", "sqlite3", "test", "tkinter", "turtle", "turtledemo", "venv", "wsgiref", "xmlrpc", "zipapp")
 FINE_WITHOUT = ("doctest", "ImageTk.py", "_tkinter_finder.py", "xmlrpc.py", "cli.py", "interpolatable.py")  # these ask for them only in corners that the app never enters
+LATER = ("places.py",)  # the towns of the world: large, and asked for only when somebody chooses a town
 # What only the Android app, the stores or the makers need.
 NOT_ONLINE = {"icon.png", "icon_android.png", "splash_android.png", "background.png", "logo.png", "notify_icon.png", "draw_music_credits.txt"}
 
@@ -114,7 +115,7 @@ with tempfile.TemporaryDirectory() as t:
     app, parts = Path(t) / "app", Path(t) / "app" / "__pypackages__"
     app.mkdir()
     for f in APP.glob("*.py"):
-        if not f.name.startswith(("office_", "pdf_", "phone_test")):  # not offered online
+        if not f.name.startswith(("office_", "pdf_", "phone_test")) and f.name not in LATER:  # (the first: not offered online)
             shutil.copy(f, app / f.name)
     if a.place:  # (only for tests on one computer)
         p = app / "live_ajo.py"
@@ -127,9 +128,11 @@ with tempfile.TemporaryDirectory() as t:
     shutil.copy(APP / "assets" / "backup_card.png", app / "assets")
     nothing_missing(app)
     archive(app, site / "app.tar.gz")
-    # Later, beside the running app: what a receipt and a PDF need (in_browser.py)
+    # Later, beside the running app: what a receipt and a PDF need, and the list of towns (in_browser.py)
     more = Path(t) / "more"
     (more / "assets").mkdir(parents=True)
+    for name in LATER:
+        shutil.copy(APP / name, more / name)
     if not (a.wheels and list(Path(a.wheels).glob("pillow-*.whl"))):
         name = lock["packages"]["pillow"]["file_name"]
         a.wheels = t

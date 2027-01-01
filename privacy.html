@@ -21,7 +21,7 @@
 <body>
 <main>
   <h1>Linton Finance Hub Privacy Policy</h1>
-  <p class="muted">Last updated: 30 December 2026 · App package: com.linton.naira_finance_hub · Until December 2026 this app was called Naira Finance Hub</p>
+  <p class="muted">Last updated: 1 January 2027 · App package: com.linton.naira_finance_hub · Until December 2026 this app was called Naira Finance Hub</p>
 
   <p>This policy explains what information the Linton Finance Hub app ("the app", called Naira Finance Hub until December 2026) handles and how. The app is published by Linton ("we", "us"). We built the app so that your financial information stays on your own phone.</p>
 
@@ -32,6 +32,7 @@
     <li>your money entries, budgets, categories, repeating entries and Quick Add shortcuts;</li>
     <li>your to-do list, savings goals, and the debts you write down (including the names you give them);</li>
     <li>Ajo group names, members, their bank accounts if you write them down, contributions, payout order and history;</li>
+    <li>the town you choose for the weather, and its last forecast;</li>
     <li>your streak, the days on which you spent nothing, your savings challenges and the worlds you discovered;</li>
     <li>your name or nickname used for the greeting.</li>
   </ul>
@@ -45,7 +46,7 @@
   <p>An Ajo group file holds that group's name, members, amounts, payout order, payments and the bank accounts that the admin wrote down, so that members can follow the group in the app on their own phone. Send it only to people who may know these things.</p>
 
   <h2>3. Live Ajo groups</h2>
-  <p>This only happens when you ask for it. When the admin of an Ajo group taps "Go live", the app keeps a copy of that one group online, so that its members can follow it on their own phones: the names, the amount, the order, the payments, the bank accounts that the admin writes down for the members, the rules and a draw. A member can answer "I have paid" and, if the member wants to, add a picture of a receipt.</p>
+  <p>This only happens when you ask for it. When the admin of an Ajo group taps "Go live", the app keeps a copy of that one group online, so that its members can follow it on their own phones: the names, the amount, the order, the payments and when they were confirmed, who has joined, the bank accounts of the members, the rules and a draw. A member can answer "I have paid" and, if the member wants to, add a picture of a receipt. Members can also type in their own bank account; when the admin has approved it, the members of the group see it.</p>
   <ul>
     <li><strong>Locked before it leaves the phone.</strong> The copy is encrypted on the phone. The key is only in the link that the admin sends to the members. We cannot read the group, and neither can Google. A receipt is encrypted in such a way that only the admin of the group can open it.</li>
     <li><strong>Where it is.</strong> In a Firebase database of Google in Belgium (European Union), over an encrypted connection. Like every website, Google sees the internet address of a phone that fetches or sends something.</li>
@@ -62,9 +63,18 @@
   <ul>
     <li><b>Your records</b> are kept in the storage of the app on your Home Screen (or of that browser), and nowhere else. If you remove it from the Home Screen or delete the website's data in your phone's settings, they are gone, so save a backup file first.</li>
     <li><b>What the website sees.</b> The files of the app come from GitHub, and flags and emojis from Google Fonts. Like every website, both see the internet address of your phone. Nothing that you write down is sent to them.</li>
-    <li><b>No adverts, no cookies, no permissions.</b> Sections 5 and 6 are about the Android app.</li>
+    <li><b>No adverts, no cookies, no permissions.</b> Sections 6 and 7 are about the Android app.</li>
   </ul>
-  <h2>5. Advertising (Google AdMob)</h2>
+
+  <h2>5. The weather</h2>
+  <p>This only happens when you choose a town on the page "Weather". The app then gets the forecast for it from MET Norway, the weather service of Norway (api.met.no), every few hours and only while the app is open.</p>
+  <ul>
+    <li><b>What is sent:</b> the town's place on the map, rounded to about one kilometre, and the name and version of the app. Nothing about you or your records. Like every website, MET Norway sees the internet address of your phone, and keeps it with the place on the map in its logs for a time (<a href="https://docs.api.met.no/doc/TermsOfService">their terms</a>).</li>
+    <li><b>The app never looks where you are.</b> It has no permission for your location. The town is the one that you choose from a list inside the app.</li>
+    <li><b>To stop it:</b> on the page "Weather", tap the name of the town, and then "No weather".</li>
+  </ul>
+
+  <h2>6. Advertising (Google AdMob)</h2>
   <p>The app shows banner ads provided by Google AdMob. To show and measure ads and to prevent fraud, Google's software in the app may collect and share the following with Google:</p>
   <table>
     <tr><th>Data</th><th>Purpose</th></tr>
@@ -76,10 +86,10 @@
   <p>This data is sent over an encrypted connection. Google's use of it is covered by Google's own policy: <a href="https://policies.google.com/technologies/partner-sites">How Google uses information from sites or apps that use its services</a> and the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</p>
   <p>You can reset your advertising ID or opt out of personalised ads at any time in your phone's Settings → Google → Ads (or Settings → Privacy → Ads on some phones).</p>
 
-  <h2>6. Permissions</h2>
+  <h2>7. Permissions</h2>
   <ul>
-    <li><strong>Internet</strong>: so that ads can load, to fetch the exchange rates of the day, and for live Ajo groups if you use them (section 3). For the rates the app asks a public service (currency-api at Cloudflare or jsDelivr, or ExchangeRate-API) for the same list that everybody gets. Nothing about you or your records is sent; like every website, the service sees your internet address.</li>
-    <li><strong>Notifications</strong>: to remind you of your to-dos, debts and Ajo dates and, if you want that, to ask you once in the evening what you spent or to tell you what is new in your live Ajo groups. The app asks first, and you can say no.</li>
+    <li><strong>Internet</strong>: so that ads can load, to fetch the exchange rates of the day, for live Ajo groups if you use them (section 3), and for the weather if you choose a town (section 5). For the rates the app asks a public service (currency-api at Cloudflare or jsDelivr, or ExchangeRate-API) for the same list that everybody gets. Nothing about you or your records is sent; like every website, the service sees your internet address.</li>
+    <li><strong>Notifications</strong>: to remind you of your to-dos, debts and Ajo dates and, if you want that, to ask you once in the evening what you spent, to tell you what is new in your live Ajo groups, or to tell you in the morning about rain or great heat. The app asks first, and you can say no.</li>
     <li><strong>Start with the phone</strong>: only to set these reminders again after you restart your phone, and the look at your live Ajo groups if you switched it on. The reminders stay on your phone.</li>
     <li><strong>Vibration</strong>: a short buzz when you tap a button. You can switch it off in Settings.</li>
   </ul>
@@ -88,20 +98,20 @@
   <p>To send a file or a reminder straight to WhatsApp, the app checks whether WhatsApp is installed on your phone. It reads nothing in WhatsApp.</p>
   <p>The app does not read your contacts, messages, photos or precise location.</p>
 
-  <h2>7. App lock</h2>
+  <h2>8. App lock</h2>
   <p>If you set a PIN, the app keeps only a scrambled check of it on your phone, never the PIN itself. If your version of the app offers fingerprint unlock, the check is done by your phone; the app only learns whether it succeeded and never sees your fingerprint.</p>
 
-  <h2>8. Deleting your data</h2>
+  <h2>9. Deleting your data</h2>
   <p>The admin of a live Ajo group takes it off the internet with "Stop the live group"; that deletes the group, what its members said, and their receipts.</p>
   <p>Because everything else is stored only on your phone, you are in full control of it. You can delete individual entries inside the app, delete an Ajo group, or remove everything by clearing the app's storage or uninstalling the app. Backup files you saved yourself must be deleted from wherever you saved them. We hold no copy of it, so there is nothing for us to delete.</p>
 
-  <h2>9. Children</h2>
+  <h2>10. Children</h2>
   <p>The app is intended for adults (18 and over) and is not directed at children.</p>
 
-  <h2>10. Changes to this policy</h2>
+  <h2>11. Changes to this policy</h2>
   <p>If we change how the app handles information, we will update this page and the date at the top.</p>
 
-  <h2>11. Contact</h2>
+  <h2>12. Contact</h2>
   <p>Questions about this policy: <strong>ovielinton@gmail.com</strong></p>
 </main>
 </body>

@@ -38,10 +38,11 @@ import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 
-// The widget for the phone's own screen: what is safe to spend today, today's rates, what comes next, your streak, and
-// a + that opens the window for a new entry, all in front of a galaxy of its own that turns. The app writes a note for
-// it whenever something changes (phone_widget.py). The widget works out the words itself, so that they are right on a
-// new day too, while the app is closed; and it gets the new rates of the day by itself.
+// The widget for the phone's own screen: what is safe to spend today, the weather, today's rates, what comes next, your
+// streak, and a + that opens the window for a new entry, all in front of a galaxy of its own that turns. The app writes a
+// note for it whenever something changes (phone_widget.py). The widget works out the words itself, so that they are right
+// on a new day too, while the app is closed; and it gets the new rates of the day by itself. It never asks for the
+// weather: that is allowed only while the app is open, so it shows the forecast that the app kept, hour by hour.
 class MoneyWidget : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -75,12 +76,16 @@ class MoneyWidget : AppWidgetProvider() {
             val size = manager.getAppWidgetOptions(id)
             manager.updateAppWidget(id, paint(context, size.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0), size.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)))
         }
-        // Once more when the sky gets its next colour, and just after midnight: a new day has another amount. (The phone
-        // needn't wake up for it.)
+        // Once more when the sky gets its next colour, and just after midnight: a new day has another amount. With the
+        // weather on it: at every full hour. (The phone needn't wake up for it.)
         val next = Calendar.getInstance()
-        val hour = SKIES.firstOrNull { it > next.get(Calendar.HOUR_OF_DAY) }
-        if (hour == null) next.add(Calendar.DATE, 1)
-        next.set(Calendar.HOUR_OF_DAY, hour ?: 0)
+        if (weather(read(kept(context).getString("news", null))) != null) {
+            next.add(Calendar.HOUR_OF_DAY, 1)
+        } else {
+            val hour = SKIES.firstOrNull { it > next.get(Calendar.HOUR_OF_DAY) }
+            if (hour == null) next.add(Calendar.DATE, 1)
+            next.set(Calendar.HOUR_OF_DAY, hour ?: 0)
+        }
         next.set(Calendar.MINUTE, 0)
         next.set(Calendar.SECOND, 20)
         clock(context).setWindow(AlarmManager.RTC, next.timeInMillis, 10 * 60 * 1000L, newDay(context))
@@ -105,11 +110,12 @@ class MoneyWidget : AppWidgetProvider() {
 
         val worlds = news.optString("worlds").let { if (it.isEmpty()) "" else (if (Build.VERSION.SDK_INT >= 29) "\uD83E\uDE90 " else "\uD83C\uDF0D ") + it }
         val roomForLine = (if (wide > 0) wide else 340) - (if (big) 48f + length(context, worlds) else 110f)
-        val title = money(context, look, news, big, wide in 1..219, roomForLine)
+        val title = money(context, look, news, big, wide, roomForLine)
         if (big) {
             val rates = room >= 178 && rates(context, look, news)
             look.setViewVisibility(R.id.nfh_rates, if (rates) View.VISIBLE else View.GONE)
             var left = room - 116 - (if (rates) 68 else 0)
+            left -= sunOrRain(context, look, news, left >= 50, wide == 0 || wide >= 220)
             val foot = left >= 22
             if (rates && !foot) look.setViewVisibility(R.id.nfh_left, View.GONE)  // the two would touch
             look.setViewVisibility(R.id.nfh_foot, if (foot) View.VISIBLE else View.GONE)
@@ -124,7 +130,9 @@ class MoneyWidget : AppWidgetProvider() {
                 val space = ((if (wide > 0) wide else 340) - 108) / (letters * 1.08f)  // as many as really have room, also with large letters
                 look.setTextViewText(R.id.nfh_line, inOneLine((worth.size downTo 1).map { worth.take(it) }.firstOrNull { some -> some.sumOf { short(it).length * 6.0 + 33 } - 8 <= space } ?: worth.take(1)))
                 val streak = news.optInt("streak", 0)
-                if (streak >= 2 && news.optString("last") in listOf(day(0), day(-1))) look.setTextViewText(R.id.nfh_title, "$title   \uD83D\uDD25 $streak")
+                val sun = weather(news)?.let { "   " + (SIGNS[it.optString(1)] ?: "") + " " + it.optString(2) } ?: ""
+                val fire = if (streak >= 2 && news.optString("last") in listOf(day(0), day(-1))) "   \uD83D\uDD25 $streak" else ""
+                look.setTextViewText(R.id.nfh_title, listOf(title + sun + fire, title + sun, title + fire, title).firstOrNull { length(context, it, 12f, false) <= (if (wide > 0) wide else 340) - 112 } ?: title)
             }
             val next = news.optJSONArray("lines")?.optJSONArray(0)
             val away = next?.let { daysTo(it.optString(2)) }
@@ -137,20 +145,56 @@ class MoneyWidget : AppWidgetProvider() {
         return look
     }
 
-    // How long these words are in the bold letters of the line at the bottom, in dp. (Phones have letters of their own, and some are wide.)
-    private fun length(context: Context, words: String): Float {
+    // How long these words are, in dp. (Phones have letters of their own, and some are wide.)
+    private fun length(context: Context, words: String, size: Float = 12f, bold: Boolean = true): Float {
         val phone = context.resources.displayMetrics
-        val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12 * phone.scaledDensity; typeface = Typeface.DEFAULT_BOLD }
+        val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size * phone.scaledDensity; typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT }
         return pen.measureText(words) / phone.density
     }
 
+    // The same said in several ways, the longest first: the first one that has room.
+    private fun fitting(context: Context, ways: List<String>, size: Float, room: Float): String = ways.firstOrNull { length(context, it, size, false) + 2 <= room } ?: ways.last()
+
+    // The weather of this hour, from the forecast that the app kept: [the hour, the picture, "27\u00B0", "Rain from 3 PM", "33\u00B0 / 25\u00B0", is it about rain (1 or 0)].
+    private fun weather(news: JSONObject): JSONArray? {
+        val hours = news.optJSONObject("weather")?.optJSONArray("hours") ?: return null
+        val now = System.currentTimeMillis() / 3600000L
+        return (0 until hours.length()).asSequence().mapNotNull { hours.optJSONArray(it) }.firstOrNull { it.optLong(0) == now }
+    }
+
+    // Sun or rain: a line of its own when there is room for it, else small in the corner. Gives back how much height it took.
+    private fun sunOrRain(context: Context, look: RemoteViews, news: JSONObject, roomy: Boolean, wideEnough: Boolean): Float {
+        val town = news.optJSONObject("weather")?.optString("town") ?: ""
+        val now = weather(news)
+        val line = town.isNotEmpty() && roomy
+        val corner = now != null && !roomy && wideEnough
+        look.setViewVisibility(R.id.nfh_weather, if (line) View.VISIBLE else View.GONE)
+        look.setViewVisibility(R.id.nfh_corner, if (corner) View.VISIBLE else View.GONE)
+        val picture = PICTURES[now?.optString(1)] ?: R.drawable.nfh_w_partly_day
+        if (line) {
+            look.setImageViewResource(R.id.nfh_w_pic, picture)
+            look.setTextViewText(R.id.nfh_w_now, now?.optString(2) ?: "")
+            look.setTextViewText(R.id.nfh_w_what, now?.optString(3) ?: "Open the app for new weather")
+            look.setTextColor(R.id.nfh_w_what, if (now?.optInt(5) == 1) 0xFF9AD8FF.toInt() else 0xFFFFFFFF.toInt())
+            look.setTextViewText(R.id.nfh_w_where, town + (now?.optString(4)?.let { if (it.isEmpty()) "" else ", $it" } ?: ""))
+            look.setOnClickPendingIntent(R.id.nfh_weather, opens(context, "Weather", 710))
+        }
+        if (corner) {
+            look.setImageViewResource(R.id.nfh_c_pic, picture)
+            look.setTextViewText(R.id.nfh_c_now, now!!.optString(2))
+            look.setOnClickPendingIntent(R.id.nfh_corner, opens(context, "Weather", 710))
+        }
+        return if (line) 50f else 0f
+    }
+
     // Fills in the amount, and gives back the words above it. room: for the line about your streak.
-    private fun money(context: Context, look: RemoteViews, news: JSONObject, big: Boolean, narrow: Boolean, room: Float): String {
+    private fun money(context: Context, look: RemoteViews, news: JSONObject, big: Boolean, wide: Int, room: Float): String {
         val today = day(0)
         val front = news.optString("front")
         val hide = news.optBoolean("hide")
         val net = news.optDouble("net", 0.0)
-        var title = "Safe to spend today"
+        val space = (if (wide > 0) wide else 340) - (if (big) 166f else 108f)  // for the words above and under the amount
+        var title = fitting(context, listOf("Safe to spend today", "Safe today"), if (big) 13f else 12f, space)
         var under = ""
         val amount: String
         val fresh = news.has("state") && today <= news.optString("until")
@@ -161,18 +205,18 @@ class MoneyWidget : AppWidgetProvider() {
             title = "A new month"
             amount = "Write down your income"
         } else if (news.optString("state") == "none") {
-            title = "Nothing written down yet"
+            title = fitting(context, listOf("Nothing written down yet", "Nothing written yet", "Nothing yet"), if (big) 13f else 12f, space)
             amount = "Tap +"
         } else if (hide) {
             amount = "$front •••••"
             under = "Amounts are hidden"
         } else if (news.optString("state") == "over") {
-            title = "Spent more than came in"
+            title = fitting(context, listOf("Spent more than came in", "More out than in"), if (big) 13f else 12f, space)
             amount = front + written(-net, 1.0)
         } else if (news.optDouble("free", 0.0) < 0) {
             title = "Your plans need"
             amount = front + written(-news.optDouble("free", 0.0), 1.0) + " more"
-            under = front + written(net, 1.0) + " left this month"
+            under = (front + written(net, 1.0)).let { fitting(context, listOf("$it left this month", "$it left"), 12f, space) }
         } else {
             // the same sum as safe_to_spend() in finance_logic.py
             val days = daysUntil(news.optString("until"))
@@ -180,9 +224,8 @@ class MoneyWidget : AppWidgetProvider() {
             val each = max(news.optDouble("free", 0.0), 0.0) / days
             if (step == 1.0 && each < 10) step = 0.1
             amount = front + written(floor(each / step + 1e-9) * step, step)
-            under = front + written(net, 1.0) + " left this month"
+            under = (front + written(net, 1.0)).let { fitting(context, listOf("$it left this month", "$it left"), 12f, space) }
         }
-        if (narrow && title == "Safe to spend today") title = "Safe today"
         look.setTextViewText(R.id.nfh_title, title)
         look.setTextViewText(R.id.nfh_amount, amount)
         val streak = news.optInt("streak", 0)
@@ -404,5 +447,11 @@ class MoneyWidget : AppWidgetProvider() {
         private const val NEWS = "nfh.WIDGET"
         private const val NEW_DAY = "nfh.NEW_DAY"
         private val SKIES = listOf(5, 10, 17, 20)  // the hours in which the morning, the day, the evening and the night begin
+        private val PICTURES = mapOf("clear_day" to R.drawable.nfh_w_clear_day, "clear_night" to R.drawable.nfh_w_clear_night, "fair_day" to R.drawable.nfh_w_fair_day, "fair_night" to R.drawable.nfh_w_fair_night,
+            "partly_day" to R.drawable.nfh_w_partly_day, "partly_night" to R.drawable.nfh_w_partly_night, "cloudy" to R.drawable.nfh_w_cloudy, "fog" to R.drawable.nfh_w_fog, "shower_day" to R.drawable.nfh_w_shower_day,
+            "shower_night" to R.drawable.nfh_w_shower_night, "drizzle" to R.drawable.nfh_w_drizzle, "rain" to R.drawable.nfh_w_rain, "pour" to R.drawable.nfh_w_pour, "thunder" to R.drawable.nfh_w_thunder, "sleet" to R.drawable.nfh_w_sleet, "snow" to R.drawable.nfh_w_snow)
+        private val SIGNS = mapOf("clear_day" to "\u2600\uFE0F", "clear_night" to "\uD83C\uDF19", "fair_day" to "\uD83C\uDF24\uFE0F", "fair_night" to "\uD83C\uDF19", "partly_day" to "\u26C5", "partly_night" to "\u2601\uFE0F", "cloudy" to "\u2601\uFE0F",
+            "fog" to "\uD83C\uDF2B\uFE0F", "shower_day" to "\uD83C\uDF26\uFE0F", "shower_night" to "\uD83C\uDF27\uFE0F", "drizzle" to "\uD83C\uDF27\uFE0F", "rain" to "\uD83C\uDF27\uFE0F", "pour" to "\uD83C\uDF27\uFE0F", "thunder" to "\u26C8\uFE0F",
+            "sleet" to "\uD83C\uDF28\uFE0F", "snow" to "\u2744\uFE0F")
     }
 }

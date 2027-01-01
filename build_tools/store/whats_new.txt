@@ -1,8 +1,8 @@
 New:
-• Petty Cash Book, for poultry, livestock or any small business: what each bird or goat has cost you
-• Several at once: write "lunch 1500, bus 300" in one line, or as the answer right in the evening notification
-• Your year as a show: your best month, and the day big money came
-• Bill Storm, the game: shoot the bills down!
-• A clear sky: move your worlds, and draw with shining stars
+• The weather: when rain comes, hour by hour, on Home and on the widget
+• Live Ajo: everybody welcomes a new member, members type their own bank account, and get a receipt when they have paid
+• Petty Cash Book for poultry, livestock or any small business
+• Several at once: "lunch 1500, bus 300" in one line, or as the answer in the evening notification
+• Your year as a show, and Bill Storm, the game
 
-And since December: Live Ajo with one link for all, today's rates, a living widget, a new name and logo
+And since December: Live Ajo with one link for all, today's rates and a living widget
