@@ -2921,7 +2921,7 @@ def trade_run():
         links.append(kept); k = kept["key"]; wait(2); shot("waiting"); texts("the steps"); say("the place is there:", bool(post.ask("GET", f"a/{L.place(k)}/v")))
         tap("Send the helper", after=6); say("in front:", front()); shot("share"); texts("the share list"); f = sh(f"find /data/data/{pkg} -name 'Linton_Link*' | head -1"); say("the file:", f, sh(f"wc -c < {f}") if f else "", "| the code is in it:", sh(f"grep -c {k} {f}") if f else ""); back(2.5); say("back in:", front())
         sent = time.time(); mt5_says(k, 300); until("300 trades are in the journal", lambda: len(trades()) == 300, 60); wait(2); shot("linked"); texts("linked"); back(2.5); shot("full"); texts("trading"); swipe_up(500); shot("full2"); to_top(); swipe_up(160)
-        tap("Modules", exact=True, after=3.5); shot("modules"); texts("modules"); tap("Channel H1", after=3); shot("module"); texts("one module"); back(2.5); say("back to all modules:", bool(find("SMC 5-step"))); back(2.5); swipe_up(160); tap("Journal", exact=True, after=3.5); shot("journal_full"); scroll_to("Choose the strategy"); tap("Choose the strategy", after=3); shot("strategy"); texts("which strategy"); below("Which strategy did you use?", "Breakout"); shot("strategy2"); tap("Use this name", after=2.5); shot("strategy3"); texts("the next one")
+        tap("EAs", exact=True, after=3.5); shot("modules"); texts("modules"); tap("Channel H1", after=3); shot("module"); texts("one module"); back(2.5); say("back to all modules:", bool(find("SMC 5-step"))); back(2.5); swipe_up(160); tap("Journal", exact=True, after=3.5); shot("journal_full"); scroll_to("Choose the strategy"); tap("Choose the strategy", after=3); shot("strategy"); texts("which strategy"); below("Which strategy did you use?", "Breakout"); shot("strategy2"); tap("Use this name", after=2.5); shot("strategy3"); texts("the next one")
         tap("Also for my next", after=1); tap("Breakout", exact=True, after=2.5); shot("strategy4"); texts("the one after it"); tap("Close", exact=True, after=2.5); shot("journal_named"); say("settings:", saved(pkg, "trading")); say("strategies:", [(t["own"], t["net"]) for t in trades() if t["own"]], "| still without one:", sum(1 for t in trades() if t["how"] == "phone" and not t["own"]))
         section("the app is closed, and one more trade is closed in MT5"); key(3, 2); sh(f"am kill {pkg}"); mt5_says(k, 301); start(pkg, "again", (5, 7, 9)); until("the new one is there", lambda: len(trades()) == 301, 40); shot("again_home"); texts("Home"); say("your strategies are still there:", sum(1 for t in trades() if t["own"]))
         section("the loss limit goes to MT5"); open_trading(); scroll_to("Set a loss limit"); tap("Set a loss limit", after=2.5); type_into(0, "30"); hide(); tap("Save", exact=True, after=4); say("MT5 reads:", M.unlock(k, "s", post.ask("GET", f"a/{L.place(k)}/d"))); shot("limit_mt5")
@@ -2931,7 +2931,7 @@ def trade_run():
         section("3000 trades"); now = int(now_on_phone().replace(tzinfo=datetime.timezone(datetime.timedelta(hours=1))).timestamp()); blank = {f: "" for f in F.FIELDS}
         lots_ = [{**blank, "id": f"3255-{n}", "sym": "XAUUSDc", "side": 1 if n % 2 else -1, "lots": .02, "in": now - n * 9000 - 4000, "out": now - n * 9000, "a": 2650.1, "b": 2655.2, "net": 96.5 if n % 5 in (0, 2) else -41.0, "mod": ("SMC 5-step", "Channel H1", "LR break", "GoldTrafficLight", "News straddle")[n % 5], "magic": 7, "why": "sl", "risk": 41.0, "how": "robot", "cur": "USC", "acc": "3255"} for n in range(3000)]
         seed(pkg, people(trades=F.pack(lots_))); start(pkg, "many", (3, 6, 9)); tap("Tools", exact=True, after=2.5); scroll_to("Forex trading"); at = find("Forex trading")
-        t = time.time(); sh(f"input tap {at[1][0]} {at[1][1]}"); until("the page is open", lambda: find("Lot size", exact=True), 30); shot("many"); swipe_up(160); tap("Modules", exact=True, after=3); shot("many_modules"); back(2.5); swipe_up(160); tap("Journal", exact=True, after=3); shot("many_journal"); guarded(lambda: speed(pkg, "the journal")); say("memory:", sh(f"dumpsys meminfo {pkg} | grep 'TOTAL PSS'")); logs("many")
+        t = time.time(); sh(f"input tap {at[1][0]} {at[1][1]}"); until("the page is open", lambda: find("Lot size", exact=True), 30); shot("many"); swipe_up(160); tap("EAs", exact=True, after=3); shot("many_modules"); back(2.5); swipe_up(160); tap("Journal", exact=True, after=3); shot("many_journal"); guarded(lambda: speed(pkg, "the journal")); say("memory:", sh(f"dumpsys meminfo {pkg} | grep 'TOTAL PSS'")); logs("many")
 
     def off():
         section("turned off, and on again"); seed(pkg, people()); start(pkg, "off_app", (9,)); open_trading()
@@ -2947,5 +2947,148 @@ def trade_run():
     place.kill()
 
 
-guarded({"trade": trade_run, "trade_new": trade_run, "link": trade_run, "link_new": trade_run, "news": trade_run, "news_new": trade_run, "ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "moving_up": moving_up, "mini": mini_run, "mini_rain": mini_rain_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "store6": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+def papers_run():
+    """Build 84 on a phone: a document with the phone's own camera (also when the phone closes the app meanwhile), cut out of a photo that is there
+    already, a PDF, a copy for a bank, the PIN, the word before one runs out, the documents in the backup under a word, and the search by amount."""
+    import datetime, hashlib
+    here = os.path.dirname(os.path.abspath(__file__)); name, pkg = ("new", PERSONAL) if what.endswith("_new") else ("play", PLAY)
+    prepare(); install(apk(name), pkg); now0 = now_on_phone(); there = ""
+
+    def people(**more):
+        return data(now_on_phone(), dict({"motion_effects": "off", "whats_new_seen": "2.2", "reminders_shown_on": str(now_on_phone().date()), "alarms_since": "2026-12-01T00:00:00", "notify_asked": "1"}, **more))
+
+    def folder():
+        nonlocal there
+        there = there or sh(f"find /data/data/{pkg} -type d -name papers | head -1")
+        return there
+
+    def kept():
+        try:
+            return json.loads(sh(f"cat {folder()}/papers.json"))["papers"] if folder() else []
+        except Exception:
+            return []
+    short = lambda: [(d["kind"], d["number"], d["until"], d["whose"], len(d["pages"]), bool(d["file"])) for d in kept()]
+
+    def until(label, test, most=40, every=0.3):
+        began = time.time()
+        while time.time() - began < most:
+            try:
+                got = test()
+            except Exception:
+                got = None
+            if got:
+                say(f"{label}: after {time.time() - began:.1f} s"); return got
+            time.sleep(every)
+        say(f"NEVER: {label}"); return None
+
+    def camera_app(tag):
+        """Whatever this camera asks for the first time, then the picture."""
+        for _ in range(8):
+            f = front()
+            if "camera" not in f.lower() and "permission" not in f.lower():
+                say("not the camera:", f); return False
+            for words in ("While using the app", "Allow only while using the app", "Only this time", "ALLOW", "Allow", "NEXT", "Next", "Got it", "OK", "No thanks", "Dismiss"):
+                if find(words, exact=True):
+                    tap(words, exact=True, after=2); break
+            else:
+                break
+        wait(3); shot(tag + "_camera")
+        if not (tap("Shutter", after=4) if find("Shutter") else False):
+            key(27, 4)
+        tap("Done", after=.5) or tap("OK", exact=True, after=.5)
+        return True
+
+    def open_documents():
+        tap("Home", exact=True, after=2); tap("Tools", exact=True, after=2.5); scroll_to("My documents"); tap("My documents", after=3)
+
+    def file_named(words):
+        """In the phone's own list of files."""
+        if not find(words):
+            for way in ("Show roots", "Downloads"):
+                if find(way):
+                    tap(way, after=2.5)
+        at = find(words)
+        if not at:
+            say("NO FILE", words); texts("the files"); return False
+        sh(f"input tap {at[1][0]} {at[1][1]}"); return True
+
+    def with_the_camera():
+        section("a document with the phone's camera"); seed(pkg, people()); start(pkg, "app", (9,)); tap("Tools", exact=True, after=2.5); scroll_to("My documents"); shot("tools"); tap("My documents", after=3.5); shot("empty"); texts("no documents yet")
+        scroll_to("Driver's licence"); tap("Driver's licence", after=2.5); shot("choice"); texts("camera or phone"); tap("Take a photo", after=6); say("in front:", front()); camera_app("one"); until("the document is kept", lambda: len(kept()) == 1, 40); wait(4); say("back in:", front()); shot("cut"); texts("cutting")
+        n = kept()[0]["pages"] if kept() else []; tap("Cut out", after=.2); until("it is cut out", lambda: kept()[0]["pages"] != n, 30); wait(2); shot("page"); texts("its page"); logs("camera")
+        tap("Add the back", after=2.5); tap("Take a photo", after=6); camera_app("two"); until("two sides", lambda: len(kept()[0]["pages"]) == 2, 40); wait(4); tap("Turn", exact=True, after=3); shot("turned"); tap("As it is", after=3); shot("back_side"); texts("with its back"); say("kept:", short(), sh(f"ls -la {folder()}").replace("\n", " ; "))
+
+    def details():
+        section("its number, and until when it is valid"); tap("Add the details", after=2.5); shot("details"); type_into(0, "ABC12345AA01"); hide(); tap("Choose the day", after=3); shot("calendar"); texts("the calendar"); tap("OK", exact=True, after=2); type_into(1, "Ese"); hide(); shot("details_typed"); tap("Save", exact=True, after=3); shot("page_details"); texts("the page"); say("kept:", short())
+        back(2.5); shot("list"); texts("the list"); logs("details")
+
+    def closed_meanwhile():
+        section("the phone closes the app while its camera is open"); n = len(kept()); tap("Add a document", after=2.5); shot("kinds"); tap("Voter's card", after=2.5); tap("Take a photo", after=6); before = sh(f"pidof {pkg}"); sh(f"am kill {pkg}"); wait(2)
+        if sh(f"pidof {pkg}"):
+            sh(f"kill -9 {before}"); wait(2)
+        say("the app is closed:", not sh(f"pidof {pkg}")); camera_app("three"); until("the photo is a document", lambda: len(kept()) == n + 1, 50); wait(6); shot("after_kill"); texts("the app again"); tap("As it is", after=3); shot("after_kill2"); say("kept:", short()); logs("closed")
+
+    def from_the_phone():
+        section("a photo that is on the phone already")
+        for f in ("licence.jpg", "licence_back.jpg", "papers.pdf"):
+            adb("push", os.path.join(here, f), f"/sdcard/Download/{f}"); sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/{f}")
+        open_documents(); n = len(kept()); tap("Add a document", after=2.5); tap("NIN slip", after=2.5); tap("Choose one", after=5); shot("files")
+        if file_named("licence.jpg"):
+            until("kept", lambda: len(kept()) == n + 1, 40); until("the line around it", lambda: find("line around it"), 30, 0.1); shot("found"); texts("found"); had = kept()[0]["pages"]; tap("Cut out", after=.1); until("cut out", lambda: kept()[0]["pages"] != had, 30); wait(2); shot("straight"); texts("its page")
+            f = kept()[0]["pages"][0]; adb("shell", f"cp {folder()}/{f} /sdcard/Download/cut_{pkg[-4:]}.jpg"); adb("pull", f"/sdcard/Download/cut_{pkg[-4:]}.jpg", f"{p.OUT}/r_{what}_cut_out.jpg"); say("the picture:", sh(f"ls -la {folder()}/{f}"))
+        logs("found")
+        tap("More", exact=True, after=2); shot("more"); texts("more"); tap("Close", exact=True, after=1.5); w, _h, k = p.size(); sh(f"input tap {w // 2} {round(200 * k)}"); wait(3); shot("large"); texts("large"); back(2)
+
+    def a_copy():
+        section("a copy for a bank"); scroll_to("Send a copy"); tap("Send a copy", after=2.5); type_into(0, "GTBank"); hide(); shot("send"); texts("the window"); mine = front(); tap("As a PDF", after=.1); until("the share list", lambda: front() != mine, 40); wait(3); shot("shared"); say("in front:", front()); texts("the share list")
+        f = sh(f"find /data/data/{pkg}/cache -name 'NIN_slip*' | head -1"); say("the file:", f, sh(f"ls -la '{f}'") if f else ""); back(2.5); say("back in:", front())
+        if f:
+            sh(f"cp '{f}' /sdcard/Download/copy.pdf"); adb("pull", "/sdcard/Download/copy.pdf", f"{p.OUT}/r_{what}_copy.pdf")
+        scroll_to("Send a copy"); tap("Send a copy", after=2.5); type_into(0, "Landlord"); hide(); tap("As a picture", after=.1); until("the share list", lambda: front() != mine, 40); wait(3); shot("shared2"); back(2.5); logs("copy")
+
+    def a_pdf():
+        section("a PDF with 15 pages"); open_documents(); n = len(kept()); tap("Add a document", after=2.5); scroll_to("Another document"); tap("Another document", after=2.5); tap("Choose one", after=5)
+        if file_named("papers.pdf"):
+            until("kept", lambda: len(kept()) == n + 1, 90); wait(3); shot("pdf"); texts("the PDF"); tap("12", exact=True, after=2.5); shot("pdf12"); tap("Give it a name", after=2.5); type_into(0, "Tenancy agreement"); hide(); tap("Save", exact=True, after=3); shot("pdf_named"); say("kept:", short())
+        logs("pdf"); back(2.5); shot("list_full"); texts("the list"); guarded(lambda: speed(pkg, "documents"))
+
+    def backup():
+        section("a backup with the documents under a word, and back again"); had = short(); n = len(had); tap("Home", exact=True, after=2); tap("Tools", exact=True, after=2.5); scroll_to("Backup & restore", dp=500); tap("Backup & restore", after=3); shot("backup"); texts("backup"); type_into(0, "Ese Lagos 2027"); hide(); tap("Save a backup file", exact=True, after=8); shot("backup_where"); tap("SAVE", after=7) or tap("Save", exact=True, after=7); shot("backup_saved"); texts("saved")
+        say("the file:", sh("ls -la /sdcard/Download | tail -5").replace("\n", " ; ")); sh(f"am force-stop {pkg}"); sh(f"pm clear {pkg}"); wait(2); seed(pkg, people(money_transactions_1="[]")); start(pkg, "fresh", (9,)); say("before:", short()); tap("Tools", exact=True, after=2.5); scroll_to("Backup & restore", dp=500); tap("Backup & restore", after=3); tap("Restore from a file", after=6)
+        if file_named("Backup_"):
+            wait(6); shot("restore_ask"); tap("Restore", exact=True, after=3); shot("word"); texts("the word"); type_into(0, "wrong word"); hide(); tap("Open", exact=True, after=4); shot("wrong_word"); texts("a wrong word"); type_into(0, "ese lagos 2027"); hide(); tap("Open", exact=True, after=.1); until("they are back", lambda: len(kept()) == n, 40); wait(8); shot("restored"); texts("restored"); say("THE SAME AS BEFORE:" if short() == had else "NOT THE SAME", had, short())
+        open_documents(); shot("list_back"); logs("backup")
+
+    def search():
+        section("the search by amount"); rows = [{"type": "expense", "category": "Housing", "amount": 400000, "note": "Rent", "date": str(now0.date())}, {"type": "income", "category": "Salary", "amount": 650000, "note": "December pay", "date": str(now0.date())}, {"type": "expense", "category": "Food", "amount": 15000, "note": "Market", "date": str(now0.date())}, {"type": "expense", "category": "Transport", "amount": 2500, "note": "Bus", "date": str(now0.date())}]
+        seed(pkg, people(money_transactions_1=json.dumps(rows))); start(pkg, "search_app", (9,)); tap("Search", exact=True, after=3); shot("search"); type_into(0, "100000"); hide(); shot("search_exact"); texts("exactly"); tap("Above", after=2); shot("search_above"); t = " ".join(texts("above")); say("above is right:", "Rent" in t and "December pay" in t and "Market" not in t)
+        tap("Below", after=2); t = " ".join(texts("below")); shot("search_below"); say("below is right:", "Market" in t and "Bus" in t and "Rent" not in t); tap("Between", after=2); type_into(1, "500000"); hide(); shot("search_between"); t = " ".join(texts("between")); say("between is right:", "Rent" in t and "December pay" not in t); logs("search")
+
+    def before_it_runs_out():
+        section("the word before one runs out"); day = now0.replace(hour=8, minute=40, second=0, microsecond=0) + datetime.timedelta(days=1); end_ = (day.date() + datetime.timedelta(days=30)).isoformat(); sh(day.strftime("date %m%d%H%M%Y.%S")); wait(3); seed(pkg, people())
+        if what.endswith("_new"):
+            sh(f"cmd appops set {pkg} SCHEDULE_EXACT_ALARM allow")
+        f = folder(); docs = kept(); docs[0].update(kind="licence", until=end_, whose="", number="ABC12345AA01", name="") if docs else None
+        if not docs:
+            return say("no documents to ring for")
+        own = sh(f"stat -c %u:%g {f}/papers.json"); open("/tmp/papers.json", "w").write(json.dumps({"v": 1, "papers": docs})); adb("push", "/tmp/papers.json", "/data/local/tmp/papers.json"); sh(f"cp /data/local/tmp/papers.json {f}/papers.json; chown {own} {f}/papers.json; restorecon {f}/papers.json"); start(pkg, "ring_app", (14,))
+        say("handed over:", {a: b for a, b in json.loads(saved(pkg, "phone_alarms") or "{}").items() if a.startswith("paper")} or "NOTHING"); key(3, 2); sh(f"am kill {pkg}"); sh(day.replace(hour=8, minute=59, second=20).strftime("date %m%d%H%M%Y.%S")); wait(3); end, came = time.time() + 900, None
+        while time.time() < end and not came:
+            wait(4); came = [t for _k, t in re.findall(r"android\.(title|text)=(?:String|SpannableString) \((.*?)\)\n", sh("dumpsys notification --noredact").split("Archive")[0]) if "runs out" in t]
+        say("IT CAME:" if came else "NOTHING CAME", came, "at", now_on_phone(), "| process", sh(f"pidof {pkg}") or "closed"); sh("cmd statusbar expand-notifications"); wait(2); shot("shade"); tap("runs out", after=12); shot("opened"); texts("after a tap"); sh("cmd statusbar collapse"); sh(now0.strftime("date %m%d%H%M%Y.%S")); wait(3); logs("ring")
+
+    def with_a_pin():
+        section("with a PIN"); salt = "00112233aabbccdd"; seed(pkg, people(app_pin_salt=salt, app_pin_hash=hashlib.sha256(f"{salt}|1234".encode()).hexdigest(), app_pin_recovery=hashlib.sha256(f"{salt}|lagos".encode()).hexdigest())); start(pkg, "pin_app", (9,))
+
+        def pin():
+            for c in "1234":
+                tap(c, exact=True, after=.3)
+            wait(4)
+        pin(); open_documents(); shot("pin_fresh"); say("just after the PIN they open:", bool(find("Add a document"))); tap("Home", exact=True, after=2); say("now five minutes of waiting"); wait(303); open_documents(); shot("pin_asked"); texts("asked again"); pin(); shot("pin_open"); say("after the PIN:", bool(find("Add a document"))); logs("pin")
+
+    for step in (with_the_camera, details, closed_meanwhile, from_the_phone, a_copy, a_pdf, backup, search, before_it_runs_out, with_a_pin):
+        guarded(step)
+
+
+guarded({"papers": papers_run, "papers_new": papers_run, "trade": trade_run, "trade_new": trade_run, "link": trade_run, "link_new": trade_run, "news": trade_run, "news_new": trade_run, "ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "moving_up": moving_up, "mini": mini_run, "mini_rain": mini_rain_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "store6": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
