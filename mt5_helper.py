@@ -327,9 +327,8 @@ string Everything(int &count)
    }
    g_counted_on = today;
    g_monday = monday;
-   string login = IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN));
    int ahead = (int)MathRound((double)(TimeTradeServer() - TimeGMT()) / 900.0) * 900;   // the clock of the broker
-   return "{\"v\":1,\"acc\":" + Words(StringSubstr(login, MathMax(0, StringLen(login) - 4))) + ",\"srv\":" + Words(AccountInfoString(ACCOUNT_SERVER)) + ",\"cur\":" + Words(AccountInfoString(ACCOUNT_CURRENCY))
+   return "{\"v\":1,\"acc\":" + Words(Short()) + ",\"srv\":" + Words(AccountInfoString(ACCOUNT_SERVER)) + ",\"cur\":" + Words(AccountInfoString(ACCOUNT_CURRENCY))
           + ",\"demo\":" + (AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_REAL ? "0" : "1") + ",\"lev\":" + IntegerToString(AccountInfoInteger(ACCOUNT_LEVERAGE)) + ",\"bal\":" + Num(AccountInfoDouble(ACCOUNT_BALANCE)) + ",\"eq\":" + Num(AccountInfoDouble(ACCOUNT_EQUITY))
           + ",\"off\":" + IntegerToString(ahead) + ",\"at\":" + IntegerToString((long)TimeGMT()) + ",\"open\":[" + OpenTrades() + "],\"cash\":[" + cash + "],\"trades\":[" + trades + "]}";
 }
@@ -397,15 +396,21 @@ double Found(const string text, const string name)
    return at < 0 ? 0 : StringToDouble(StringSubstr(text, at + StringLen(name) + 3, 20));
 }
 
-bool Limits()                                                      // the loss limits that you typed in, in the app
+string Short()                                                     // the last four digits of the account: that is all the app gets to know
+{
+   string login = IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN));
+   return StringSubstr(login, MathMax(0, StringLen(login) - 4));
+}
+
+bool Limits()                                                      // the loss limits that you typed in, in the app, for this account
 {
    string answer, text;
    int code = Ask("GET", "a/" + g_place + "/d.json", "", answer);
    if(code != 200) return false;
    StringReplace(answer, "\"", "");
    if(!Unlocked("s", answer, text)) return true;                   // (there are none)
-   g_limit_day = Found(text, "day");
-   g_limit_week = Found(text, "week");
+   g_limit_day = Found(text, "day " + Short());
+   g_limit_week = Found(text, "week " + Short());
    return true;
 }
 

@@ -296,12 +296,15 @@ def together(key, here, back):
     if not here:
         return back
     if key == "trades":
-        both, new = merge(unpack(here), [t for t in unpack(back) if t["id"] not in {x["id"] for x in unpack(here)}])
+        mine = unpack(here)
+        known_ones = {t["id"] for t in mine}
+        both, new = merge(mine, [t for t in unpack(back) if t["id"] not in known_ones])
         return pack(both) if new else ""
     if key in ("broker_moves", "broker_balances"):
         sound = sound_moves if key == "broker_moves" else sound_balances
         mine = sound(here)
-        new = [m for m in sound(back) if m["id"] not in {x["id"] for x in mine}]
+        known_ones = {m["id"] for m in mine}
+        new = [m for m in sound(back) if m["id"] not in known_ones]
         return json.dumps(mine + new, ensure_ascii=False, separators=(",", ":")) if new else ""
     return ""  # (settings and the link: what this phone has counts)
 
