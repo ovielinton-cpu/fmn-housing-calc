@@ -7,8 +7,8 @@
 //|  your app can read it. Trades made by hand come along too, also  |
 //|  those from your phone: it reads the account.                    |
 //|                                                                  |
-//|  Once: Tools > Options > Expert Advisors > tick "Allow WebRequest|
-//|  for listed URL" and add                                         |
+//|  Once: Tools > Options > Expert Advisors (or Experts) > tick     |
+//|  "Allow WebRequest for listed URL" and add                       |
 //|  https://linton-live-default-rtdb.europe-west1.firebasedatabase.app
 //+------------------------------------------------------------------+
 #property copyright   "Linton Finance Hub"
@@ -377,7 +377,7 @@ void Send()
    else if(code == -1 && answer == "4014")
    {
       g_trouble = true;
-      Later("One step is missing:\nTools > Options > Expert Advisors > tick \"Allow WebRequest for listed URL\" and add\n" + WEB);
+      Later("One step is missing:\nTools > Options > Expert Advisors (or Experts) > tick \"Allow WebRequest for listed URL\" and add\n" + WEB);
    }
    else Later("No answer from the internet (" + IntegerToString(code) + ", " + StringSubstr(answer, 0, 60) + "). It tries again by itself.");
 }
@@ -396,15 +396,16 @@ double Found(const string text, const string name)
    return at < 0 ? 0 : StringToDouble(StringSubstr(text, at + StringLen(name) + 3, 20));
 }
 
-void Limits()                                                      // the loss limits that you typed in, in the app
+bool Limits()                                                      // the loss limits that you typed in, in the app
 {
    string answer, text;
    int code = Ask("GET", "a/" + g_place + "/d.json", "", answer);
-   if(code != 200) return;
+   if(code != 200) return false;
    StringReplace(answer, "\"", "");
-   if(!Unlocked("s", answer, text)) return;
+   if(!Unlocked("s", answer, text)) return true;                   // (there are none)
    g_limit_day = Found(text, "day");
    g_limit_week = Found(text, "week");
+   return true;
 }
 
 void Watch()                                                       // is a limit reached?
@@ -500,7 +501,7 @@ void OnTimer()
    if(!TerminalInfoInteger(TERMINAL_CONNECTED) || AccountInfoInteger(ACCOUNT_LOGIN) == 0) { g_status = "MT5 has no connection to your broker just now."; Paint(); return; }
    Account();
    ulong now = GetTickCount64() / 1000;
-   if(g_asked == 0 || now - g_asked >= 1800) { g_asked = now; Limits(); }
+   if(now >= g_asked) g_asked = now + (Limits() ? 1800 : 60);
    Watch();
    if(!g_need && PositionsTotal() > 0 && now - g_last >= EVERY) g_need = true;
    if(!g_need || (g_last > 0 && now - g_last < MathMax((ulong)5, g_wait))) { Paint(); return; }

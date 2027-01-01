@@ -18,6 +18,7 @@ if what == "make":
         test = test.replace(old, new)
     # no account here: a name is made up for it, and it doesn't wait for the broker
     swap('if(!TerminalInfoInteger(TERMINAL_CONNECTED) || AccountInfoInteger(ACCOUNT_LOGIN) == 0) {', 'if(false) {')
+    swap('   g_login = 0;\n   g_ready = true;', '   g_login = -1;\n   g_ready = true;')
     i = test.index("string Everything(int &count)")
     test = test[:i] + '''string Everything(int &count)
 {
