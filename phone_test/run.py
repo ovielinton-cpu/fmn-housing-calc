@@ -2195,7 +2195,7 @@ def weather_run():
         look("now"); sh(f"am kill {pkg}"); now = now_on_phone()
         sh((now + datetime.timedelta(hours=1)).replace(minute=59, second=20).strftime("date %m%d%H%M%Y.%S")); wait(4); look("before_the_hour"); before = [t for t in texts("before") if "°" in t]
         wakes = lambda: re.findall(r"when=(\S+ \S+|\+?\S+)|origWhen[ =](\S+ \S+)", sh(f"dumpsys alarm | grep -A6 'tag=.*MoneyWidget' | grep -i when"))[:3]; first = wakes(); say("the widget wakes up:", first)
-        for _ in range(40):
+        for _ in range(14):
             wait(18); after = [t for t, _c, _b in __import__("phone").nodes() if "°" in t]
             if after != before or wakes() != first:
                 break

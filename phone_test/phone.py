@@ -178,7 +178,7 @@ def back(after=1.2):
 
 def hide(after=1.2):
     """The keyboard away, when it is there. (Escape closes the window behind it instead.)"""
-    if "mInputShown=true" in sh("dumpsys input_method | grep -m1 mInputShown"):
+    if re.search(r"InputShown=true|InputViewShown=true", sh("dumpsys input_method | grep -E 'InputShown|InputViewShown'")):
         key(4, after)
 
 
