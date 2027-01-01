@@ -35,6 +35,11 @@ def short(value):
     return f"{v:.0f}"
 
 
+def about(value):
+    """What is only worked out is written in whole naira: 150,471.67 a month would look more exact than it is."""
+    return float(round(value)) if abs(value) >= 100 else value
+
+
 def day_words(day, today):
     n = (day - today).days
     near = {0: "Today", 1: "Tomorrow", -1: "Yesterday"}.get(n)
@@ -44,7 +49,7 @@ def day_words(day, today):
 class Planner:
     def __init__(self, kit):
         self.kit = kit
-        self.calendar_body, self.standing_body, self.loan_body, self.plan_body = (ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH) for _ in range(4))
+        self.calendar_body, self.standing_body, self.loan_body, self.plan_body = (kit.bodies[name] for name in ("Calendar", "Standing", "Loan", "Debt plan"))
         self.month = self.day = None
         self.typed = {"amount": "", "rate": "", "months": "", "fee": "", "per": "month", "way": "left"}  # the loan
         self.all_rows = False
@@ -53,20 +58,7 @@ class Planner:
     # WHAT THE APP KNOWS ALREADY
     # ==================================================================
     async def mine(self, groups):
-        """{group: my own name in it}: from the live groups, from my name in the app, or chosen here. "" - not one of them."""
-        kit = self.kit
-        out, kept, me = dict(await kit.names_in_groups()), await self._kept("ajo_mine", {}), " ".join((kit.my_name() or "").lower().split())
-        for g in groups:
-            gid, names = g.get("id"), g.get("order") or g.get("members") or []
-            if gid in out:
-                continue
-            if kept.get(gid) in names or kept.get(gid) == "":
-                out[gid] = kept[gid]
-            elif me:
-                same = [n for n in names if n.lower() == me] or [n for n in names if n.lower().split()[:1] == me.split()[:1]]
-                if len(same) == 1:
-                    out[gid] = same[0]
-        return out
+        return planner.who_am_i(groups, await self.kit.names_in_groups(), await self._kept("ajo_mine", {}), self.kit.my_name())
 
     async def _kept(self, key, empty):
         try:
@@ -129,12 +121,13 @@ class Planner:
             self.day = today if (y, m) == (today.year, today.month) else datetime.date(y, m, 1)
         done = planner.each_day(entries, y, m)
         self.calendar_body.controls = [*([self._dry_card(dry, a_day, money)] if dry and dry["from"] <= ends and ends >= today else []), self._grid(y, m, today, done, plans, dry, hidden), *self._the_day(today, done, plans, entries, money, mask=hidden), *self._some_day(y, m, plans, money),
-                                       self._month_sum(y, m, today, done, plans, left, money), *self._who(groups, me), self._calendar_foot()]
+                                       self._month_sum(y, m, today, done, plans, left, a_day, money), *self._who(groups, me), self._calendar_foot()]
 
     def _dry_card(self, dry, a_day, money):
         kit, a, b = self.kit, dry["from"], dry["to"]
         when = f"{a.day} {a.strftime('%B')}" if a == b else f"{a.day} to {b.day} {b.strftime('%B')}" if a.month == b.month else f"{a.day} {a.strftime('%B')} to {b.day} {b.strftime('%B')}"
         more = f" until {dry['next']['title'].replace(', as usual', '')} comes on {dry['next']['day'].day} {dry['next']['day'].strftime('%B')}" if dry["next"] else ""
+        money, a_day = (lambda v, say=money: say(about(v))), countries.step_up(a_day)
         tip = f"With {money(countries.step_down(dry['a_day']))} a day it reaches{more}. You usually spend {money(a_day)}." if dry["a_day"] >= 1 and a_day else "Move something that can wait, or ask for your money earlier."
         return kit.panel([ft.Row([ft.Container(ft.Icon(ft.Icons.WARNING_ROUNDED, color=ORANGE, size=26), width=46, height=46, border_radius=14, bgcolor=ft.Colors.with_opacity(0.16, ORANGE), alignment=CENTRE),
                                   ft.Column([ft.Text(f"Tight: {when}", size=17, color=ORANGE, weight=ft.FontWeight.W_800), ft.Text(f"{money(dry['short'])} could be missing. {tip}", size=13, color=SOFT)], spacing=1, tight=True, expand=True)], spacing=12)])
@@ -240,7 +233,7 @@ class Planner:
             return []
         return [self.kit.panel([self.kit.panel_title("Some day this month")] + [self._line(*LOOK["todo"], p["title"], "Without a date", p["amount"], money, self._goes_to(p)) for p in rows[:8]], spacing=5)]
 
-    def _month_sum(self, y, m, today, done, plans, left, money):
+    def _month_sum(self, y, m, today, done, plans, left, a_day, money):
         """What the month brings: for this month from today on, for a month that is over what was."""
         kit, ends, first = self.kit, planner.month_end(y, m), datetime.date(y, m, 1)
         came, went = sum(v[0] for v in done.values()), sum(v[1] for v in done.values())
@@ -253,9 +246,16 @@ class Planner:
             return kit.panel([fact("Came in", money(came), GREEN), fact("Went out", money(went), RED), fact("Left", money(came - went), "white" if came >= went else RED)], spacing=6)
         if first > today:
             return kit.panel([fact("Planned to come in", money(plus), GREEN), fact("Planned to go out", money(minus), RED), *([ft.Text("Put your salary on the list of what repeats: then you see here whether a month will be tight.", size=12, color=SOFT)] if not plus else [])], spacing=6)
-        end = left + plus - minus
-        return kit.panel([fact("Left this month, today", money(left)), fact("Still to come in", money(plus), GREEN), fact("Still to go out", money(minus), RED), ft.Divider(height=1, color=ft.Colors.with_opacity(0.25, ft.Colors.WHITE)),
-                          fact(f"Left on {ends.day} {ends.strftime('%B')}", money(end), GOLD if end >= 0 else RED, 18), ft.Text("If you spend nothing else. Your everyday spending comes on top.", size=12, color=SOFT)], spacing=6)
+        end, usual = left + plus - minus, a_day * (ends - today).days
+        last = end - usual
+        rows = [fact("Left this month, today", money(left)), fact("Still to come in", money(plus), GREEN), fact("Still to go out", money(minus), RED)]
+        if usual > 0:
+            rows.append(fact(f"Everyday things, as usual ({money(about(a_day))} a day)", money(about(usual)), RED))
+            last = about(last)
+        rows += [ft.Divider(height=1, color=ft.Colors.with_opacity(0.25, ft.Colors.WHITE)), fact(f"Left on {ends.day} {ends.strftime('%B')}", ("−" if last < 0 else "") + money(abs(last)), GOLD if last >= 0 else RED, 18)]
+        if usual <= 0:
+            rows.append(ft.Text("If you spend nothing else. After two weeks of writing down, your everyday spending is counted too.", size=12, color=SOFT))
+        return kit.panel(rows, spacing=6)
 
     def _calendar_foot(self):
         kit = self.kit
@@ -269,7 +269,7 @@ class Planner:
         groups, entries, goals, debts, recurring = await kit.load_ajo_groups(), await kit.load_transactions(), await kit.load_goals(), await kit.load_debts(), await kit.load_recurring()
         me, things = await self.mine(groups), planner.sound_things(await self._kept("my_things", []))
         code, hidden = countries.money().code, (await kit.prefs.get("hide_amounts")) == "1"
-        money = (lambda v: f"{countries.money().sign} •••••") if hidden else kit.naira
+        money = (lambda v: f"{countries.money().sign} •••••") if hidden else (lambda v: kit.naira(about(v)))
         now = planner.standing(things, goals, debts, groups, me, code)
         history = planner.remember(await self._kept("worth_months", {}), now, today)
         if history != await self._kept("worth_months", {}):
@@ -318,7 +318,7 @@ class Planner:
         word, colour, want = planner.how_safe(n)
         big = f"{n:.1f} months" if n < 24 else planner.in_words(round(n))
         parts = [ft.Container(expand=True, height=12, border_radius=6, bgcolor=colour if n >= k + 1 else ft.Colors.with_opacity(0.18, ft.Colors.WHITE), content=ft.Row([ft.Container(expand=max(1, round((n - k) * 100)), height=12, border_radius=6, bgcolor=colour), ft.Container(expand=max(1, round((1 - n + k) * 100)))], spacing=0) if k < n < k + 1 else None) for k in range(6)]
-        rows = [title, ft.Row([ft.Text(big, size=27, color=colour, weight=ft.FontWeight.W_800, expand=True), ft.Container(ft.Text(word, size=12, color=INK, weight=ft.FontWeight.W_800), bgcolor=colour, border_radius=10, padding=ft.Padding(left=10, right=10, top=3, bottom=3))], spacing=8), ft.Row(parts, spacing=4),
+        rows = [title, ft.Row([ft.Text(big, size=kit.fit_size(big, (kit.page.width or 400) - 2 * kit.side() - 36 - (26 + 6.7 * len(word)) * kit.letters(), 27, 15), color=colour, weight=ft.FontWeight.W_800, expand=True, max_lines=1), ft.Container(ft.Text(word, size=12, color=INK, weight=ft.FontWeight.W_800), bgcolor=colour, border_radius=10, padding=ft.Padding(left=10, right=10, top=3, bottom=3))], spacing=8), ft.Row(parts, spacing=4),
                 ft.Text(f"If nothing more came in, your cash, bank and savings ({money(now['liquid'])}) would pay for that long. You spend about {money(cost)} a month.", size=13, color=SOFT)]
         if want:
             there = next((g for g in goals if str(g.get("name") or "").lower().startswith("emergency")), None)
@@ -329,7 +329,7 @@ class Planner:
             if there is None:
                 rows.append(ft.Row([kit.small_button("Make it a savings goal", ft.Icons.FLAG_ROUNDED, "#2E8B57", goal)]))
         if not any(r["id"] for r in now["own"] if r["kind"] in ("cash", "bank", "savings")):
-            rows.append(ft.Text("Add your bank account and cash below, then this is right.", size=12, color=ORANGE))
+            rows += [ft.Text("Your bank account and your cash are not counted yet.", size=12, color=ORANGE), ft.Row([kit.small_button("Add them", ft.Icons.ADD_ROUNDED, "#1E88E5", lambda e: self.thing_window())])]
         return kit.panel(rows, spacing=9)
 
     def _fixed(self, bills, came, recurring, money):
@@ -460,7 +460,8 @@ class Planner:
             kit.field_with_caption(f"Fee at the beginning, if there is one ({sign})", field("fee", "0"))], spacing=13), result]
 
     def _loan_result(self, x):
-        kit, money, t = self.kit, self.kit.naira, self.typed
+        kit, t = self.kit, self.typed
+        money = lambda v: kit.naira(about(v))
         amount, n = kit.to_number(t["amount"]), len(x["rows"])
         per_100 = x["total"] / amount * 100
         whole, cost = max(1, round(amount / x["total"] * 1000)), max(0, 1000 - round(amount / x["total"] * 1000))
@@ -488,7 +489,8 @@ class Planner:
             kit.panel([ft.Row([kit.wide_button("Share", ft.Icons.IOS_SHARE_ROUNDED, "#8E24AA", share, expand=True), kit.wide_button("I took this loan", ft.Icons.ADD_ROUNDED, "#2E8B57", lambda e: self._took_it(x), expand=True)], spacing=10)], spacing=0)]
 
     def _share_loan(self, x):
-        kit, money, t = self.kit, self.kit.naira, self.typed
+        kit, t = self.kit, self.typed
+        money = lambda v: kit.naira(about(v))
         amount, n = kit.to_number(t["amount"]), len(x["rows"])
         terms = f"{t['rate'] or 0}% a {t['per']}, " + ("on what is left" if t["way"] == "left" else "on the whole amount") + (f", fee {money(kit.to_number(t['fee']))}" if kit.to_number(t["fee"]) else "")
         facts = [("Borrowed", money(amount)), ("For", planner.in_words(n)), ("Every month", money(x["pay"])), ("In all", money(x["total"])), ("The loan costs", money(x["cost"])), ("Real interest", f"{x['real']:,.0f}% a year")]
@@ -534,7 +536,7 @@ class Planner:
         return {**plan, "loans": kept}, out
 
     async def refresh_plan(self):
-        kit, money = self.kit, self.kit.naira
+        kit, money = self.kit, (lambda v: self.kit.naira(about(v)))
         plan, loans = await self._my_loans()
         if not loans:
             async def loan(e):
@@ -595,8 +597,12 @@ class Planner:
         steps = [ft.Row([ft.Container(ft.Text(str(k + 1), size=13, color=INK, weight=ft.FontWeight.W_900), width=26, height=26, border_radius=13, bgcolor=GOLD, alignment=CENTRE), ft.Text(names[i], size=14, color="white", weight=ft.FontWeight.BOLD, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(f"gone in {free(m)}", size=12, color=SOFT)], spacing=10) for k, (i, m) in enumerate(r["done"])]
         first = names[r["done"][0][0]] if r["done"] else ""
         say = f"Dearest first saves you {money(saved)}." if saved >= 1 else "Both cost you the same. Take the smallest first: it feels better."
-        return [ft.Row(cards, spacing=10, vertical_alignment=ft.CrossAxisAlignment.STRETCH, intrinsic_height=True), kit.panel([ft.Text(say, size=14, color=GREEN, weight=ft.FontWeight.BOLD), *steps,
-                ft.Text(f"Pay every month the least on all of them, and everything else on {first}. When it is gone, its money goes to the next one." if len(loans) > 1 else "Pay the same every month, and don't take a new one.", size=12, color=SOFT)], spacing=9)]
+        if len(loans) < 2:  # with one debt there is nothing to choose
+            one = both["dear"]
+            return [kit.panel([ft.Text(f"Free in {free(one['months'])}", size=22, color=GOLD, weight=ft.FontWeight.W_900), ft.Text(f"{planner.in_words(one['months'])}, with {money(one['interest'])} interest." if one["interest"] >= 1 else f"{planner.in_words(one['months'])}.", size=13, color="white"),
+                               ft.Text("Pay the same every month, and don't take a new one.", size=12, color=SOFT)], spacing=5)]
+        return [kit.panel([kit.panel_title("Which one first?"), ft.Row(cards, spacing=10, vertical_alignment=ft.CrossAxisAlignment.STRETCH, intrinsic_height=True)], spacing=10), kit.panel([ft.Text(say, size=14, color=GREEN, weight=ft.FontWeight.BOLD), *steps,
+                ft.Text(f"Every month: pay on each one what you have to, and everything else on {first}. When it is gone, its money goes to the next one.", size=12, color=SOFT)], spacing=9)]
 
     def _loan_window(self, plan, one):
         """The interest of a debt, and what has to be paid every month."""

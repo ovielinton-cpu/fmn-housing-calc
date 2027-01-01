@@ -341,6 +341,15 @@ def day_step():
     return 10 if money().size >= 1000 else 1
 
 
+def step_down(value):
+    """1,234 is 1,230: an amount that somebody can keep in mind."""
+    return value // day_step() * day_step()
+
+
+def step_up(value):
+    return -(-value // day_step()) * day_step()
+
+
 # ---- choosing
 def flag(code):
     """The flag as two special letters; phones draw the picture."""

@@ -4,6 +4,7 @@ The pages are in planner_page.py.
 The calendar needs nothing new from you: repeating entries, to-dos, debts and the rounds of your groups all have a date."""
 import calendar
 import datetime
+import json
 import math
 import re
 import statistics
@@ -31,6 +32,22 @@ def _day(text):
 def _groups(groups):
     """The groups, each thing in them in the right form."""
     return [g for g in (logic.clean_ajo_group(x) for x in groups or ()) if g]
+
+
+def who_am_i(groups, live, chosen, my_name):
+    """{group: my own name in it}: from the live groups, chosen on a page here ("" - I only keep the list), or my name in the app."""
+    out, chosen, me = dict(live or {}), chosen if isinstance(chosen, dict) else {}, " ".join(str(my_name or "").lower().split())
+    for g in groups or ():
+        gid, names = g.get("id"), g.get("order") or g.get("members") or []
+        if gid in out:
+            continue
+        if chosen.get(gid) in names or chosen.get(gid) == "":
+            out[gid] = chosen[gid]
+        elif me:
+            same = [n for n in names if str(n).lower() == me] or [n for n in names if str(n).lower().split()[:1] == me.split()[:1]]
+            if len(same) == 1:
+                out[gid] = same[0]
+    return out
 
 
 def month_end(year, month):
@@ -173,7 +190,7 @@ def each_day(entries, year, month):
     """{date: [in, out]} of what was written down in that month."""
     key, out = f"{year:04d}-{month:02d}", {}
     for t in entries or ():
-        if str(t.get("date"))[:7] == key:
+        if str(t.get("date")).startswith(key):
             day = _day(t.get("date"))
             if day:
                 sums = out.setdefault(day, [0.0, 0.0])
@@ -187,9 +204,12 @@ def each_day(entries, year, month):
 def everyday(entries, today, weeks=8):
     """What you usually spend on an ordinary day: without what repeats, and without the few large things."""
     since, sums, first = today - 7 * weeks * DAY, {}, today
+    low, high = since.isoformat(), today.isoformat()
     for t in entries or ():
+        if t.get("type") == "income" or not low <= str(t.get("date") or "")[:10] < high:
+            continue
         day = _day(t.get("date"))
-        if day is None or not since <= day < today or t.get("type") == "income":
+        if day is None:
             continue
         first = min(first, day)
         if not t.get("repeat") and t.get("category") != "Housing":
@@ -348,9 +368,32 @@ def standing(things, goals=(), debts=(), groups=(), me=None, code="NGN"):
 def remember(history, now, today, most=60):
     """{"2027-01": [own, owe]}, one for each month: the newest one counts."""
     out = {k: [_amount(v[0]), _amount(v[1])] for k, v in (history or {}).items() if re.fullmatch(r"\d{4}-\d\d", str(k)) and isinstance(v, (list, tuple)) and len(v) == 2} if isinstance(history, dict) else {}
-    if now["own"] or now["owe"] or out:
+    if today and (now["own"] or now["owe"] or out):
         out[f"{today:%Y-%m}"] = [round(now["sum_own"], 2), round(now["sum_owe"], 2)]
     return dict(sorted(out.items())[-most:])
+
+
+def together(key, here, back):
+    """What a backup adds to what this phone has already. Both are the saved text; where they differ this phone counts."""
+    def read(text):
+        try:
+            return json.loads(text) if text else None
+        except (TypeError, ValueError):
+            return None
+    here, back = read(here), read(back)
+    if key == "my_things":
+        mine = sound_things(here)
+        new = mine + [t for t in sound_things(back) if t["id"] not in {m["id"] for m in mine}]
+    else:
+        here, back = here if isinstance(here, dict) else {}, back if isinstance(back, dict) else {}
+        if key == "worth_months":
+            new = remember({**back, **here}, {"own": [], "owe": [], "sum_own": 0, "sum_owe": 0}, None)
+        elif key == "debt_plan":
+            loans = {k: v for part in (back, here) for k, v in (part.get("loans") if isinstance(part.get("loans"), dict) else {}).items() if isinstance(v, dict)}
+            new = {**back, **here, "loans": loans}
+        else:
+            new = {str(k): str(v) for k, v in {**back, **here}.items()}
+    return json.dumps(new, ensure_ascii=False, separators=(",", ":")) if new and new != {"loans": {}} else ""
 
 
 # ---------------------------------------------------------------------------

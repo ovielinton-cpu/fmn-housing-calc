@@ -136,6 +136,19 @@ LIVE_WATCH = """        <!-- Looks a few times a day whether something has happe
             android:exported="false" />
 """
 
+# Photos of receipts (build_tools/photos): the phone's camera writes into one folder of the app, and into nothing else.
+PHOTO_PLACE = """        <!-- Here the phone's camera puts the photo of a receipt, when you ask for one. -->
+        <provider
+            android:name=".PhotoPlace"
+            android:authorities="${applicationId}.photos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/nfh_photos" />
+        </provider>
+"""
+
 # The phone's own backup into its owner's Google account: only the records (build_tools/copy).
 OWN_COPY = """    <application
         android:allowBackup="true"
@@ -240,6 +253,14 @@ def live_watch(main, code):
     manifest.write_text(swap(read(manifest), GOES_BEFORE, LIVE_WATCH + GOES_BEFORE, "AndroidManifest.xml"), encoding="utf-8")
 
 
+def photos(main, code):
+    """Photos of receipts come from the phone's own camera app."""
+    shutil.copy(HERE / "photos" / "PhotoPlace.kt", code / "PhotoPlace.kt")
+    into_res(main, HERE / "photos" / "res")
+    manifest = main / "AndroidManifest.xml"
+    manifest.write_text(swap(read(manifest), GOES_BEFORE, PHOTO_PLACE + GOES_BEFORE, "AndroidManifest.xml"), encoding="utf-8")
+
+
 def two_fingers(project, text):
     """An open file gets larger and smaller with two fingers (see zoom_view.dart)."""
     shutil.copy(HERE / "zoom_view.dart", project / "lib" / "zoom_view.dart")
@@ -265,6 +286,7 @@ def play(folder):
     reminders(main, code)
     widget(main, code)
     live_watch(main, code)
+    photos(main, code)
     own_copy(main, code)
     gradle = project / "android" / "build.gradle.kts"
     gradle.write_text(read(gradle) + OLD_PHONES, encoding="utf-8")
@@ -306,6 +328,7 @@ def personal(folder):
     reminders(main, code)
     widget(main, code)
     live_watch(main, code)
+    photos(main, code)
     own_copy(main, code)
     path = project / "lib" / "main.dart"
     text = swap(read(path), "import 'flet_generated.dart';\n", "import 'flet_generated.dart';\nimport 'package:flet_ads/flet_ads.dart' as flet_ads;\n", "main.dart")
