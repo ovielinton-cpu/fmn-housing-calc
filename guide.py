@@ -30,7 +30,7 @@ def topics(personal=False, widget=True, online=False):
             ("start", I.ROCKET_LAUNCH_ROUNDED, GOLD, "Begin here", "Your money in ten seconds a day", [
                 "Tap the yellow + at the bottom, choose Income, and write down what came in this month.",
                 "Tap + again whenever you spend something: type the amount, tap a category, and tap Save expense.",
-                f"Several at once? Write them in the line What for, for example {one_line.example()}. With the microphone of your keyboard you can just say it.",
+                f'Several at once? Write them in the line What for, for example "{one_line.example()}". With the microphone of your keyboard you can just say it.',
                 "Home shows what is left this month, and how much a day is safe to spend. Your to-dos and repeating entries are taken off already.",
                 "The money sign of your country is in Tools, Settings, Country and currency."], ("Home", "Go to Home")),
             ("correct", I.EDIT_ROUNDED, "#64B5F6", "Correct or delete an entry", "And find an old one", [
@@ -100,7 +100,7 @@ def topics(personal=False, widget=True, online=False):
                 "Tools, Savings challenges: put a little aside every day, or 52 weeks long, and tick it off.",
                 "Tools, My week shows how this week compares, in a picture that you can share."], ("My Galaxy", "Go to my galaxy")),
             *([] if online else [("evening", I.NOTIFICATIONS_ACTIVE_ROUNDED, "#FFD54F", "Reminders and the evening question", "Answer right in the notification", [
-                f"In the evening your phone asks what you spent. Tap Answer under the question, type for example {one_line.example()}, and send it. Each one becomes an entry of its own.",
+                f'In the evening your phone asks what you spent. Tap Answer under the question, type for example "{one_line.example()}", and send it. Each one becomes an entry of its own.',
                 "Spent nothing? Tap Nothing today. When you have written something down yourself that day, your phone doesn't ask.",
                 "Tools, Settings, Evening question: switch it on or off, and choose the time. There you also see what became of the last question.",
                 "Tools, Settings, Sound: one short sound, or a ring of 20 seconds, as loud as a call.",

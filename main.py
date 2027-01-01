@@ -8662,7 +8662,7 @@ async def build_ui(page: ft.Page):
         NEW_NOW = (  # what came with 2.2
             (ft.Icons.MENU_BOOK_ROUNDED, "#8E24AA", "A Petty Cash Book", "For livestock, or any small business: what is left of your capital, and what each bird, goat or bag has cost you."),
             (ft.Icons.ROCKET_LAUNCH_ROUNDED, "#E64A19", "Bill Storm, the game", "Bills fly at your galaxy. Shoot them down before they land! Every world you have discovered makes your shield stronger."),
-            (ft.Icons.EDIT_NOTE_ROUNDED, "#00897B", "Several at once", f"Write {one_line.example()} in one line, and each is an entry of its own." + ("" if ONLINE else " You can also answer the evening question like that, right in the notification.")),
+            (ft.Icons.EDIT_NOTE_ROUNDED, "#00897B", "Several at once", f'Write "{one_line.example()}" in one line, and each is an entry of its own.' + ("" if ONLINE else " You can also answer the evening question like that, right in the notification.")),
             (ft.Icons.PLAY_CIRCLE_ROUNDED, "#F9A825", "Your year as a show", "Your best month, your longest streak, and the day big money came. It is under Tools."),
             (ft.Icons.FULLSCREEN_ROUNDED, "#3949AB", "A clear sky", "Tap the corners at the top of Home, and only your galaxy is left. Move your worlds, and draw with shining stars."))
 
