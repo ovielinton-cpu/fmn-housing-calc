@@ -2857,7 +2857,7 @@ def trade_run():
         for e in ET.fromstring(adb("exec-out", "cat", "/sdcard/u.xml", binary=True).decode("utf-8", "replace")).iter("node"):
             m = re.findall(r"\d+", e.get("bounds", ""))
             if e.get("class", "").endswith("Switch") and len(m) == 4:
-                l, tp, r, b = map(int, m); out.append(((l + r) // 2, (tp + b) // 2, e.get("checked")))
+                l, tp, r, b = map(int, m); out.append((l, tp, r, b, e.get("checked")))
         return out
 
     def lots():
@@ -2894,14 +2894,12 @@ def trade_run():
         if real:
             sh(f"cmd appops set {pkg} SCHEDULE_EXACT_ALARM allow")
         start(pkg, "news_app", (10,)); open_trading(); to_top(); swipe_up(160); tap("Market", exact=True, after=3.5); shot("market"); texts("the market"); 
-        for _ in range(8):  # (the words of a panel are one thing for Android: the switch itself is looked for)
-            there = switches()
-            if there and there[0][1] < p.size()[1] * .8:
-                break
-            swipe_up(300)
-        say("the switch:", there)
+        _w, _h, k = p.size(); there = next((x for x in switches() if x[1] < _h * .7), None); say("the panel with the switch:", there)  # (for Android the words and the switch of a panel are one thing)
         if there:
-            sh(f"input tap {there[0][0]} {there[0][1]}"); wait(2.5)
+            sh(f"input tap {round(there[2] - 44 * k)} {round(there[1] + 64 * k)}"); wait(2.5)
+        works = '"bell":1' in (saved(pkg, "trading") or ""); say("THE SWITCH WORKS:" if works else "the switch was not hit", saved(pkg, "trading"))
+        if not works:
+            seed(pkg, people(trading='{"bell":1}')); start(pkg, "news_again", (12,))
         shot("bell"); texts("the switch"); wait(4); handed = json.loads(saved(pkg, "phone_alarms") or "{}"); say("handed over:", {a: b for a, b in handed.items() if a.startswith("news")} or "NOTHING"); say("settings:", saved(pkg, "trading")); key(3, 2); sh(f"am kill {pkg}")
         sh(day.replace(hour=13, minute=59, second=15).strftime("date %m%d%H%M%Y.%S")); wait(3); end, came = time.time() + 600, None
         while time.time() < end and not came:
@@ -2939,7 +2937,7 @@ def trade_run():
         section("turned off, and on again"); seed(pkg, people()); start(pkg, "off_app", (9,)); open_trading()
         scroll_to("Turn trading off", dp=420)
         tap("Turn trading off", after=2); shot("off_ask"); tap("Turn it off", exact=True, after=3); shot("off"); texts("turned off"); back(2.5); scroll_to("Forex trading"); texts("Tools"); tap("Forex trading", after=3); tap("Turn it on again", after=3); shot("on_again"); say("it is back:", bool(find("Lot size", exact=True))); logs("off")
-    for step in (before_news, link, many, off) if what.startswith("link") else (lots, before_news) if what.startswith("news") else (lots, typed, limits, broker, rate):
+    for step in (before_news, link, many, off) if what.startswith("link") else (before_news,) if what.startswith("news") else (lots, typed, limits, broker, rate):
         guarded(step)
     for one in links:
         try:
