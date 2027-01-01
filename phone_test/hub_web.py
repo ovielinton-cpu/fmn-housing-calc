@@ -92,6 +92,27 @@ with sync_playwright() as p:
             if time.time() - sofar > 5: shot("storm_game"); sofar = time.time()
         say("shots:", n, "| sounds and pictures asked for:", " ".join(sorted(set(asked)))); texts("in the game"); q.touchscreen.tap(W - 35, 34); time.sleep(1.5); shot("storm_break"); texts("a break"); tap("Go on", exact=True, after=2); shot("storm_on"); q.touchscreen.tap(W - 35, 34); time.sleep(1.5); tap("End the game", exact=True, after=2.5); shot("storm_result"); texts("the result")
         tap("Share my score", exact=True, after=4); shot("storm_share"); texts("the picture"); tap("Save", exact=True, after=3); tap("Close", exact=True, after=2); shot("storm_after"); texts("after it"); say("kept:", prefs("storm_best"))
+    def year():
+        """Several entries in one line, the gold line on Home, the show of the year, and its picture."""
+        import datetime, random
+        W, H = q.viewport_size["width"], q.viewport_size["height"]; q.on("response", lambda r: r.status >= 400 and say("missing:", r.status, r.url[:200]))
+        say("--- several at once"); tap("Add income or expense", after=2); tap("What for", after=.8); q.keyboard.type("lunch 1500, bus 300, water 200", delay=45); time.sleep(.9); shot("line_typed"); texts("the + window"); tap("Save 3 entries", after=2.5); shot("line_saved"); say("kept:", [(t["note"], t["category"], t["amount"]) for t in prefs("money_transactions_1")])
+        tap("Go on", exact=True, after=2, most=8)
+        r, rows, last = random.Random(3), [], datetime.date.today().year - 1
+        for m in range(3, 13):
+            rows.append({"type": "income", "category": "Salary", "amount": 285000.0, "charge": 0.0, "note": "August salary", "date": f"{last}-{m:02d}-25", "time": "08:12"})
+            for _ in range(22):
+                cat, a, n = r.choice([("Food", 6500, "Market"), ("Transport", 1200, "Bus fare"), ("Utilities", 9000, "NEPA prepaid"), ("Airtime/Data", 2000, "MTN data"), ("Health", 5200, "Pharmacy")])
+                rows.append({"type": "expense", "category": cat, "amount": float(round(a * r.uniform(0.5, 2)) // 100 * 100), "charge": 0.0, "note": n, "date": f"{last}-{m:02d}-{r.randint(1, 28):02d}", "time": f"{r.randint(7, 21):02d}:{r.randint(0, 59):02d}"})
+        rows.append({"type": "income", "category": "Gift", "amount": 1450000.0, "charge": 0.0, "note": "From Uncle Emeka", "date": f"{last}-08-14", "time": "16:42"}); rows.sort(key=lambda t: (t["date"], t["time"]), reverse=True)
+        q.evaluate("v => { for (const k in v) localStorage.setItem('flutter.' + k, JSON.stringify(v[k])); }", {"motion_effects": "on", "money_transactions_1": json.dumps(rows), "worlds_found": json.dumps({w: f"{last}-12-01" for w in ("first", "todos", "newyear", "trust", "backup", "run7", "kept", "kept3", "run30", "days", "many", "weekend", "weeks", "drops", "quiet", "budget", "goal")})})
+        q.reload(); opened("open again, with a year"); time.sleep(2.5); shot("year_home"); texts("Home"); say("--- the show"); tap("Watch it", after=3) or tap("My 20", after=2)
+        for n in range(1, 9):
+            shot(f"year_{n}"); q.touchscreen.tap(W * .75, H * .5); time.sleep(3)
+        time.sleep(3); shot("year_end"); texts("the end"); tap("Share", after=5); shot("year_picture"); texts("the picture"); tap("Save", exact=True, after=4); shot("year_after"); texts("after it")
+        say("--- its page"); q.reload(); opened("open again"); tap("Tools", exact=True, after=2); tap("My 20", after=2.5); shot("year_page"); scroll(500); shot("year_page_low")
+    if os.environ.get("ONLY") == "year":
+        year(); b.close(); print("done"); sys.exit()
     if os.environ.get("ONLY") == "storm":
         storm(); b.close(); print("done"); sys.exit()
     if os.environ.get("ONLY") == "cash":

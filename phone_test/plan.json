@@ -1,1 +1,1 @@
-{"builds": ["play", "new"], "phones": [{"run": "bell_new", "api": 35, "target": "google_apis", "profile": "pixel_6"}, {"run": "bell2_new", "api": 33, "target": "google_apis", "profile": "pixel_6"}, {"run": "bell2", "api": 34, "target": "google_apis", "profile": "pixel_6"}, {"run": "bell2", "api": 29, "target": "google_apis", "profile": "pixel_4"}, {"run": "bell2", "api": 26, "target": "google_apis", "profile": "pixel"}], "apk_run": "52954568872", "facts": "", "zoom": [], "iphone": []}
+{"builds": [], "phones": [], "apk_run": "", "facts": "hubyear", "zoom": [], "iphone": []}
