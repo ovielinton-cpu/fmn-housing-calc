@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only named in the code, so the build would take them for unused. nfh_ring is assets/reminder_ring.ogg (see prepare.py). -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/ic_stat_nfh,@raw/nfh_ring" />

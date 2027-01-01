@@ -212,7 +212,7 @@ class Habits:
 
         async def change_evening(e):
             kit.page.pop_dialog()
-            self.open_evening(await self.evening())
+            await self.open_evening()
         when = f"Every evening at {clock(evening['hour'], evening['minute'])}" if evening["on"] else "Off"
         kit.show_dialog(ft.AlertDialog(
             scrollable=True, modal=True, bgcolor="#FFFFFF",
@@ -253,9 +253,9 @@ class Habits:
     # ==================================================================
     # THE EVENING QUESTION
     # ==================================================================
-    def open_evening(self, now):
-        """On or off, and at what time."""
-        kit, at = self.kit, dict(now)
+    async def open_evening(self):
+        """On or off, at what time, and what became of the last question."""
+        kit, at = self.kit, dict(await self.evening())
         switch = ft.Switch(value=bool(at["on"]), active_color="#2E8B57")
         time_text = ft.Text(clock(at["hour"], at["minute"]), color="#2A0845", weight=ft.FontWeight.BOLD)
 
@@ -277,11 +277,50 @@ class Habits:
         kit.show_dialog(ft.AlertDialog(
             scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("Evening question", color=PURPLE, weight=ft.FontWeight.BOLD),
             content=ft.Container(ft.Column([
-                ft.Text("Once a day your phone asks what you spent. Is it written down already, then it stays quiet.", color=DARK, size=13),
+                ft.Text("Once a day your phone asks what you spent. You can answer right there, in the notification. It stays quiet when you have written something down yourself that day.", color=DARK, size=13),
                 ft.Row([ft.Text("Ask me every evening", color=DARK, size=14, weight=ft.FontWeight.BOLD, expand=True), switch]),
-                ft.Row([ft.Text("At", color=DARK, size=14, weight=ft.FontWeight.BOLD, expand=True), ft.ElevatedButton(content=time_text, on_click=lambda e: kit.show_dialog(picker), style=ft.ButtonStyle(bgcolor="#FFD700"))])], spacing=12, tight=True), width=300),
+                ft.Row([ft.Text("At", color=DARK, size=14, weight=ft.FontWeight.BOLD, expand=True), ft.ElevatedButton(content=time_text, on_click=lambda e: kit.show_dialog(picker), style=ft.ButtonStyle(bgcolor="#FFD700"))]),
+                *(await self._evening_news() if at["on"] else [])], spacing=12, tight=True), width=300),
             actions=[ft.TextButton("Cancel", on_click=lambda e: kit.page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE)), ft.ElevatedButton("Save", on_click=save, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
             actions_alignment=ft.MainAxisAlignment.END))
+
+    async def _evening_news(self):
+        """What became of the last question, and when the next one comes."""
+        kit, now = self.kit, datetime.datetime.now()
+        try:
+            last, coming = await kit.evening_news(now)
+        except Exception as ex:
+            kit.problem("Evening question", ex)
+            return []
+
+        def name(moment):
+            return {0: "today", 1: "yesterday", -1: "tomorrow"}.get((now.date() - moment.date()).days) or f"on {moment.day} {moment.strftime('%B')}"
+
+        def line(icon, colour, words, handler=None):
+            return ft.Container(ft.Row([ft.Icon(icon, color=colour, size=20), ft.Text(words, size=12, color=DARK, expand=True)] + ([ft.Icon(ft.Icons.CHEVRON_RIGHT_ROUNDED, color="#757575", size=18)] if handler else []), spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                                on_click=handler, ink=handler is not None)
+
+        async def to_battery(e):
+            kit.page.pop_dialog()
+            await kit.app_page()
+
+        async def to_notifications(e):
+            kit.page.pop_dialog()
+            await kit.notification_page()
+        out = []
+        if last:
+            moment, how = last
+            day, hour = name(moment), clock(moment.hour, moment.minute)
+            tip = "Tap here, then Battery, and choose \"No restrictions\"."
+            out.append({"asked": lambda: line(ft.Icons.CHECK_CIRCLE_ROUNDED, "#2E8B57", f"Your phone asked you {day} at {hour}."),
+                        "blocked": lambda: line(ft.Icons.NOTIFICATIONS_OFF_ROUNDED, "#C62828", f"Your phone kept it back {day}: notifications are off for this app. Tap here and allow them.", to_notifications),
+                        "late": lambda: line(ft.Icons.SCHEDULE_ROUNDED, "#EF6C00", "Your phone is a little late today. The question still comes."),
+                        "stopped": lambda: line(ft.Icons.BATTERY_ALERT_ROUNDED, "#C62828", f"Your phone stopped the question {day}, probably to save battery. {tip}", to_battery),
+                        "had": lambda: line(ft.Icons.BATTERY_ALERT_ROUNDED, "#EF6C00", f"Your phone had the question for {day} at {hour}. You saw nothing? {tip}", to_battery),
+                        "quiet": lambda: line(ft.Icons.NIGHTLIGHT_ROUNDED, "#1E88E5", f"It stayed quiet {day}, because something was already written down.")}[how]())
+        if coming:
+            out.append(line(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#EF6C00", f"The next question comes {name(coming)} at {clock(coming.hour, coming.minute)}."))
+        return [ft.Container(ft.Column(out, spacing=8, tight=True), bgcolor="#F3E9FF", border_radius=12, padding=10)] if out else []
 
     async def offer_evening(self):
         """Asked once, after there is something to be proud of. Returns True when the window is there."""
@@ -303,20 +342,21 @@ class Habits:
             content=ft.Container(ft.Column([
                 ft.Row([ft.Container(ft.Icon(ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED, size=40, color="#FF9D3C"), width=72, height=72, border_radius=36, alignment=CENTRE, bgcolor=ft.Colors.with_opacity(0.15, "#FF9D3C"))], alignment=ft.MainAxisAlignment.CENTER),
                 ft.Text("Shall I ask you every evening?", size=19, color=PURPLE, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER),
-                ft.Text("At 8 PM your phone asks: what did you spend today? It takes ten seconds, your records stay complete, and your streak grows. One question a day, never more.", color=DARK, size=13, text_align=ft.TextAlign.CENTER)],
+                ft.Text("At 8 PM your phone asks: what did you spend today? Answer right there, in the notification, and your streak grows. One question a day, never more.", color=DARK, size=13, text_align=ft.TextAlign.CENTER)],
                 spacing=12, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), width=300),
             actions=[ft.TextButton("No, thanks", on_click=answer(False), style=ft.ButtonStyle(color=PURPLE)), ft.ElevatedButton("Yes, ask me", on_click=answer(True), style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
             actions_alignment=ft.MainAxisAlignment.END))
         return True
 
-    async def coming_questions(self, now, show_amounts=True):
-        """For the phone's alarm clock (see habits.evening_questions)."""
+    async def coming_questions(self, now, show_amounts=True, after=None):
+        """For the phone's alarm clock (see habits.evening_questions). after: the phone can still be late with the last one."""
         evening = await self.evening()
         if not evening["on"]:
             return []
         items = [c for c in await self.challenges() if not c["ended"]]
         extra = habits.challenge_word(items, await self.states(items, now.date()), show_amounts) if items else ""
-        return habits.evening_questions(await self.row(now.date()), now, evening["hour"], evening["minute"], extra)
+        return habits.evening_questions(await self.row(now.date()), now, evening["hour"], evening["minute"], extra, said=now.date().isoformat() in await self.kit.own_days(),
+                                        alerts=await self.kit.today_by_bank(), after=after)
 
     # ==================================================================
     # MY WEEK
