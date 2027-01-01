@@ -2,7 +2,7 @@
 import json, os, re, subprocess, sys, time
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))  # the app's own rules (live_ajo.py, weather.py ...)
 import phone as p
-from phone import adb, back, find, front, guarded, key, logs, now_on_phone, say, saved, section, seed, sh, shot, start, swipe_up, tap, tap_again, tap_dp, texts, type_into, boxes, wait
+from phone import adb, back, find, front, guarded, key, logs, now_on_phone, say, saved, section, seed, sh, shot, start, swipe_up, hide, scroll_to, tap, tap_again, tap_dp, texts, type_into, boxes, wait
 from seed import data
 what = sys.argv[1]
 p.state["name"] = what
@@ -2058,37 +2058,40 @@ def weather_run():
                 say(f"{label}: after {time.time() - began:.1f} s"); return got
             time.sleep(0.5)
         say(f"NEVER: {label}"); return None
-    kept = lambda: json.loads(saved(pkg, "weather_now") or "null")
+    kept = lambda: json.loads(saved(pkg, "weather_now") or "{}")
     clock = lambda: now_on_phone().replace(tzinfo=datetime.timezone(datetime.timedelta(hours=1))).timestamp()  # (the phone is in Lagos)
 
-    def made_up(town="Lagos", rule=None, hot=None, old=0, **more):
-        """Seeds: the town, and a forecast that was asked for so many hours ago. hot: the day (1: tomorrow) that is very hot."""
-        place = towns.to_keep(next(t for t in towns.of_country("NG") if t.name == town)); real = weather.town(place); now = clock()
-        asked = now - old * 3600; first = int(asked // 3600); k = weather.read(fake_weather.made_up(asked, rule=(lambda h: rule(h - first)) if rule else None, humid=50.0, **more), asked); k.update(next=int(now + 500 * 3600), of=f"{real['lat']},{real['lon']}")
-        if hot is not None:
-            day = now_on_phone().date() + datetime.timedelta(days=hot)
-            for s in k["steps"]:
-                if weather.local(real, s[0]).date() == day and 10 <= weather.local(real, s[0]).hour <= 17:
-                    s[1], s[2] = 38.5, 52
-        return {"weather_town": json.dumps(place), "weather_now": json.dumps(k)}
+    def made_up(rule=None, hot=None, old=0, work=None, **more):
+        """Seeds: home in Amuwo-Odofin, and work in Apapa when there is a rule for it; with forecasts that were asked for so many hours ago. hot: the day
+        (1: tomorrow) that is very hot at home and at work."""
+        of = {t.name: t for t in towns.states("NG")["Lagos State"]}; places, known = [], {}
+        for name, tag, rule in (("Amuwo-Odofin", "home", rule), ("Apapa", "work", work)):
+            if tag == "work" and work is None:
+                continue
+            place = {**towns.to_keep(of[name]), "tag": tag if work else ""}; real = weather.town(place); now = clock()
+            asked = now - old * 3600; first = int(asked // 3600); k = weather.read(fake_weather.made_up(asked, rule=(lambda h, r=rule: r(h - first)) if rule else None, humid=50.0, **more), asked); k.update(next=int(now + 500 * 3600), of=weather.spot(real))
+            if hot is not None:
+                day = now_on_phone().date() + datetime.timedelta(days=hot)
+                for s in k["steps"]:
+                    if weather.local(real, s[0]).date() == day and 10 <= weather.local(real, s[0]).hour <= 17:
+                        s[1], s[2] = 38.5, 52
+            places.append(place); known[weather.spot(real)] = k
+        return {"weather_town": json.dumps(places), "weather_now": json.dumps(known)}
 
     def the_real_one():
-        section("the real weather, from choosing the town to the page")
-        seed(pkg, people()); start(pkg, "r_home", (9,))
-        for _ in range(3):
-            if find("When will it rain?"):
-                break
-            swipe_up(220)
-        shot("r_invitation"); tap("When will it rain?", after=3); shot("r_towns"); texts("the towns"); tap("Type its name", after=1); sh("input text festac"); wait(2); shot("r_festac"); texts("festac"); began = time.time(); tap("near Lagos", after=.5)
-        k = until("the forecast is there", kept, 60); wait(2); shot("r_page"); texts("the page")
-        if k:
-            say(f"asked {clock() - k['asked']:.0f} s ago, the next one in {(k['next'] - k['asked']) / 3600:.2f} h, made {k['mod']}, {len(k['steps'])} steps, {sum(1 for s in k['steps'] if s[7] == 1)} of them hour by hour; the first:", k["steps"][:3], "the last:", k["steps"][-1]); open(os.path.join(p.OUT, "real_weather.json"), "w").write(json.dumps(k))
-        for n in range(4):
+        section("the real weather: home and work, by state and local government")
+        seed(pkg, people()); start(pkg, "r_home", (9,)); scroll_to("When will it rain?", dp=220); shot("r_invitation"); tap("When will it rain?", after=3); shot("r_states"); texts("the states"); scroll_to("Lagos State", exact=True); shot("r_states2"); tap("Lagos State", exact=True, after=2)
+        shot("r_lga"); texts("the local governments"); tap("Amuwo-Odofin", after=.5); until("the forecast for home is there", lambda: len(kept()) == 1, 60); wait(2); shot("r_page"); texts("the page")
+        tap("Add a place", after=2); shot("r_add"); tap("Work", exact=True, after=2.5); shot("r_work_lga"); tap("Apapa", exact=True, after=.5); k = until("both forecasts are there", lambda: len(kept()) == 2 and kept(), 60) or kept(); wait(2); shot("r_work"); texts("the page of the work place")
+        for spot, x in k.items():
+            say(spot, f"asked {clock() - x['asked']:.0f} s ago, the next one in {(x['next'] - x['asked']) / 3600:.2f} h, made {x['mod']}, {len(x['steps'])} steps, {sum(1 for s in x['steps'] if s[7] == 1)} of them hour by hour; the first:", x["steps"][:2], "the last:", x["steps"][-1])
+        say("the places:", [(p.get("name"), p.get("state"), p.get("tag")) for p in json.loads(saved(pkg, "weather_town") or "[]")])
+        for n in range(3):
             shot(f"r_moves_{n}"); wait(1.1)
         say("memory:", sh(f"dumpsys meminfo {pkg} | grep 'TOTAL PSS'")); swipe_up(430); shot("r_hours"); swipe_up(430); shot("r_days"); swipe_up(600); swipe_up(600); shot("r_low"); texts("the lowest part")
-        tap("Home", exact=True, after=3); swipe_up(200); shot("r_strip"); texts("Home"); logs("real")
-        section("opened again, without internet: nothing is asked for before the time"); say(sh("cmd connectivity airplane-mode enable")); wait(2); sh(f"am force-stop {pkg}"); start(pkg, "r_offline", (10,)); swipe_up(200); shot("r_offline_home"); say("the same forecast:", k and kept()["asked"] == k["asked"]); say(sh("cmd connectivity airplane-mode disable")); wait(6)
-        sh(f"am force-stop {pkg}"); start(pkg, "r_again", (14,)); say("still the same, with internet:", k and kept()["asked"] == k["asked"])
+        tap("Home", exact=True, after=3); scroll_to("Work, Apapa", dp=220); shot("r_strip"); texts("Home"); tap("Home, Amuwo", after=4); shot("r_home_page"); logs("real")
+        section("opened again, without internet: nothing is asked for before the time"); asked = lambda: sorted((a, x["asked"]) for a, x in kept().items()); was = asked(); say(sh("cmd connectivity airplane-mode enable")); wait(2); sh(f"am force-stop {pkg}"); start(pkg, "r_offline", (10,)); swipe_up(200); shot("r_offline_home"); say("the same forecasts:", was and asked() == was); say(sh("cmd connectivity airplane-mode disable")); wait(6)
+        sh(f"am force-stop {pkg}"); start(pkg, "r_again", (14,)); say("still the same, with internet:", was and asked() == was)
         section("other kinds of weather, with a made-up forecast"); seed(pkg, people(**made_up(rule=lambda n: ("clearsky", 0.0), cloud=2.0))); start(pkg, "s_still", (9,)); tap("Tools", exact=True, after=2); tap("Weather", after=3); shot("s_still")  # (while the sky moves, Android can't say where things are)
         for tag, rule, more in (("thunder", lambda n: ("heavyrainshowersandthunder", 9.0) if n < 3 else ("cloudy", 0.0), dict(cloud=97.0, mean=25, swing=2)), ("rain", lambda n: ("rain", 2.0), dict(cloud=97.0, mean=25, swing=2)), ("clear", lambda n: ("clearsky", 0.0), dict(cloud=2.0))):
             seed(pkg, people(motion_effects="on", **made_up(rule=rule, **more))); start(pkg, "s_" + tag, (9,)); tap_again("Tools", after=2); tap_again("Weather", after=3)
@@ -2098,8 +2101,8 @@ def weather_run():
         logs("scenes")
 
     def mornings():
-        section("at 7 in the morning: rain tomorrow, and the day after is very hot")
-        d = people(weather_morning="on", weather_hot="on", **made_up(rule=lambda n: ("rain", 2.2) if 15 <= weather.local(weather.town(towns.to_keep(towns.of_country("NG")[0])), int(clock() // 3600) + n).hour < 18 and 8 < n < 33 else ("fair", 0.0), hot=2))
+        section("at 7 in the morning: rain tomorrow at work, and the day after is very hot at both")
+        d = people(weather_morning="on", weather_hot="on", **made_up(rule=lambda n: ("fair", 0.0), work=lambda n: ("rain", 2.2) if 15 <= weather.local(weather.town(towns.to_keep(towns.of_country("NG")[0])), int(clock() // 3600) + n).hour < 18 and 8 < n < 33 else ("fair", 0.0), hot=2))
         seed(pkg, d)
         if name == "new":
             sh(f"cmd appops set {pkg} SCHEDULE_EXACT_ALARM allow")
@@ -2108,17 +2111,17 @@ def weather_run():
         for days in (1, 2):
             at = (now0 + datetime.timedelta(days=days)).replace(hour=6, minute=58, second=40); sh(at.strftime("date %m%d%H%M%Y.%S")); wait(3); say("the phone's time:", now_on_phone()); end = time.time() + 900; came = None
             while time.time() < end and not came:
-                wait(4); x = sh("dumpsys notification --noredact"); came = [t for _k, t in re.findall(r"android\.(title|text)=(?:String|SpannableString) \((.*?)\)\n", x.split("Archive")[0]) if any(w in t for w in ("Rain", "hot", "umbrella", "water"))]
+                wait(4); x = sh("dumpsys notification --noredact"); came = [t for _k, t in re.findall(r"android\.(title|text)=(?:String|SpannableString) \((.*?)\)\n", x.split("Archive")[0]) if any(w in t for w in ("rain", "Rain", "hot", "umbrella", "water"))]
             say(f"day {days}:", came or "NOTHING CAME", "at", now_on_phone(), "| process", sh(f"pidof {pkg}") or "closed"); sh("cmd statusbar expand-notifications"); wait(2); shot(f"m_shade_{days}")
             if days == 1:
-                tap("Rain today", after=10); shot("m_opened"); texts("after a tap"); key(3, 2); sh(f"am kill {pkg}")
+                tap("At work", after=10); shot("m_opened"); texts("after a tap"); key(3, 2); sh(f"am kill {pkg}")
             sh("cmd statusbar collapse; service call notification 1")
         sh(now0.strftime("date %m%d%H%M%Y.%S")); wait(3); logs("mornings")
 
     def on_the_widget():
-        section("the widget")
-        later = lambda n: ("heavyrainshowersandthunder", 7.0) if 4 <= n < 7 else ("fair", 0.0) if n < 2 else ("partlycloudy", 0.0)
-        seed(pkg, people(**made_up(rule=later))); start(pkg, "w_app", (10,)); tap("Tools", exact=True, after=2)
+        section("the widget, with home and work on it")
+        later = lambda n: ("heavyrainshowersandthunder", 7.0) if 4 <= n < 7 else ("fair", 0.0) if n < 2 else ("partlycloudy", 0.0); dry = lambda n: ("fair", 0.0) if n < 2 else ("partlycloudy", 0.0)
+        seed(pkg, people(**made_up(rule=dry, work=later))); start(pkg, "w_app", (10,)); tap("Tools", exact=True, after=2)
         for _ in range(5):
             at = find("on your phone's own screen")
             if at and at[1][1] < p.size()[1] * .8:
@@ -2141,13 +2144,13 @@ def weather_run():
             wait(18); after = [t for t, _c, _b in __import__("phone").nodes() if "°" in t]
             if after != before or wakes() != first:
                 break
-        say("painted again by itself:", after != before, "| woken up:", wakes() != first, wakes(), "at", now_on_phone()); look("an_hour_later"); tap("Lagos", after=8); shot("w_tapped"); texts("after a tap on the weather")
+        say("painted again by itself:", after != before, "| woken up:", wakes() != first, wakes(), "at", now_on_phone()); look("an_hour_later"); tap("Work", exact=True, after=8) or tap("Work", after=8); shot("w_tapped"); texts("after a tap on the weather of the work place"); key(3, 2); tap("Home", exact=True, after=6); shot("w_tapped_home"); texts("after a tap on home")
         key(3, 2); sh((now + datetime.timedelta(days=4)).strftime("date %m%d%H%M%Y.%S")); wait(5); look("run_out"); sh(now.strftime("date %m%d%H%M%Y.%S")); wait(3)
         section("nothing written down yet, and large letters")
-        seed(pkg, people(money_transactions_1="[]", quiet_days="[]", **made_up(rule=later))); start(pkg, "w_none", (9,)); wait(3); look("nothing_yet")
+        seed(pkg, people(money_transactions_1="[]", quiet_days="[]", **made_up(rule=dry, work=later))); start(pkg, "w_none", (9,)); wait(3); look("nothing_yet")
         for scale in ("1.15", "1.3"):
             sh(f"settings put system font_scale {scale}"); wait(5); sh(f"am broadcast -a nfh.NEW_DAY -n {pkg}/{pkg}.MoneyWidget"); wait(4); look("letters_" + scale)
-        sh("settings put system font_scale 1.0"); logs("widget")
+        sh("settings put system font_scale 1.0"); wait(3); seed(pkg, people(**made_up(rule=later))); start(pkg, "w_one", (9,)); wait(3); look("one_place"); logs("widget")
     for step in (the_real_one, mornings, on_the_widget):
         guarded(step)
 
@@ -2174,6 +2177,28 @@ def mini_run():
     section("the preview"); sh(f"am force-stop {pkg}"); sh(f"am start -W -n {pkg}/.Look --es sizes 370x300"); wait(3); shot("preview")
     section("cost"); look("cost", "370x300"); say(sh(f"dumpsys gfxinfo {pkg} | grep -E 'Total frames|Janky frames|percentile' | head -8")); say(sh(f"top -b -n 3 -d 2 | grep -E 'linton|surfaceflinger' | head -8"));
     say(sh("logcat -d -t 400 | grep -iE 'RemoteViews|AndroidRuntime|nfh_|VectorDrawable|ProgressBar' | tail -15"))
+
+
+def mini_rain_run():
+    """The widget alone, with the weather of one place and of two, in several sizes."""
+    import datetime
+    prepare(); pkg = "com.linton.mini"; install(apk("mini"), pkg)
+    now = now_on_phone(); today = now.date(); later = lambda n: str(today + datetime.timedelta(days=n)); hour = int(now.replace(tzinfo=datetime.timezone(datetime.timedelta(hours=1))).timestamp() // 3600)
+    hours = lambda *x: [[hour + n, *x] for n in range(-2, 4)]
+    place = lambda name, town, at, *x: {"name": name, "town": town, "at": at, "hours": hours(*x)}
+    HOME = place("Home", "Amuwo-Odofin", "6.47,3.28", "fair_day", "33\u00b0", "No rain today", "34\u00b0 / 26\u00b0", 0, "No rain"); WORK = place("Work", "Apapa", "6.45,3.36", "thunder", "31\u00b0", "Thunderstorm from 4 PM", "32\u00b0 / 25\u00b0", 1, "Thunder at 4 PM")
+    PH = place("Port Harcourt", "Port Harcourt", "4.78,7.01", "pour", "26\u00b0", "Heavy rain till 6 PM", "27\u00b0 / 23\u00b0", 1, "Rain till 6 PM"); ABUJA = place("Abuja", "Abuja", "9.06,7.49", "clear_day", "40\u00b0", "Feels like 44\u00b0", "41\u00b0 / 29\u00b0", 0, "Feels 44\u00b0")
+    OLD = {**WORK, "hours": []}
+    news = {"state": "ok", "net": 273300.0, "free": 212760.0, "until": str((today.replace(day=28) + datetime.timedelta(days=4)).replace(day=1) - datetime.timedelta(days=1)), "step": 10.0, "front": "₦", "hide": False, "streak": 10, "last": str(today), "used": 50,
+            "rates": {"day": later(-1), "own": "NGN", "list": [["USD", "🇺🇸", 1393.86, 0.0021], ["EUR", "🇪🇺", 1486.66, -0.0008], ["GBP", "🇬🇧", 1780.36, 0.0]]}, "worlds": "13 of 22 worlds", "still": False,
+            "lines": [["👑", "Family Ajo: Emeka collects", later(3), "", "Ajo Groups"], ["⏰", "Send money to mum", later(1), "9:00 AM", "Home"]]}
+
+    def look(tag, sizes, *places):
+        words = json.dumps({**news, "weather": {"places": list(places)}}, ensure_ascii=False)
+        sh(f"am force-stop {pkg}"); adb("shell", f"am start -W -n {pkg}/.Look --es sizes '{sizes}' --es news '{words}'"); wait(3); shot(tag)
+    section("home and work"); look("two_big", "370x300,370x255", HOME, WORK); look("two_mid", "340x300,316x300", HOME, WORK); look("two_narrow", "290x300,250x300", HOME, WORK); look("two_low", "370x212,370x180,316x95,361x95,240x83", HOME, WORK); look("two_long", "370x300,316x300", PH, ABUJA); look("one", "370x300,316x300", WORK); look("one_gone", "370x300,316x300", OLD); look("half_gone", "370x300,316x300", OLD, HOME)
+    section("large letters"); sh("settings put system font_scale 1.3"); wait(3); look("letters", "370x300,316x300", HOME, WORK); look("letters_long", "370x300,316x300", PH, ABUJA); sh("settings put system font_scale 1.0")
+    say(sh("logcat -d -t 400 | grep -iE 'RemoteViews|AndroidRuntime|nfh_|VectorDrawable' | tail -15"))
 
 
 def cash_run():
@@ -2615,7 +2640,7 @@ def ahead_run():
             f = front()
             if "camera" not in f.lower() and "permission" not in f.lower():
                 say("not the camera:", f); return False
-            for words in ("While using the app", "Only this time", "ALLOW", "Allow", "NEXT", "Next", "Got it", "OK", "No thanks", "Dismiss"):
+            for words in ("While using the app", "Allow only while using the app", "Only this time", "ALLOW", "Allow", "NEXT", "Next", "Got it", "OK", "No thanks", "Dismiss"):
                 if find(words, exact=True):
                     tap(words, exact=True, after=2); break
             else:
@@ -2633,7 +2658,7 @@ def ahead_run():
         tap("Money", exact=True, after=3); shot("list"); logs("camera")
 
     def closed_meanwhile():
-        section("the phone closes the app while its camera is open"); n = len(photos()); plus("7200"); tap("What for", after=1.5); sh("input text 'iron'"); wait(1); key(111, 1); tap("Photo of the receipt", after=2.5); tap("Take a photo", after=6); say("in front:", front()); before = sh(f"pidof {pkg}"); sh(f"am kill {pkg}"); wait(2)
+        section("the phone closes the app while its camera is open"); n = len(photos()); plus("7200"); type_into(0, "iron"); hide(); shot("typed"); tap("Photo of the receipt", after=2.5); tap("Take a photo", after=6); say("in front:", front()); before = sh(f"pidof {pkg}"); sh(f"am kill {pkg}"); wait(2)
         gone = not sh(f"pidof {pkg}"); say("the app is closed:", gone, before)
         if not gone:
             sh(f"kill -9 {before}"); wait(2); say("now it is:", not sh(f"pidof {pkg}"))
@@ -2651,18 +2676,18 @@ def ahead_run():
                 if find(way):
                     tap(way, after=2.5)
         tap("receipt.jpg", after=6); shot("entry_photo"); texts("the entry, with it"); tap("The receipt. Tap it to look at it", after=3); shot("looking"); texts("looking at it"); tap("Close", after=2); tap("Cancel", exact=True, after=2); say("photos:", len(photos()))
-        tap("Tools", exact=True, after=2.5); shot("tools"); texts("Tools"); swipe_up(400); tap("My receipts", after=4); shot("receipts"); texts("all receipts"); tap("PDF", exact=True, after=7); shot("pdf_shared"); say("in front:", front()); key(4, 2)
+        tap("Tools", exact=True, after=2.5); shot("tools"); texts("Tools"); scroll_to("My receipts"); tap("My receipts", after=4); shot("receipts"); texts("all receipts"); tap("PDF", exact=True, after=7); shot("pdf_shared"); say("in front:", front()); key(4, 2)
 
     def pages():
         section("the other new pages"); sh(f"am force-stop {pkg}"); start(pkg, "pages_app", (9,)); tap("Calendar", exact=True, after=4); shot("calendar"); texts("the calendar"); swipe_up(560); shot("calendar2"); swipe_up(700); shot("calendar3"); texts("below it")
         tap("Home", exact=True, after=2.5); tap("I own", exact=True, after=4); shot("own"); texts("what I own"); swipe_up(600); shot("own2"); swipe_up(700); shot("own3"); tap("Add something", after=2.5); shot("own_window"); tap("Cancel", exact=True, after=1.5)
         tap("Home", exact=True, after=2.5); tap("Debts", exact=True, after=4); swipe_up(500); shot("debts"); tap("My plan out of debt", after=4); shot("plan"); texts("the plan"); tap("Smallest first", after=2); shot("plan_small"); back(2.5); swipe_up(500); tap("What does a loan cost?", after=4)
-        type_into(0, "200000"); type_into(1, "5"); type_into(2, "6"); key(111, 1.5); shot("loan"); texts("the loan"); swipe_up(600); shot("loan2"); tap("Share", exact=True, after=4); shot("loan_share"); tap("Close", exact=True, after=1.5)
-        tap("Home", exact=True, after=2.5); tap("Change", exact=True, after=2.5); shot("favourites"); texts("favourites"); tap("Search", after=1); tap("Weather", after=1); tap("Save", exact=True, after=3); shot("home_after"); say("favourites:", saved(pkg, "home_tools")); logs("pages")
+        type_into(0, "200000"); type_into(1, "5"); type_into(2, "6"); hide(); shot("loan"); texts("the loan"); scroll_to("Share", exact=True); shot("loan2"); tap("Share", exact=True, after=4); shot("loan_share"); tap("Close", exact=True, after=1.5) or back()
+        tap("Home", exact=True, after=2.5); tap("Change", exact=True, after=2.5); shot("favourites"); texts("favourites"); tap("Search", after=1); scroll_to("Weather"); tap("Weather", after=1); tap("Save", exact=True, after=3); shot("home_after"); say("favourites:", saved(pkg, "home_tools")); logs("pages")
 
     def backup():
-        section("a backup with the photos, and back again"); had = photos(); tap("Tools", exact=True, after=2.5); swipe_up(1400); swipe_up(900); tap("Backup & restore", after=3); shot("backup"); texts("backup"); tap("Save a backup file", after=7); shot("backup_where"); texts("where"); tap("SAVE", after=6) or tap("Save", exact=True, after=6); shot("backup_saved"); texts("saved")
-        say("the file:", sh("ls -la /sdcard/Download | tail -4").replace("\n", " ; ")); sh(f"am force-stop {pkg}"); sh(f"pm clear {pkg}"); wait(2); seed(pkg, people(money_transactions_1="[]")); start(pkg, "fresh", (9,)); say("before:", kept()); tap("Tools", exact=True, after=2.5); swipe_up(1400); swipe_up(900); tap("Backup & restore", after=3); tap("Restore from a file", after=6); shot("backup_files"); texts("the files")
+        section("a backup with the photos, and back again"); had = photos(); tap("Tools", exact=True, after=2.5); scroll_to("Backup & restore", dp=500); tap("Backup & restore", after=3); shot("backup"); texts("backup"); tap("Save a backup file", after=7); shot("backup_where"); texts("where"); tap("SAVE", after=6) or tap("Save", exact=True, after=6); shot("backup_saved"); texts("saved")
+        say("the file:", sh("ls -la /sdcard/Download | tail -4").replace("\n", " ; ")); sh(f"am force-stop {pkg}"); sh(f"pm clear {pkg}"); wait(2); seed(pkg, people(money_transactions_1="[]")); start(pkg, "fresh", (9,)); say("before:", kept()); tap("Tools", exact=True, after=2.5); scroll_to("Backup & restore", dp=500); tap("Backup & restore", after=3); tap("Restore from a file", after=6); shot("backup_files"); texts("the files")
         if not find("Backup_"):
             for way in ("Show roots", "Downloads"):
                 if find(way):
@@ -2673,5 +2698,5 @@ def ahead_run():
         guarded(step)
 
 
-guarded({"ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "mini_rain": mini_rain_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")

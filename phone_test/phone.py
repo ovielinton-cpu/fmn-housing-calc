@@ -176,6 +176,23 @@ def back(after=1.2):
     key(4, after)
 
 
+def hide(after=1.2):
+    """The keyboard away, when it is there. (Escape closes the window behind it instead.)"""
+    if "mInputShown=true" in sh("dumpsys input_method | grep -m1 mInputShown"):
+        key(4, after)
+
+
+def scroll_to(label, exact=False, dp=300, most=14):
+    """Down the page, or down a list in a window, until this can be seen."""
+    for _ in range(most):
+        h = find(label, exact)
+        if h and h[1][1] < size()[1] * 0.80:
+            return True
+        swipe_up(dp, 1.0)
+    say("NEVER SEEN:", label)
+    return False
+
+
 def front():
     """The app that is on the screen now."""
     t = sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity|ResumedActivity' | head -3")
