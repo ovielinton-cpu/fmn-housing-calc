@@ -2117,7 +2117,7 @@ def weather_run():
     prepare(); install(apk(name), pkg); now0 = now_on_phone()
 
     def people(**more):
-        return data(now_on_phone(), dict({"motion_effects": "off", "whats_new_seen": "2.2", "reminders_shown_on": str(now_on_phone().date()), "alarms_since": "2026-12-01T00:00:00", "notify_asked": "1", "ajo_groups": "[]"}, **more))
+        return data(now_on_phone(), dict({"motion_effects": "off", "whats_new_seen": "2.2", "reminders_shown_on": str(now_on_phone().date()), "alarms_since": "2026-12-01T00:00:00", "notify_asked": "1", "ajo_groups": "[]", "home_tools": json.dumps(["weather", "calendar", "debts", "search"])}, **more))
 
     def until(label, test, most=40):
         began = time.time()
@@ -2164,9 +2164,9 @@ def weather_run():
         tap("Home", exact=True, after=3); scroll_to("Work, Apapa", dp=220); shot("r_strip"); texts("Home"); tap("Home, Amuwo", after=4); shot("r_home_page"); logs("real")
         section("opened again, without internet: nothing is asked for before the time"); asked = lambda: sorted((a, x["asked"]) for a, x in kept().items()); was = asked(); say(sh("cmd connectivity airplane-mode enable")); wait(2); sh(f"am force-stop {pkg}"); start(pkg, "r_offline", (10,)); swipe_up(200); shot("r_offline_home"); say("the same forecasts:", was and asked() == was); say(sh("cmd connectivity airplane-mode disable")); wait(6)
         sh(f"am force-stop {pkg}"); start(pkg, "r_again", (14,)); say("still the same, with internet:", was and asked() == was)
-        section("other kinds of weather, with a made-up forecast"); seed(pkg, people(**made_up(rule=lambda n: ("clearsky", 0.0), cloud=2.0))); start(pkg, "s_still", (9,)); tap("Tools", exact=True, after=2); tap("Weather", after=3); shot("s_still")  # (while the sky moves, Android can't say where things are)
+        section("other kinds of weather, with a made-up forecast"); seed(pkg, people(**made_up(rule=lambda n: ("clearsky", 0.0), cloud=2.0))); start(pkg, "s_still", (9,)); tap("Weather", exact=True, after=4); shot("s_still")  # (while the sky moves, Android can't say where things are)
         for tag, rule, more in (("thunder", lambda n: ("heavyrainshowersandthunder", 9.0) if n < 3 else ("cloudy", 0.0), dict(cloud=97.0, mean=25, swing=2)), ("rain", lambda n: ("rain", 2.0), dict(cloud=97.0, mean=25, swing=2)), ("clear", lambda n: ("clearsky", 0.0), dict(cloud=2.0))):
-            seed(pkg, people(motion_effects="on", **made_up(rule=rule, **more))); start(pkg, "s_" + tag, (9,)); tap_again("Tools", after=2); tap_again("Weather", after=3)
+            seed(pkg, people(motion_effects="on", **made_up(rule=rule, **more))); start(pkg, "s_" + tag, (9,)); tap_again("Weather", after=4)
             for n in range(6):
                 shot(f"s_{tag}_{n}"); wait(.35)
             frames(pkg, 4, tag)
@@ -2178,7 +2178,7 @@ def weather_run():
         seed(pkg, d)
         if name == "new":
             sh(f"cmd appops set {pkg} SCHEDULE_EXACT_ALARM allow")
-        start(pkg, "m_app", (12,)); handed = json.loads(saved(pkg, "phone_alarms") or "{}"); say("handed over:", {k: v for k, v in handed.items() if k.startswith("weather")}); tap("Tools", exact=True, after=2); tap("Weather", after=3); swipe_up(900); swipe_up(900); swipe_up(900); shot("m_switches"); texts("the switches")
+        start(pkg, "m_app", (12,)); handed = json.loads(saved(pkg, "phone_alarms") or "{}"); say("handed over:", {k: v for k, v in handed.items() if k.startswith("weather")}); tap("Weather", exact=True, after=4); swipe_up(900); swipe_up(900); swipe_up(900); shot("m_switches"); texts("the switches")
         key(3, 2); sh(f"am kill {pkg}")
         for days in (1, 2):
             at = (now0 + datetime.timedelta(days=days)).replace(hour=6, minute=58, second=40); sh(at.strftime("date %m%d%H%M%Y.%S")); wait(3); say("the phone's time:", now_on_phone()); end = time.time() + 900; came = None
@@ -2448,15 +2448,30 @@ def storm_run():
         cam = subprocess.Popen(["adb", "shell", f"screenrecord --size 540x1200 --bit-rate 6000000 --time-limit {seconds} {path}"]); wait(1.2)
         return lambda: (cam.wait(timeout=seconds + 30), adb("pull", path, f"{p.OUT}/{what}_{label}.mp4", timeout=120))
 
+    def to_the_storm():
+        """Down the page Tools until Bill Storm can be seen; later the same way again (while something moves, Android can't say where things are)."""
+        n = p.state.get("storm_way")
+        if n is None:
+            n = 0
+            while n < 12:
+                at_ = find("Bill Storm")
+                if at_ and at_[1][1] < h * 0.78:
+                    break
+                swipe_up(420); n += 1
+            p.state["storm_way"] = n
+        else:
+            for _ in range(n):
+                swipe_up(420)
+
     def memory(label):
         say(f"memory {label}:", " ".join(sh(f"dumpsys meminfo {pkg} | grep -E 'TOTAL PSS|TOTAL:'").split())[:120])
 
     def the_update():
         section("the version people have now, then the new one over it")
         install(apk("oldplay" if name == "play" else "old"), pkg); seed(pkg, people()); start(pkg, "old", (10,)); before = saved(pkg, "money_transactions_1"); sh(f"am force-stop {pkg}")
-        install(apk(name), pkg); start(pkg, "updated", (10,)); say("all entries are kept:", bool(before) and before == saved(pkg, "money_transactions_1")); texts("what is new"); tap("Play", exact=True, after=5); shot("play_at_once"); texts("the game, from there")
+        install(apk(name), pkg); start(pkg, "updated", (10,)); say("all entries are kept:", bool(before) and before == saved(pkg, "money_transactions_1")); seed(pkg, people()); start(pkg, "new_window", (10,)); texts("what is new"); tap("Play", exact=True, after=5); shot("play_at_once"); texts("the game, from there")
         tap("Play", exact=True, after=3); key(4, 2.5); shot("first_break"); texts("a break"); tap("Go on", exact=True, after=1); key(4, 2.5); tap("End the game", exact=True, after=2.5); shot("first_end"); texts("nothing was hit: the first window again"); tap("Not now", exact=True, after=2.5); shot("home"); texts("Home again")
-        tap("Tools", exact=True, after=2.5); swipe_up(420); shot("tools"); tap("Bill Storm", after=4.5); tap("Not now", exact=True, after=2); tap("Home", exact=True, after=2.5); find("Clear the screen", exact=True) and p.state["spots"].update({"Clear the screen": find("Clear the screen", exact=True)[1]}); logs("update"); memory("on Home")
+        tap("Tools", exact=True, after=2.5); to_the_storm(); shot("tools"); tap("Bill Storm", after=4.5); tap("Not now", exact=True, after=2); tap("Home", exact=True, after=2.5); find("Clear the screen", exact=True) and p.state["spots"].update({"Clear the screen": find("Clear the screen", exact=True)[1]}); logs("update"); memory("on Home")
         if alive:
             sh(f"am force-stop {pkg}"); seed(pkg, people(motion_effects="on", whats_new_seen="2.2")); start(pkg, "alive", (10,))
         frames(pkg, 10, "Home, nothing touched")
@@ -2477,7 +2492,7 @@ def storm_run():
         press("Clear the screen", after=3); shot("moved_again"); key(3, 3); say("Home key:", front()); start(pkg, "sky_return", (4,)); say("the app is back, with its page:", alive or bool(find("Clear the screen", exact=True))); logs("sky")
 
     def open_game():
-        press("Tools", after=2.5); swipe_up(420); press("Bill Storm", after=5, exact=False)
+        press("Tools", after=2.5); to_the_storm(); press("Bill Storm", after=5, exact=False)
 
     def the_game():
         import threading
@@ -2815,15 +2830,16 @@ def trade_run():
             time.sleep(0.4)
         say(f"NEVER: {label}"); return None
 
-    def field(caption, words):
-        """Taps the box under its caption (or the box itself, when the caption stands in it), and types."""
-        at = find(caption)
-        if not at:
-            return say("NO FIELD", caption)
-        _w, _h, k = p.size(); x, y = at[2][0] + 60 * k, at[2][3] + 26 * k
-        if at[2][3] - at[2][1] > 40 * k:
-            y = (at[2][1] + at[2][3]) / 2
-        sh(f"input tap {round(x)} {round(y)}"); wait(1.6); sh(f"input text '{words}'"); wait(0.8); key(111, 0.9)  # Escape: the keyboard goes
+    def below(label, words):
+        """Types into the first box under this text."""
+        at = find(label); there = boxes()
+        n = next((n for n, (_t, (_x, y)) in enumerate(there) if at and y > at[1][1]), None)
+        if n is None:
+            return say("NO BOX BELOW", label, "| boxes:", len(there))
+        type_into(n, words); hide()
+
+    def go_home():
+        tap("Home", exact=True, after=2.5)
 
     def to_top():
         w, h, _k = p.size()
@@ -2836,11 +2852,14 @@ def trade_run():
 
     def lots():
         section("how large the trade may be"); seed(pkg, people()); start(pkg, "app", (9,)); tap("Tools", exact=True, after=2.5); scroll_to("Forex trading"); shot("tools"); tap("Forex trading", after=3.5); shot("empty"); texts("trading, still empty")
-        tap("Lot size", exact=True, after=3); shot("lots"); tap("Cent account", exact=True, after=1.5); field("Balance in cents", "10000"); scroll_to("Target"); field("Price where you get in", "2650"); field("Stop loss", "2645"); field("Target", "2665"); shot("typed"); swipe_up(380); shot("answer"); t = " ".join(texts("the answer"))
-        right = F.size("XAUUSD", "USC", 100, 2650, 2645, 2665, 500, None, "NGN"); say("IT IS RIGHT:" if f"{right['lots']:.2f} lot" in t else "WRONG, it should be", f"{right['lots']:.2f} lots", right); swipe_up(500); shot("lots_low"); back(2.5); say("one page back:", bool(find("Journal", exact=True))); logs("lots")
+        tap("Lot size", exact=True, after=3); shot("lots"); tap("Cent account", exact=True, after=1.5); type_into(0, "10000"); hide(); shot("balance"); swipe_up(430); n = len(boxes()); say("boxes:", n)
+        for k_, words in ((3, "2650"), (2, "2645"), (1, "2665")):
+            type_into(n - k_, words); hide()
+        shot("typed"); swipe_up(380); shot("answer"); t = " ".join(texts("the answer"))
+        right = F.size("XAUUSD", "USC", 100, 2650, 2645, 2665, 500); say("IT IS RIGHT:" if f"{right['lots']:.2f} lot" in t else "WRONG, it should be", f"{right['lots']:.2f} lots", right); swipe_up(500); shot("lots_low"); back(2.5); say("one page back:", bool(find("Journal", exact=True))); logs("lots")
 
     def typed():
-        section("a trade typed in, with a strategy of its own"); tap("Journal", exact=True, after=3); shot("no_trades"); texts("no trades yet"); scroll_to("Type a trade in"); tap("Type a trade in", after=3); shot("window"); texts("the window"); tap("Lost", exact=True, after=1); type_into(1, "12.5"); hide(); scroll_to("A new strategy", dp=260); field("A new strategy", "Breakout"); shot("window2"); scroll_to("Calm", dp=260); tap("Calm", exact=True, after=.8); shot("window3"); tap("Save", exact=True, after=3); shot("journal"); texts("the journal")
+        section("a trade typed in, with a strategy of its own"); tap("Journal", exact=True, after=3); shot("no_trades"); texts("no trades yet"); scroll_to("Type a trade in"); tap("Type a trade in", after=3); shot("window"); texts("the window"); tap("Lost", exact=True, after=1); type_into(1, "12.5"); hide(); scroll_to("Did you keep to your plan?", dp=260); below("Which strategy did you use?", "Breakout"); shot("window2"); scroll_to("Calm", dp=260); tap("Calm", exact=True, after=.8); shot("window3"); tap("Save", exact=True, after=3); shot("journal"); texts("the journal")
         say("kept:", [(t["sym"], t["net"], t["own"], t["feel"], t["cur"]) for t in trades()]); swipe_up(500); tap("Breakout", after=2.5); shot("again"); texts("opened again"); tap("Cancel", exact=True, after=2); back(2.5)
 
     def limits():
@@ -2851,7 +2870,7 @@ def trade_run():
         tap("Tools", exact=True, after=2.5); tap("What I own", after=4); shot("own"); texts("what I own"); swipe_up(600); shot("own2"); texts("its lower part"); logs("broker")
 
     def rate():
-        section("the rate you really got"); tap("Tools", exact=True, after=2.5); scroll_to("Today's rates"); tap("Today's rates", after=5); shot("rates"); got = until("there are rates", lambda: bool(saved(pkg, "rates_now")), 40); wait(2); tap("The rate you really got", after=2.5); shot("really"); there = boxes(); say("boxes:", len(there))
+        section("the rate you really got"); go_home(); tap("Tools", exact=True, after=2.5); scroll_to("Today's rates"); tap("Today's rates", after=5); shot("rates"); got = until("there are rates", lambda: bool(saved(pkg, "rates_now")), 40); wait(2); tap("The rate you really got", after=2.5); shot("really"); there = boxes(); say("boxes:", len(there))
         if got and len(there) >= 3:
             type_into(1, "50"); hide(); type_into(2, "66800"); hide(); shot("really_typed"); texts("the rate")
 
@@ -2859,7 +2878,7 @@ def trade_run():
         section("half an hour before big news"); day = datetime.datetime(2027, 1, 8, 12, 50, 0); sh(day.strftime("date %m%d%H%M%Y.%S")); wait(3); seed(pkg, people())
         if real:
             sh(f"cmd appops set {pkg} SCHEDULE_EXACT_ALARM allow")
-        start(pkg, "news_app", (10,)); open_trading(); to_top(); scroll_to("The market is open"); tap("The market is open", after=3.5); shot("market"); texts("the market"); scroll_to("Tell me 30 minutes before"); _w, _h, k = p.size(); at = find("Tell me 30 minutes before")
+        start(pkg, "news_app", (10,)); open_trading(); to_top(); swipe_up(160); tap("Market", exact=True, after=3.5); shot("market"); texts("the market"); scroll_to("Tell me 30 minutes before"); _w, _h, k = p.size(); at = find("Tell me 30 minutes before")
         if at:
             sh(f"input tap {round(p.size()[0] - 48 * k)} {at[1][1]}"); wait(2.5)
         shot("bell"); texts("the switch"); wait(4); handed = json.loads(saved(pkg, "phone_alarms") or "{}"); say("handed over:", {a: b for a, b in handed.items() if a.startswith("news")} or "NOTHING"); say("settings:", saved(pkg, "trading")); key(3, 2); sh(f"am kill {pkg}")
@@ -2883,7 +2902,7 @@ def trade_run():
         links.append(kept); k = kept["key"]; wait(2); shot("waiting"); texts("the steps"); say("the place is there:", bool(post.ask("GET", f"a/{L.place(k)}/v")))
         tap("Send the helper", after=6); say("in front:", front()); shot("share"); texts("the share list"); f = sh(f"find /data/data/{pkg} -name 'Linton_Link*' | head -1"); say("the file:", f, sh(f"wc -c < {f}") if f else "", "| the code is in it:", sh(f"grep -c {k} {f}") if f else ""); back(2.5); say("back in:", front())
         sent = time.time(); mt5_says(k, 300); until("300 trades are in the journal", lambda: len(trades()) == 300, 60); wait(2); shot("linked"); texts("linked"); back(2.5); shot("full"); texts("trading"); swipe_up(500); shot("full2"); to_top(); swipe_up(160)
-        tap("Modules", exact=True, after=3.5); shot("modules"); texts("modules"); tap("Channel H1", after=3); shot("module"); texts("one module"); back(2.5); say("back to all modules:", bool(find("SMC 5-step"))); back(2.5); swipe_up(160); tap("Journal", exact=True, after=3.5); shot("journal_full"); scroll_to("Choose the strategy"); tap("Choose the strategy", after=3); shot("strategy"); texts("which strategy"); field("A new strategy", "Breakout"); shot("strategy2"); tap("Use this name", after=2.5); shot("strategy3"); texts("the next one")
+        tap("Modules", exact=True, after=3.5); shot("modules"); texts("modules"); tap("Channel H1", after=3); shot("module"); texts("one module"); back(2.5); say("back to all modules:", bool(find("SMC 5-step"))); back(2.5); swipe_up(160); tap("Journal", exact=True, after=3.5); shot("journal_full"); scroll_to("Choose the strategy"); tap("Choose the strategy", after=3); shot("strategy"); texts("which strategy"); below("Which strategy did you use?", "Breakout"); shot("strategy2"); tap("Use this name", after=2.5); shot("strategy3"); texts("the next one")
         tap("Also for my next", after=1); tap("Breakout", exact=True, after=2.5); shot("strategy4"); texts("the one after it"); tap("Close", exact=True, after=2.5); shot("journal_named"); say("settings:", saved(pkg, "trading")); say("strategies:", [(t["own"], t["net"]) for t in trades() if t["own"]], "| still without one:", sum(1 for t in trades() if t["how"] == "phone" and not t["own"]))
         section("the app is closed, and one more trade is closed in MT5"); key(3, 2); sh(f"am kill {pkg}"); mt5_says(k, 301); start(pkg, "again", (5, 7, 9)); until("the new one is there", lambda: len(trades()) == 301, 40); shot("again_home"); texts("Home"); say("your strategies are still there:", sum(1 for t in trades() if t["own"]))
         section("the loss limit goes to MT5"); open_trading(); scroll_to("Set a loss limit"); tap("Set a loss limit", after=2.5); type_into(0, "30"); hide(); tap("Save", exact=True, after=4); say("MT5 reads:", M.unlock(k, "s", post.ask("GET", f"a/{L.place(k)}/d"))); shot("limit_mt5")
@@ -2897,12 +2916,9 @@ def trade_run():
 
     def off():
         section("turned off, and on again"); seed(pkg, people()); start(pkg, "off_app", (9,)); open_trading()
-        for _ in range(8):
-            if find("Turn trading off"):
-                break
-            swipe_up(450)
+        scroll_to("Turn trading off", dp=420)
         tap("Turn trading off", after=2); shot("off_ask"); tap("Turn it off", exact=True, after=3); shot("off"); texts("turned off"); back(2.5); scroll_to("Forex trading"); texts("Tools"); tap("Forex trading", after=3); tap("Turn it on again", after=3); shot("on_again"); say("it is back:", bool(find("Lot size", exact=True))); logs("off")
-    for step in (lots, typed, limits, broker, rate, link, many, off, before_news):
+    for step in (before_news, link, many, off) if what.startswith("link") else (lots, typed, limits, broker, rate):
         guarded(step)
     for one in links:
         try:
@@ -2912,5 +2928,5 @@ def trade_run():
     place.kill()
 
 
-guarded({"trade": trade_run, "trade_new": trade_run, "ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "moving_up": moving_up, "mini": mini_run, "mini_rain": mini_rain_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "store6": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"trade": trade_run, "trade_new": trade_run, "link": trade_run, "link_new": trade_run, "ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "moving_up": moving_up, "mini": mini_run, "mini_rain": mini_rain_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "store6": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
