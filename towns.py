@@ -33,7 +33,7 @@ class Town:
         self.name, _, self.also = name.partition("=")
         self.country, self.lat, self.lon, self.clock, self.size, self.state = country, float(lat), float(lon), int(clock), int(size), state
         self.plain = spelled(f"{self.name} {self.also}" if self.also else self.name)
-        self.bare = [self.plain.replace(" ", "")] + ([spelled(self.also).replace(" ", "")] if self.also else [])
+        self.bare = [spelled(n).replace(" ", "") for n in (self.name, self.also)] if self.also else [self.plain.replace(" ", "")]
 
 
 _ODD = str.maketrans({"ø": "o", "ł": "l", "đ": "d", "ð": "d", "ß": "ss", "æ": "ae", "œ": "oe", "ı": "i", "þ": "th", "ħ": "h", "ə": "a"})
