@@ -339,7 +339,9 @@ def find_corners(data):
     """Where the card or sheet lies on the table: its corners (top left, top right, bottom right, bottom left) as parts of the
     width and height. None when that can't be seen clearly."""
     from PIL import Image, ImageChops, ImageFilter
-    im = _opened(data, 480)
+    large = _opened(data, 1000)
+    large.thumbnail((1000, 1000))
+    im = large.copy()
     im.thumbnail((240, 240))
     w, h = im.size
     if min(w, h) < 40:
@@ -350,9 +352,11 @@ def find_corners(data):
     rough = sorted(max(abs(a - b) for a, b in zip(p, table)) for p in rim)[int(len(rim) * 0.85)]
     if rough > 42:  # a table with flowers on it
         return None
-    r, g, b = ImageChops.difference(im, Image.new("RGB", im.size, table)).split()
-    other = ImageChops.lighter(ImageChops.lighter(r, g), b).tobytes()
-    limit, seen, best = max(24, rough * 1.7), bytearray(w * h), []
+
+    def unlike_table(picture):
+        r, g, b = ImageChops.difference(picture, Image.new("RGB", picture.size, table)).split()
+        return ImageChops.lighter(ImageChops.lighter(r, g), b)
+    other, limit, seen, best = unlike_table(im).tobytes(), max(24, rough * 1.7), bytearray(w * h), []
     for start in range(0, w * h, 3):
         if seen[start] or other[start] < limit:
             continue
@@ -374,8 +378,43 @@ def find_corners(data):
     area = abs(sum(found[i][0] * found[(i + 1) % 4][1] - found[(i + 1) % 4][0] * found[i][1] for i in range(4))) / 2
     if not 0.12 * w * h < area < 0.94 * w * h or len(best) < 0.5 * area or not _fair(found):
         return None
-    middle = (sum(p[0] for p in found) / 4, sum(p[1] for p in found) / 4)
-    return [(min(1.0, max(0.0, (x + 0.5 + (-0.3 if x > middle[0] else 0.3)) / w)), min(1.0, max(0.0, (y + 0.5 + (-0.3 if y > middle[1] else 0.3)) / h))) for x, y in found]
+    wide, high = large.size
+    sharp = _along_the_sides(unlike_table(large.filter(ImageFilter.GaussianBlur(1.2))), [((x + 0.5) * wide / w, (y + 0.5) * high / h) for x, y in found], limit)
+    return [(min(1.0, max(0.0, x / wide)), min(1.0, max(0.0, y / high))) for x, y in sharp]
+
+
+def _along_the_sides(other, four, limit):
+    """The corners, more exactly: each side becomes a straight line through the places where the table ends, and the corners
+    are where these lines meet. So the round corners of a card do no harm. other: how unlike the table each dot is."""
+    (w, h), dot, lines, reach = other.size, other.load(), [], 16
+    for i in range(4):
+        (ax, ay), (bx, by) = four[i], four[(i + 1) % 4]
+        long = ((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5
+        ox, oy, ends = (by - ay) / long, (ax - bx) / long, []  # outwards
+        for k in range(25):
+            t = 0.12 + 0.76 * k / 24
+            for step in range(reach, -reach, -1):
+                here = [(round(ax + t * (bx - ax) + ox * n), round(ay + t * (by - ay) + oy * n)) for n in (step, step - 2, step - 4)]
+                if all(0 <= x < w and 0 <= y < h and dot[x, y] >= limit for x, y in here):
+                    if step < reach:
+                        ends.append((t, step))
+                    break
+        if len(ends) < 12:  # not clear enough: this side stays as it was
+            lean = shift = 0.0
+        else:
+            leans = sorted((b[1] - a[1]) / (b[0] - a[0]) for n, a in enumerate(ends) for b in ends[n + 1:])
+            lean = leans[len(leans) // 2]
+            shift = sorted(s - lean * t for t, s in ends)[len(ends) // 2] - 1.0  # (a hair inside, so that nothing of the table is left)
+        lines.append(((ax + ox * shift, ay + oy * shift), (bx + ox * (shift + lean), by + oy * (shift + lean))))
+    out = []
+    for i in range(4):
+        ((ax, ay), (bx, by)), ((cx, cy), (dx, dy)) = lines[i - 1], lines[i]
+        under = (ax - bx) * (cy - dy) - (ay - by) * (cx - dx)
+        if abs(under) < 1e-6:
+            return four
+        p, q = ax * by - ay * bx, cx * dy - cy * dx
+        out.append(((p * (cx - dx) - (ax - bx) * q) / under, (p * (cy - dy) - (ay - by) * q) / under))
+    return out if _fair(out) and all((x - a) ** 2 + (y - b) ** 2 < (3 * reach) ** 2 for (x, y), (a, b) in zip(out, four)) else four
 
 
 def _fair(four):
@@ -403,18 +442,23 @@ def cut(data, corners):
     def far(a, b):
         return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
     wide, high = (far(four[0], four[1]) + far(four[3], four[2])) / 2, (far(four[0], four[3]) + far(four[1], four[2])) / 2
-    shape = _true_shape([(x - w / 2, y - h / 2) for x, y in four], max(w, h)) or wide / max(1.0, high)
-    for known, near in ((CARD, 0.13), (SHEET, 0.07)):
-        shape = known if abs(shape - known) < near else 1 / known if abs(1 / shape - known) < near else shape
+    shapes = _true_shapes([(x - w / 2, y - h / 2) for x, y in four], max(w, h)) or [wide / max(1.0, high)]
+    shape = shapes[0]
+    for one in shapes:
+        far_off, known = min((abs(k - max(one, 1 / one)), k) for k in (CARD, SHEET))
+        if far_off < (0.13 if known == CARD else 0.085):
+            shape = known if one > 1 else 1 / known
+            break
     wide, high = max(wide, high * shape), max(high, wide / shape)
     grow = min(1.0, LONGEST / max(wide, high))
     wide, high = max(40, round(wide * grow)), max(40, round(high * grow))
     return _jpeg(im.transform((wide, high), Image.Transform.PERSPECTIVE, _slant([(0, 0), (wide, 0), (wide, high), (0, high)], four), Image.Resampling.BICUBIC))
 
 
-def _true_shape(four, long):
-    """Width by height of what was photographed slantwise (after Zhang and He, "Whiteboard scanning"). The corners are counted
-    from the middle of the photo. None when they say nothing about it."""
+def _true_shapes(four, long):
+    """Width by height of what was photographed slantwise (after Zhang and He, "Whiteboard scanning"): first as it would be with
+    the lens that nearly every phone has, then with the lens that the corners themselves speak of, when that makes sense. The
+    corners are counted from the middle of the photo."""
     def cross(a, b):
         return a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]
 
@@ -423,16 +467,19 @@ def _true_shape(four, long):
     a, b, d, c = ((x, y, 1.0) for x, y in four)
     down, over = dot(cross(b, d), c), dot(cross(c, d), b)
     if abs(down) < 1e-6 or abs(over) < 1e-6:
-        return None
+        return []
     k, m = dot(cross(a, d), c) / down, dot(cross(a, d), b) / over
     across, along = [k * x - y for x, y in zip(b, a)], [m * x - y for x, y in zip(c, a)]
-    lens = 0.78 * long  # what nearly every phone's camera has
+    lenses, out = [(0.78 * long) ** 2], []
     if abs(across[2] * along[2]) > 1e-3:
         seen = -(across[0] * along[0] + across[1] * along[1]) / (across[2] * along[2])
         if (0.6 * long) ** 2 < seen < (2.5 * long) ** 2:
-            lens = seen ** 0.5
-    top, side = (across[0] ** 2 + across[1] ** 2) / lens ** 2 + across[2] ** 2, (along[0] ** 2 + along[1] ** 2) / lens ** 2 + along[2] ** 2
-    return (top / side) ** 0.5 if side > 0 and 0.2 < (top / side) ** 0.5 < 5 else None
+            lenses.append(seen)
+    for lens in lenses:
+        top, side = (across[0] ** 2 + across[1] ** 2) / lens + across[2] ** 2, (along[0] ** 2 + along[1] ** 2) / lens + along[2] ** 2
+        if side > 0 and 0.04 < top / side < 25:
+            out.append((top / side) ** 0.5)
+    return out
 
 
 def _slant(to, come_from):
