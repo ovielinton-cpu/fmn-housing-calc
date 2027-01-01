@@ -4174,7 +4174,7 @@ async def build_ui(page: ft.Page):
                 if parcel:
                     await prefs.set("papers_backup", json.dumps({"on": datetime.date.today().isoformat(), "ids": [p["id"] for p in mine] if not papers_left else []}))
             along = " and ".join(f"{n} {word}{'s' if n != 1 else ''}" for n, word in ((n_photos, "receipt"), (n_papers, "document")) if n)
-            saved = "Backup saved for all 3 profiles" + (f", with {along}" if along else "") + "! Keep this file somewhere safe." + (f" ({too_many} older receipts didn't fit.)" if too_many else "") + (f" ({papers_left} documents didn't fit.)" if papers_left else "")
+            saved = "Backup saved for all 3 profiles" + (f", with {along}" if along else "") + "! Keep this file somewhere safe." + (f" ({too_many} older receipts didn't fit.)" if too_many else "") + (f" ({papers_left} document{'s' if papers_left != 1 else ''} didn't fit.)" if papers_left else "")
             show_dialog(ft.SnackBar(ft.Text(saved if file_path else "Backup cancelled.", color="white"), bgcolor=PURPLE_TEXT, duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
             redraw()
 
