@@ -199,7 +199,7 @@ def by_hand(number, symbol, side, net, out, account="USD", lots=0.0, began=0, mo
 
 
 def module_of(t):
-    """The name of the module, as the robot wrote it; for your own trades the strategy that you gave it."""
+    """The name of the EA or of its module, as it stands on the order; for your own trades the strategy that you gave it."""
     return t.get("own") or t.get("mod") or "Without a name"
 
 

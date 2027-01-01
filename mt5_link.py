@@ -82,14 +82,14 @@ def _text(x, most):
 
 
 def module(comment, magic=0, how=""):
-    """The name that stands on the order is the name of the module, exactly as the robot wrote it. What MT5 writes there by
+    """The name that stands on the order is the name of the EA or of its module, exactly as the EA wrote it. What MT5 writes there by
     itself is none."""
     words = _text(comment, 40)
     if re.match(r"^\[?(sl|tp|so)\b", words, re.I) or re.match(r"^(from|to|close(d)?|partial close|cancelled|deleted)\s?#", words, re.I):
         words = ""
     if words:
         return words
-    return f"Robot {int(magic)}" if magic else "By hand" if how in ("pc", "phone", "web") else ""
+    return f"EA {int(magic)}" if magic else "By hand" if how in ("pc", "phone", "web") else ""
 
 
 def account(raw):

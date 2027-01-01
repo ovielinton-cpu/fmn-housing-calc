@@ -12292,7 +12292,7 @@ async def build_ui(page: ft.Page):
             await debts_changed()
             return new_id
 
-        # For traders: how large a trade may be, a journal that fills itself from MT5, modules and strategies, the money with a
+        # For traders: how large a trade may be, a journal that fills itself from MT5, EAs and strategies, the money with a
         # broker, the market clock and the big news. The rules are in forex.py and mt5_link.py, the pages in trade_page.py:
         # loaded when somebody opens them, or has linked his MT5.
         trade_bodies = {name: ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH) for name in ("Trading", "Lots", "Journal", "Modules", "Module", "Broker", "Market", "MT5")}
@@ -12994,8 +12994,8 @@ async def build_ui(page: ft.Page):
             "Trading": ("Forex trading", trade_bodies["Trading"], trade_refresher("refresh")),
             "Lots": ("Lot calculator", trade_bodies["Lots"], trade_refresher("refresh_lots")),
             "Journal": ("Trading journal", trade_bodies["Journal"], trade_refresher("refresh_journal")),
-            "Modules": ("Modules and strategies", trade_bodies["Modules"], trade_refresher("refresh_modules")),
-            "Module": ("One module", trade_bodies["Module"], trade_refresher("refresh_module")),
+            "Modules": ("EAs and strategies", trade_bodies["Modules"], trade_refresher("refresh_modules")),
+            "Module": ("EA or strategy", trade_bodies["Module"], trade_refresher("refresh_module")),
             "Broker": ("Money with my broker", trade_bodies["Broker"], trade_refresher("refresh_broker")),
             "Market": ("Market clock and news", trade_bodies["Market"], trade_refresher("refresh_market")),
             "MT5": ("Link MT5", trade_bodies["MT5"], trade_refresher("refresh_link")),
@@ -13065,7 +13065,7 @@ async def build_ui(page: ft.Page):
             elif name == "Cash Book" and cash_ui["it"] is not None:
                 cash_ui["it"].paint_top(top_sub, top_sub_arrow, top_text, top_actions)
             else:
-                top_sub.value = "Debts" if name in ("Loan", "Debt plan") else "Modules and strategies" if name == "Module" else "Forex trading" if name in trade_bodies and name != "Trading" else "Tools"
+                top_sub.value = "Debts" if name in ("Loan", "Debt plan") else "EAs and strategies" if name == "Module" else "Forex trading" if name in trade_bodies and name != "Trading" else "Tools"
             if name not in ("Money Tracker", "Ajo Groups") and not (name == "Cash Book" and top_sub_arrow.visible):
                 top_sub.color = "#EADFF6"
             top_lead.content = logo_wrapper if name in MAIN_PAGES else round_button(ft.Icons.ARROW_BACK_ROUNDED, go_back, "Back")

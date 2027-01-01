@@ -39,7 +39,7 @@ The app keeps the records of your group. It never holds or moves money.
 
 📈 FOR FOREX TRADERS
 • Your lot size and margin, also for gold and cent accounts
-• A journal that fills itself from MT5, and shows which robot or strategy earns
+• A journal that fills itself from MT5, and shows which EA or strategy earns
 • Loss limits, market hours and the big news days
 The app never trades, and it gives no advice.
 

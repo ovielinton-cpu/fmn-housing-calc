@@ -132,7 +132,7 @@ def topics(personal=False, widget=True, online=False):
                 "Tools, Forex trading, Lot size: choose gold, a pair or an index. Type your balance, the price where you get in, and your stop. You see how many lots, and what you would lose. It knows cent accounts too.",
                 "Set a loss limit, for a day and for a week. Each account has its own. When it is reached, the app tells you to stop.",
                 "Journal shows a month of green and red days. Tap a day or a trade to see more, and to write a note.",
-                "Modules shows which robot or which strategy earns, and which one costs you money.",
+                "EAs shows which EA or which strategy earns, and which one costs you money.",
                 "Broker: write down what you put in and what you took out. Then you see what trading really brought you, in your own money.",
                 "Market shows when London and New York are open, and the days of the big news" + ("." if online else ". With the bell, your phone tells you half an hour before."),
                 "You don't trade? At the bottom of the page, tap Turn trading off."], ("Trading", "Go to trading")),
@@ -140,9 +140,9 @@ def topics(personal=False, widget=True, online=False):
                 "You need MT5 on a PC, laptop or VPS once. Tools, Forex trading, Link MT5, and tap Begin.",
                 "Send the helper to yourself. On the PC, in MT5: File, Open Data Folder, MQL5, Experts. Put the file in there, open it with a double click, and press F7.",
                 "In MT5: Tools, Options, Expert Advisors (or Experts). Tick Allow WebRequest, and add the address that the app shows you.",
-                "Drag Linton_Link onto a chart of its own. After a few seconds your trades are in the app, each with the name of the robot that opened it.",
+                "Drag Linton_Link onto a chart of its own. After a few seconds your trades are in the app, each with the name of the EA that opened it.",
                 "You trade by hand, or on your phone? Those trades come too. Open MT5 on the PC now and then, and choose your strategy with one tap.",
-                "The helper never trades, and it doesn't touch your robots. Your trades travel locked: only your phone can read them."], ("MT5", "Go to the link")),
+                "The helper never trades, and it doesn't touch your EAs. Your trades travel locked: only your phone can read them."], ("MT5", "Go to the link")),
         ]),
         ("Keep going", [
             ("streak", I.LOCAL_FIRE_DEPARTMENT_ROUNDED, "#FFB74D", "Your streak and your galaxy", "Every success adds a world", [
