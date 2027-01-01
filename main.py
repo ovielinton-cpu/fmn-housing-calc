@@ -4120,6 +4120,8 @@ async def build_ui(page: ft.Page):
 
         async def photos_tidied():
             """Photos that no entry needs any more go, nine days later."""
+            if ONLINE:
+                return
             try:
                 import phone_photos
                 if await asyncio.to_thread(lambda: bool(phone_photos.folder()) and os.path.isdir(phone_photos.folder())):
