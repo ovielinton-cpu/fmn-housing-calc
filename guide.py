@@ -49,7 +49,7 @@ def topics(personal=False, widget=True, online=False):
             ("live", I.SENSORS_ROUNDED, "#FF8A80", "Make your group live", "For the admin: all members see it on their phones", [
                 "Open your group, scroll down, and tap Go live.",
                 "Send the link to your group chat. Members need no app: without it, and on an iPhone, the link opens in the browser.",
-                "When somebody joins, the whole group says welcome. Each member types the own bank account, and you approve it with one tap. You can also write it down yourself.",
+                "When somebody joins, the whole group says welcome. Members type their own bank account, and you approve it with one tap. You can also write it down yourself.",
                 "When a member says “I have paid”, it stands at the top of your page. Look at the receipt, and look in your bank. Then tap Confirm: all members see the tick, and this one gets a receipt from the app.",
                 "Under Options you decide whether a receipt is a must, make a new link, or stop the live group. Only you can change anything."],
              ("Ajo Groups", f"Go to {circle}")),

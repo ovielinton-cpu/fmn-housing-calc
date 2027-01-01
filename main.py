@@ -8692,7 +8692,7 @@ async def build_ui(page: ft.Page):
 
         NEW_NOW = (  # what came with 2.2
             (ft.Icons.BEACH_ACCESS_ROUNDED, "#0277BD", "The weather", "When rain comes, hour by hour, in the town you choose. It stands on Home" + ("." if ONLINE else " and on the widget, and your phone can tell you in the morning about rain or great heat.")),
-            (ft.Icons.GROUPS_ROUNDED, "#C2185B", f"Live {countries.circle()}: welcome!", "Everybody says welcome to a new member. Each one types the own bank account, and gets a receipt when a payment is confirmed."),
+            (ft.Icons.GROUPS_ROUNDED, "#C2185B", f"Live {countries.circle()}: welcome!", "Everybody says welcome to a new member. Members type their own bank account, and get a receipt when a payment is confirmed."),
             (ft.Icons.MENU_BOOK_ROUNDED, "#8E24AA", "A Petty Cash Book", "For livestock, or any small business: what is left of your capital, and what each bird, goat or bag has cost you."),
             (ft.Icons.ROCKET_LAUNCH_ROUNDED, "#E64A19", "Bill Storm, the game", "Bills fly at your galaxy. Shoot them down before they land! Every world you have discovered makes your shield stronger."),
             (ft.Icons.EDIT_NOTE_ROUNDED, "#00897B", "Several at once", f'Write "{one_line.example()}" in one line, and each is an entry of its own.' + ("" if ONLINE else " You can also answer the evening question like that, right in the notification.")),

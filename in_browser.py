@@ -87,7 +87,7 @@ PARTS = {"here": False, "way": None}
 
 
 async def parts():
-    """What a receipt and a PDF need. It is large, so it comes when the app is open already."""
+    """What a receipt and a PDF need, and the towns of the world. It is large, so it comes when the app is open already."""
     async def bring():
         from pyodide.http import pyfetch
         got = await pyfetch("more.tar.gz")

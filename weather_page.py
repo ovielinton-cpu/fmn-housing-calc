@@ -363,6 +363,12 @@ class Weather:
     async def choose_town(self):
         kit = self.kit
         home = self.place["country"] if self.place else countries.country()
+        try:
+            await asyncio.to_thread(towns.of_country, home)  # (online the list only comes now)
+        except Exception as ex:
+            kit.problem("Towns", ex)
+            kit.snack("The list of towns did not come. Is there internet?", color="#C62828")
+            return
         rows = ft.ListView([], spacing=0, expand=True, padding=0)
         typed_now = {"words": "", "gone": False}
 
@@ -414,10 +420,7 @@ class Weather:
         def leave(e):
             typed_now["gone"] = True
             kit.page.pop_dialog()
-        try:
-            fill()
-        except ImportError:  # online the list of towns comes a little later
-            rows.controls = [ft.Text("The list of towns is still on its way. Try again in a moment.", size=13, color=DARK)]
+        fill()
         kit.show_dialog(ft.AlertDialog(
             modal=True, bgcolor="#FFFFFF", title=ft.Text("Your town", color=PURPLE, weight=ft.FontWeight.BOLD),
             content=ft.Container(ft.Column([kit.dlg_field(hint_text="Type its name", on_change=typed, max_length=40, counter=""), ft.Container(rows, expand=True),
