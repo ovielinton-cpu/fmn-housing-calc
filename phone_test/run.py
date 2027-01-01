@@ -2585,5 +2585,93 @@ def bell_run():
         guarded(step)
 
 
-guarded({"team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+def ahead_run():
+    """Build 82 on a phone: a receipt with the phone's own camera (also when the phone closes the app meanwhile), the calendar, what I own,
+    a loan, the plan out of debt, the favourites, and a backup with the photos in it."""
+    import datetime
+    name, pkg = ("new", PERSONAL) if what.endswith("_new") else ("play", PLAY)
+    prepare(); install(apk(name), pkg); now0 = now_on_phone(); today = now0.date(); month = f"{today:%Y-%m}"
+    day = lambda n: str(today + datetime.timedelta(days=n))
+    rules = [{"id": "r1", "type": "expense", "category": "Utilities", "amount": 12500, "note": "DSTV", "day": min(28, today.day + 9), "last_added": ""}, {"id": "r2", "type": "income", "category": "Salary", "amount": 285000, "note": "Salary", "day": 25, "last_added": month if today.day >= 25 else ""}]
+    debts = [{"id": "b1", "kind": "owed_to_me", "person": "Tunde", "amount": 50000, "note": "for his bike", "due": day(8), "payments": [], "created": day(0)}, {"id": "b2", "kind": "i_owe", "person": "Cooperative", "amount": 400000, "note": "", "due": "", "payments": [], "created": day(0)},
+             {"id": "b3", "kind": "i_owe", "person": "Ngozi", "amount": 25000, "note": "fridge", "due": day(5), "payments": [], "created": day(0)}]
+    things = [{"id": "t1", "kind": "bank", "name": "GTBank", "amount": 215000, "on": day(0)}, {"id": "t2", "kind": "land", "name": "Land at Ikorodu", "amount": 2400000, "on": day(-50)}]
+
+    def people(**more):
+        return data(now_on_phone(), dict({"motion_effects": "off", "whats_new_seen": "2.2", "reminders_shown_on": str(now_on_phone().date()), "alarms_since": "2026-12-01T00:00:00", "notify_asked": "1", "recurring_rules_1": json.dumps(rules), "debts": json.dumps(debts),
+                                          "my_things": json.dumps(things), "debt_plan": json.dumps({"budget": 60000, "way": "dear", "loans": {"b2": {"rate": 5, "per": "month", "least": 30000}}})}, **more))
+    entries = lambda: json.loads(saved(pkg, "money_transactions_1") or "[]")
+    photos = lambda: [e["photo"] for e in entries() if e.get("photo")]
+    kept = lambda: sh(f"find /data/data/{pkg} -path '*receipt_photos*' -name '*.jpg' | xargs ls -la").replace("\n", " ; ")
+
+    def plus(amount):
+        tap("Add income or expense", after=2.5); _w, _h, k = p.size()
+        for c in amount:
+            tap(c, exact=True, after=.3)
+
+    def camera_app(tag):
+        """Whatever this camera asks for the first time, then the picture."""
+        for _ in range(8):
+            f = front()
+            if "camera" not in f.lower() and "permission" not in f.lower():
+                say("not the camera:", f); return False
+            for words in ("While using the app", "Only this time", "ALLOW", "Allow", "NEXT", "Next", "Got it", "OK", "No thanks", "Dismiss"):
+                if find(words, exact=True):
+                    tap(words, exact=True, after=2); break
+            else:
+                break
+        wait(3); shot(tag + "_camera"); texts("the camera")
+        if not (tap("Shutter", after=4) if find("Shutter") else False):
+            key(27, 4)  # the camera key
+        shot(tag + "_taken"); texts("taken"); tap("Done", after=3) or tap("OK", exact=True, after=3)
+        return True
+
+    def with_the_camera():
+        section("a receipt with the phone's camera"); seed(pkg, people()); start(pkg, "app", (9,)); texts("Home"); plus("4500"); shot("sheet"); texts("the sheet"); say("there is a camera:", sh("pm list features | grep camera").replace("\n", " "))
+        tap("Photo of the receipt", after=2.5); shot("choice"); texts("camera or phone"); tap("Take a photo", after=6); say("in front:", front()); camera_app("one"); wait(3); say("back in:", front()); shot("sheet_photo"); texts("the sheet, with the photo")
+        tap("Save expense", after=3); shot("saved"); say("photos on entries:", photos()); say("kept:", kept())
+        tap("Money", exact=True, after=3); shot("list"); logs("camera")
+
+    def closed_meanwhile():
+        section("the phone closes the app while its camera is open"); n = len(photos()); plus("7200"); tap("What for", after=1.5); sh("input text 'iron'"); wait(1); key(111, 1); tap("Photo of the receipt", after=2.5); tap("Take a photo", after=6); say("in front:", front()); before = sh(f"pidof {pkg}"); sh(f"am kill {pkg}"); wait(2)
+        gone = not sh(f"pidof {pkg}"); say("the app is closed:", gone, before)
+        if not gone:
+            sh(f"kill -9 {before}"); wait(2); say("now it is:", not sh(f"pidof {pkg}"))
+        camera_app("two"); wait(10); say("in front:", front()); shot("after_kill"); texts("the app again"); wait(6); shot("after_kill2"); texts("a little later")
+        tap("Save expense", after=3); say("one more photo:", len(photos()) - n, [(e["amount"], e["note"]) for e in entries()[:2]]); logs("closed")
+
+    def nobody_pressed():
+        section("the camera, but no photo"); n = len(photos()); plus("100"); tap("Photo of the receipt", after=2.5); tap("Take a photo", after=6); back(3); say("in front:", front()); wait(3); shot("no_photo"); texts("the sheet"); back(2); say("no new photo:", len(photos()) == n); sh(f"am force-stop {pkg}")
+
+    def from_the_phone():
+        section("a picture from the phone, on an entry that is there already"); adb("push", os.path.join(os.path.dirname(os.path.abspath(__file__)), "receipt.jpg"), "/sdcard/Download/receipt.jpg"); sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/receipt.jpg"); start(pkg, "phone_app", (9,)); tap("Money", exact=True, after=3); tap("Market", after=2.5)
+        shot("entry"); texts("the entry"); tap("Add a photo of the receipt", after=2.5); tap("Choose one", after=5); shot("files"); texts("the files")
+        if not find("receipt.jpg"):
+            for way in ("Show roots", "Downloads"):
+                if find(way):
+                    tap(way, after=2.5)
+        tap("receipt.jpg", after=6); shot("entry_photo"); texts("the entry, with it"); tap("The receipt. Tap it to look at it", after=3); shot("looking"); texts("looking at it"); tap("Close", after=2); tap("Cancel", exact=True, after=2); say("photos:", len(photos()))
+        tap("Tools", exact=True, after=2.5); shot("tools"); texts("Tools"); swipe_up(400); tap("My receipts", after=4); shot("receipts"); texts("all receipts"); tap("PDF", exact=True, after=7); shot("pdf_shared"); say("in front:", front()); key(4, 2)
+
+    def pages():
+        section("the other new pages"); sh(f"am force-stop {pkg}"); start(pkg, "pages_app", (9,)); tap("Calendar", exact=True, after=4); shot("calendar"); texts("the calendar"); swipe_up(560); shot("calendar2"); swipe_up(700); shot("calendar3"); texts("below it")
+        tap("Home", exact=True, after=2.5); tap("I own", exact=True, after=4); shot("own"); texts("what I own"); swipe_up(600); shot("own2"); swipe_up(700); shot("own3"); tap("Add something", after=2.5); shot("own_window"); tap("Cancel", exact=True, after=1.5)
+        tap("Home", exact=True, after=2.5); tap("Debts", exact=True, after=4); swipe_up(500); shot("debts"); tap("My plan out of debt", after=4); shot("plan"); texts("the plan"); tap("Smallest first", after=2); shot("plan_small"); back(2.5); swipe_up(500); tap("What does a loan cost?", after=4)
+        type_into(0, "200000"); type_into(1, "5"); type_into(2, "6"); key(111, 1.5); shot("loan"); texts("the loan"); swipe_up(600); shot("loan2"); tap("Share", exact=True, after=4); shot("loan_share"); tap("Close", exact=True, after=1.5)
+        tap("Home", exact=True, after=2.5); tap("Change", exact=True, after=2.5); shot("favourites"); texts("favourites"); tap("Search", after=1); tap("Weather", after=1); tap("Save", exact=True, after=3); shot("home_after"); say("favourites:", saved(pkg, "home_tools")); logs("pages")
+
+    def backup():
+        section("a backup with the photos, and back again"); had = photos(); tap("Tools", exact=True, after=2.5); swipe_up(1400); swipe_up(900); tap("Backup & restore", after=3); shot("backup"); texts("backup"); tap("Save a backup file", after=7); shot("backup_where"); texts("where"); tap("SAVE", after=6) or tap("Save", exact=True, after=6); shot("backup_saved"); texts("saved")
+        say("the file:", sh("ls -la /sdcard/Download | tail -4").replace("\n", " ; ")); sh(f"am force-stop {pkg}"); sh(f"pm clear {pkg}"); wait(2); seed(pkg, people(money_transactions_1="[]")); start(pkg, "fresh", (9,)); say("before:", kept()); tap("Tools", exact=True, after=2.5); swipe_up(1400); swipe_up(900); tap("Backup & restore", after=3); tap("Restore from a file", after=6); shot("backup_files"); texts("the files")
+        if not find("Backup_"):
+            for way in ("Show roots", "Downloads"):
+                if find(way):
+                    tap(way, after=2.5)
+        tap("Backup_", after=5); shot("backup_ask"); texts("restore?"); tap("Restore", exact=True, after=12); shot("backup_back"); say("the photos are back:", had and photos() == had, len(photos())); say("kept:", kept()); logs("backup")
+
+    for step in (with_the_camera, closed_meanwhile, nobody_pressed, from_the_phone, pages, backup):
+        guarded(step)
+
+
+guarded({"ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")

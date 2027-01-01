@@ -160,7 +160,7 @@ jobs:
           profile: ${{ matrix.phone.profile }}
           ram-size: 4096M
           disk-size: 8G
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
           disable-animations: false
           working-directory: phone_test
           script: python3 run.py ${{ matrix.phone.run }}

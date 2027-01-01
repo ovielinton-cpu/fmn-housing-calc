@@ -1,1 +1,1 @@
-{"builds": [], "phones": [{"run": "member_new", "api": 35, "target": "google_apis", "profile": "pixel_6"}, {"run": "member", "api": 29, "target": "google_apis", "profile": "pixel_3a"}], "apk_run": "53121687669", "facts": "", "zoom": [], "iphone": []}
+{"builds": [], "phones": [], "apk_run": "", "facts": "facts_weather.sh", "zoom": [], "iphone": []}
