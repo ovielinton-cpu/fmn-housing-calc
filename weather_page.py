@@ -40,6 +40,7 @@ class Weather:
         self.body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         self.mine, self.known, self.n = [], {}, 0  # your places, what is known about each (by its spot), and which one the page shows
         self.unit, self.on_home, self.tell = "C", True, {"rain": False, "heat": False}  # tell: what the phone says in the morning
+        self.seen = {}  # what you said yourself about the sky of a place (by its spot)
         self.asking, self.failed, self.scene, self.ready = False, {}, None, False
 
     @property
@@ -50,8 +51,13 @@ class Weather:
     def kept(self):
         return self._kept(self.place)
 
-    def _kept(self, place):
+    def _raw(self, place):
+        """The forecast as it came."""
         return self.known.get(weather.spot(place)) if place else None
+
+    def _kept(self, place):
+        """The forecast, with what you see yourself."""
+        return weather.corrected(self._raw(place), weather.sound_seen(self.seen, time.time()).get(weather.spot(place))) if place else None
 
     def _several(self, places):
         """[(what is kept, the place), ...], for the rules. Places without a forecast are left out."""
@@ -78,6 +84,10 @@ class Weather:
         self.unit = weather.unit_of(await saved("weather_unit"), mine[0]["country"] if mine else countries.country())
         self.on_home = (await saved("weather_on_home")) != "off"
         self.tell = {"rain": (await saved("weather_morning")) == "on", "heat": (await saved("weather_hot")) == "on"}
+        try:
+            self.seen = weather.sound_seen(json.loads(await saved("weather_seen") or "{}"), time.time())
+        except ValueError:
+            self.seen = {}
         self.ready = True
 
     async def _save(self, places=True):
@@ -126,7 +136,7 @@ class Weather:
 
     async def _ask(self, place):
         """One question, for one place. Did it help?"""
-        at, before = weather.spot(place), self._kept(place)
+        at, before = weather.spot(place), self._raw(place)
         try:
             what, text, later, made = await asyncio.to_thread(weather.ask, place["lat"], place["lon"], self.kit.version, (before or {}).get("mod") or "")
         except Exception:
@@ -148,6 +158,17 @@ class Weather:
         self.known[at] = {**new, "of": at}
         await self._save(places=False)
         return True
+
+    async def say(self, wet):
+        """You see it yourself: rain (True), no rain (False), or the forecast again (None). Home, the widget and the page follow
+        it for an hour or two."""
+        kit, now, at = self.kit, time.time(), weather.spot(self.place)
+        if wet is None:
+            self.seen.pop(at, None)
+        else:
+            self.seen = {**weather.sound_seen(self.seen, now), at: weather.seen(now, wet)}
+        await kit.prefs.set("weather_seen", json.dumps(self.seen, separators=(",", ":")))
+        await kit.refresh_open_page()
 
     # ==================================================================
     # YOUR PLACES
@@ -447,11 +468,31 @@ class Weather:
 
     def _telling(self, now):
         """What matters most, and what to do about it."""
+        kit, here = self.kit, weather.right_now(self.kept, self.place, now)
         told, tip = weather.news(self.kept, self.place, now, self.unit), weather.advice(self.kept, self.place, now, self.unit)
-        coming = weather.coming_picture(self.kept, self.place, now) if told[2] == "wet" else weather.right_now(self.kept, self.place, now)["picture"] if told[2] == "dry" else None
+        coming = weather.coming_picture(self.kept, self.place, now) if told[2] == "wet" else "shower_night" if told[2] == "maybe" and here["night"] else "shower_day" if told[2] == "maybe" else here["picture"] if told[2] == "dry" else None
         icon, colour = {"hot": (ft.Icons.THERMOSTAT_ROUNDED, "#FF8A65"), "cold": (ft.Icons.AC_UNIT_ROUNDED, "#B3E5FC"), "wind": (ft.Icons.AIR_ROUNDED, "#80CBC4"), "fog": (ft.Icons.CLOUD_ROUNDED, "#CFD8DC")}.get(told[2], (None, GOLD))
-        return [self.kit.panel([ft.Row([picture(coming, 52) if coming else ft.Container(ft.Icon(icon, color=colour, size=26), width=46, height=46, border_radius=14, bgcolor=ft.Colors.with_opacity(0.16, colour), alignment=CENTRE),
-                                        ft.Column([ft.Text(told[0], size=17, color="white", weight=ft.FontWeight.W_800)] + ([ft.Text(tip, size=13, color=SOFT)] if tip else []), spacing=1, tight=True, expand=True)], spacing=12)])]
+        row = ft.Row([picture(coming, 52) if coming else ft.Container(ft.Icon(icon, color=colour, size=26), width=46, height=46, border_radius=14, bgcolor=ft.Colors.with_opacity(0.16, colour), alignment=CENTRE),
+                      ft.Column([ft.Text(told[0], size=17, color="white", weight=ft.FontWeight.W_800)] + ([ft.Text(tip, size=13, color=SOFT)] if tip else []), spacing=1, tight=True, expand=True)], spacing=12)
+        return [kit.panel([row, ft.Container(height=1, bgcolor=ft.Colors.with_opacity(0.16, ft.Colors.WHITE)), self._with_own_eyes(here, now)], spacing=10)]
+
+    def _with_own_eyes(self, here, now):
+        """A forecast speaks for a whole area. You stand there, so your word counts more."""
+        kit, said, raining = self.kit, weather.sound_seen(self.seen, now).get(weather.spot(self.place)), bool(weather.meaning(here["code"])[1])
+
+        def say(wet):
+            async def go(e):
+                await self.say(wet)
+            return go
+
+        def chip(name, words, wet):
+            return ft.Container(ft.Row([picture(name, 24), ft.Text(words, size=13, color="white", weight=ft.FontWeight.BOLD)], spacing=6, tight=True), on_click=say(wet), ink=True, border_radius=17, padding=ft.Padding(left=8, right=13, top=5, bottom=5),
+                                bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.WHITE), border=ft.Border.all(1, ft.Colors.with_opacity(0.40, ft.Colors.WHITE)))
+        if said:
+            until = weather.clock_words(weather.local(self.place, said[1]))
+            return ft.Row([ft.Icon(ft.Icons.VISIBILITY_ROUNDED, size=18, color=GOLD), ft.Text(f"{'It rains there' if said[2] else 'No rain there'}: you said so. Until {until} the app shows that.", size=12, color=SOFT, expand=True),
+                           ft.TextButton("Undo", on_click=say(None), style=ft.ButtonStyle(color=GOLD))], spacing=8)
+        return ft.Row([ft.Text("You see something else?", size=12, color=SOFT), chip("clear_night" if here["night"] else "clear_day", "No rain here", False) if raining else chip("rain", "It rains here", True)], spacing=10, run_spacing=6, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
     def _hours(self, now):
         kit, place = self.kit, self.place
@@ -470,7 +511,7 @@ class Weather:
         row = []
         for n, h in enumerate(hours):
             when = weather.local(place, h["hour"])
-            row.append(one("Now" if n == 0 else when.strftime("%a") if when.hour == 0 else weather.clock_words(when), h["picture"], weather.degrees(h["temp"], self.unit), f"{h['mm']:.1f} mm" if h["mm"] >= 0.1 else " ", n == 0))
+            row.append(one("Now" if n == 0 else when.strftime("%a") if when.hour == 0 else weather.clock_words(when), h["picture"], weather.degrees(h["temp"], self.unit), "maybe" if h["maybe"] else f"{h['mm']:.1f} mm" if h["mm"] >= 0.1 else " ", n == 0))
             for at, name, icon in marks:
                 if h["hour"] <= at < h["hour"] + 1:
                     row.append(one(weather.clock_words(weather.local(place, at), True).replace(" ", "\u00a0"), icon, name, " "))
@@ -495,7 +536,7 @@ class Weather:
             rain = weather.clock_words(weather.local(place, d["wet"])) if d["wet"] and (d["day"] - today).days < 2 else ""
             about = d["words"] + (f" from {rain}" if rain and d["day"] != today and not d["words"].endswith("night") else "")
             return ft.Row([
-                ft.Column([ft.Text(day_name(d["day"], today), size=14, color="white", weight=ft.FontWeight.BOLD), ft.Text(about, size=11, color=WATER if wet else SOFT, max_lines=2)], spacing=0, tight=True, expand=5),
+                ft.Column([ft.Text(day_name(d["day"], today), size=14, color="white", weight=ft.FontWeight.BOLD), ft.Text(about, size=11, color=WATER if wet or d["maybe"] else SOFT, max_lines=2)], spacing=0, tight=True, expand=5),
                 ft.Column([picture(d["picture"], 34), *([ft.Text(f"{d['mm']:.0f} mm" if d["mm"] >= 1 else "< 1 mm", size=10, color=WATER, weight=ft.FontWeight.BOLD)] if wet else [])], spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
                 ft.Text(weather.degrees(d["low"], self.unit), size=14, color=SOFT, weight=ft.FontWeight.BOLD, width=36, text_align=ft.TextAlign.RIGHT),
                 *([] if self._tight() else [ft.Container(ft.Row(bar, spacing=0), expand=4, height=6, border_radius=3, bgcolor=ft.Colors.with_opacity(0.16, ft.Colors.WHITE))]),
