@@ -1253,7 +1253,7 @@ BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "s
 # vibration, hidden amounts, and how far the bank-SMS import had got).
 BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms", "sky_places",
                        "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency", "evening_question", "storm_best",
-                       "weather_town", "weather_unit", "weather_on_home", "weather_morning", "weather_hot", "home_tools")
+                       "weather_town", "weather_unit", "weather_on_home", "weather_morning", "weather_hot", "home_tools", "goals_apart")
 
 
 APP_VERSION = "2.2"  # decides who still has to see "what's new": only a big update changes it
