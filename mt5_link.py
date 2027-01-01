@@ -4,7 +4,7 @@ A small helper (build_tools/mt5/Linton_Link.mq5) runs in MT5 on a PC or a VPS. I
 sends the trades of the account to the place where the live groups lie too (see live_ajo.py), locked with a code that only
 this phone and the helper know. It reads the account, so trades made by hand come along as well, also those from a phone.
 
-  a/<place>          written by the app with its pen: your loss limits, locked {hub, day, week}
+  a/<place>          written by the app with its pen: your loss limits, locked {hub, "day 3255": 150, "week 3255": 400}: for each account its own
   p/<place>          the pen
   r/<place>/<slot>   one trading account: everything the helper sent last, locked
 
@@ -126,9 +126,11 @@ def account(raw):
 # GOING THERE
 # ---------------------------------------------------------------------------
 def lay_down(post, link, limits):
-    """Opens the place, or tells the helper your new loss limits. Returns the link with its new number."""
+    """Opens the place, or tells the helper your new loss limits, {account: (day, week)}. Returns the link with its new number."""
     at, number = live.place(link["key"]), live.next_number(link["n"], post.now())
-    value = {"hub": "trades", "day": round(float(limits.get("day") or 0), 2), "week": round(float(limits.get("week") or 0), 2)}
+    value = {"hub": "trades"}
+    for acc, (day, week) in limits.items():
+        value.update({f"day {acc}": round(float(day or 0), 2), f"week {acc}": round(float(week or 0), 2)})
     post.ask("PATCH", "", {f"a/{at}": {"v": number, "t": {".sv": "timestamp"}, "d": lock(link["key"], "s", value)}, f"p/{at}": {"k": link["pen"], "n": number}}, "print=silent")
     return {**link, "n": number}
 

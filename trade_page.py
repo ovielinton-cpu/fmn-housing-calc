@@ -150,6 +150,14 @@ class Trading:
     def period(self, value):
         self.chosen = value
 
+    def limit_of(self, acc):
+        """(the most you want to lose in a day, in a week) on this account; 0: no limit."""
+        try:
+            day, week = (max(0.0, float(v or 0)) for v in self.set["limits"][acc])
+            return day, week
+        except (KeyError, TypeError, ValueError):
+            return 0.0, 0.0
+
     def told(self, acc):
         """What MT5 said last about this account."""
         return next((one for one in (self.link or {}).get("accounts", {}).values() if one.get("acc") == acc), None)
@@ -319,7 +327,7 @@ class Trading:
         kit, (acc, cur) = self.kit, self.account()
         told = self.told(acc)
         open_now = sum(o["net"] for o in (told or {}).get("open") or ())
-        now = forex.limits_now([t for t in self.trades if t["acc"] == acc], open_now, self.set.get("day"), self.set.get("week"), datetime.date.today())
+        now = forex.limits_now([t for t in self.trades if t["acc"] == acc], open_now, *self.limit_of(acc), datetime.date.today())
         if not now:
             return [kit.panel([kit.nav_row(ft.Icons.SHIELD_ROUNDED, RED, "Set a loss limit", "So much a day or a week, and no more", lambda e: self.limit_window())], spacing=0)]
         rows = []
@@ -393,17 +401,20 @@ class Trading:
         return ft.Column([self.small_print(RISK), ft.Row([ft.TextButton("Turn trading off", on_click=off, style=ft.ButtonStyle(color=SOFT))], alignment=ft.MainAxisAlignment.CENTER)], spacing=0, tight=True)
 
     def limit_window(self):
-        kit, cur = self.kit, self.account()[1]
-        money = "cents (USC)" if cur == "USC" else cur
-        fields = {k: kit.dlg_field(label=words, value=f"{self.set.get(k):g}" if self.set.get(k) else "", keyboard_type=ft.KeyboardType.NUMBER, max_length=12) for k, words in (("day", f"Most I want to lose in a day, in {money}"), ("week", f"Most in a week, in {money}"))}
+        kit, (acc, cur) = self.kit, self.account()
+        money, now, there = "cents (USC)" if cur == "USC" else cur, dict(zip(("day", "week"), self.limit_of(acc))), self.accounts()
+        fields = {k: kit.dlg_field(label=words, value=f"{now[k]:g}" if now[k] else "", keyboard_type=ft.KeyboardType.NUMBER, max_length=12) for k, words in (("day", f"In one day, in {money}"), ("week", f"In one week, in {money}"))}
 
         async def save(e):
-            await self.put(**{k: round(kit.to_number(f.value), 2) for k, f in fields.items()})
+            pair = [round(kit.to_number(fields[k].value), 2) for k in ("day", "week")]
+            others = {a: v for a, v in (self.set.get("limits") or {}).items() if a != acc} if isinstance(self.set.get("limits"), dict) else {}
+            await self.put(limits={**others, **({acc: pair} if any(pair) else {})})
             kit.page.pop_dialog()
             await kit.refresh_open_page()
             await self.tell_limits()
         kit.show_dialog(ft.AlertDialog(scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("My loss limit", color=PURPLE, weight=ft.FontWeight.BOLD), content=ft.Container(ft.Column([
-            ft.Text("When it is reached, the app tells you to stop." + (" MT5 sends a message to your phone too, when push messages are set up there." if self.link else "") + " It can't stop a trade or a robot.", size=13, color=GREY), *fields.values(), ft.Text("Empty: no limit.", size=12, color=GREY)], spacing=11, tight=True), width=300),
+            *([ft.Text("For the trades that you type in" if acc == "typed" else f"For the account {there[acc][0]}", size=14, color=PURPLE, weight=ft.FontWeight.BOLD)] if len(there) > 1 and acc in there else []),
+            ft.Text("When it is reached, the app tells you to stop." + (" MT5 sends a message to your phone too, when push messages are set up there." if self.told(acc) else "") + " It can't stop a trade or a robot.", size=13, color=GREY), ft.Text("The most I want to lose:", size=14, color=DARK, weight=ft.FontWeight.BOLD), *fields.values(), ft.Text("Empty: no limit.", size=12, color=GREY)], spacing=11, tight=True), width=300),
             actions=[ft.TextButton("Cancel", on_click=lambda e: kit.page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE)), ft.ElevatedButton("Save", on_click=save, style=ft.ButtonStyle(bgcolor=OK_GREEN, color="white"))], actions_alignment=ft.MainAxisAlignment.END))
 
     # ==================================================================
@@ -507,9 +518,9 @@ class Trading:
         rows = [ft.Row([ft.Text(big, size=34, color=GOLD, weight=ft.FontWeight.W_800, expand=True), ft.Container(ft.Text("Buy" if got["buy"] else "Sell", size=13, color=INK, weight=ft.FontWeight.W_800), bgcolor=SKY if got["buy"] else "#F48FB1", border_radius=10, padding=ft.Padding(left=12, right=12, top=4, bottom=4))])]
         if got["small"]:
             rows.append(ft.Text(f"Careful: even the smallest lot would lose {forex.written(got['loss'], cur)}, that is {share:.1f}% of your balance. Put the stop nearer, or let this trade go.", size=13, color=ORANGE, weight=ft.FontWeight.BOLD))
-        rows.append(line("You lose at most", f"{forex.written(got['loss'], cur)}", RED, ", ".join(x for x in (f"{share:.1f}%", self.in_own(got["loss"], cur)) if x)))
+        rows.append(line("At your stop you lose", f"{forex.written(got['loss'], cur)}", RED, ", ".join(x for x in (f"{share:.1f}%", self.in_own(got["loss"], cur)) if x)))
         if got["win"] is not None:
-            rows.append(line("You win at your target", forex.written(got["win"], cur), GREEN, ", ".join(x for x in (f"{got['times']:.1f} times the loss", self.in_own(got["win"], cur)) if x)))
+            rows.append(line("At your target you win", forex.written(got["win"], cur), GREEN, ", ".join(x for x in (f"{got['times']:.1f} times the loss", self.in_own(got["win"], cur)) if x)))
         rows.append(line("One pip" if got["pips"] else "When the price moves by 1.00", forex.written(got["move"], cur), more=f"your stop is {got['pips']:.1f} pips away" if got["pips"] else ""))
         if got["margin"]:
             rows.append(line("Margin for it, about", forex.written(got["margin"], cur), RED if balance and got["margin"] > balance else "white", "more than your balance" if balance and got["margin"] > balance else ""))
@@ -1230,7 +1241,7 @@ class Trading:
         await kit.refresh_open_page()
 
     def _limits_for_mt5(self):
-        return {"day": self.set.get("day") or 0, "week": self.set.get("week") or 0}
+        return {acc: self.limit_of(acc) for acc in (self.set.get("limits") or {}) if str(acc).isdigit()} if isinstance(self.set.get("limits"), dict) else {}
 
     async def tell_limits(self):
         """Your limits go to the helper, so that MT5 can warn you as well."""
@@ -1307,7 +1318,7 @@ class Trading:
         acc, cur = came[0]["acc"], came[0]["cur"]
         some = [t for t in came if t["acc"] == acc]
         net = sum(t["net"] for t in some)
-        limits = forex.limits_now([t for t in self.trades if t["acc"] == acc], sum(o["net"] for o in (self.told(acc) or {}).get("open") or ()), self.set.get("day"), self.set.get("week"), datetime.date.today())
+        limits = forex.limits_now([t for t in self.trades if t["acc"] == acc], sum(o["net"] for o in (self.told(acc) or {}).get("open") or ()), *self.limit_of(acc), datetime.date.today())
         over = next((name for name, (lost, limit) in limits.items() if lost >= limit), None)
         if over:
             kit.snack(forex.limit_words(over, *limits[over], cur), color="#C62828", seconds=8)
