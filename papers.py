@@ -133,6 +133,23 @@ def left(paper, today=None):
     return f"{_long(n)} left", "soon" if n <= WARN.get(paper.get("kind"), OFTEN)[0] else "good"
 
 
+def whose(paper, land=""):
+    """Your driver's licence; Ese's international passport."""
+    what = in_words(title_of(paper, land))
+    return f"{paper['whose']}'s {what}" if paper.get("whose") else f"Your {what}"
+
+
+def news(papers, today, land=""):
+    """[(words, the day, has it run out)]: what the list of reminders in the app says, on a few days only."""
+    out = []
+    for p in papers:
+        until = day(p.get("until"))
+        n = (until - today).days if until else None
+        if n in (30, 7, 3, 1, 0, -1):
+            out.append((f"{whose(p, land)} " + ("ran out yesterday" if n < 0 else "runs out today" if not n else "runs out tomorrow" if n == 1 else f"runs out in {n} days"), written_day(until), n < 0))
+    return out
+
+
 def coming(papers, now, land=""):
     """The reminders before a document runs out, for the phone's alarms."""
     out = []
@@ -140,8 +157,7 @@ def coming(papers, now, land=""):
         until = day(p.get("until"))
         if until is None:
             continue
-        what = in_words(title_of(p, land))
-        who = f"{p['whose']}'s {what}" if p.get("whose") else f"Your {what}"
+        who = whose(p, land)
         for before in WARN.get(p["kind"], OFTEN):
             when = datetime.datetime.combine(until - datetime.timedelta(days=before), datetime.time(9, 0))
             if now < when < now + datetime.timedelta(days=400):

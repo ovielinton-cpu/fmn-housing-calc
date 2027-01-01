@@ -8944,6 +8944,14 @@ async def build_ui(page: ft.Page):
             except Exception:
                 pass
             try:
+                mine = await papers_here()
+                if mine:
+                    import papers
+                    for title, until, over in papers.news(mine, today_d, countries.country()):
+                        add(True, ft.Icons.BADGE_ROUNDED, MONEY_RED if over else "#FFB74D", title, until, "Documents")
+            except Exception:
+                pass
+            try:
                 dry = await tight_days(transactions, today_d)
                 if dry:
                     a = dry["from"]
@@ -9671,7 +9679,8 @@ async def build_ui(page: ft.Page):
             if gid and name == "Weather":
                 await my_weather.show(gid)
             elif gid and name == "Document":
-                (await documents()).open = gid
+                those = await documents()
+                those.open, those.side = gid, 0
             elif gid and any(g["id"] == gid for g in await load_ajo_groups()):
                 await save_active_ajo_id(gid)
             if name not in PAGES and name != "Add" or build_gen["n"] != my_gen:
@@ -11853,7 +11862,9 @@ async def build_ui(page: ft.Page):
             lock_overlay.visible = False
             place_bottom()
             set_back_button()
-            await refresh_if_open(*document_bodies)  # they were waiting for the PIN
+            if page_now["name"] in document_bodies:  # it was waiting for the PIN
+                await refresh_open_page()
+                await (await documents()).go_on()
             redraw()
             tapped, alarms["open"] = alarms["open"], ""
             if tapped:
@@ -12354,7 +12365,7 @@ async def build_ui(page: ft.Page):
                     page=page, prefs=prefs, bodies=document_bodies, letters=lambda: draw_stage["letters"], side=lambda: side_pad["v"], land=countries.country, both=receipts_or_documents, photo=photo, pick_document=lambda: pick_file("Choose the document"), phone_reads=phone_reads_picture,
                     card=card, panel=panel, wide_button=wide_button, gold_button=gold_button, round_button=round_button, choice_row=choice_row, make_option_row=make_option_row, show_menu_dialog=show_menu_dialog, dlg_field=dlg_field, field_with_caption=field_with_caption,
                     show_dialog=show_dialog, snack=snack, undo_snack=undo_snack, redraw=redraw, problem=remember_problem, picked_to_date=picked_to_date, safe_filename=safe_filename, copy=copy_to_clipboard, share_files=share_files, make_pdf=make_pdf,
-                    has_pin=lambda: bool(pin_state["hash"]), set_pin=lambda: open_set_pin_dialog(), open_backup=lambda e: open_backup_dialog(e), alarms_changed=alarms_changed, ask_permission=ask_for_notifications,
+                    has_pin=lambda: bool(pin_state["hash"]), locked=lambda: lock_state["locked"], set_pin=lambda: open_set_pin_dialog(), open_backup=lambda e: open_backup_dialog(e), alarms_changed=alarms_changed, ask_permission=ask_for_notifications,
                     open_page=lambda name: open_page(name), go_back=lambda: go_back(), refresh_open_page=lambda: refresh_open_page()))
             return documents_ui["it"]
 
