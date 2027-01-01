@@ -10388,9 +10388,26 @@ async def build_ui(page: ft.Page):
             return ft.Row([ft.Text(label, color=SOFT_TEXT, size=size), ft.Text(value, color=value_color, size=size, weight=ft.FontWeight.BOLD)],
                           alignment=ft.MainAxisAlignment.SPACE_BETWEEN)
 
-        def open_share_card(dialog_title, card, file_stub, share_text="", copy_text=None, plain_lines=None):
-            """Shows the picture, then shares it (WhatsApp etc.) or saves it to the phone."""
+        def open_share_card(dialog_title, card, file_stub, share_text="", copy_text=None, plain_lines=None, remake=None):
+            """Shows the picture, then shares it (WhatsApp etc.) or saves it to the phone. remake: (are amounts on it now,
+            what makes the picture and its plain lines once more, with or without them) puts a switch above it."""
             shot = ft.Screenshot(content=card)
+            above = []
+            if remake:
+                on_it, make = remake
+                hint = ft.Text("", size=12, color=DARK_TEXT)
+
+                def say_so(on):
+                    hint.value = "On: everybody can read them" if on else "Off: safe to post"
+
+                def switch_amounts(e):
+                    nonlocal plain_lines
+                    shot.content, plain_lines = make(bool(e.control.value))
+                    say_so(bool(e.control.value))
+                    redraw()
+                say_so(on_it)
+                above = [ft.Row([ft.Column([ft.Text("Show amounts", size=14, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD), hint], spacing=0, tight=True, expand=True),
+                                 ft.Switch(value=on_it, on_change=switch_amounts, active_color="#43A047")])]
             status = ft.Text("", size=12, color=DARK_TEXT, text_align=ft.TextAlign.CENTER)
             busy = {"value": False}
 
@@ -10478,7 +10495,7 @@ async def build_ui(page: ft.Page):
                 content_padding=ft.Padding(left=12, right=12, top=12, bottom=0),
                 title=ft.Text(dialog_title, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                 content=ft.Container(
-                    content=ft.Column([shot, status], tight=True, spacing=8, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
+                    content=ft.Column([*above, shot, status], tight=True, spacing=8, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
                     width=300,
                 ),
                 actions=actions, actions_padding=ft.Padding(left=8, right=12, top=10, bottom=16),  # four buttons in one line

@@ -117,14 +117,18 @@ class Year:
             ft.Container(ft.Column(kids, spacing=10, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), width=300, padding=18)]), width=300, clip_behavior=ft.ClipBehavior.HARD_EDGE)
 
     async def share(self, e=None):
-        kit, f, amounts = self.kit, await self.facts(self.year), self.amounts
+        kit, f = self.kit, await self.facts(self.year)
         big, small = self.headline(f)
-        plain = [(f"{APP_NAME}", "brand"), (f"My {f.year}", "sub"), ("", "gap"), (big, "big"), (small, "text"), ("", "gap")]
-        if amounts:
-            plain += [("Money in", kit.fmt_money(f.income, 0), "good"), ("Money out", kit.fmt_money(f.spent, 0), "bad"), ("Left", kit.fmt_money(f.net, 0), "text"), ("", "gap")]
-        plain += [(label, value, "soft") for _icon, label, value in self.lines(f, amounts)] + [("", "gap")]
-        plain += [(cat, f"{pct:.0f}%", "text") for cat, _a, pct in f.categories[:4]] + [("", "gap"), (f"Made with the {APP_NAME} app", "soft")]
-        kit.open_share_card(f"Share my {f.year}", self.card(f, amounts), f"My_{f.year}", share_text=f"My {f.year} in one picture. Made with {APP_NAME}.", plain_lines=plain)
+
+        def make(amounts):
+            plain = [(f"{APP_NAME}", "brand"), (f"My {f.year}", "sub"), ("", "gap"), (big, "big"), (small, "text"), ("", "gap")]
+            if amounts:
+                plain += [("Money in", kit.fmt_money(f.income, 0), "good"), ("Money out", kit.fmt_money(f.spent, 0), "bad"), ("Left", kit.fmt_money(f.net, 0), "text"), ("", "gap")]
+            plain += [(label, value, "soft") for _icon, label, value in self.lines(f, amounts)] + [("", "gap")]
+            plain += [(cat, f"{pct:.0f}%", "text") for cat, _a, pct in f.categories[:4]] + [("", "gap"), (f"Made with the {APP_NAME} app", "soft")]
+            return self.card(f, amounts), plain
+        card, plain = make(self.amounts)
+        kit.open_share_card(f"Share my {f.year}", card, f"My_{f.year}", share_text=f"My {f.year} in one picture. Made with {APP_NAME}.", plain_lines=plain, remake=(self.amounts, make))
 
     # ==================================================================
     # THE PAGE
