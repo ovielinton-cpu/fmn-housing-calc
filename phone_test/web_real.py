@@ -1,6 +1,7 @@
 """A member without the app: the page on the real website, with the real place. python web_real.py OUTFOLDER"""
 import datetime, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "live"))
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import live_ajo as L
 from playwright.sync_api import sync_playwright
 OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)

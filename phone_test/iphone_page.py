@@ -1,6 +1,7 @@
 """A member with an iPhone: the group's page in Safari on a simulated iPhone, with the real place. python iphone_page.py OUT [iOS version]"""
 import datetime, os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "live"))
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import live_ajo as L
 from iphone_tools import *
 

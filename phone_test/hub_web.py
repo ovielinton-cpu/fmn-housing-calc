@@ -3,6 +3,7 @@ import json, os, sys, time
 from playwright.sync_api import sync_playwright
 OUT, URL = sys.argv[1], sys.argv[2]; os.makedirs(OUT, exist_ok=True); t0 = time.time(); k = [0]
 LIVE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "live"); sys.path.insert(0, LIVE)
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import live_ajo as L
 
 
@@ -73,6 +74,15 @@ with sync_playwright() as p:
             q.touchscreen.tap(q.viewport_size["width"] - 74, 40); time.sleep(2); tap(how, after=.5); until(f"{tag} is made", lambda: find("Your file is ready"), 60); time.sleep(.8); shot(f"cash_{tag}"); tap("Save", exact=True, after=3.5); texts(tag); tap("Close", exact=True, after=1.5)
         q.touchscreen.tap(q.viewport_size["width"] - 74, 40); time.sleep(2); tap("As a picture", after=3); shot("cash_picture"); tap("Save", exact=True, after=4); tap("Close", exact=True, after=1.5)
         scroll(600); shot("cash_table"); scroll(3000); shot("cash_low"); q.reload(); opened("open again"); tap("Tools", exact=True, after=2); tap("Petty Cash Book", after=3); shot("cash_again"); texts("again")
+    def weather():
+        """The town is chosen on Home, its forecast comes from the real service (FAKE=1: a made-up one), and it is there again after closing."""
+        say("--- the weather"); q.on("response", lambda r: "api.met.no" in r.url and say("the weather service:", r.status, r.url, {x: v for x, v in r.headers.items() if x in ("expires", "last-modified", "access-control-allow-origin", "content-type")})); q.on("requestfailed", lambda r: "api.met.no" in r.url and say("the weather service, failed:", r.failure))
+        if os.environ.get("FAKE"):
+            import fake_weather
+            c.route("**/api.met.no/**", lambda r: r.fulfill(status=200, body=fake_weather.made_up(time.time(), rule=lambda h: ("heavyrainshowersandthunder", 6.1) if 4 <= h - time.time() // 3600 < 7 else ("fair", 0)), headers={"access-control-allow-origin": "*", "content-type": "application/json"}))
+        scroll(200); shot("weather_invitation"); tap("When will it rain?", after=1); until("the towns are there", lambda: find("Ibadan"), 90); shot("weather_towns"); texts("the towns"); tap("Type its name", after=.6, most=3); q.keyboard.type("festac", delay=90); time.sleep(1.5); shot("weather_festac"); texts("festac"); tap("near Lagos", after=2)
+        until("the forecast is there", lambda: find("Hour by hour"), 40); time.sleep(2); shot("weather"); texts("the page"); say("kept:", str(prefs("weather_now"))[:300]); scroll(500); shot("weather_hours"); scroll(900); shot("weather_days"); scroll(3000); shot("weather_low"); texts("the lowest part")
+        q.reload(); opened("open again"); time.sleep(2); scroll(200); shot("weather_home"); texts("home"); tap("Tools", exact=True, after=2); shot("weather_tools"); texts("tools")
     def storm():
         """The clear sky, stars that follow the finger, a world that is moved, and the game: played, put aside, ended, shared."""
         import math
@@ -111,6 +121,8 @@ with sync_playwright() as p:
             shot(f"year_{n}"); q.touchscreen.tap(W * .75, H * .5); time.sleep(3)
         time.sleep(3); shot("year_end"); texts("the end"); tap("Share", after=5); shot("year_picture"); texts("the picture"); tap("Save", exact=True, after=4); shot("year_after"); texts("after it")
         say("--- its page"); q.reload(); opened("open again"); tap("Tools", exact=True, after=2); tap("My 20", after=2.5); shot("year_page"); scroll(500); shot("year_page_low")
+    if os.environ.get("ONLY") == "weather":
+        weather(); say("the end"); b.close(); sys.exit(0)
     if os.environ.get("ONLY") == "year":
         year(); b.close(); print("done"); sys.exit()
     if os.environ.get("ONLY") == "storm":
