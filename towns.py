@@ -1,12 +1,13 @@
 """Finding a town: the list is in places.py. The towns of your own country are there at once; the whole world takes a
-moment, so that is read beside the app (load_all)."""
+moment, so that is read beside the app (load_all). In Nigeria people also know where they live by their state and their local
+government: those are in lgas.py."""
 import difflib
 import math
 import re
 
 import countries
 
-_kept = {"own": {}, "all": None, "starts": None}
+_kept = {"own": {}, "all": None, "starts": None, "states": None}
 
 # Parts of large towns, by which people know where they live. They are not in the list of towns (and the weather is the same
 # a few kilometres further on).
@@ -25,14 +26,14 @@ AT_HOME = {"munchen": "Munich", "nurnberg": "Nuremberg", "wien": "Vienna", "roma
 
 
 class Town:
-    __slots__ = ("name", "also", "country", "lat", "lon", "clock", "size", "plain", "bare")
+    __slots__ = ("name", "also", "country", "lat", "lon", "clock", "size", "plain", "bare", "state")
 
-    def __init__(self, line, country):
+    def __init__(self, line, country, state=""):
         name, lat, lon, clock, size = line.split("|")
         self.name, _, self.also = name.partition("=")
-        self.country, self.lat, self.lon, self.clock, self.size = country, float(lat), float(lon), int(clock), int(size)
+        self.country, self.lat, self.lon, self.clock, self.size, self.state = country, float(lat), float(lon), int(clock), int(size), state
         self.plain = spelled(f"{self.name} {self.also}" if self.also else self.name)
-        self.bare = [self.plain.replace(" ", "")] + ([spelled(self.also).replace(" ", "")] if self.also else [])
+        self.bare = [spelled(n).replace(" ", "") for n in (self.name, self.also)] if self.also else [self.plain.replace(" ", "")]
 
 
 _ODD = str.maketrans({"ø": "o", "ł": "l", "đ": "d", "ð": "d", "ß": "ss", "æ": "ae", "œ": "oe", "ı": "i", "þ": "th", "ħ": "h", "ə": "a"})
@@ -73,6 +74,37 @@ def of_country(country):
     return _kept["own"][country]
 
 
+def states(country):
+    """{"Abia State": [its local governments, by the alphabet], ...} for Nigeria, {} for other countries."""
+    if country != "NG":
+        return {}
+    if _kept["states"] is None:
+        import lgas
+        out, clock = {}, of_country(country)[0].clock
+        for line in lgas.AREAS.split("\n"):
+            if line[:1] == "*":
+                out[line[1:]] = own = []
+                state = line[1:]
+            elif line:
+                own.append(Town(f"{line}|{clock}|3", country, state))
+        _kept["states"] = out
+    return _kept["states"]
+
+
+def state_of(place):
+    """In which state a town of Nigeria is, as far as the nearest local government tells. "" elsewhere."""
+    if place.get("state"):
+        return place["state"]
+    near = [(math.hypot((t.lon - place["lon"]) * math.cos(math.radians(t.lat)), t.lat - place["lat"]), t.state) for own in states(place.get("country")).values() for t in own]
+    return min(near)[1] if near else ""
+
+
+def states_called(words, country):
+    """The states whose name begins like this, for somebody who types one."""
+    asked = spelled(words)
+    return [s for s in states(country) if len(asked) > 1 and spelled(s).startswith(asked)]
+
+
 def load_all():
     """The whole world. (In a thread of its own: it takes a phone a second.)"""
     if _kept["all"] is None:
@@ -96,10 +128,13 @@ def find(words, country, most=40):
         return 1 if f" {asked}" in t.plain else None
     english = AT_HOME.get(asked)
     hits = [(0, 1, -99, n, t) for n, t in enumerate(_kept["all"] or []) if english and t.name == english and t.size >= 4]
-    hits += [(fits(t), 0, -t.size, n, t) for n, t in enumerate(own)]
+    governments = [t for g in states(country).values() for t in g if fits(t) is not None]
+    same = lambda t: any(set(g.bare) & set(t.bare) and far(g, t) < 30 for g in governments)  # then the one that says its state
+    hits += [(fits(t), 0, -t.size - 10 * (bare in t.bare), n, t) for n, t in enumerate(own) if fits(t) is not None and not (governments and same(t))]
+    hits += [(fits(t), 0, -t.size - 10 * (bare in t.bare), n, t) for n, t in enumerate(governments, len(own))]
     hits += [(fits(t), 1, -t.size, n, t) for n, t in enumerate(_kept["all"] or []) if t.country != country]
     hits = [h for h in hits if h[0] is not None]
-    if not any(h[4].country == country for h in hits) and len(bare) > 3:  # Oshogbo or Osogbo, Shaki or Saki; then a letter that is wrong
+    if not any(h[4].country == country and not h[4].state or bare in h[4].bare for h in hits) and len(bare) > 3:  # Oshogbo or Osogbo, Shaki or Saki; then a letter that is wrong
         sounds = _sounds(bare)
         alike = [t for t in own if any(_sounds(b) == sounds or len(sounds) > 3 and _sounds(b).startswith(sounds) for b in t.bare)]
         if not alike and not hits:
@@ -123,7 +158,10 @@ def far(a, b):
 
 
 def near(town):
-    """'near Lagos' for a smaller place, so that two towns with one name can be told apart. "" when there is nothing large."""
+    """'near Lagos' for a smaller place, or its state, so that two with one name can be told apart. "" when there is nothing
+    large."""
+    if town.state:
+        return town.state
     if town.size >= 7:  # everybody knows it
         return ""
     larger = [(far(town, t), t.size, t.name) for t in of_country(town.country) if t.size > max(town.size, 4) and t is not town]
@@ -135,4 +173,4 @@ def to_keep(town):
     """What weather.town() reads."""
     import places
     clock = [[int(x) for x in part.split(":")] for part in places.CLOCKS[town.clock].split(";")]
-    return {"name": town.name if not town.also or town.also not in ("Ikorodu", "Ife") else town.also, "country": town.country, "lat": town.lat, "lon": town.lon, "clock": clock}
+    return {"name": town.name if not town.also or town.also not in ("Ikorodu", "Ife") else town.also, "country": town.country, "lat": town.lat, "lon": town.lon, "clock": clock, **({"state": town.state} if town.state else {})}

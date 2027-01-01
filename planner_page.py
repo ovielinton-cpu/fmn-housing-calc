@@ -272,7 +272,10 @@ class Planner:
         me, things = await self.mine(groups), planner.sound_things(await self._kept("my_things", []))
         code, hidden = countries.money().code, (await kit.prefs.get("hide_amounts")) == "1"
         money = (lambda v: f"{countries.money().sign}\u00a0•••••") if hidden else (lambda v: kit.naira(about(v)))
-        now = planner.standing(things, goals, debts, groups, me, code)
+        # Money for a goal mostly lies in one of the accounts that are typed in: it must not be counted twice. Until you say so, it isn't.
+        both = any(t["kind"] in ("cash", "bank", "savings") for t in things) and any(planner._amount(g.get("saved")) > 0 for g in goals)
+        said = await kit.prefs.get("goals_apart")
+        now = planner.standing(things, goals, debts, groups, me, code, goals_inside=both and said != "yes")
         history = planner.remember(await self._kept("worth_months", {}), now, today)
         if history != await self._kept("worth_months", {}):
             await self._keep("worth_months", history)
@@ -280,8 +283,8 @@ class Planner:
         plan = await self._kept("debt_plan", {})
         loans = [{"name": d.get("person"), "least": ((plan.get("loans") or {}).get(str(d.get("id"))) or {}).get("least")} for d in debts if d.get("kind") == "i_owe" and logic.debt_left(d) > 0]
         bills = planner.fixed_bills(recurring, groups, me, loans, code)
-        self.standing_body.controls = [self._total(now, history, today, money, hidden), self._how_long(now, cost, months, goals, money), self._fixed(bills, came, recurring, money),
-                                       self._list("I own", now["own"], now["sum_own"], GREEN, money), self._list("I owe", now["owe"], now["sum_owe"], RED, money), *self._who(groups, me)]
+        self.standing_body.controls = [self._total(now, history, today, money, hidden), *([self._about_goals(goals, money)] if both and said not in ("yes", "no") else []), self._how_long(now, cost, months, goals, money), self._fixed(bills, came, recurring, money),
+                                       self._list("I own", now["own"], now["sum_own"], GREEN, money, said if both else None), self._list("I owe", now["owe"], now["sum_owe"], RED, money), *self._who(groups, me)]
 
     def _total(self, now, history, today, money, hidden):
         kit = self.kit
@@ -330,7 +333,7 @@ class Planner:
             rows.append(ft.Text(f"{'One month is' if want == 1 else f'{want} months are'} the next step: {money(max(0, cost * want - now['liquid']))} more.", size=13, color="white", weight=ft.FontWeight.BOLD))
             if there is None:
                 rows.append(ft.Row([kit.small_button("Make it a savings goal", ft.Icons.FLAG_ROUNDED, "#2E8B57", goal)]))
-        if not any(r["id"] for r in now["own"] if r["kind"] in ("cash", "bank", "savings")):
+        if not any(r["id"] and r["kind"] in ("cash", "bank", "savings") for r in now["own"]):
             rows += [ft.Text("Your bank account and your cash are not counted yet.", size=12, color=ORANGE), ft.Row([kit.small_button("Add them", ft.Icons.ADD_ROUNDED, "#1E88E5", lambda e: self.thing_window())])]
         return kit.panel(rows, spacing=9)
 
@@ -352,12 +355,23 @@ class Planner:
             rows += [self._line(*LOOK[b["kind"]], b["title"], (f"On day {b['day']}" if b["day"] else "On average") + (f", {b['amount'] / usual * 100:.0f}% of your income" if usual > 0 else ""), -b["amount"], money) for b in bills[:8]]
         return kit.panel(rows + [ft.Row([kit.link_button("Change what repeats", kit.open_repeating)])], spacing=8)
 
-    def _list(self, title, lines, total, colour, money):
+    def _say_goals(self, answer):
+        async def go(e):
+            await self.kit.prefs.set("goals_apart", answer)
+            await self.kit.refresh_open_page()
+        return go
+
+    def _about_goals(self, goals, money):
+        kit, saved = self.kit, sum(planner._amount(g.get("saved")) for g in goals)
+        return kit.panel([ft.Text(f"{money(saved)} is for your savings goals. Where is that money?", size=15, color="white", weight=ft.FontWeight.BOLD), ft.Text("So that nothing is counted twice.", size=12, color=SOFT),
+                          ft.Row([kit.small_button("In my accounts here", ft.Icons.ACCOUNT_BALANCE_ROUNDED, "#1E88E5", self._say_goals("no")), kit.small_button("Somewhere else", ft.Icons.SAVINGS_ROUNDED, "#2E8B57", self._say_goals("yes"))], spacing=8, run_spacing=8, wrap=True)], spacing=8)
+
+    def _list(self, title, lines, total, colour, money, goals_apart=None):
         kit, own = self.kit, title == "I own"
 
         def one(r):
             icon, tint = THINGS[r["kind"]]
-            sub = "" if r["id"] else {"goal": "Savings goal", "debt": "From Debts", "ajo": f"From {countries.circle()}"}[r["kind"]]
+            sub = "" if r["id"] else {"goal": "Savings goal" + (", in your accounts already" if r.get("inside") else ""), "debt": "From Debts", "ajo": f"From {countries.circle()}"}[r["kind"]]
             if r["id"] and r.get("on"):
                 on = planner._day(r["on"])
                 sub = f"As of {on.day} {on.strftime('%B')}" + (f" {on.year}" if on.year != datetime.date.today().year else "") if on else ""
@@ -368,11 +382,13 @@ class Planner:
                 else:
                     await kit.open_page(r["page"])
             return ft.Container(ft.Row([kit.icon_tile(icon, tint, 36), ft.Column([ft.Text(r["title"], size=14, color="white", weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), *([ft.Text(sub, size=12, color=SOFT)] if sub else [])], spacing=0, tight=True, expand=True),
-                                        ft.Text(money(r["amount"]), size=14, color=colour, weight=ft.FontWeight.BOLD)], spacing=10, vertical_alignment=MIDDLE), on_click=go, ink=True, border_radius=12, padding=ft.Padding(left=2, right=2, top=4, bottom=4))
+                                        ft.Text(f"({money(r['amount'])})" if r.get("inside") else money(r["amount"]), size=14, color=SOFT if r.get("inside") else colour, weight=ft.FontWeight.BOLD)], spacing=10, vertical_alignment=MIDDLE), on_click=go, ink=True, border_radius=12, padding=ft.Padding(left=2, right=2, top=4, bottom=4))
 
         async def debts(e):
             await kit.open_page("Debts")
         add = [ft.Row([kit.small_button("Add something", ft.Icons.ADD_ROUNDED, "#2E8B57", lambda e: self.thing_window())])] if own else [ft.Row([kit.link_button("Go to Debts", debts)])]
+        if own and goals_apart in ("yes", "no"):
+            add.append(ft.Row([kit.link_button("My goals' money is in these accounts" if goals_apart == "yes" else "My goals' money is somewhere else", self._say_goals("no" if goals_apart == "yes" else "yes"))]))
         empty = [ft.Text("Nothing is written down yet." if own else "You owe nobody anything.", size=13, color=SOFT)]
         return kit.panel([ft.Row([ft.Text(title, size=15, color="white", weight=ft.FontWeight.BOLD, expand=True), ft.Text(money(total), size=16, color=colour, weight=ft.FontWeight.W_800)])] + ([one(r) for r in lines] or empty) + add, spacing=5)
 

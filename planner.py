@@ -337,9 +337,10 @@ def ajo_position(group, mine):
     return each * (put_in - got)
 
 
-def standing(things, goals=(), debts=(), groups=(), me=None, code="NGN"):
+def standing(things, goals=(), debts=(), groups=(), me=None, code="NGN", goals_inside=False):
     """{"own": [...], "owe": [...], "total": own minus owe, "liquid": what can be spent at once}. Each line: {"id" (only what you
-    typed in), "kind", "title", "amount", "page": where it comes from}. Goals, debts and groups are counted by themselves."""
+    typed in), "kind", "title", "amount", "page": where it comes from}. Goals, debts and groups are counted by themselves.
+    goals_inside: the money of the savings goals lies in the accounts that were typed in, so it is not added once more."""
     own, owe, liquid, names = [], [], 0.0, {k: (n, c) for k, n, c in KINDS}
     for t in things or ():
         own.append({"id": t["id"], "kind": t["kind"], "title": t["name"] or names[t["kind"]][0], "amount": t["amount"], "page": "", "on": t.get("on", "")})
@@ -347,8 +348,8 @@ def standing(things, goals=(), debts=(), groups=(), me=None, code="NGN"):
     for g in goals or ():
         saved = _amount(g.get("saved"))
         if saved > 0:
-            own.append({"id": "", "kind": "goal", "title": str(g.get("name") or "Savings goal"), "amount": saved, "page": "Home"})
-            liquid += saved
+            own.append({"id": "", "kind": "goal", "title": str(g.get("name") or "Savings goal"), "amount": saved, "page": "Home", "inside": goals_inside})
+            liquid += 0.0 if goals_inside else saved
     for d in debts or ():
         left = logic.debt_left(d)
         if left > 0:
@@ -360,8 +361,8 @@ def standing(things, goals=(), debts=(), groups=(), me=None, code="NGN"):
             if at:
                 (own if at > 0 else owe).append({"id": "", "kind": "ajo", "title": str(g.get("name") or "Ajo") + (", paid in so far" if at > 0 else ", still to pay in"), "amount": abs(at), "page": "Ajo Groups"})
     for rows in (own, owe):
-        rows.sort(key=lambda r: -r["amount"])
-    a, b = sum(r["amount"] for r in own), sum(r["amount"] for r in owe)
+        rows.sort(key=lambda r: (bool(r.get("inside")), -r["amount"]))
+    a, b = sum(r["amount"] for r in own if not r.get("inside")), sum(r["amount"] for r in owe)
     return {"own": own, "owe": owe, "sum_own": a, "sum_owe": b, "total": a - b, "liquid": liquid}
 
 
