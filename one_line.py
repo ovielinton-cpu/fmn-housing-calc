@@ -23,6 +23,12 @@ _CAME = re.compile(r"\b(received?|salary|wages|income|sold|sales?|refund(?:ed)?|
 _NOTHING = re.compile(r"\W*(i\s+)?(did\s*n.?t\s+(spend|buy)\s*(anything|a thing)?|(have\s+)?(spent|bought)?\s*(nothing|none|nil|zero|no|nope|nada|0|no spending|no money|not a \w+))(\s+(today|at all|yet|o+))*\W*", re.I)
 
 
+def example():
+    """"lunch 1500, bus 300", with amounts that fit this country."""
+    lunch, bus = (1500, 300) if countries.money().size == 1000 else (countries.example(10_000), countries.example(3_000))
+    return f"lunch {lunch}, bus {bus}"
+
+
 def _marks():
     """What people write before and after an amount: ₦1500, N1500, #1500, 1500 naira, 1500/=."""
     m = countries.money()
