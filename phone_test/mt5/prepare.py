@@ -8,7 +8,7 @@ what = sys.argv[1]
 if what == "make":
     link = M.new_link(datetime.datetime.now())
     post = live.Post()
-    link = M.lay_down(post, link, {"day": 5, "week": 12.5})
+    link = M.lay_down(post, link, {"0": (5, 12.5)})  # (without an account its number is 0)
     json.dump(link, open("link.json", "w"))
     test = M.helper(src, link["key"])
 
