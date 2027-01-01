@@ -108,7 +108,7 @@ def type_into(n, words, after=1.0):
         return False
     x, y = there[n][1]
     sh(f"input tap {x} {y}"); time.sleep(1.2)
-    sh(f"input text {words}"); time.sleep(after)
+    sh(f"input text {str(words).replace(' ', '%s')}"); time.sleep(after)
     return True
 
 

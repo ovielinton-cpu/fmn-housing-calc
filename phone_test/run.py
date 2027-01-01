@@ -2915,7 +2915,7 @@ def trade_run():
         post.ask("PUT", f"r/{L.place(key_)}/phonetest123", {"t": {".sv": "timestamp"}, "d": M.lock(key_, "t", raw)}, "print=silent")
 
     def link():
-        section("the link to MT5"); seed(pkg, people()); start(pkg, "link_app", (9,)); open_trading(); tap("Link MT5", exact=True, after=3) or tap("Link MT5", after=3); shot("link"); texts("before it"); tap("Begin", exact=True, after=2); kept = until("the place is made", lambda: json.loads(saved(pkg, "trade_link") or "null"), 40)
+        section("the link to MT5"); seed(pkg, people()); start(pkg, "link_app", (9,)); open_trading(); tap("Link MT5", exact=True, after=3) or tap("Link MT5", after=3); shot("link"); texts("before it"); scroll_to("Begin", exact=True); tap("Begin", exact=True, after=2); kept = until("the place is made", lambda: json.loads(saved(pkg, "trade_link") or "null"), 40)
         if not kept:
             shot("no_link"); texts("no link"); logs("link"); return
         links.append(kept); k = kept["key"]; wait(2); shot("waiting"); texts("the steps"); say("the place is there:", bool(post.ask("GET", f"a/{L.place(k)}/v")))
@@ -2999,6 +2999,8 @@ def papers_run():
         return True
 
     def open_documents():
+        if pkg not in front():
+            start(pkg, "app_again", (9,))
         tap("Home", exact=True, after=2); tap("Tools", exact=True, after=2.5); scroll_to("My documents"); tap("My documents", after=3)
 
     def file_named(words):
@@ -3032,7 +3034,11 @@ def papers_run():
         section("a photo that is on the phone already")
         for f in ("licence.jpg", "licence_back.jpg", "papers.pdf"):
             adb("push", os.path.join(here, f), f"/sdcard/Download/{f}"); sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/{f}")
-        open_documents(); n = len(kept()); tap("Add a document", after=2.5); tap("NIN slip", after=2.5); tap("Choose one", after=5); shot("files")
+        if not old_camera:
+            open_documents()
+        else:
+            seed(pkg, people()); start(pkg, "app", (9,)); open_documents()
+        n = len(kept()); tap("Add a document", after=2.5) if n else scroll_to("NIN slip"); tap("NIN slip", after=2.5); tap("Choose one", after=5); shot("files")
         if file_named("licence.jpg"):
             until("kept", lambda: len(kept()) == n + 1, 40); until("the line around it", lambda: find("line around it"), 30, 0.1); shot("found"); texts("found"); had = kept()[0]["pages"]; tap("Cut out", after=.1); until("cut out", lambda: kept()[0]["pages"] != had, 30); wait(2); shot("straight"); texts("its page")
             f = kept()[0]["pages"][0]; adb("shell", f"cp {folder()}/{f} /sdcard/Download/cut_{pkg[-4:]}.jpg"); adb("pull", f"/sdcard/Download/cut_{pkg[-4:]}.jpg", f"{p.OUT}/r_{what}_cut_out.jpg"); say("the picture:", sh(f"ls -la {folder()}/{f}"))
@@ -3068,10 +3074,10 @@ def papers_run():
         section("the word before one runs out"); day = now0.replace(hour=8, minute=40, second=0, microsecond=0) + datetime.timedelta(days=1); end_ = (day.date() + datetime.timedelta(days=30)).isoformat(); sh(day.strftime("date %m%d%H%M%Y.%S")); wait(3); seed(pkg, people())
         if what.endswith("_new"):
             sh(f"cmd appops set {pkg} SCHEDULE_EXACT_ALARM allow")
-        f = folder(); docs = kept(); docs[0].update(kind="licence", until=end_, whose="", number="ABC12345AA01", name="") if docs else None
-        if not docs:
-            return say("no documents to ring for")
-        own = sh(f"stat -c %u:%g {f}/papers.json"); open("/tmp/papers.json", "w").write(json.dumps({"v": 1, "papers": docs})); adb("push", "/tmp/papers.json", "/data/local/tmp/papers.json"); sh(f"cp /data/local/tmp/papers.json {f}/papers.json; chown {own} {f}/papers.json; restorecon {f}/papers.json"); start(pkg, "ring_app", (14,))
+        f = folder(); docs = kept(); docs = docs or [{"id": "0123456789ab", "kind": "licence", "name": "", "whose": "", "number": "", "until": "", "note": "", "added": "2027-01-01", "pages": [], "file": "", "of": 0}]; docs[0].update(kind="licence", until=end_, whose="", number="ABC12345AA01", name="")
+        if not f:  # a phone without documents
+            base = sh(f"find /data/data/{pkg}/files -maxdepth 1 -name data | head -1"); f = base + "/papers"; sh(f"mkdir -p {f}; chown $(stat -c %u:%g {base}) {f}; restorecon {f}"); say("made:", f)
+        own = sh(f"stat -c %u:%g {f}"); open("/tmp/papers.json", "w").write(json.dumps({"v": 1, "papers": docs})); adb("push", "/tmp/papers.json", "/data/local/tmp/papers.json"); sh(f"cp /data/local/tmp/papers.json {f}/papers.json; chown {own} {f}/papers.json; restorecon {f}/papers.json"); start(pkg, "ring_app", (14,))
         say("handed over:", {a: b for a, b in json.loads(saved(pkg, "phone_alarms") or "{}").items() if a.startswith("paper")} or "NOTHING"); key(3, 2); sh(f"am kill {pkg}"); sh(day.replace(hour=8, minute=59, second=20).strftime("date %m%d%H%M%Y.%S")); wait(3); end, came = time.time() + 900, None
         while time.time() < end and not came:
             wait(4); came = [t for _k, t in re.findall(r"android\.(title|text)=(?:String|SpannableString) \((.*?)\)\n", sh("dumpsys notification --noredact").split("Archive")[0]) if "runs out" in t]
@@ -3084,9 +3090,11 @@ def papers_run():
             for c in "1234":
                 tap(c, exact=True, after=.3)
             wait(4)
-        pin(); open_documents(); shot("pin_fresh"); say("just after the PIN they open:", bool(find("Add a document"))); tap("Home", exact=True, after=2); say("now five minutes of waiting"); wait(303); open_documents(); shot("pin_asked"); texts("asked again"); pin(); shot("pin_open"); say("after the PIN:", bool(find("Add a document"))); logs("pin")
+        pin(); open_documents(); shot("pin_fresh"); say("just after the PIN they open:", bool(find("Add a document") or find("What do you want to keep"))); tap("Home", exact=True, after=2); say("now five minutes of waiting"); wait(303); open_documents(); shot("pin_asked"); texts("asked again"); pin(); shot("pin_open"); say("after the PIN:", bool(find("Add a document") or find("What do you want to keep"))); logs("pin")
 
-    for step in (with_the_camera, details, closed_meanwhile, from_the_phone, a_copy, a_pdf, backup, search, before_it_runs_out, with_a_pin):
+    steps = (with_the_camera, details, closed_meanwhile, from_the_phone, a_copy, a_pdf, backup, search, before_it_runs_out, with_a_pin)
+    old_camera = int(sh("getprop ro.build.version.sdk") or 34) < 30  # (the camera app of these test phones falls over by itself)
+    for step in steps[3:] if old_camera else steps:
         guarded(step)
 
 
