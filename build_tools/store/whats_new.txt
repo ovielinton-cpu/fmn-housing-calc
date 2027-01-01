@@ -1,8 +1,9 @@
 New:
-• The weather: when rain comes, hour by hour, on Home and on the widget
-• Live Ajo: everybody welcomes a new member, members type their own bank account, and get a receipt when they have paid
-• Petty Cash Book for poultry, livestock or any small business
-• Several at once: "lunch 1500, bus 300" in one line, or as the answer in the evening notification
-• Your year as a show, and Bill Storm, the game
-
-And since December: Live Ajo with one link for all, today's rates and a living widget
+• Weather: when rain comes, on Home and on the widget
+• Money calendar: paydays and bills day by day, with a warning before money gets tight
+• Photos of receipts on your entries
+• What I own minus what I owe, and a plan out of debt
+• Live Ajo: a welcome for new members, who type their own bank account and get a receipt
+• Your 4 favourite tools on Home
+• Petty Cash Book for livestock or any small business
+• Bill Storm, the game, and your year as a show

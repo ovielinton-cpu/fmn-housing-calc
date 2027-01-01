@@ -733,6 +733,7 @@ import struct
 
 _PNG_SIG = b"\x89PNG\r\n\x1a\n"
 _DATA_CHUNK = b"nfHd"  # private, ancillary chunk: image viewers ignore it
+_PHOTO_CHUNK = b"nfPh"  # the same for the photos of receipts, as a zip
 
 
 def _asset_path(name):
@@ -760,6 +761,26 @@ def make_branded_file(card_name, data_bytes):
         return card[:iend] + chunk + card[iend:], "png"
     except Exception:
         return data_bytes, "json"
+
+
+def with_photos(branded, zipped):
+    """Puts the photos of receipts into a backup picture. (An older version of the app just doesn't see them.)"""
+    if not zipped or not branded.startswith(_PNG_SIG):
+        return branded
+    chunk = struct.pack(">I", len(zipped)) + _PHOTO_CHUNK + zipped + struct.pack(">I", zlib.crc32(_PHOTO_CHUNK + zipped) & 0xFFFFFFFF)
+    iend = branded.rindex(b"IEND") - 4
+    return branded[:iend] + chunk + branded[iend:]
+
+
+def photos_in(raw):
+    """The photos of receipts in a backup picture, as a zip; nothing when there are none."""
+    pos = 8
+    while raw.startswith(_PNG_SIG) and pos + 8 <= len(raw):
+        length = struct.unpack(">I", raw[pos:pos + 4])[0]
+        if raw[pos + 4:pos + 8] == _PHOTO_CHUNK:
+            return raw[pos + 8:pos + 8 + length]
+        pos += 12 + length
+    return b""
 
 
 def read_branded_file(raw):
@@ -1227,12 +1248,12 @@ def darken(control, on_button=False):
 
 
 BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "salary_history", "alert_category_rules", "savings_goals", "month_todos",
-                     "debts", "quiet_days", "challenges", "worlds_found", "ajo_live", "cash_books")
+                     "debts", "quiet_days", "challenges", "worlds_found", "ajo_live", "cash_books", "my_things", "worth_months", "debt_plan", "ajo_mine")
 # Your app settings, so a restore after reinstalling brings them back too (theme, animations,
 # vibration, hidden amounts, and how far the bank-SMS import had got).
 BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms", "sky_places",
                        "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency", "evening_question", "storm_best",
-                       "weather_town", "weather_unit", "weather_on_home", "weather_morning", "weather_hot")
+                       "weather_town", "weather_unit", "weather_on_home", "weather_morning", "weather_hot", "home_tools")
 
 
 APP_VERSION = "2.2"  # decides who still has to see "what's new": only a big update changes it
@@ -4088,13 +4109,38 @@ async def build_ui(page: ft.Page):
             except Exception:
                 pass  # e.g. a list couldn't be read: better no copy than a half-empty one
 
-        async def backup_data(e):
+        async def photos_needed():
+            """The names of the photos of receipts that belong to an entry, in every profile."""
+            if ONLINE or not os.getenv("FLET_APP_STORAGE_DATA"):
+                return set()
+            import phone_photos
+            if not await asyncio.to_thread(os.path.isdir, phone_photos.folder()):
+                return set()
+            return {n for i in range(1, PROFILE_COUNT + 1) for n in phone_photos.names_of(json.loads(await prefs.get(f"money_transactions_{i}") or "[]"))}
+
+        async def photos_tidied():
+            """Photos that no entry needs any more go, nine days later."""
+            if ONLINE:
+                return
+            try:
+                import phone_photos
+                if await asyncio.to_thread(lambda: bool(phone_photos.folder()) and os.path.isdir(phone_photos.folder())):
+                    await asyncio.to_thread(phone_photos.tidy, await photos_needed())
+            except Exception as ex:  # a list that couldn't be read: then nothing is thrown away
+                remember_problem("Receipts", ex)
+
+        async def backup_data(e, photos=True):
+            zipped, n_photos, too_many = b"", 0, 0
             try:
                 backup_obj = await collect_backup()
+                if photos and not ONLINE:
+                    import phone_photos
+                    zipped, n_photos, too_many = await asyncio.to_thread(phone_photos.pack, await photos_needed())
             except Exception:
                 storage_problem()
                 return
             backup_bytes, ext = make_branded_file("backup_card.png", json.dumps(backup_obj).encode("utf-8"))
+            backup_bytes = with_photos(backup_bytes, zipped)
 
             file_path = await picker_save_file(
                 dialog_title="Save Backup File",
@@ -4106,7 +4152,8 @@ async def build_ui(page: ft.Page):
             file_path = file_path or (page.web and file_path is None)  # web: the browser downloads it and returns nothing
             if file_path:
                 await prefs.set("last_backup_on", datetime.date.today().isoformat())
-            show_dialog(ft.SnackBar(ft.Text("Backup saved for all 3 profiles! Keep this file somewhere safe." if file_path else "Backup cancelled.", color="white"), bgcolor=PURPLE_TEXT, duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+            saved = "Backup saved for all 3 profiles" + (f", with {n_photos} receipt{'s' if n_photos != 1 else ''}" if n_photos else "") + "! Keep this file somewhere safe." + (f" ({too_many} older receipts didn't fit.)" if too_many else "")
+            show_dialog(ft.SnackBar(ft.Text(saved if file_path else "Backup cancelled.", color="white"), bgcolor=PURPLE_TEXT, duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
             redraw()
 
         async def open_backup_dialog(e=None):
@@ -4120,9 +4167,15 @@ async def build_ui(page: ft.Page):
             except (TypeError, ValueError):
                 last_text, last_color = "You haven't saved a backup file yet.", "#C62828"
 
+            try:
+                photos = len(await photos_needed())
+            except Exception:
+                photos = 0
+            photos_too = ft.Checkbox(value=True, active_color="#2E8B57", label=f"With my receipts ({photos} photo{'s' if photos != 1 else ''})", label_style=ft.TextStyle(color=DARK_TEXT, size=13))
+
             async def save_now(ev):
                 page.pop_dialog()
-                await backup_data(ev)
+                await backup_data(ev, photos=bool(photos_too.value))
 
             async def pick_file(ev):
                 page.pop_dialog()
@@ -4170,6 +4223,7 @@ async def build_ui(page: ft.Page):
                     content=ft.Column(
                         [
                             ft.Text(last_text, color=last_color, size=13, weight=ft.FontWeight.BOLD),
+                            *([photos_too] if photos else []),
                             ft.ElevatedButton(content=ft.Text("Save a backup file", color="white", weight=ft.FontWeight.BOLD),
                                               on_click=save_now, style=ft.ButtonStyle(bgcolor="#2E8B57")),
                             ft.OutlinedButton(content=ft.Text("Restore from a file", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
@@ -4231,12 +4285,12 @@ async def build_ui(page: ft.Page):
                     redraw()
                     return
 
-                ask_restore(backup_obj)
+                ask_restore(backup_obj, b"" if ONLINE else photos_in(bytes(picked.bytes)))
             except Exception:
                 show_dialog(ft.SnackBar(ft.Text("That doesn't look like a valid backup file.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
                 redraw()
 
-        def ask_restore(backup_obj):
+        def ask_restore(backup_obj, photos=b""):
             try:
                 made = datetime.date.fromisoformat(str(backup_obj.get("created", ""))[:10]).strftime("%d %B %Y").lstrip("0")
             except ValueError:
@@ -4250,6 +4304,12 @@ async def build_ui(page: ft.Page):
                     await make_safety_copy(before_restore=True)  # so this restore can itself be undone
                 except Exception:
                     pass
+                if photos:
+                    try:
+                        import phone_photos
+                        await asyncio.to_thread(phone_photos.unpack, photos)
+                    except Exception as ex:
+                        remember_problem("Receipts from the backup", ex)
                 prefs.restoring = True
                 try:
                     await apply_backup(backup_obj)
@@ -4428,6 +4488,15 @@ async def build_ui(page: ft.Page):
                         cur[k] = min(since, cur.get(k) or since)
                 await prefs.set("worlds_found", json.dumps(cur))
 
+            # What you own, how it grew, your plan out of debt, and who you are in your groups: what this phone knows counts.
+            ahead = [key for key in ("my_things", "worth_months", "debt_plan", "ajo_mine") if key in extras]
+            if ahead:
+                import planner
+                for key in ahead:
+                    both = planner.together(key, await prefs.get(key), extras[key])
+                    if both:
+                        await prefs.set(key, both)
+
             # Saved salary calculations: only fill in if this phone has none.
             if "salary_history" in extras and not await get_json("salary_history", []):
                 await prefs.set("salary_history", extras["salary_history"])
@@ -4447,8 +4516,8 @@ async def build_ui(page: ft.Page):
                             ),
                             ft.Text("Saving a backup file", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
                             ft.Text(
-                                f"One file holds everything: all 3 profiles, your {countries.circle()} groups, debts, savings goals, to-dos, cash books, categories "
-                                "and saved salary calculations. Your app lock PIN is not in it. Save it to Google Drive or email it to "
+                                f"One file holds everything: all 3 profiles, your {countries.circle()} groups, debts, savings goals, to-dos, cash books, categories, "
+                                "what you own and, if you want, the photos of your receipts. Your app lock PIN is not in it. Save it to Google Drive or email it to "
                                 "yourself, not only to this phone.",
                                 color=DARK_TEXT, size=12
                             ),
@@ -4680,6 +4749,8 @@ async def build_ui(page: ft.Page):
                 marks.append(ft.Icon(ft.Icons.BOLT_ROUNDED, size=13, color=GOLD))
             if t.get("repeat"):
                 marks.append(ft.Icon(ft.Icons.REPEAT_ROUNDED, size=13, color=SKY))
+            if t.get("photo"):
+                marks.append(ft.Icon(ft.Icons.RECEIPT_LONG_ROUNDED, size=13, color="#FFAB91"))
             amount = float(t.get("amount") or 0)
             charge = float(t.get("charge") or 0)
             right = [ft.Text(f"+{naira(amount)}" if is_in else naira(-amount), size=14, weight=ft.FontWeight.W_800,
@@ -5184,7 +5255,7 @@ async def build_ui(page: ft.Page):
 
         sheet_strip = {"box": None}  # the part of the add window that lies behind the phone's three buttons
 
-        async def open_add_sheet(e=None, kind="expense", day=None, note=""):
+        async def open_add_sheet(e=None, kind="expense", day=None, note="", photo=None, typed=None):
             dark = ui_theme["dark"]
             sheet_bg, ink, quiet = ("#0F0920", "white", "#B9ACCB") if dark else ("#FFFFFF", INK, "#6B5A7E")
             soft = ft.Colors.with_opacity(0.09 if dark else 0.07, "white" if dark else INK)
@@ -5199,6 +5270,11 @@ async def build_ui(page: ft.Page):
                 st.update(draft["st"], busy=False)
             if day:
                 st["date"] = day
+            if typed:  # what was on the sheet when the phone closed the app behind its camera
+                st.update({k: typed.get(k) for k in ("type", "typed", "category", "picked", "lead")}, date=datetime.date.fromisoformat(typed["date"]) if typed.get("date") else None)
+                note = note or typed.get("note") or ""
+            if photo:
+                st["photo"] = photo
 
             amount_text = ft.Text(f"{countries.money().front}0", size=30 if tiny else (36 if small else 42), weight=ft.FontWeight.W_800, color=quiet, text_align=ft.TextAlign.CENTER,
                                   max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
@@ -5216,10 +5292,12 @@ async def build_ui(page: ft.Page):
             date_text = ft.Text(day_name(st["date"].isoformat()) if st["date"] else "Today", size=14, color=ink, weight=ft.FontWeight.BOLD)
             if draft:
                 note_field.value, charge_field.value = draft["note"], draft["charge"]
+            if typed:
+                charge_field.value = typed.get("charge") or ""
 
             def keep_draft(ev=None):
                 """The sheet was closed without saving: bring it back as it was if + is tapped again soon."""
-                if not st["busy"] and (st["typed"] or note_field.value):
+                if not st["busy"] and (st["typed"] or note_field.value or st.get("photo")):
                     add_draft.update(at=time.monotonic(), st=dict(st), note=note_field.value, charge=charge_field.value)
                 else:
                     add_draft.update(at=0.0, st=None)
@@ -5405,6 +5483,8 @@ async def build_ui(page: ft.Page):
                 else:
                     new = [{"type": st["type"], "category": st["category"] or "Other", "amount": amount, "note": " ".join((note_field.value or "").split())[:100]}]
                 new[0]["charge"] = charge
+                if st.get("photo"):
+                    new[0]["photo"] = st["photo"]
                 for entry in new:
                     entry["date"] = day.isoformat()
                     if st["date"] is None:
@@ -5448,6 +5528,14 @@ async def build_ui(page: ft.Page):
             if note and not st["picked"]:
                 await note_changed(None)
             paint_chips()
+            camera = []
+            if not ONLINE:
+                async def nothing(name):
+                    pass
+                square, paint_square = photo_square(st, nothing, lambda: {"draft": {**{k: st.get(k) for k in ("type", "typed", "category", "picked", "lead")}, "date": st["date"].isoformat() if st["date"] else "", "note": note_field.value, "charge": charge_field.value}},
+                                                    lambda: " ".join((note_field.value or "").split()) or "Receipt")
+                await paint_square()
+                camera = [square]
             body = ft.Column(
                 [
                     ft.Row([ft.Container(width=44, height=5, border_radius=3, bgcolor=ft.Colors.with_opacity(0.25, ink))], alignment=ft.MainAxisAlignment.CENTER),
@@ -5457,7 +5545,7 @@ async def build_ui(page: ft.Page):
                     ft.Row([ft.Container(ft.Row([ft.Icon(ft.Icons.TODAY_ROUNDED, size=18, color=quiet), date_text], spacing=8), expand=True, height=46,
                                          border_radius=14, bgcolor=soft, padding=ft.Padding(left=12, right=12, top=0, bottom=0),
                                          alignment=ft.Alignment(-1, 0), on_click=lambda ev: show_dialog(date_picker), ink=True),
-                            charge_field], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                            charge_field, *camera], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
                     keypad,
                 ],
                 spacing=8 if small else 10, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH, scroll=ft.ScrollMode.HIDDEN,
@@ -5834,6 +5922,25 @@ async def build_ui(page: ft.Page):
                 await money_changed()
                 snack("Added again for today. Tap it if something should change.", color="#2E8B57", seconds=3)
 
+            photo_row = []
+            if not ONLINE:
+                photo_now = {"photo": entry.get("photo")}
+                photo_words = ft.Text("", size=13, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD, expand=True)
+
+                async def photo_changed(name):
+                    if not await put_photo_on(entry, name, actual_idx):
+                        snack("This entry is not there any more.", color="#C62828")
+                        return
+                    say_photo()
+                    await money_changed()
+
+                def say_photo():
+                    photo_words.value = "The receipt. Tap it to look at it" if photo_now["photo"] else "Add a photo of the receipt"
+                square, paint_square = photo_square(photo_now, photo_changed, lambda: {"entry": logic.entry_key(entry)}, lambda: re.sub(r"^\s*Auto:\s*", "", edit_note_input.value or "").strip() or str(entry.get("category") or "Receipt"), on_white=True)
+                say_photo()
+                asyncio.create_task(paint_photo_row(paint_square))
+                photo_row = [ft.Container(ft.Row([square, photo_words], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER), on_click=square.on_click, ink=True, border_radius=14)]
+
             edit_dialog = ft.AlertDialog(scrollable=True, 
                 modal=True,
                 bgcolor="#FFFFFF",
@@ -5846,6 +5953,7 @@ async def build_ui(page: ft.Page):
                             field_with_caption(f"Amount ({SIGN})", edit_amount_input, on_white=True),
                             field_with_caption(f"Bank charges ({SIGN}, optional)", edit_charge_input, on_white=True),
                             field_with_caption("Note", edit_note_input, on_white=True),
+                            *photo_row,
                             field_with_caption("Date", edit_date_button, on_white=True),
                             field_with_caption("Time", edit_time_button, on_white=True),
                             *([remember_box] if alerts_on else []),
@@ -6265,6 +6373,10 @@ async def build_ui(page: ft.Page):
                                          style=ft.ButtonStyle(side=ft.BorderSide(1, colour), bgcolor=ft.Colors.with_opacity(0.42, ft.Colors.BLACK), padding=ft.Padding(left=8, right=8, top=12, bottom=12)))
             return ft.ElevatedButton(content=content, on_click=handler, disabled=disabled, expand=expand,
                                      style=ft.ButtonStyle(bgcolor=colour, padding=ft.Padding(left=8, right=8, top=12, bottom=12)))
+
+        def small_button(text, icon, colour, handler):
+            return ft.Container(ft.Row([ft.Icon(icon, color="white", size=16), ft.Text(text, color="white", weight=ft.FontWeight.BOLD, size=13)], spacing=6, tight=True),
+                                on_click=handler, ink=True, bgcolor=colour, border_radius=18, padding=ft.Padding(left=13, right=15, top=9, bottom=9))
 
         def planet_pic(number, size, **more):
             """The planet of a member (see logic.ajo_planets)."""
@@ -8394,9 +8506,9 @@ async def build_ui(page: ft.Page):
             months_left = max(1, math.ceil(days / 30.4))
             return f"{fmt_money(left, 0)} to go by {when} · about {fmt_money(left / months_left, 0)} a month", SOFT_TEXT
 
-        def open_goal_dialog(goal=None):
+        def open_goal_dialog(goal=None, start=None):
             editing = goal is not None
-            current = goal or {}
+            current = goal or start or {}
             name_field = dlg_field(value=current.get("name", ""), hint_text="e.g. Rent", max_length=40,
                                    capitalization=ft.TextCapitalization.WORDS, autofocus=not editing)
             name_field.on_change = with_length_warning(name_field, 40)
@@ -8462,8 +8574,7 @@ async def build_ui(page: ft.Page):
                                   "deadline": deadline, "created": datetime.date.today().isoformat()})
                 await save_goals(goals)
                 page.pop_dialog()
-                await refresh_home_ui()
-                redraw()
+                await refresh_open_page()
 
             show_dialog(ft.AlertDialog(
                 scrollable=True, modal=True, bgcolor="#FFFFFF",
@@ -8594,6 +8705,42 @@ async def build_ui(page: ft.Page):
 
         # -------------------- REMINDERS --------------------
         # Shown on the Home page, and once a day as a pop-up for the urgent ones.
+        tight_seen = {"of": None, "dry": None, "task": None}
+
+        async def look_ahead_later():
+            await asyncio.sleep(2.5)
+            await asyncio.to_thread(__import__, "planner")
+            if build_gen["n"] == my_gen and await tight_days(None, datetime.date.today()):
+                await refresh_if_open("Home")
+
+        async def tight_days(transactions, today_d, within=10):
+            """The days on which the money may not reach (see planner.tight), when they begin soon. It is only worked out again
+            when something has changed."""
+            if transactions is None:
+                transactions = await load_transactions()
+            this = month_stats(transactions, today_d.year, today_d.month)
+            if not this["count"]:
+                return None
+            planner = sys.modules.get("planner")
+            if planner is None:  # the app has just been opened: first show Home, then look ahead
+                if not tight_seen["task"]:
+                    tight_seen["task"] = asyncio.create_task(look_ahead_later())
+                return None
+            lists = [await load_recurring(), await load_todos(), await load_debts(), await load_ajo_groups()]
+            of = (today_d, active_profile_state["value"], this["net"], len(transactions), countries.money().code, saved_name_state["value"], await prefs.get("ajo_mine"), json.dumps(lists, default=str))
+            if tight_seen["of"] != of:
+                ends = planner.month_end(today_d.year, today_d.month)
+                try:
+                    chosen = json.loads(await prefs.get("ajo_mine") or "{}")
+                except Exception:
+                    chosen = {}
+                me = planner.who_am_i(lists[3], await names_in_groups(), chosen, saved_name_state["value"])
+                plans = planner.planned(today_d, max(ends, today_d + 40 * planner.DAY), *lists[:3], lists[3], me, countries.money().code, transactions)
+                pay = next((p["day"] - planner.DAY for p in plans if p["kind"] == "payday" and p["day"] and p["day"] > today_d), today_d)
+                tight_seen.update(of=of, dry=planner.tight(today_d, max(ends, pay), this["net"], plans, planner.everyday(transactions, today_d)))
+            dry = tight_seen["dry"]
+            return dry if dry and (dry["from"] - today_d).days <= within else None
+
         async def compute_reminders(transactions=None):
             """[{urgent, icon, color, title, sub, page}], the most pressing kinds first."""
             items = []
@@ -8647,6 +8794,14 @@ async def build_ui(page: ft.Page):
             except Exception:
                 pass
             try:
+                dry = await tight_days(transactions, today_d)
+                if dry:
+                    a = dry["from"]
+                    add((a - today_d).days <= 3, ft.Icons.CALENDAR_MONTH_ROUNDED, "#FFB74D", f"Money may be tight from {a.day} {a.strftime('%B')}",
+                        f"{naira(float(round(dry['short'])))} could be missing. See it in your calendar", "Calendar")
+            except Exception:
+                pass
+            try:
                 budgets = await load_budgets()
                 if budgets:
                     if transactions is None:
@@ -8693,9 +8848,12 @@ async def build_ui(page: ft.Page):
         NEW_NOW = (  # what came with 2.2
             (ft.Icons.BEACH_ACCESS_ROUNDED, "#0277BD", "The weather", "When rain comes, hour by hour, in the town you choose. It stands on Home" + ("." if ONLINE else " and on the widget, and your phone can tell you in the morning about rain or great heat.")),
             (ft.Icons.GROUPS_ROUNDED, "#C2185B", f"Live {countries.circle()}: welcome!", "Everybody says welcome to a new member. Members type their own bank account, and get a receipt when a payment is confirmed."),
+            (ft.Icons.CALENDAR_MONTH_ROUNDED, "#00838F", "Money calendar", "Your paydays, bills, debts and rounds, day by day. It warns you before money gets tight."),
+            *([] if ONLINE else [(ft.Icons.PHOTO_CAMERA_ROUNDED, "#D84315", "Photos of receipts", "Tap the little camera when you write something down. Tools, My receipts shows them all.")]),
+            (ft.Icons.DIAMOND_ROUNDED, "#5E35B1", "What I own, minus what I owe", "Watch it grow, and see for how many months your savings would last. Debts has a plan to get out of them."),
+            (ft.Icons.PUSH_PIN_ROUNDED, "#AD1457", "Your favourites on Home", "Choose the four tools that you open most."),
             (ft.Icons.MENU_BOOK_ROUNDED, "#8E24AA", "A Petty Cash Book", "For livestock, or any small business: what is left of your capital, and what each bird, goat or bag has cost you."),
             (ft.Icons.ROCKET_LAUNCH_ROUNDED, "#E64A19", "Bill Storm, the game", "Bills fly at your galaxy. Shoot them down before they land! Every world you have discovered makes your shield stronger."),
-            (ft.Icons.EDIT_NOTE_ROUNDED, "#00897B", "Several at once", f'Write "{one_line.example()}" in one line, and each is an entry of its own.' + ("" if ONLINE else " You can also answer the evening question like that, right in the notification.")),
             (ft.Icons.PLAY_CIRCLE_ROUNDED, "#F9A825", "Your year as a show", "Your best month, your longest streak, and the day big money came. It is under Tools."))
 
         def new_line(icon, colour, title, words):
@@ -8881,13 +9039,10 @@ async def build_ui(page: ft.Page):
 
         async def save_todos(items):
             # Keep this month and the two before it; older lists are no longer shown anywhere.
+            # (What you have planned in the calendar for a later month stays as well.)
             today_d = datetime.date.today()
-            y, m = today_d.year, today_d.month
-            keep = set()
-            for _ in range(3):
-                keep.add(f"{y:04d}-{m:02d}")
-                y, m = prev_month(y, m)
-            await prefs.set(TODO_KEY, json.dumps([t for t in items if t.get("month") in keep]))
+            oldest = month_key(datetime.date(*prev_month(*prev_month(today_d.year, today_d.month)), 1))
+            await prefs.set(TODO_KEY, json.dumps([t for t in items if str(t.get("month") or "") >= oldest]))
 
         def todo_amount(t):
             try:
@@ -8954,7 +9109,7 @@ async def build_ui(page: ft.Page):
             this_key = month_key()
             current = {t.get("text", "").strip().lower() for t in items if t.get("month") == this_key}
             return [t for t in items if not t.get("done") and not t.get("carried")
-                    and (t.get("month") == this_key or t.get("text", "").strip().lower() not in current)]
+                    and (str(t.get("month") or "") >= this_key or t.get("text", "").strip().lower() not in current)]
 
         def todo_due(t):
             """The reminder date/time of a to-do item, or None."""
@@ -8967,7 +9122,7 @@ async def build_ui(page: ft.Page):
             time_s = dt.strftime("%I:%M %p").lstrip("0")
             return f"{dt.strftime('%d %b').lstrip('0')}, {time_s}"
 
-        def open_todo_dialog(item=None):
+        def open_todo_dialog(item=None, day=None):
             editing = item is not None
             current = item or {}
             text_field = dlg_field(value=current.get("text", ""), hint_text="e.g. Pay rent", max_length=50,
@@ -8981,7 +9136,7 @@ async def build_ui(page: ft.Page):
             busy = {"v": False}
 
             # Reminder: an optional date and time. When it comes, the app shows a phone notification.
-            start_due = todo_due(current)
+            start_due = todo_due(current) or (datetime.datetime.combine(day, datetime.time(9, 0)) if day else None)
             due_state = {"date": start_due.date() if start_due else None,
                          "time": start_due.time() if start_due else datetime.time(9, 0)}
             no_date_label = "Pick a date (optional)"
@@ -9047,7 +9202,7 @@ async def build_ui(page: ft.Page):
                 else:
                     error_text.value = ""
                 items = await load_todos()
-                this_month = month_key()
+                this_month = max(month_key(), month_key(due_state["date"])) if day and due_state["date"] else month_key()
                 if not error_text.value and not editing and \
                         len([t for t in items if t.get("month") == this_month]) >= MAX_TODOS:
                     error_text.value = f"You can keep up to {MAX_TODOS} items a month. Delete one first."
@@ -9070,9 +9225,9 @@ async def build_ui(page: ft.Page):
                                   "due": due, "notified": False})
                 await save_todos(items)
                 page.pop_dialog()
-                await refresh_home_ui()
-                redraw()
+                await refresh_open_page()
                 if due:
+                    request_notify_permission()
                     asyncio.create_task(check_todo_reminders())
 
             async def delete_item(e):
@@ -9092,7 +9247,7 @@ async def build_ui(page: ft.Page):
                 content=ft.Container(
                     content=ft.Column(
                         [
-                            ft.Text("What do you want to do with this month's money?", color=DARK_TEXT, size=12),
+                            ft.Text("What do you want to do with this month's money?" if day is None else "What do you want to do on that day?", color=DARK_TEXT, size=12),
                             field_with_caption("To-do", text_field, on_white=True),
                             field_with_caption(f"Amount ({SIGN}), optional", amount_field, on_white=True),
                             ft.Text("Remind me on", color=PURPLE_TEXT, size=12, weight=ft.FontWeight.BOLD),
@@ -9967,6 +10122,14 @@ async def build_ui(page: ft.Page):
                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN, wrap=True),
                     on_click=open_money, ink=True, border_radius=8, padding=ft.Padding(left=0, right=0, top=4, bottom=4)))
             cards.append(panel(hero, spacing=8))
+
+            # ---- your favourites
+            try:
+                favourites = await favourites_card()
+                if favourites is not None:
+                    cards.append(favourites)
+            except Exception as ex:
+                remember_problem("Favourites", ex)
 
             # ---- the days in a row, and the world you discovered last
             try:
@@ -10973,6 +11136,8 @@ async def build_ui(page: ft.Page):
                 panel([ft.Row([total("Owed to you", to_me, MONEY_GREEN), total("You owe", i_owe, MONEY_RED)], spacing=10)]),
                 section("People who owe you", "owed_to_me", "Lent someone money? Add it here with the date they promised, and the app reminds you."),
                 section("People you owe", "i_owe", "Borrowed money, or bought something on credit? Add it so the date never passes you by."),
+                panel([*([nav_row(ft.Icons.FLAG_ROUNDED, MONEY_GREEN, "My plan out of debt", "Which one to pay first, and when you are free", page_opener("Debt plan"))] if i_owe else []),
+                       nav_row(ft.Icons.CALCULATE_ROUNDED, "#90CAF9", "What does a loan cost?", "What you pay every month, and in all", page_opener("Loan"))], spacing=8),
             ]
 
         async def record_debt_in_tracker(kind, paying_back, amount, person, debt_id):
@@ -11213,43 +11378,123 @@ async def build_ui(page: ft.Page):
             to_me, i_owe = logic.debt_totals(await load_debts())
             debt_text = ", ".join(x for x in ((f"{naira(to_me)} owed to you" if to_me else ""), (f"you owe {naira(i_owe)}" if i_owe else "")) if x)
             hidden = (await prefs.get("hide_amounts")) == "1"
-            year = my_year.suggested()
             version_text = f"You have Build {BUILD or '?'}. See your newest builds" if is_personal_build() else f"You have version {RELEASE}. Look for a newer one"
+
+            words = {"debts": (debt_text if debt_text and not hidden else "") or "Who owes you, who you owe, and what a loan costs", "weather": await my_weather.in_a_line(),
+                     "galaxy": f"{len(await my.found())} of {len(habits.WORLDS)} worlds discovered", "storm": await storm_words(), "update": version_text,
+                     "widget": "The one on your screen is the small size. Tap for the large one" if small_widget() else "Your money, the rates and what comes next, on your phone's own screen"}
+            there = all_tools()
+
+            def section(title, keys):
+                return panel([ft.Text(title, size=13, color=CAPTION_GOLD, weight=ft.FontWeight.W_800)] + [nav_row(*there[k][:3], words.get(k) or there[k][4], there[k][5]) for k in keys if k in there], spacing=8)
+            tools_body.controls = [section(title, keys) for title, keys in TOOL_SECTIONS]
+
+        TOOL_SECTIONS = (("My money", ("calendar", "own", "debts", "cash", "repeat", "salary", "housing")), ("Look it up", ("receipts", "search", "weather", "rates", "excel", "office")),
+                         ("Look back, and have fun", ("year", "week", "challenges", "galaxy", "storm")), ("The app", ("alerts", "favourites", "widget", "backup", "settings", "guide", "update")))
+        NOT_FOR_HOME = ("favourites", "widget", "settings", "guide", "update")  # (these are not opened every day)
+
+        def all_tools():
+            """{key: (icon, colour, title, a short title for Home, what it does, what a tap does)}: everything that this phone and this country have."""
+            year, i = my_year.suggested(), ft.Icons
 
             async def open_this_year(e):
                 await my_year.open(year)
-            tools_body.controls = [
-                panel([
-                    # These two follow Nigerian law and practice, so they are only shown there.
-                    *([nav_row(ft.Icons.WORK_ROUNDED, "#FF8A80", "Salary and PAYE", "Your take-home pay after tax, pension and NHF", page_opener("Salary")),
-                       nav_row(ft.Icons.HOME_WORK_ROUNDED, "#FFB74D", "Housing upfront", "Your housing money for the year, at once", page_opener("Housing"))] if countries.at_home() else []),
-                    nav_row(ft.Icons.HANDSHAKE_ROUNDED, "#CE93D8", "Debts", (debt_text if debt_text and not hidden else "") or "Who owes you, and who you owe", page_opener("Debts")),
-                    nav_row(ft.Icons.MENU_BOOK_ROUNDED, GOLD, "Petty Cash Book", "What each bird, goat or bag costs you", page_opener("Cash Book")),
-                ], spacing=8),
-                panel([
-                    nav_row(ft.Icons.AUTO_AWESOME_ROUNDED, GOLD, f"My {year}", "Watch your year, and share it as a picture", open_this_year),
-                    nav_row(ft.Icons.BEACH_ACCESS_ROUNDED, "#4FC3F7", "Weather", await my_weather.in_a_line(), page_opener("Weather")),
-                    nav_row(ft.Icons.CURRENCY_EXCHANGE_ROUNDED, "#AED581", "Today's rates", "What dollars, pounds and others cost today", page_opener("Rates")),
-                    nav_row(ft.Icons.SEARCH_ROUNDED, "#64B5F6", "Search", "Find any entry, in any month", open_search),
-                    nav_row(ft.Icons.TABLE_CHART_ROUNDED, "#81C784", "Export to Excel", "Your entries as a file, with totals", export_excel),
-                    *([] if ONLINE else [nav_row(ft.Icons.FOLDER_OPEN_ROUNDED, "#90CAF9", "Office and PDF files", "Read and change PDF, Word and Excel", page_opener("Office"))]),
-                ], spacing=8),
-                panel([
-                    nav_row(ft.Icons.PUBLIC_ROUNDED, "#B39DDB", "My galaxy", f"{len(await my.found())} of {len(habits.WORLDS)} worlds discovered", page_opener("My Galaxy")),
-                    nav_row(ft.Icons.ROCKET_LAUNCH_ROUNDED, "#FF8A65", "Bill Storm", await storm_words(), play_storm),
-                    nav_row(ft.Icons.EMOJI_EVENTS_ROUNDED, "#FFB74D", "Savings challenges", "A little every day, 52 weeks and more", page_opener("Challenges")),
-                    nav_row(ft.Icons.INSIGHTS_ROUNDED, "#80E8D0", "My week", "How it compares, in one picture", page_opener("My Week")),
-                ], spacing=8),
-                panel([
-                    nav_row(ft.Icons.REPEAT_ROUNDED, "#4DD0E1", "Repeating entries", "Rent, salary and bills, added by themselves", manage_recurring_dialog),
-                    *([nav_row(ft.Icons.SYNC_ROUNDED, "#81C784", "Bank alerts", "Read from your SMS and notifications", open_notification_sync_dialog)] if is_personal_build() else []),
-                    *([nav_row(ft.Icons.WIDGETS_ROUNDED, GOLD, "Widget", "The one on your screen is the small size. Tap for the large one" if small_widget() else "Your money, the rates and what comes next, on your phone's own screen", put_widget_on_screen)] if widget["it"] is not None else []),
-                    nav_row(ft.Icons.BACKUP_ROUNDED, "#64B5F6", "Backup & restore", "Keep your records safe", open_backup_dialog),
-                    nav_row(ft.Icons.SETTINGS_ROUNDED, "#B0BEC5", "Settings", "Galaxy mode, app lock, your name", page_opener("Settings")),
-                    nav_row(ft.Icons.HELP_ROUNDED, GOLD, "How to use the app", "Simple steps for everything", page_opener("Guide")),
-                    *([] if ONLINE else [nav_row(ft.Icons.SYSTEM_UPDATE_ROUNDED, "#AED581", "Update app", version_text, update_app)]),  # (online it is always the newest one)
-                ], spacing=8),
-            ]
+            out = {
+                "calendar": (i.CALENDAR_MONTH_ROUNDED, "#4DD0E1", "Money calendar", "Calendar", "What comes in and goes out, day by day", page_opener("Calendar")),
+                "own": (i.DIAMOND_ROUNDED, "#B39DDB", "What I own", "I own", "Minus what you owe, and how long it would last", page_opener("Standing")),
+                "debts": (i.HANDSHAKE_ROUNDED, "#CE93D8", "Debts", "Debts", "Who owes you, and who you owe", page_opener("Debts")),
+                "cash": (i.MENU_BOOK_ROUNDED, GOLD, "Petty Cash Book", "Cash book", "What each bird, goat or bag costs you", page_opener("Cash Book")),
+                "repeat": (i.REPEAT_ROUNDED, "#80E8D0", "Repeating entries", "Repeating", "Rent, salary and bills, added by themselves", manage_recurring_dialog),
+                "weather": (i.BEACH_ACCESS_ROUNDED, "#4FC3F7", "Weather", "Weather", "Sun, rain and heat in your town", page_opener("Weather")),
+                "rates": (i.CURRENCY_EXCHANGE_ROUNDED, "#AED581", "Today's rates", "Rates", "What dollars, pounds and others cost today", page_opener("Rates")),
+                "search": (i.SEARCH_ROUNDED, "#64B5F6", "Search", "Search", "Find any entry, in any month", open_search),
+                "excel": (i.TABLE_CHART_ROUNDED, "#81C784", "Export to Excel", "Excel", "Your entries as a file, with totals", export_excel),
+                "year": (i.AUTO_AWESOME_ROUNDED, GOLD, f"My {year}", f"My {year}", "Watch your year, and share it as a picture", open_this_year),
+                "week": (i.INSIGHTS_ROUNDED, "#80E8D0", "My week", "My week", "How it compares, in one picture", page_opener("My Week")),
+                "challenges": (i.EMOJI_EVENTS_ROUNDED, "#FFB74D", "Savings challenges", "Challenges", "A little every day, 52 weeks and more", page_opener("Challenges")),
+                "galaxy": (i.PUBLIC_ROUNDED, "#B39DDB", "My galaxy", "My galaxy", "The worlds you have discovered", page_opener("My Galaxy")),
+                "storm": (i.ROCKET_LAUNCH_ROUNDED, "#FF8A65", "Bill Storm", "Bill Storm", "A game among your worlds", play_storm),
+                "favourites": (i.PUSH_PIN_ROUNDED, "#F48FB1", "My favourites on Home", "", "Choose up to 4 of these tools", open_favourites),
+                "backup": (i.BACKUP_ROUNDED, "#64B5F6", "Backup & restore", "Backup", "Keep your records safe", open_backup_dialog),
+                "settings": (i.SETTINGS_ROUNDED, "#B0BEC5", "Settings", "Settings", "Galaxy mode, app lock, your name", page_opener("Settings")),
+                "guide": (i.HELP_ROUNDED, GOLD, "How to use the app", "Guide", "Simple steps for everything", page_opener("Guide")),
+            }
+            if countries.at_home():  # these two follow Nigerian law and practice, so they are only shown there
+                out["salary"] = (i.WORK_ROUNDED, "#FF8A80", "Salary and PAYE", "Salary", "Your take-home pay after tax, pension and NHF", page_opener("Salary"))
+                out["housing"] = (i.HOME_WORK_ROUNDED, "#FFB74D", "Housing upfront", "Housing", "Your housing money for the year, at once", page_opener("Housing"))
+            if not ONLINE:  # (online it is always the newest one)
+                out["receipts"] = (i.RECEIPT_LONG_ROUNDED, "#FFAB91", "My receipts", "Receipts", "Photos of them, on your entries", page_opener("Receipts"))
+                out["office"] = (i.FOLDER_OPEN_ROUNDED, "#90CAF9", "Office and PDF files", "Files", "Read and change PDF, Word and Excel", page_opener("Office"))
+                out["update"] = (i.SYSTEM_UPDATE_ROUNDED, "#AED581", "Update app", "Update", "Look for a newer one", update_app)
+            if is_personal_build():
+                out["alerts"] = (i.SYNC_ROUNDED, "#81C784", "Bank alerts", "Alerts", "Read from your SMS and notifications", open_notification_sync_dialog)
+            if widget["it"] is not None:
+                out["widget"] = (i.WIDGETS_ROUNDED, GOLD, "Widget", "Widget", "Your money on your phone's own screen", put_widget_on_screen)
+            return out
+
+        # ---- your favourites: the tools that stand on Home
+        MOST_FAVOURITES = 4
+
+        async def my_favourites():
+            """Their keys, in your order. An empty list: you don't want any on Home."""
+            try:
+                mine = json.loads(await prefs.get("home_tools") or "null")
+            except Exception:
+                mine = None
+            there = all_tools()
+            return [k for k in (mine if isinstance(mine, list) else ("calendar", "own", "debts", "search")) if k in there and k not in NOT_FOR_HOME][:MOST_FAVOURITES]
+
+        async def favourites_card():
+            keys, there = await my_favourites(), all_tools()
+            if not keys:
+                return None
+            small = max(1.0, draw_stage["letters"])
+
+            def tile(icon, colour, title, handler, quiet=False):
+                return ft.Container(ft.Column([ft.Container(ft.Icon(icon, color=colour, size=20 if quiet else 24), width=46, height=46, border_radius=16, alignment=ft.Alignment(0, 0),
+                                                            bgcolor=None if quiet else ft.Colors.with_opacity(0.16, colour)),
+                                               ft.Text(title, size=11 / small ** 0.6, color=SOFT_TEXT if quiet else "white", weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, text_align=ft.TextAlign.CENTER)],
+                                              spacing=4, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER), expand=True, on_click=handler, ink=True, border_radius=14, padding=ft.Padding(left=0, right=0, top=5, bottom=5))
+            return card(ft.Row([tile(there[k][0], there[k][1], there[k][3], there[k][5]) for k in keys] + [tile(ft.Icons.TUNE_ROUNDED, SOFT_TEXT, "Change", open_favourites, True)], spacing=2),
+                        padding=ft.Padding(left=6, right=6, top=7, bottom=6), border_radius=20)
+
+        async def open_favourites(e=None):
+            """Which tools stand on Home: tap them in the order you want."""
+            there, mine = {k: v for k, v in all_tools().items() if k not in NOT_FOR_HOME}, await my_favourites()
+            chips, count = ft.Row([], wrap=True, spacing=7, run_spacing=7), ft.Text("", size=12, color="#666666")
+
+            def paint(full=False):
+                def choose(key):
+                    def go(ev):
+                        if key in mine:
+                            mine.remove(key)
+                        elif len(mine) < MOST_FAVOURITES:
+                            mine.append(key)
+                        paint(key not in mine and len(mine) >= MOST_FAVOURITES)
+                        redraw()
+                    return go
+
+                def chip(key):
+                    icon, _colour, title = there[key][:3]
+                    on = key in mine
+                    return ft.Container(ft.Row([ft.Container(ft.Text(str(mine.index(key) + 1), size=11, color=INK, weight=ft.FontWeight.W_900), width=18, height=18, border_radius=9, bgcolor=GOLD, alignment=ft.Alignment(0, 0)) if on else ft.Icon(icon, size=17, color=PURPLE_TEXT),
+                                                ft.Text(title, size=12, color="white" if on else PURPLE_TEXT, weight=ft.FontWeight.BOLD)], spacing=6, tight=True), on_click=choose(key), ink=True, border_radius=16,
+                                        bgcolor="#2E8B57" if on else "#F3EEF8", padding=ft.Padding(left=10, right=12, top=8, bottom=8))
+                chips.controls = [chip(k) for _title, keys in TOOL_SECTIONS for k in keys if k in there]
+                count.value = f"{MOST_FAVOURITES} fit on Home. Tap one of them again to take it away." if full else "Nothing chosen: then Home shows none." if not mine else f"{len(mine)} of {MOST_FAVOURITES} chosen. Tap them in the order you want."
+                count.color = "#C62828" if full else "#666666"
+            paint()
+
+            async def save(ev):
+                await prefs.set("home_tools", json.dumps(mine))
+                page.pop_dialog()
+                await refresh_open_page()
+                if page_now["name"] != "Home":
+                    snack("Your favourites are on Home now." if mine else "Home shows no favourites now.", color="#2E8B57", seconds=3)
+            show_dialog(ft.AlertDialog(scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("My favourites on Home", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                                       content=ft.Container(ft.Column([count, chips], spacing=10, tight=True), width=300),
+                                       actions=[ft.TextButton("Cancel", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE_TEXT)),
+                                                ft.ElevatedButton("Save", on_click=save, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))], actions_alignment=ft.MainAxisAlignment.END))
 
         settings_body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
@@ -11896,6 +12141,135 @@ async def build_ui(page: ft.Page):
             if page_now["name"] == "Cash Book":
                 paint_top_bar()  # the name of the open book stands there
 
+        # Photos of receipts on your entries: receipts_page.py, loaded when somebody takes one or looks at one.
+        receipts_body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+        receipts_ui = {"it": None}
+
+        async def receipts():
+            if receipts_ui["it"] is None:
+                receipts_page = await asyncio.to_thread(__import__, "receipts_page")
+
+                def goes_out(seconds):
+                    external_busy["until"] = time.time() + seconds
+                receipts_ui["it"] = receipts_ui["it"] or receipts_page.Receipts(SimpleNamespace(
+                    page=page, prefs=prefs, body=receipts_body, activity=_android_activity if on_android(page) else lambda: None, goes_out=goes_out, pick_receipt=pick_receipt, make_small=small_receipt, problem=remember_problem,
+                    panel=panel, wide_button=wide_button, small_button=small_button, link_button=link_button, choice_row=choice_row, show_dialog=show_dialog, snack=snack, naira=naira, day_name=day_name,
+                    my_name=lambda: saved_name_state["value"], load_transactions=load_transactions, refresh_open_page=lambda: refresh_open_page(), new_entry_with=lambda name: open_add_sheet(photo=name),
+                    share_file=share_file, save_file=picker_save_file, make_pdf=make_pdf, safe_filename=safe_filename))
+            return receipts_ui["it"]
+
+        async def refresh_receipts():
+            await (await receipts()).refresh()
+
+        def photo_square(state, changed, left, title, on_white=False):
+            """The little camera on the windows for an entry; when there is a photo, it shows that one. state["photo"]: its name.
+            changed(name): there is a new one, or none any more. left(): what has to be written down while the camera is open.
+            Returns (the square, paint): paint() draws it."""
+            dark = ui_theme["dark"] and not on_white
+            square = ft.Container(width=46, height=46, border_radius=14, alignment=ft.Alignment(0, 0), clip_behavior=ft.ClipBehavior.ANTI_ALIAS, ink=True,
+                                  bgcolor=ft.Colors.with_opacity(0.09, "white") if dark else "#F3EEF8")
+
+            async def paint():
+                name = state.get("photo")
+                small = (await receipts()).small(name) if name else None
+                square.content = ft.Image(src=small, width=46, height=46, fit=ft.BoxFit.COVER, gapless_playback=True) if small else \
+                    ft.Icon(ft.Icons.RECEIPT_LONG_ROUNDED if name else ft.Icons.PHOTO_CAMERA_ROUNDED, size=22, color="#B9ACCB" if dark else PURPLE_TEXT)
+                square.border, square.tooltip = ft.Border.all(1.5, GOLD) if name else None, "Look at the receipt" if name else "Photo of the receipt"
+
+            async def set_to(name):
+                state["photo"] = name
+                await changed(name)
+                await paint()
+                redraw()
+
+            async def take():
+                await (await receipts()).choose(set_to, left())
+
+            async def tapped(e):
+                if state.get("photo"):
+                    async def remove():
+                        await set_to(None)
+                    (await receipts()).show(state["photo"], title(), "", remove, take)
+                else:
+                    await take()
+            square.on_click = tapped
+            return square, paint
+
+        async def paint_photo_row(paint):
+            await paint()
+            redraw()
+
+        async def put_photo_on(entry, name, idx=-1):
+            """The photo belongs to this entry now (or none does any more). False when the entry is gone."""
+            full = await transactions_for_change()
+            pos = find_txn_index(full, idx, entry) if full is not None else -1
+            if pos < 0:
+                return False
+            for t in (full[pos], entry):
+                if name:
+                    t["photo"] = name
+                else:
+                    t.pop("photo", None)
+            return await save_transactions(full)
+
+        async def photo_after_start():
+            """The phone had closed the app while its camera was open: the photo goes where it was meant for."""
+            if ONLINE or not await prefs.get("photo_waiting"):
+                return False
+
+            async def attach(key, name):
+                entry = next((t for t in await load_transactions() if isinstance(t, dict) and logic.entry_key(t) == key), None)
+                if entry is not None and await put_photo_on(entry, name):
+                    await money_changed()
+                    snack("The receipt is on your entry now.", color="#2E8B57", seconds=4)
+                else:
+                    await open_add_sheet(photo=name)
+
+            async def new_entry(name, typed):
+                await open_add_sheet(photo=name, typed=typed)
+            return await (await receipts()).after_start(attach, new_entry)
+
+        # What looks ahead is in planner_page.py: the calendar, what you own, what a loan costs and the plan out of debt.
+        ahead_bodies = {name: ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH) for name in ("Calendar", "Standing", "Loan", "Debt plan")}
+        ahead_ui = {"it": None}
+
+        async def looking_ahead():
+            if ahead_ui["it"] is None:
+                planner_page = await asyncio.to_thread(__import__, "planner_page")
+                ahead_ui["it"] = ahead_ui["it"] or planner_page.Planner(SimpleNamespace(
+                    page=page, prefs=prefs, bodies=ahead_bodies, letters=lambda: draw_stage["letters"], side=lambda: side_pad["v"], panel=panel, panel_title=panel_title, nav_row=nav_row, icon_tile=icon_tile,
+                    wide_button=wide_button, small_button=small_button, link_button=link_button, progress_bar=ui_progress_bar, page_field=page_field, dlg_field=dlg_field, field_with_caption=field_with_caption,
+                    show_dialog=show_dialog, snack=snack, redraw=redraw, refresh=_refresh, to_number=to_number, naira=naira, fmt_money=fmt_money, fit_size=fit_size, month_stats=month_stats,
+                    category_icon=category_icon, category_colour=category_colour, load_transactions=load_transactions, load_recurring=load_recurring, load_todos=load_todos, load_debts=load_debts, load_goals=load_goals,
+                    load_ajo_groups=load_ajo_groups, names_in_groups=names_in_groups, my_name=lambda: saved_name_state["value"], open_page=lambda name: open_page(name), refresh_open_page=lambda: refresh_open_page(),
+                    open_repeating=manage_recurring_dialog, open_add_on=add_on_day, plan_on=lambda day: open_todo_dialog(day=day), safety_goal=safety_goal, new_debt=new_debt,
+                    brand_header=brand_header, share_card_shell=share_card_shell, share_line=share_line, open_share_card=open_share_card))
+            return ahead_ui["it"]
+
+        async def refresh_calendar():
+            await (await looking_ahead()).refresh_calendar()
+
+        async def refresh_standing():
+            await (await looking_ahead()).refresh_standing()
+
+        async def refresh_loan():
+            await (await looking_ahead()).refresh_loan()
+
+        async def refresh_debt_plan():
+            await (await looking_ahead()).refresh_plan()
+
+        async def safety_goal(target):
+            """A savings goal for bad days, with the amount already in it."""
+            open_goal_dialog(start={"name": "Emergency fund", "target": target})
+
+        async def new_debt(person, amount, note):
+            """A loan from the calculator goes into the list of debts. Its name there is returned."""
+            items, new_id = await load_debts(), new_ajo_id()
+            items.append({"id": new_id, "kind": "i_owe", "payments": [], "created": datetime.date.today().isoformat(), "person": person, "amount": amount, "note": note, "due": ""})
+            await save_debts(items)
+            await debts_changed()
+            return new_id
+
         def gold_button(text, icon, handler):
             return ft.Container(ft.Row([ft.Icon(icon, color=INK, size=20), ft.Text(text, color=INK, size=15, weight=ft.FontWeight.BOLD)],
                                        spacing=8, alignment=ft.MainAxisAlignment.CENTER),
@@ -12075,30 +12449,31 @@ async def build_ui(page: ft.Page):
             await close_draw_overlay()
             return nothing_on_top()
 
-        async def pick_receipt():
+        def small_receipt(data, most=None):
+            """A photo, a screenshot or a PDF as a small JPEG that can still be read. Raises when it is none."""
+            import live_ajo
+            most = most or live_ajo.RECEIPT
+            if data[:1024].lstrip()[:5] == b"%PDF-":
+                import pdf_page
+                pages = pdf_page.Drawer()
+                try:
+                    return live_ajo.small_picture(pages.draw(pages.write("receipt.pdf", data), 0, 1100)[0], most)
+                finally:
+                    pages.close()
+            try:
+                return live_ajo.small_picture(data, most)
+            except ValueError:
+                return live_ajo.small_picture(phone_reads_picture(data), most)  # HEIC: only the phone itself knows it
+
+        async def pick_receipt(most=None):
             """A receipt from the phone: a screenshot, a photo or a PDF, as a small picture. None: nothing was chosen; False: it can't be read."""
             result = await picker_pick_files(dialog_title="Choose the receipt", file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=["jpg", "jpeg", "png", "webp"] + ([] if ONLINE else ["heic", "heif", "pdf"]),
                                              allow_multiple=False, with_data=True)  # (an iPhone turns its photos into JPEG when it isn't offered more)
             files = getattr(result, "files", result)
             if not files or not getattr(files[0], "bytes", None):
                 return None
-            data = bytes(files[0].bytes)
-
-            def make_small():
-                import live_ajo
-                if data[:1024].lstrip()[:5] == b"%PDF-":
-                    import pdf_page
-                    pages = pdf_page.Drawer()
-                    try:
-                        return live_ajo.small_picture(pages.draw(pages.write("receipt.pdf", data), 0, 1100)[0])
-                    finally:
-                        pages.close()
-                try:
-                    return live_ajo.small_picture(data)
-                except ValueError:
-                    return live_ajo.small_picture(phone_reads_picture(data))  # HEIC: only the phone itself knows it
             try:
-                return await asyncio.to_thread(make_small)
+                return await asyncio.to_thread(small_receipt, bytes(files[0].bytes), most)
             except Exception as ex:
                 remember_problem("Receipt", ex)
                 return False
@@ -12552,6 +12927,11 @@ async def build_ui(page: ft.Page):
             "Salary": ("Salary and PAYE", salary_tab_content, refresh_calculators),
             "Housing": ("Housing upfront", housing_tab_content, refresh_calculators),
             "Debts": ("Debts", debts_body, refresh_debts_ui),
+            "Receipts": ("My receipts", receipts_body, refresh_receipts),
+            "Calendar": ("Money calendar", ahead_bodies["Calendar"], refresh_calendar),
+            "Standing": ("What I own", ahead_bodies["Standing"], refresh_standing),
+            "Loan": ("What a loan costs", ahead_bodies["Loan"], refresh_loan),
+            "Debt plan": ("My plan out of debt", ahead_bodies["Debt plan"], refresh_debt_plan),
             "Cash Book": ("Petty Cash Book", cash_body, refresh_cash_ui),
             "My Year": ("My year", my_year.body, my_year.refresh),
             "Search": ("Search", search_tab_content, run_search),
@@ -12619,7 +12999,7 @@ async def build_ui(page: ft.Page):
             elif name == "Cash Book" and cash_ui["it"] is not None:
                 cash_ui["it"].paint_top(top_sub, top_sub_arrow, top_text, top_actions)
             else:
-                top_sub.value = "Tools"
+                top_sub.value = "Debts" if name in ("Loan", "Debt plan") else "Tools"
             if name not in ("Money Tracker", "Ajo Groups") and not (name == "Cash Book" and top_sub_arrow.visible):
                 top_sub.color = "#EADFF6"
             top_lead.content = logo_wrapper if name in MAIN_PAGES else round_button(ft.Icons.ARROW_BACK_ROUNDED, go_back, "Back")
@@ -13138,6 +13518,10 @@ async def build_ui(page: ft.Page):
                     pass
             file_opened = await open_waiting_file() or await open_chosen_file()
             await after_the_chooser(file_opened)
+            try:
+                file_opened = await photo_after_start() or file_opened
+            except Exception as ex:
+                remember_problem("Receipt", ex)
             await look_at_phone_animations()
             asyncio.create_task(begin_to_move())
             await asyncio.sleep(1.7)
@@ -13185,6 +13569,7 @@ async def build_ui(page: ft.Page):
                     pass
             await daily_safety_copy()
             await asyncio.to_thread(remove_old_engine)
+            await photos_tidied()
             await look_back()
 
         async def new_rates():
@@ -13286,6 +13671,8 @@ async def build_ui(page: ft.Page):
                     lock_app()  # away for over a minute: ask for the PIN again (if one is set)
                 asyncio.create_task(open_waiting_file())  # also when the app was in view all the time (two apps side by side)
                 asyncio.create_task(what_was_tapped())
+                if receipts_ui["it"] is not None and receipts_ui["it"].camera is not None:
+                    asyncio.create_task(receipts_ui["it"].came_back())
                 if not app_active["value"]:
                     app_active["value"] = True
                     running = resume_state["task"]

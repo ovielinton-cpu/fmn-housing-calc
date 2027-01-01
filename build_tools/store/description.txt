@@ -5,47 +5,46 @@ Linton Finance Hub shows you where your money goes, and makes it a pleasure to k
 📊 MONEY
 • See what is left this month, and how much a day is safe to spend
 • Add income and expenses with categories, notes, dates and bank charges
-• See where your money went, and compare the months
-• Set budgets with warnings, and entries that repeat by themselves
+• See where your money went, set budgets with warnings, and let entries repeat by themselves
+• Photos of your receipts on your entries, and a month of them as a PDF
 • Search every month, and export to Excel or PDF
-• Up to 3 profiles, e.g. Personal, Shop, Family
+• Up to 3 profiles: Personal, Shop, Family
+
+📅 LOOK AHEAD
+• A money calendar: paydays, bills, debts and group rounds, day by day. It warns you before money gets tight
+• What you own minus what you owe, and for how many months it would last
+• What borrowing really costs, and a plan to get out of debt
 
 🌌 KEEP GOING
 • Your streak: every day you write something down counts
 • One question every evening, if you like. Answer in the notification: "lunch 1500, bus 300"
-• Your own galaxy: every success adds a world, 22 in all
+• Your own galaxy: every success adds a world
 • Bill Storm, a game in your galaxy: shoot the bills down before they land
-• Savings challenges, daily or for 52 weeks
-• Your week in one picture, and your year as a show
+• Savings challenges, your week in one picture, and your year as a show
 • A living widget: safe to spend today, the weather, the rates, and what comes next
 
 ⛅ THE WEATHER
-• When rain comes, hour by hour, and the next days, in the town you choose
-• Your phone can tell you in the morning about rain or great heat
+• When rain comes, hour by hour, in the town you choose, and a word in the morning about rain or great heat
 
 🌍 IN YOUR OWN MONEY
-• Choose your country, and every amount shows its money sign: ₦, GH₵, KSh, USh, FCFA, R, $ and many more
-• Today's rates: what dollars, pounds, euros and over 140 others cost in your money
+• Every amount shows the money sign of your country: ₦, GH₵, KSh, FCFA, R, $ and many more
+• Today's rates: what dollars, pounds, euros and over 140 others cost
 
 🤝 SAVINGS GROUPS: AJO, ESUSU, SUSU, CHAMA, STOKVEL, TONTINE
 • 🔴 LIVE: send one link, and all members see who has paid and who collects, within seconds. No app, or an iPhone? It opens in the browser
 • A fair draw with music, where every member is a planet. All watch it at the same moment
 • Members type their own bank account, you approve it. Everybody sees where to pay, with a Copy button
 • Members tap "I have paid" and add the bank's receipt. You confirm, and they get the app's receipt as proof
-• Weekly, every 2 weeks or monthly, with reminders on WhatsApp in one tap
 The app keeps the records of your group. It never holds or moves money.
 
 🐔 PETTY CASH BOOK FOR POULTRY, LIVESTOCK OR ANY SMALL BUSINESS
-• Write down what you buy, and see what is left of your capital and what each bird, goat or bag has cost you
-• Some died or were sold? The cost of one follows. Share the book as a picture, PDF or Excel
+• What is left of your capital, and what each bird, goat or bag has cost you, also when some died or were sold
 
 💸 DEBTS
-• Write down who owes you and who you owe, with dates and reminders
-• When the money shows up in your records, the app marks the debt as paid
+• Who owes you and who you owe, with dates and reminders. When the money shows up in your records, the debt is marked as paid
 
 ✅ TO-DO LIST AND SAVINGS GOALS
-• Plan your salary, with amounts, dates and reminders
-• Watch your savings goals fill up
+• Plan your salary, with amounts, dates and reminders, and watch your goals fill up
 
 📄 PDF, EXCEL, WORD AND POWERPOINT FILES
 • Read and change files, fill in PDF forms, save or send them
@@ -68,4 +67,4 @@ Linton Finance Hub is an independent app. It is not affiliated with, endorsed by
 • PAYE tax bands (Nigeria Tax Act 2025): Nigeria Revenue Service – https://www.nrs.gov.ng/
 • Pension 8% (Pension Reform Act 2014): National Pension Commission – https://www.pencom.gov.ng/
 • NHF 2.5% (National Housing Fund): Federal Mortgage Bank of Nigeria – https://www.fmbn.gov.ng/
-These links are also shown inside the app on the Salary page.
+These links are also in the app, on the Salary page.

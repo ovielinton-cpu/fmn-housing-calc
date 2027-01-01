@@ -167,7 +167,7 @@ def open_receipt(secret, text):
         return None
 
 
-def small_picture(data):
+def small_picture(data, most=RECEIPT):
     """A photo or a screenshot of a receipt, as a small JPEG that can still be read. Raises ValueError when it is none."""
     from PIL import Image, ImageOps
     try:
@@ -188,7 +188,7 @@ def small_picture(data):
         small.thumbnail((longest * 0.75, longest))
         out = io.BytesIO()
         small.save(out, "JPEG", quality=quality, optimize=True)
-        if out.tell() <= RECEIPT:
+        if out.tell() <= most:
             return out.getvalue()
     raise ValueError("too large")
 
