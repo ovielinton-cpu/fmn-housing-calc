@@ -23,7 +23,8 @@ import kotlin.math.max
 
 // Live Ajo groups while the app is closed. A few times a day the phone wakes this small part. It looks whether something
 // has happened in a group that concerns the owner of this phone, and says so in a notification: your turn, your payment
-// is confirmed, a draw; and for the admin: somebody says "I have paid". Everything else waits until the app is opened.
+// is confirmed, a draw, somebody new; and for the admin: somebody says "I have paid", or typed in a bank account.
+// Everything else waits until the app is opened.
 // The app hands over the list of its live groups (phone_live.py). What lies online is locked; it is opened here exactly
 // as in live_ajo.py.
 class LiveWatch : JobService() {
@@ -76,7 +77,14 @@ class LiveWatch : JobService() {
         val paid = now.optJSONObject("payments")?.optJSONObject(round.toString())?.optBoolean(me) ?: false
         val account = now.optJSONObject("accounts")?.optJSONObject(collector)?.optString("number") ?: ""
         val draw = state.optJSONObject("draw")?.takeIf { !it.has("given") && it.optLong("at") > System.currentTimeMillis() }
-        seen.put(at, JSONObject().put("v", number).put("round", round).put("paid", paid).put("order", names.size).put("account", account).put("draw", draw?.optString("id") ?: ""))
+        val mine = now.optJSONObject("accounts")?.optJSONObject(group.optString("hand", me))?.optString("number") ?: ""
+        val joined = state.optJSONObject("joined") ?: JSONObject()
+        val before = had.optJSONArray("joined")?.let { list -> (0 until list.length()).map { list.optString(it) }.toSet() } ?: emptySet()
+        val came = joined.keys().asSequence().filter { it !in before && it != me }.toList()
+        val typed = had.optString("typed")
+        val approved = typed.isNotEmpty() && mine == typed
+        seen.put(at, JSONObject().put("v", number).put("round", round).put("paid", paid).put("order", names.size).put("account", account).put("draw", draw?.optString("id") ?: "")
+            .put("joined", JSONArray((before + came).toList())).put("typed", if (approved) "" else typed))
         return when {
             draw != null && draw.optString("id") != had.optString("draw") -> "The order is drawn live ${time(draw.optLong("at"))}. Open the app and watch it with the others."
             names.isNotEmpty() && had.optInt("order") == 0 -> if (me in names) "The order is set. You collect in round ${names.indexOf(me) + 1}." else "The order is set."
@@ -84,6 +92,8 @@ class LiveWatch : JobService() {
             round > had.optInt("round", 1) && names.isNotEmpty() -> "All rounds are over."
             paid && !had.optBoolean("paid") && me.isNotEmpty() -> "Your payment for round $round is confirmed."
             account.isNotEmpty() && had.optString("account").isNotEmpty() && account != had.optString("account") && round == had.optInt("round", 1) -> "$collector's bank account was changed. Check the name before you send money."
+            approved -> "Your bank account is approved."
+            came.isNotEmpty() -> welcome(came)
             else -> null
         }
     }
@@ -98,20 +108,38 @@ class LiveWatch : JobService() {
         val known = HashSet<String>()
         for (list in listOf(group.optJSONArray("known"), seen.optJSONArray(at))) if (list != null) for (i in 0 until list.length()) known.add(list.optString(i))
         val fresh = LinkedHashSet<String>()
+        val came = LinkedHashSet<String>()
+        val typed = LinkedHashSet<String>()
+        val names = group.optJSONArray("names")?.toString() ?: "[]"
         var receipt = false
         for (phone in notes.keys()) {
             val said = try { unlock(group.getString("key"), "m", notes.getJSONObject(phone).getString("d")) } catch (e: Exception) { continue }
             val name = said.optString("me")
+            if (name.isNotEmpty() && names.contains(JSONObject.quote(name))) {
+                if (known.add("in|$name")) came.add(name)
+                val account = said.optJSONObject("acct")
+                if (account != null && known.add("acct|$name|${account.optString("at")}")) typed.add(name)
+            }
             val since = said.optJSONObject("paid")?.optString(round) ?: ""
             if (since.isEmpty() || !open.contains(JSONObject.quote(name)) || !known.add("$round|$name|$since")) continue
             fresh.add(name)
             if (said.optJSONObject("slip")?.has(round) == true) receipt = true
         }
-        seen.put(at, JSONArray(known.toList().takeLast(200)))
-        if (fresh.isEmpty()) return null
-        val who = fresh.toList()
-        return (if (who.size == 1) "${who[0]} says" else "${who.dropLast(1).joinToString(", ")} and ${who.last()} say") + ": \u201CI have paid\u201D" + (if (receipt) ", with a receipt" else "") + ". Tap to confirm it."
+        seen.put(at, JSONArray(known.toList().takeLast(300)))
+        val words = ArrayList<String>()
+        if (fresh.isNotEmpty()) words.add(together(fresh.toList()) + (if (fresh.size == 1) " says" else " say") + ": \u201CI have paid\u201D" + (if (receipt) ", with a receipt" else "") + ". Tap to confirm it.")
+        if (typed.isNotEmpty()) words.add(together(typed.toList()) + " typed in " + (if (typed.size == 1) "a bank account" else "bank accounts") + ". Tap to approve " + (if (typed.size == 1) "it." else "them."))
+        if (came.isNotEmpty()) words.add(welcome(came.toList()))
+        return if (words.isEmpty()) null else words.joinToString(" ")
     }
+
+    private fun together(names: List<String>) = when {
+        names.size > 3 -> "${names[0]}, ${names[1]} and ${names.size - 2} more"
+        names.size == 1 -> names[0]
+        else -> "${names.dropLast(1).joinToString(", ")} and ${names.last()}"
+    }
+
+    private fun welcome(names: List<String>) = "${together(names)} ${if (names.size == 1) "has" else "have"} joined the group. Welcome!"
 
     private fun time(at: Long): String {
         val then = Calendar.getInstance().apply { timeInMillis = at }

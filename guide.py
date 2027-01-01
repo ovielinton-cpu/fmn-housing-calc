@@ -49,16 +49,18 @@ def topics(personal=False, widget=True, online=False):
             ("live", I.SENSORS_ROUNDED, "#FF8A80", "Make your group live", "For the admin: all members see it on their phones", [
                 "Open your group, scroll down, and tap Go live.",
                 "Send the link to your group chat. Members need no app: without it, and on an iPhone, the link opens in the browser.",
-                "Tap Write down the bank account of the one who collects. Everybody sees the name, the bank and the number, with a Copy button.",
-                "When a member says “I have paid”, it stands at the top of your page. Look at the receipt, and look in your bank. Then tap Confirm, and all members see the tick.",
+                "When somebody joins, the whole group says welcome. Each member types the own bank account, and you approve it with one tap. You can also write it down yourself.",
+                "When a member says “I have paid”, it stands at the top of your page. Look at the receipt, and look in your bank. Then tap Confirm: all members see the tick, and this one gets a receipt from the app.",
                 "Under Options you decide whether a receipt is a must, make a new link, or stop the live group. Only you can change anything."],
              ("Ajo Groups", f"Go to {circle}")),
             ("member", I.PERSON_PIN_ROUNDED, "#80E8D0", "I am a member. What do I do?", "Follow your group, and say that you have paid", [
                 "Tap the link that your admin sent you. It opens a page with your group. To have the group in this app too: copy the link, then open the " + circle + " page here and tap Join with a link." if online
                 else "Tap the link that your admin sent you. It opens in this app, and on an iPhone in the browser.",
-                "Choose your name. Now the page shows when it is your turn, and how much you pay.",
-                "Tap Copy beside the bank account, and paste the number in your bank app. Check the name there before you send.",
-                "When you have paid, tap I have paid. Add the receipt if you like: a screenshot" + (" or a photo" if online else ", a photo or a PDF") + ". Only the admin can open it, and it is deleted when your payment is confirmed.",
+                "Choose your name, and the whole group says welcome. Now the page shows when it is your turn, and how much you pay.",
+                "Under Where shall your money go? you type your own bank account, so that there is no mistake in it. The admin approves it.",
+                "When you pay: tap Copy beside the bank account of the one who collects, and paste the number in your bank app. Check the name there before you send.",
+                "Then tap I have paid. Add the bank's receipt, now or later: a screenshot" + (" or a photo" if online else ", a photo or a PDF") + ". Only the admin can open it, and it is deleted when your payment is confirmed.",
+                "When the admin has confirmed it, tap My receipt. That is your proof, to save or to share.",
                 *([] if online else ["Say yes when the app asks whether your phone shall tell you when it is your turn. Later you find this under Options."])], ("Ajo Groups", f"Go to {circle}")),
             ("draw", I.CASINO_ROUNDED, "#FFB74D", "Draw the order together", "Everybody watches it at the same moment", [
                 "Write down the names, the amount and the first payment day. Then tap Draw the order live, and check the names.",
@@ -84,6 +86,14 @@ def topics(personal=False, widget=True, online=False):
                 "Tools, Today's rates shows what other money costs in yours, every day.",
                 "Type an amount at the top, and choose from what into what you want to change it.",
                 "Tap Change to choose which ones you see. The first three stand on Home" + (", and on the widget." if widget else ".")], ("Rates", "Go to the rates")),
+        ]),
+        ("Every morning", [
+            ("weather", I.BEACH_ACCESS_ROUNDED, "#4FC3F7", "The weather", "When will it rain?", [
+                "Tools, Weather: choose your town. Type its name, also a part of a large town, like Festac or Wuse." if home else "Tools, Weather: choose your town. The app never looks where you are.",
+                "At the top you see the weather of this hour, and when rain comes. Below it, hour by hour, and the next days.",
+                *([] if online else ["Switch on Tell me when it rains or Tell me when it is very hot, and your phone says so at 7 in the morning."]),
+                "It also stands on Home" + (" and on the widget. Tap it there to see more." if widget else ". Tap it there to see more."),
+                "It works without internet, with the last forecast. A new one only comes while the app is open, so look in at least every second day."], ("Weather", "Go to the weather")),
         ]),
         ("Your business", [
             ("cash", I.MENU_BOOK_ROUNDED, GOLD, "Keep a petty cash book", "What each bird, goat or bag has cost you", [
@@ -117,7 +127,7 @@ def topics(personal=False, widget=True, online=False):
                 "Hits in a row count up to five times as much. How many months do you last?"], ("Bill Storm", "Play it now")),
             *([("widget", I.WIDGETS_ROUNDED, "#80D8FF", "The widget", "The app on your phone's own screen", [
                 "Tools, Widget: your phone asks, and you tap Add. It takes about a quarter of your screen.",
-                "It shows what is safe to spend today, the rates, and what comes next. The + on it opens a new entry at once.",
+                "It shows what is safe to spend today, the weather, the rates, and what comes next. The + on it opens a new entry at once.",
                 "Its sky follows the clock: pink in the morning, turquoise from 10, red from 5 in the evening, and deep blue from 8 at night.",
                 "Is it too small? Hold it and pull its lower edge down. Some phones can't do that: then pull it to Remove, and add it again from Tools.",
                 "If you hide your amounts, the widget hides them too."], ("Tools", "Go to Tools"))] if widget else []),

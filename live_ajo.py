@@ -8,7 +8,9 @@ Only the admin's phone has the pen, a second secret, and without it nothing in t
 
   a/<place>          the newest state of the group, locked: {v: number of the change, t: when, d: the group}
   p/<place>          the pen (nobody can read it): {k: the pen, n: number of the last change}
-  m/<place>/<phone>  what one member's phone says: who it belongs to, and "I have paid", locked as well
+  m/<place>/<phone>  what one member's phone says: who it belongs to, "I have paid", and the bank account that the member
+                     typed in, locked as well. The account counts only when the admin has approved it: whoever has the link
+                     could say to be somebody else
   r/<place>/<phone>  a member's receipt, a small picture. Only the admin can open it, not the other members; when the
                      payment is confirmed it is deleted
 
@@ -25,6 +27,8 @@ import secrets
 import time
 import zlib
 
+import finance_logic as logic
+
 PLACE = os.getenv("NFH_LIVE_PLACE") or "https://linton-live-default-rtdb.europe-west1.firebasedatabase.app/"
 LINK = "https://ovielinton-cpu.github.io/ajo/#"
 SCHEME = "lintonhub://ajo/"
@@ -33,6 +37,7 @@ KEY = re.compile(r"[A-Za-z0-9]{22}")
 MOST = 60_000                   # letters that fit in one state
 RECEIPT = 105_000               # the largest receipt, in bytes (as letters it is a third longer)
 SAYS_KEEP = 3                   # rounds a member's phone remembers "I have paid" for
+WELCOME = 36 * 3600             # so long the group says welcome to somebody new, in seconds
 BEGAN = 1_767_225_600           # 1 January 2026: the changes are numbered by the seconds since then
 
 
@@ -264,11 +269,13 @@ def before_the_draw(group):
     return {**group, "order": [], "current_round": 1, "payments": {}, "history": [], "paid_ahead": {}}
 
 
-def state(group, number, code, draw=None, door="", must=False, front="", circle=""):
+def state(group, number, code, draw=None, door="", must=False, front="", circle="", joined=None, refused=None):
     """What the members' phones get: the group itself, a draw that is planned or was held, and how to lock a receipt.
-    must: nobody can say "I have paid" without a receipt. front, circle: "₦" and "Ajo", for the page in the browser."""
-    out = {"v": number, "group": {**{k: v for k, v in group.items() if k not in LEFT_OUT}, "currency": group.get("currency") or code}}
-    return {**out, **{k: v for k, v in (("draw", draw), ("door", door), ("must", must), ("front", front), ("circle", circle)) if v}}
+    must: nobody can say "I have paid" without a receipt. joined: who came in, and when (see who_came). refused: the bank
+    accounts that the admin did not approve. own: the members can type their accounts themselves (not with an admin whose
+    app is older). front, circle: "₦" and "Ajo", for the page in the browser."""
+    out = {"v": number, "own": 1, "group": {**{k: v for k, v in group.items() if k not in LEFT_OUT}, "currency": group.get("currency") or code}}
+    return {**out, **{k: v for k, v in (("draw", draw), ("door", door), ("must", must), ("joined", newcomers(joined)), ("refused", refused), ("front", front), ("circle", circle)) if v}}
 
 
 def print_of(group, *more):
@@ -291,10 +298,19 @@ def _rounds(raw):
 
 
 def says(entry, app=""):
-    """paid: the rounds this member says to have paid for, and when. slip: the same for those with a receipt."""
+    """paid: the rounds this member says to have paid for, and when. slip: the same for those with a receipt. acct: the bank
+    account that the member typed in, until the admin has approved it."""
     last = lambda what: dict(sorted(_rounds(entry.get(what)).items(), key=lambda x: int(x[0]))[-SAYS_KEEP:])
-    out = {"me": str(entry.get("me") or "")[:60], "paid": last("paid"), "app": app}
-    return {**out, "slip": last("slip")} if entry.get("slip") else out
+    out, acct = {"me": str(entry.get("me") or "")[:60], "paid": last("paid"), "app": app}, account_of(entry.get("acct"))
+    return {**out, **({"slip": last("slip")} if entry.get("slip") else {}), **({"acct": acct} if acct and out["me"] else {})}
+
+
+def account_of(raw):
+    """{"bank", "number", "name", "at": when it was typed in}, checked, or None."""
+    words = lambda x, most: " ".join(str(x if isinstance(x, (str, int)) else "").split())[:most]
+    if not isinstance(raw, dict) or not words(raw.get("number"), 40):
+        return None
+    return {"bank": words(raw.get("bank"), 40), "number": words(raw.get("number"), 40), "name": words(raw.get("name"), 60), "at": words(raw.get("at"), 19)}
 
 
 def heard(key, answers):
@@ -306,6 +322,9 @@ def heard(key, answers):
         if isinstance(said, dict):
             out[str(phone)] = {"me": " ".join(str(said.get("me") or "").split())[:60], "at": int(note["t"]) if isinstance(note.get("t"), (int, float)) else 0,
                                "paid": _rounds(said.get("paid")), "slip": _rounds(said.get("slip"))}
+            acct = account_of(said.get("acct"))
+            if acct:
+                out[str(phone)]["acct"] = acct
     return out
 
 
@@ -318,6 +337,68 @@ def who_is_in(group, said):
     names = members_of(group)
     there = {s["me"] for s in (said or {}).values()}
     return [m for m in names if m in there], sum(1 for s in (said or {}).values() if s["me"] not in names)
+
+
+# ---- somebody new
+def who_came(before, group, said, now):
+    """{member: when he came in, "2027-01-01T10:12"}, kept on the admin's phone. before: the same from the last time; None: not
+    counted so far, then everybody who is in was in already ("") and nobody is new. Who tapped a wrong name and takes
+    another one a moment later was never here."""
+    names, inside = members_of(group), who_is_in(group, said)[0]
+    if before is None:
+        return {m: "" for m in inside}
+    out = {m: str(at) for m, at in before.items() if m in names and (m in inside or not fresh(at, now, 86400))}
+    return {**out, **{m: now.isoformat(timespec="minutes") for m in inside if m not in out}}
+
+
+def fresh(at, now, seconds=WELCOME):
+    """Was that less than so many seconds ago? (A phone whose clock is a little ahead counts too.)"""
+    try:
+        return -3600 <= (now - datetime.datetime.fromisoformat(str(at))).total_seconds() < seconds
+    except (TypeError, ValueError):
+        return False
+
+
+def newcomers(joined, most=20):
+    """What the members' phones get of it: the last ones who came in."""
+    there = {" ".join(str(m).split())[:60]: str(at)[:16] for m, at in joined.items() if re.fullmatch(r"20\d\d-\d\d-\d\dT\d\d:\d\d(:\d\d)?", str(at)[:19])} if isinstance(joined, dict) else {}
+    return dict(sorted(there.items(), key=lambda x: x[1])[-most:])
+
+
+def to_welcome(joined, now, me=None, done=()):
+    """The members that this phone should say welcome to, the newest first. done: whom it has welcomed already."""
+    return [m for m, at in sorted(newcomers(joined).items(), key=lambda x: x[1], reverse=True) if m != me and fresh(at, now) and f"{m}|{at}" not in (done or ())]
+
+
+# ---- bank accounts that the members type in themselves
+def hand_of(group, member):
+    """"Ada (2)" is the second hand of Ada: both have one account."""
+    first = re.sub(r" \(\d+\)$", "", str(member))
+    return first if first in members_of(group) else member
+
+
+def accounts_waiting(group, said, refused=None):
+    """Accounts that wait for the admin: [{"member", "bank", "number", "name", "at", "before": the one until now or None, "phones":
+    how many phones say to be this member}, ...]. refused: {member: "at" of the one that he did not approve}."""
+    out, names = {}, members_of(group)
+    for s in sorted((said or {}).values(), key=lambda s: (s.get("acct") or {}).get("at", "")):
+        if not s.get("acct") or s["me"] not in names:
+            continue
+        member, acct = hand_of(group, s["me"]), s["acct"]
+        have = logic.ajo_account(group, member)
+        if same_account(have, acct):
+            out.pop(member, None)  # (an older one from another phone doesn't come up again)
+            continue
+        if (refused or {}).get(member) == acct["at"]:
+            continue
+        out[member] = {"member": member, **acct, "before": have, "phones": sum(1 for x in said.values() if x["me"] in names and hand_of(group, x["me"]) == member)}
+    return list(out.values())
+
+
+def same_account(a, b):
+    """The number decides, and the bank; the name can be written in another way."""
+    plain = lambda x: re.sub(r"[\W_]+", "", str(x or "")).lower()
+    return bool(a and b) and plain(a.get("number")) == plain(b.get("number")) and plain(a.get("bank")) == plain(b.get("bank"))
 
 
 def claims(group, said, dismissed=()):

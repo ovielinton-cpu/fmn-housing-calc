@@ -17,7 +17,7 @@ import weather_sky
 GOLD, INK, SOFT, SKY, WATER = "#FFD54F", "#2A0845", "#D9CFE6", "#80D8FF", "#7CC4FF"
 PURPLE, DARK = "#4B0082", "#222222"  # on the white windows; at night main.py turns them light
 CENTRE = ft.Alignment(0, 0)
-MORNING = (7, 0)  # when the phone tells about rain
+MORNING = (7, 0)  # when the phone tells about rain and great heat
 
 
 def picture(name, size):
@@ -34,7 +34,7 @@ class Weather:
         self.kit = kit
         self.body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         self.place = self.kept = None
-        self.unit, self.on_home, self.morning, self.invite = "C", True, False, True
+        self.unit, self.on_home, self.tell = "C", True, {"rain": False, "heat": False}  # tell: what the phone says in the morning
         self.asking, self.failed_at, self.scene, self.ready = False, 0.0, None, False
 
     # ==================================================================
@@ -55,7 +55,7 @@ class Weather:
             self.kept = None  # the forecast of another town (a backup was put back)
         self.unit = weather.unit_of(await saved("weather_unit"), self.place["country"] if self.place else countries.country())
         self.on_home = (await saved("weather_on_home")) != "off"
-        self.morning = (await saved("weather_morning")) == "on"
+        self.tell = {"rain": (await saved("weather_morning")) == "on", "heat": (await saved("weather_hot")) == "on"}
         self.ready = True
 
     def _spot(self):
@@ -323,12 +323,14 @@ class Weather:
                 await handler(bool(e.control.value))
             return ft.Row([ft.Column([ft.Text(title, size=14, color="white", weight=ft.FontWeight.BOLD), ft.Text(text, size=12, color=SOFT)], spacing=0, tight=True, expand=True), ft.Switch(value=value, on_change=changed, active_color="#43A047")])
 
-        async def set_morning(on):
-            self.morning = on
-            await kit.prefs.set("weather_morning", "on" if on else "off")
-            if on:
-                kit.ask_permission()
-                kit.snack("On a day with rain your phone tells you at 7 in the morning.", color="#2E8B57")
+        def telling(what, key, words):
+            async def change(on):
+                self.tell[what] = on
+                await kit.prefs.set(key, "on" if on else "off")
+                if on:
+                    kit.ask_permission()
+                    kit.snack(f"{words} your phone tells you at 7 in the morning. Open the app every second day at least: only then it gets a new forecast.", color="#2E8B57", seconds=7)
+            return change
 
         async def set_home(on):
             self.on_home = on
@@ -348,7 +350,8 @@ class Weather:
             await self.look_for_new(at_once=True)
         small = ft.ButtonStyle(color=SKY, padding=ft.Padding(left=0, right=8, top=0, bottom=0))
         return kit.panel([
-            *([switch("Tell me in the morning", "At 7 AM, only on a day with rain", self.morning, set_morning)] if kit.can_ring() else []),
+            *([switch("Tell me when it rains", "At 7 AM, on a day with rain", self.tell["rain"], telling("rain", "weather_morning", "On a day with rain")),
+               switch("Tell me when it is very hot", f"At 7 AM, when it gets {weather.degrees(38, self.unit)} or feels like {weather.degrees(44, self.unit)}", self.tell["heat"], telling("heat", "weather_hot", "On a very hot day"))] if kit.can_ring() else []),
             switch("Show it on Home", "The weather in one line", self.on_home, set_home),
             switch("Fahrenheit", "Instead of Celsius", self.unit == "F", set_unit),
             ft.Row([ft.Text(f"The forecast of {weather.old_words(self.kept, now)}", size=12, color=SOFT, expand=True), *([ft.TextButton("Look for a newer one", on_click=again, style=ft.ButtonStyle(color=GOLD))] if weather.due(self.kept, now) else [])]),
@@ -438,10 +441,10 @@ class Weather:
         try:
             if not self.ready:
                 await self.load()
-            if self.morning and self.kept and self.place:
-                for when, title, body in weather.mornings(self.kept, self.place, after.timestamp(), *MORNING, self.unit):
+            if any(self.tell.values()) and self.kept and self.place:
+                for when, title, body in weather.mornings(self.kept, self.place, after.timestamp(), *MORNING, self.unit, **self.tell):
                     at = datetime.datetime.fromtimestamp(round(weather.hour_of(self.place, when) * weather.HOUR))
-                    out.append({"key": f"rain:{when.date().isoformat()}", "when": at, "title": title, "body": body, "page": "Weather", "until": at + datetime.timedelta(hours=6)})
+                    out.append({"key": f"weather:{when.date().isoformat()}", "when": at, "title": title, "body": body, "page": "Weather", "until": at + datetime.timedelta(hours=6)})
         except Exception as ex:
             self.kit.problem("Weather", ex)
         return out

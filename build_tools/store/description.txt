@@ -1,6 +1,6 @@
-Linton Finance Hub shows you where your money goes, and makes it a pleasure to keep going. Write down what you spend in ten seconds, see how much a day is safe to spend, save together with people you trust, and keep count of who owes you. Amounts carry the money sign of your country, and your records stay on your phone.
+Linton Finance Hub shows you where your money goes, and makes it a pleasure to keep going. Write down what you spend in ten seconds, see how much a day is safe to spend, save together with people you trust, and keep count of who owes you. Your records stay on your phone.
 
-(Until December 2026 this app was called Naira Finance Hub.)
+(Before: Naira Finance Hub)
 
 📊 MONEY
 • See what is left this month, and how much a day is safe to spend
@@ -8,16 +8,20 @@ Linton Finance Hub shows you where your money goes, and makes it a pleasure to k
 • See where your money went, and compare the months
 • Set budgets with warnings, and entries that repeat by themselves
 • Search every month, and export to Excel or PDF
-• Keep up to 3 separate profiles, e.g. Personal, Shop, Family
+• Up to 3 profiles, e.g. Personal, Shop, Family
 
 🌌 KEEP GOING
-• Your streak: write your money down every day and watch the days add up
+• Your streak: every day you write something down counts
 • One question every evening, if you like. Answer in the notification: "lunch 1500, bus 300"
 • Your own galaxy: every success adds a world, 22 in all
 • Bill Storm, a game in your galaxy: shoot the bills down before they land
 • Savings challenges, daily or for 52 weeks
 • Your week in one picture, and your year as a show
-• A living widget: safe to spend today, the rates, and what comes next
+• A living widget: safe to spend today, the weather, the rates, and what comes next
+
+⛅ THE WEATHER
+• When rain comes, hour by hour, and the next days, in the town you choose
+• Your phone can tell you in the morning about rain or great heat
 
 🌍 IN YOUR OWN MONEY
 • Choose your country, and every amount shows its money sign: ₦, GH₵, KSh, USh, FCFA, R, $ and many more
@@ -26,8 +30,8 @@ Linton Finance Hub shows you where your money goes, and makes it a pleasure to k
 🤝 SAVINGS GROUPS: AJO, ESUSU, SUSU, CHAMA, STOKVEL, TONTINE
 • 🔴 LIVE: send one link, and all members see who has paid and who collects, within seconds. No app, or an iPhone? It opens in the browser
 • A fair draw with music, where every member is a planet. All watch it at the same moment
-• Everybody sees where to pay, with a Copy button
-• Members tap "I have paid" and add their receipt. You confirm
+• Members type their own bank account, you approve it. Everybody sees where to pay, with a Copy button
+• Members tap "I have paid" and add the bank's receipt. You confirm, and they get the app's receipt as proof
 • Weekly, every 2 weeks or monthly, with reminders on WhatsApp in one tap
 The app keeps the records of your group. It never holds or moves money.
 
@@ -40,11 +44,11 @@ The app keeps the records of your group. It never holds or moves money.
 • When the money shows up in your records, the app marks the debt as paid
 
 ✅ TO-DO LIST AND SAVINGS GOALS
-• Plan what to do with your salary, with amounts, dates and reminders
+• Plan your salary, with amounts, dates and reminders
 • Watch your savings goals fill up
 
 📄 PDF, EXCEL, WORD AND POWERPOINT FILES
-• Read files, change words and numbers, fill in PDF forms, then save or send them
+• Read and change files, fill in PDF forms, save or send them
 
 🔒 YOUR RECORDS STAY ON YOUR PHONE
 • No sign-up, no login, no account
@@ -53,8 +57,8 @@ The app keeps the records of your group. It never holds or moves money.
 • Back up everything to one file, or let your phone's Google backup keep a copy
 
 💼 FOR NIGERIA: SALARY, PAYE AND HOUSING UPFRONT
-• Your take-home pay after pension, NHF and PAYE, with the Nigeria Tax Act 2025 bands, the ₦800,000 tax-free threshold and rent relief
-• Your upfront housing money from your basic salary, increment and your organisation's rate
+• Your take-home pay after pension, NHF and PAYE (Nigeria Tax Act 2025)
+• Your upfront housing money for the year
 These tools are only shown when your country is Nigeria.
 
 ⚠️ NOT A GOVERNMENT APP

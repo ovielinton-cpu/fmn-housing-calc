@@ -442,7 +442,9 @@ def _ajo_take_out(group, number):
     for h in group["history"]:
         if h.get("round", 0) > number:
             h["round"] -= 1
-    group["payments"] = {str(int(n) - (int(n) > number)): ticks for n, ticks in (group.get("payments") or {}).items() if str(n).isdigit() and int(n) != number}
+    for key in ("payments", "paid_on"):
+        if key == "payments" or group.get(key):
+            group[key] = {str(int(n) - (int(n) > number)): ticks for n, ticks in (group.get(key) or {}).items() if str(n).isdigit() and int(n) != number}
     for r in group.get("by_money") or []:
         r["who"] = [[n - (n > number), m] for n, m in r.get("who") or [] if n != number]
     group["current_round"] = group.get("current_round", 1) - 1
@@ -546,7 +548,9 @@ def ajo_rename(group, old, new):
             if part.get(key):
                 part[key] = [name(m) for m in part[key]]
         rounds(part.get("history"))
-    group["payments"] = {n: {name(m): v for m, v in ticks.items()} for n, ticks in (group.get("payments") or {}).items()}
+    for key in ("payments", "paid_on"):
+        if key == "payments" or group.get(key):
+            group[key] = {n: {name(m): v for m, v in ticks.items()} for n, ticks in (group.get(key) or {}).items()}
     if group.get("paid_ahead"):
         group["paid_ahead"] = {name(k): [name(m) for m in who] for k, who in group["paid_ahead"].items()}
     for key in ("planets", "accounts"):
@@ -555,6 +559,50 @@ def ajo_rename(group, old, new):
     for r in group.get("by_money") or []:
         r["who"] = [[n, name(m)] for n, m in r.get("who") or []]
     return True
+
+
+# ---- the proof of a payment: when the admin ticked it, and the receipt for it
+def ajo_stamp_payments(before, group, now):
+    """Writes down when each payment of this cycle was ticked: group["paid_on"] = {"4": {"Ada": "2027-01-01T10:15"}}.
+    before: the group as it was saved the last time (None: a new one, or one from a backup: nobody knows when)."""
+    kept, was, out = group.get("paid_on") if isinstance(group.get("paid_on"), dict) else {}, (before or {}).get("payments") or {}, {}
+    for number, ticks in (group.get("payments") or {}).items():
+        for member, paid in ticks.items() if isinstance(ticks, dict) else ():
+            on = (kept.get(number) or {}).get(member) or (now if before is not None and not (was.get(number) or {}).get(member) else "")
+            if paid and on:
+                out.setdefault(number, {})[member] = on
+    group["paid_on"] = out
+    if not out:
+        group.pop("paid_on")
+
+
+def ajo_receipt(group, member, number):
+    """What stands on the receipt for a payment: {"round", "of", "collector", "amount", "label", "on" ("2027-01-01T10:15", only a
+    day, or ""), "late", "code"}. None: this payment is not confirmed, or it is the round in which the member collects."""
+    order, current, each = group.get("order") or [], int(group.get("current_round") or 1), ajo_each(group)
+    if member not in order or not 1 <= number <= min(len(order), current):
+        return None
+    collector, on, late = order[number - 1], ((group.get("paid_on") or {}).get(str(number)) or {}).get(member, ""), False
+    if number < current:
+        over = ajo_round_over(group, number)
+        if over is None or ajo_skipped(over, each) or member in (over.get("unpaid") or []):
+            return None
+        collector = over.get("collector") or collector
+        later = next((q for q in over.get("paid_late") or [] if q.get("member") == member), None)
+        if later:
+            on, late = str(later.get("date") or ""), True
+    elif not ((group.get("payments") or {}).get(str(number)) or {}).get(member):
+        return None
+    if collector == member:
+        return None
+    sign = hashlib.sha256(f"{group.get('id')}|{number}|{member}|{collector}|{on}|{round(each * 100)}".encode("utf-8")).hexdigest()[:8].upper()
+    return {"round": number, "of": len(order), "collector": collector, "amount": each, "label": ajo_round_label(group, number - 1), "on": on, "late": late, "code": f"{sign[:4]}-{sign[4:]}"}
+
+
+def ajo_receipts(group, member):
+    """All the receipts of a member in this cycle, the newest first."""
+    every = (ajo_receipt(group, member, n) for n in range(int(group.get("current_round") or 1), 0, -1))
+    return [r for r in every if r]
 
 
 # ---- where the money goes: the bank account of every member
@@ -612,7 +660,7 @@ def ajo_new_cycle(group):
     """The cycle that is over moves to the past ones, and the group is ready for new names and a new order."""
     group.setdefault("past_cycles", []).append({"history": list(group.get("history") or []), "order": list(group.get("order") or []), "contribution_amount": group.get("contribution_amount", 0)})
     group.update(members=[], order=[], round_months=[], current_round=1, payments={}, history=[], contribution_amount=0)
-    for key in ("due_day", "pending_due_date", "round_dates", "paid_ahead", "round_since"):
+    for key in ("due_day", "pending_due_date", "round_dates", "paid_ahead", "round_since", "paid_on"):
         group.pop(key, None)
     ajo_forget_money(group)
 
@@ -727,6 +775,10 @@ def clean_ajo_group(raw):
              "rules": str(raw.get("rules") or "")[:2000] if isinstance(raw.get("rules"), str) else "", "is_admin": False}
     paid = raw.get("payments") if isinstance(raw.get("payments"), dict) else {}
     group["payments"] = {words(k, 6): {words(m): bool(v) for m, v in list(who.items())[:200] if words(m)} for k, who in list(paid.items())[:200] if isinstance(who, dict)}
+    stamped = raw.get("paid_on") if isinstance(raw.get("paid_on"), dict) else {}
+    stamped = {words(k, 6): {words(m): str(v)[:16] for m, v in list(who.items())[:200] if words(m) and re.fullmatch(r"20\d\d-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d(:\d\d)?", str(v)[:19])} for k, who in list(stamped.items())[:200] if isinstance(who, dict)}
+    if any(stamped.values()):
+        group["paid_on"] = {k: who for k, who in stamped.items() if who}
     ahead = raw.get("paid_ahead") if isinstance(raw.get("paid_ahead"), dict) else {}
     ahead = {words(k): names(v) for k, v in list(ahead.items())[:200] if words(k) and names(v)}
     if isinstance(raw.get("currency"), str) and raw["currency"] in countries.CURRENCIES:
