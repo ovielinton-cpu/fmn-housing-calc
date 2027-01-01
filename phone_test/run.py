@@ -145,18 +145,20 @@ def update():
 
 
 def moving_up():
-    """From Build 81 to the next one, with a town chosen in the old way: it stays, and a second place can be added."""
+    """From the last build to the next one: the weather of a town stays, a second place can be added, and what somebody owns is still there."""
     import datetime
     here = os.path.dirname(os.path.abspath(__file__)); sys.path.append(os.path.join(here, "live"))
     import fake_weather, towns, weather
-    prepare(); pkg = PERSONAL; section("Build 81, with the weather of one town"); install(apk("old"), pkg); now = now_on_phone().replace(tzinfo=datetime.timezone(datetime.timedelta(hours=1))).timestamp()
+    prepare(); pkg = PERSONAL; section("the last build, with the weather of one town"); install(apk("old"), pkg); now = now_on_phone().replace(tzinfo=datetime.timezone(datetime.timedelta(hours=1))).timestamp()
     place = towns.to_keep(towns.find("festac", "NG")[0]); real = weather.town(place); k = weather.read(fake_weather.made_up(now, rule=lambda h: ("fair", 0.0) if h - now // 3600 < 5 else ("rain", 1.5), humid=60.0), now); k.update(next=int(now + 500 * 3600), of=f"{real['lat']},{real['lon']}")
-    seed(pkg, data(now_on_phone(), dict(motion_effects="off", whats_new_seen="2.2", reminders_shown_on=str(now_on_phone().date()), notify_asked="1", weather_town=json.dumps(place), weather_now=json.dumps(k), weather_morning="on", weather_hot="on")))
-    start(pkg, "old", (10,)); scroll_to("Festac", dp=220); shot("old_strip"); texts("Build 81"); entries = saved(pkg, "money_transactions_1"); was = json.loads(saved(pkg, "weather_now") or "{}").get("asked"); sh(f"am force-stop {pkg}")
+    seed(pkg, data(now_on_phone(), dict(motion_effects="off", whats_new_seen="2.2", reminders_shown_on=str(now_on_phone().date()), notify_asked="1", weather_town=json.dumps(place), weather_now=json.dumps(k), weather_morning="on", weather_hot="on", debts=json.dumps([{"id": "b2", "kind": "i_owe", "person": "Cooperative", "amount": 150000, "note": "", "due": "", "payments": [], "created": "2026-12-01"}]), savings_goals="[]")))
+    start(pkg, "old", (10,)); scroll_to("Festac", dp=220); shot("old_strip"); texts("the last build"); entries = saved(pkg, "money_transactions_1"); was = json.loads(saved(pkg, "weather_now") or "{}").get("asked"); sh(f"am force-stop {pkg}")
     section("the new one, installed over it"); install(apk("new"), pkg, grant=False); start(pkg, "new", (12,)); say("records kept:", entries is not None and entries == saved(pkg, "money_transactions_1")); scroll_to("Festac", dp=220); shot("new_strip"); texts("the new one")
     tap("Festac", after=5); shot("page"); texts("its page"); tap("Add a place", after=2.5); tap("Work", exact=True, after=2.5); shot("lga"); tap("Apapa", exact=True, after=7); shot("work"); texts("work")
     kept = json.loads(saved(pkg, "weather_now") or "{}"); say("places:", [(x["name"], x.get("state"), x["tag"]) for x in json.loads(saved(pkg, "weather_town") or "[]")], "| forecasts:", list(kept), "| the old forecast is still used:", kept.get(f"{real['lat']},{real['lon']}", {}).get("asked") == was)
     say("the notices of the morning:", {a: b for a, b in json.loads(saved(pkg, "phone_alarms") or "{}").items() if a.startswith("weather")}); tap("Home", exact=True, after=3); scroll_to("Work, Apapa", dp=220); shot("both"); texts("Home"); logs("moving_up")
+    section("what I own, and trading, for somebody who comes from the last build"); tap("Tools", exact=True, after=2.5); tap("What I own", after=4); shot("own"); texts("what I own"); tap("Bank account", after=2.5) or tap("bank", after=2.5); shot("own_bank"); type_into(0, "1000000"); hide(); shot("own_typed"); tap("Save", exact=True, after=3); shot("own_sum"); texts("the sum")
+    swipe_up(500); shot("own_low"); texts("below it"); tap("Type what I need", after=2.5) or tap("That is not right for me", after=2.5); shot("need"); type_into(0, "190000"); hide(); tap("Save", exact=True, after=3); shot("need_saved"); texts("with my own number"); tap("Tools", exact=True, after=2.5); scroll_to("Forex trading"); tap("Forex trading", after=3.5); shot("trading"); texts("trading"); logs("own")
 
 
 def reminders():
@@ -2373,6 +2375,19 @@ class Player:
         except Exception:
             return 0, {}
 
+    def touch_a_bomb(self, seconds):
+        """Waits for a bomb and taps it. (what was in the sky, the points before and after)"""
+        end = time.time() + seconds
+        while time.time() < end:
+            read = time.time(); now, st = self.look()
+            for f in (st or {}).get("sky", []) if (st or {}).get("on") else []:
+                t = now + (time.time() - read) / 2 + 0.12; part = (t - f["sent"]) / f["takes"]
+                if f["kind"] == "bomb" and 0.15 < part < 0.85:
+                    x, y = (f["from"][i] + (f["to"][i] - f["from"][i]) * part for i in (0, 1)); sh(f"input tap {round(x * self.k)} {round(y * self.k)}"); self.taps += 1
+                    return f, st["score"]
+            wait(0.1)
+        return None, None
+
     def play(self, seconds, pace=0.35, lag=0.12, until_over=False):
         end, blind = time.time() + seconds, 0
         while time.time() < end and not self.stop:
@@ -2388,7 +2403,7 @@ class Player:
                 if not 0 <= part < 0.97:
                     continue
                 x, y = (f["from"][i] + (f["to"][i] - f["from"][i]) * part for i in (0, 1))
-                if 8 < x < st["W"] - 8 and 30 < y < st["ground"] - 8 and (best is None or (1 - part) * f["takes"] + (1.5 if f["kind"] == "debt" else 0) < best[0]):
+                if f["kind"] != "bomb" and 8 < x < st["W"] - 8 and 30 < y < st["ground"] - 8 and (best is None or (1 - part) * f["takes"] + (1.5 if f["kind"] == "debt" else 0) < best[0]):
                     best = ((1 - part) * f["takes"] + (1.5 if f["kind"] == "debt" else 0), x, y, f)
             if best:
                 sh(f"input tap {round(best[1] * self.k)} {round(best[2] * self.k)}"); self.taps += 1
@@ -2473,6 +2488,13 @@ def storm_run():
         for n in range(4):
             wait(4); shot(f"game_{n}")
         hand.join(); done(); player.told("after 35 seconds"); memory("in the game"); logs("game")
+        section("a bomb is touched")
+        for n in range(3):
+            player.play(6); f, had = player.touch_a_bomb(25)
+            if f:
+                shot(f"bomb_{n}_a"); wait(.3); shot(f"bomb_{n}_b"); wait(.5); shot(f"bomb_{n}_c"); _t, st = player.look(); say(f"bomb {n}: {had} points before, {st.get('score')} after"); break
+        else:
+            say("NO BOMB CAME, or none was hit")
         section("put aside"); key(3, 3); say("Home key:", front()); a = player.told("put aside"); start(pkg, "break", (3, 6)); read("a break"); b = player.told("still put aside"); say("nothing happened meanwhile:", a == b); press("Go on", after=2.5); shot("goes_on"); player.play(8); player.told("goes on")
         back(2); shot("break_by_key"); read("the back key: a break"); back(3); shot("left"); say("the back key again:", front()); read("the game is closed"); say("the best game:", saved(pkg, "storm_best"))
 
@@ -2768,5 +2790,127 @@ def ahead_run():
         guarded(step)
 
 
-guarded({"ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "moving_up": moving_up, "mini": mini_run, "mini_rain": mini_rain_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "store6": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+def trade_run():
+    """Build 83 on a phone: how large a trade may be, a trade typed in, the loss limit, money with a broker, the word before big news, and the link
+    to MT5. The part of MT5 is played here: it speaks exactly as the helper does (that one was tried in a real MT5)."""
+    import datetime
+    here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(here, "live"))
+    import forex as F, live_ajo as L, mt5_link as M
+    real = what.endswith("_new"); name, pkg = ("new", PERSONAL) if real else ("play", PLAY)
+    place = subprocess.Popen([sys.executable, os.path.join(here, "live", "fake_place.py"), "8790", "/tmp/place.json"]); time.sleep(1)
+    post = L.Post(L.PLACE if real else "http://127.0.0.1:8790/"); say("the place:", post.host)
+    prepare(); install(apk(name), pkg); now0 = now_on_phone()
+    people = lambda **more: data(now_on_phone(), dict({"motion_effects": "off", "whats_new_seen": "2.2", "reminders_shown_on": str(now_on_phone().date()), "alarms_since": "2026-12-01T00:00:00", "notify_asked": "1", "ajo_groups": "[]"}, **more))
+    trades = lambda: F.unpack(saved(pkg, "trades") or "[]"); links = []
+
+    def until(label, test, most=40):
+        began = time.time()
+        while time.time() - began < most:
+            try:
+                got = test()
+            except Exception:
+                got = None
+            if got:
+                say(f"{label}: after {time.time() - began:.1f} s"); return got
+            time.sleep(0.4)
+        say(f"NEVER: {label}"); return None
+
+    def field(caption, words):
+        """Taps the box under its caption (or the box itself, when the caption stands in it), and types."""
+        at = find(caption)
+        if not at:
+            return say("NO FIELD", caption)
+        _w, _h, k = p.size(); x, y = at[2][0] + 60 * k, at[2][3] + 26 * k
+        if at[2][3] - at[2][1] > 40 * k:
+            y = (at[2][1] + at[2][3]) / 2
+        sh(f"input tap {round(x)} {round(y)}"); wait(1.6); sh(f"input text '{words}'"); wait(0.8); key(111, 0.9)  # Escape: the keyboard goes
+
+    def to_top():
+        w, h, _k = p.size()
+        for _ in range(4):
+            sh(f"input swipe {w // 2} {round(h * .3)} {w // 2} {round(h * .85)} 160"); time.sleep(0.25)
+        wait(0.8)
+
+    def open_trading():
+        tap("Tools", exact=True, after=2.5); scroll_to("Forex trading"); tap("Forex trading", after=3.5)
+
+    def lots():
+        section("how large the trade may be"); seed(pkg, people()); start(pkg, "app", (9,)); tap("Tools", exact=True, after=2.5); scroll_to("Forex trading"); shot("tools"); tap("Forex trading", after=3.5); shot("empty"); texts("trading, still empty")
+        tap("Lot size", exact=True, after=3); shot("lots"); tap("Cent account", exact=True, after=1.5); field("Balance in cents", "10000"); scroll_to("Target"); field("Price where you get in", "2650"); field("Stop loss", "2645"); field("Target", "2665"); shot("typed"); swipe_up(380); shot("answer"); t = " ".join(texts("the answer"))
+        right = F.size("XAUUSD", "USC", 100, 2650, 2645, 2665, 500, None, "NGN"); say("IT IS RIGHT:" if f"{right['lots']:.2f} lot" in t else "WRONG, it should be", f"{right['lots']:.2f} lots", right); swipe_up(500); shot("lots_low"); back(2.5); say("one page back:", bool(find("Journal", exact=True))); logs("lots")
+
+    def typed():
+        section("a trade typed in, with a strategy of its own"); tap("Journal", exact=True, after=3); shot("no_trades"); texts("no trades yet"); scroll_to("Type a trade in"); tap("Type a trade in", after=3); shot("window"); texts("the window"); tap("Lost", exact=True, after=1); type_into(1, "12.5"); hide(); scroll_to("A new strategy", dp=260); field("A new strategy", "Breakout"); shot("window2"); scroll_to("Calm", dp=260); tap("Calm", exact=True, after=.8); shot("window3"); tap("Save", exact=True, after=3); shot("journal"); texts("the journal")
+        say("kept:", [(t["sym"], t["net"], t["own"], t["feel"], t["cur"]) for t in trades()]); swipe_up(500); tap("Breakout", after=2.5); shot("again"); texts("opened again"); tap("Cancel", exact=True, after=2); back(2.5)
+
+    def limits():
+        section("the loss limit"); to_top(); scroll_to("Set a loss limit"); tap("Set a loss limit", after=2.5); type_into(0, "10"); hide(); type_into(1, "50"); hide(); shot("limit"); tap("Save", exact=True, after=3); shot("limit_set"); t = texts("the limit"); say("it says stop:", any("top" in x and ("limit" in x.lower() or "today" in x.lower()) for x in t)); logs("limits")
+
+    def broker():
+        section("money with a broker, and what I own"); to_top(); swipe_up(160); tap("Broker", exact=True, after=3); shot("broker_empty"); tap("I put money in", after=2.5); type_into(0, "74500"); hide(); type_into(1, "50"); hide(); shot("put_in"); texts("the window"); tap("Save", exact=True, after=3); tap("Add an account", after=2.5); type_into(0, "Exness"); hide(); type_into(1, "62"); hide(); shot("account"); tap("Save", exact=True, after=3); shot("broker"); texts("the broker page")
+        tap("Tools", exact=True, after=2.5); tap("What I own", after=4); shot("own"); texts("what I own"); swipe_up(600); shot("own2"); texts("its lower part"); logs("broker")
+
+    def rate():
+        section("the rate you really got"); tap("Tools", exact=True, after=2.5); scroll_to("Today's rates"); tap("Today's rates", after=5); shot("rates"); got = until("there are rates", lambda: bool(saved(pkg, "rates_now")), 40); wait(2); tap("The rate you really got", after=2.5); shot("really"); there = boxes(); say("boxes:", len(there))
+        if got and len(there) >= 3:
+            type_into(1, "50"); hide(); type_into(2, "66800"); hide(); shot("really_typed"); texts("the rate")
+
+    def before_news():
+        section("half an hour before big news"); day = datetime.datetime(2027, 1, 8, 12, 50, 0); sh(day.strftime("date %m%d%H%M%Y.%S")); wait(3); seed(pkg, people())
+        if real:
+            sh(f"cmd appops set {pkg} SCHEDULE_EXACT_ALARM allow")
+        start(pkg, "news_app", (10,)); open_trading(); to_top(); scroll_to("The market is open"); tap("The market is open", after=3.5); shot("market"); texts("the market"); scroll_to("Tell me 30 minutes before"); _w, _h, k = p.size(); at = find("Tell me 30 minutes before")
+        if at:
+            sh(f"input tap {round(p.size()[0] - 48 * k)} {at[1][1]}"); wait(2.5)
+        shot("bell"); texts("the switch"); wait(4); handed = json.loads(saved(pkg, "phone_alarms") or "{}"); say("handed over:", {a: b for a, b in handed.items() if a.startswith("news")} or "NOTHING"); say("settings:", saved(pkg, "trading")); key(3, 2); sh(f"am kill {pkg}")
+        sh(day.replace(hour=13, minute=59, second=15).strftime("date %m%d%H%M%Y.%S")); wait(3); end, came = time.time() + 600, None
+        while time.time() < end and not came:
+            wait(3); x = sh("dumpsys notification --noredact"); came = [t for _k, t in re.findall(r"android\.(title|text)=(?:String|SpannableString) \((.*?)\)\n", x.split("Archive")[0]) if "NFP" in t or "spreads" in t]
+        say("IT CAME:" if came else "NOTHING CAME", came, "at", now_on_phone(), "| process", sh(f"pidof {pkg}") or "closed"); sh("cmd statusbar expand-notifications"); wait(2); shot("shade"); tap("NFP", after=10); shot("news_opened"); texts("after a tap"); sh("cmd statusbar collapse"); sh(now0.strftime("date %m%d%H%M%Y.%S")); wait(3); logs("news")
+
+    def mt5_says(key_, many, mine=3):
+        now, off = int(time.time()), 7200; rows = []
+        for n in range(many):
+            at, win, who = now - (many - n) * 4 * 3600, n % 5 in (0, 2), 1 if n % (many // mine) == 1 else 3; nm, magic = (("SMC 5-step", 102430), ("Channel H1", 102030), ("LR break", 109200))[n % 3] if who == 3 else ("", 0)
+            rows.append([1000 + n, "XAUUSDc", 1 if n % 2 else -1, .02, at - 5400 + off, at + off, 2650.1, 2655.2, 96.5 if win else -41.0, magic, nm, 5 if win else 4, 41.0 if who == 3 else 0, who])
+        raw = {"v": 1, "acc": "3255", "srv": "Exness-MT5Real21", "cur": "USC", "demo": 0, "lev": 2000, "bal": 5384.0, "eq": 5425.5, "off": off, "at": now, "open": [[9001, "XAUUSDc", 1, .03, now - 3600 + off, 2641.2, 41.5, 102430, "SMC 5-step"]], "cash": [[7, now - 50 * 86400 + off, 5000.0]], "trades": rows}
+        post.ask("PUT", f"r/{L.place(key_)}/phonetest123", {"t": {".sv": "timestamp"}, "d": M.lock(key_, "t", raw)}, "print=silent")
+
+    def link():
+        section("the link to MT5"); seed(pkg, people()); start(pkg, "link_app", (9,)); open_trading(); tap("Link MT5", exact=True, after=3) or tap("Link MT5", after=3); shot("link"); texts("before it"); tap("Begin", exact=True, after=2); kept = until("the place is made", lambda: json.loads(saved(pkg, "trade_link") or "null"), 40)
+        if not kept:
+            shot("no_link"); texts("no link"); logs("link"); return
+        links.append(kept); k = kept["key"]; wait(2); shot("waiting"); texts("the steps"); say("the place is there:", bool(post.ask("GET", f"a/{L.place(k)}/v")))
+        tap("Send the helper", after=6); say("in front:", front()); shot("share"); texts("the share list"); f = sh(f"find /data/data/{pkg} -name 'Linton_Link*' | head -1"); say("the file:", f, sh(f"wc -c < {f}") if f else "", "| the code is in it:", sh(f"grep -c {k} {f}") if f else ""); back(2.5); say("back in:", front())
+        sent = time.time(); mt5_says(k, 300); until("300 trades are in the journal", lambda: len(trades()) == 300, 60); wait(2); shot("linked"); texts("linked"); back(2.5); shot("full"); texts("trading"); swipe_up(500); shot("full2"); to_top(); swipe_up(160)
+        tap("Modules", exact=True, after=3.5); shot("modules"); texts("modules"); tap("Channel H1", after=3); shot("module"); texts("one module"); back(2.5); say("back to all modules:", bool(find("SMC 5-step"))); back(2.5); swipe_up(160); tap("Journal", exact=True, after=3.5); shot("journal_full"); scroll_to("Choose the strategy"); tap("Choose the strategy", after=3); shot("strategy"); texts("which strategy"); field("A new strategy", "Breakout"); shot("strategy2"); tap("Use this name", after=2.5); shot("strategy3"); texts("the next one")
+        tap("Also for my next", after=1); tap("Breakout", exact=True, after=2.5); shot("strategy4"); texts("the one after it"); tap("Close", exact=True, after=2.5); shot("journal_named"); say("settings:", saved(pkg, "trading")); say("strategies:", [(t["own"], t["net"]) for t in trades() if t["own"]], "| still without one:", sum(1 for t in trades() if t["how"] == "phone" and not t["own"]))
+        section("the app is closed, and one more trade is closed in MT5"); key(3, 2); sh(f"am kill {pkg}"); mt5_says(k, 301); start(pkg, "again", (5, 7, 9)); until("the new one is there", lambda: len(trades()) == 301, 40); shot("again_home"); texts("Home"); say("your strategies are still there:", sum(1 for t in trades() if t["own"]))
+        section("the loss limit goes to MT5"); open_trading(); scroll_to("Set a loss limit"); tap("Set a loss limit", after=2.5); type_into(0, "30"); hide(); tap("Save", exact=True, after=4); say("MT5 reads:", M.unlock(k, "s", post.ask("GET", f"a/{L.place(k)}/d"))); shot("limit_mt5")
+        section("the end of the link"); to_top(); swipe_up(160); tap("MT5 linked", after=3.5); tap("Look now", after=4); shot("looked"); texts("looked"); scroll_to("End the link"); tap("End the link", after=2); shot("end_ask"); tap("End it", exact=True, after=4); shot("ended"); until("nothing is left online", lambda: post.ask("GET", f"r/{L.place(k)}") is None and post.ask("GET", f"a/{L.place(k)}") is None, 30); say("the journal is still there:", len(trades())); logs("link")
+
+    def many():
+        section("3000 trades"); now = int(now_on_phone().replace(tzinfo=datetime.timezone(datetime.timedelta(hours=1))).timestamp()); blank = {f: "" for f in F.FIELDS}
+        lots_ = [{**blank, "id": f"3255-{n}", "sym": "XAUUSDc", "side": 1 if n % 2 else -1, "lots": .02, "in": now - n * 9000 - 4000, "out": now - n * 9000, "a": 2650.1, "b": 2655.2, "net": 96.5 if n % 5 in (0, 2) else -41.0, "mod": ("SMC 5-step", "Channel H1", "LR break", "GoldTrafficLight", "News straddle")[n % 5], "magic": 7, "why": "sl", "risk": 41.0, "how": "robot", "cur": "USC", "acc": "3255"} for n in range(3000)]
+        seed(pkg, people(trades=F.pack(lots_))); start(pkg, "many", (3, 6, 9)); tap("Tools", exact=True, after=2.5); scroll_to("Forex trading"); at = find("Forex trading")
+        t = time.time(); sh(f"input tap {at[1][0]} {at[1][1]}"); until("the page is open", lambda: find("Lot size", exact=True), 30); shot("many"); swipe_up(160); tap("Modules", exact=True, after=3); shot("many_modules"); back(2.5); swipe_up(160); tap("Journal", exact=True, after=3); shot("many_journal"); guarded(lambda: speed(pkg, "the journal")); say("memory:", sh(f"dumpsys meminfo {pkg} | grep 'TOTAL PSS'")); logs("many")
+
+    def off():
+        section("turned off, and on again"); seed(pkg, people()); start(pkg, "off_app", (9,)); open_trading()
+        for _ in range(8):
+            if find("Turn trading off"):
+                break
+            swipe_up(450)
+        tap("Turn trading off", after=2); shot("off_ask"); tap("Turn it off", exact=True, after=3); shot("off"); texts("turned off"); back(2.5); scroll_to("Forex trading"); texts("Tools"); tap("Forex trading", after=3); tap("Turn it on again", after=3); shot("on_again"); say("it is back:", bool(find("Lot size", exact=True))); logs("off")
+    for step in (lots, typed, limits, broker, rate, link, many, off, before_news):
+        guarded(step)
+    for one in links:
+        try:
+            M.take_away(post, one)
+        except Exception as ex:
+            say("cleaning:", type(ex).__name__)
+    place.kill()
+
+
+guarded({"trade": trade_run, "trade_new": trade_run, "ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "moving_up": moving_up, "mini": mini_run, "mini_rain": mini_rain_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "store6": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
