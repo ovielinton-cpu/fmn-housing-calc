@@ -1178,11 +1178,10 @@ class Trading:
             body.controls = [kit.panel([
                 ft.Row([ft.Icon(ft.Icons.LINK_ROUNDED, size=46, color="#B39DDB")], alignment=ft.MainAxisAlignment.CENTER), ft.Text("Why link your MT5?", size=19, color="white", weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER),
                 self._why(),
-                ft.Container(height=1, bgcolor=ft.Colors.with_opacity(0.16, ft.Colors.WHITE)),
+                kit.wide_button("Begin", ft.Icons.ARROW_FORWARD_ROUNDED, OK_GREEN, begin), self.small_print("You need MT5 on a PC, laptop or VPS once. The MT5 app on a phone can't do this.")], spacing=12), kit.panel([
                 ft.Text("How it works", size=15, color="white", weight=ft.FontWeight.BOLD),
                 ft.Text("A small helper runs in MT5 on your PC, laptop or VPS. When a trade is closed, it sends it to this phone, with the name of the EA that opened it. An EA with several modules shows each module by its own name.", size=13, color=SOFT),
-                self._points((ft.Icons.BLOCK_ROUNDED, "It only reads. It can't trade, and it doesn't touch your EAs"), (ft.Icons.KEY_OFF_ROUNDED, "It never asks for your password"), (ft.Icons.LOCK_ROUNDED, "Your trades travel locked: only this phone can read them"), (ft.Icons.POWER_SETTINGS_NEW_ROUNDED, "MT5 doesn't have to run all day: the next time it is opened, everything comes along")),
-                kit.wide_button("Begin", ft.Icons.ARROW_FORWARD_ROUNDED, OK_GREEN, begin), self.small_print("You need MT5 on a PC, laptop or VPS once. The MT5 app on a phone can't do this.")], spacing=12)]
+                self._points((ft.Icons.BLOCK_ROUNDED, "It only reads. It can't trade, and it doesn't touch your EAs"), (ft.Icons.KEY_OFF_ROUNDED, "It never asks for your password"), (ft.Icons.LOCK_ROUNDED, "Your trades travel locked: only this phone can read them"), (ft.Icons.POWER_SETTINGS_NEW_ROUNDED, "MT5 doesn't have to run all day: the next time it is opened, everything comes along"))], spacing=12)]
             return
         body.controls = [*self._linked(link), *self._steps(link), self._end()]
         self.start()
