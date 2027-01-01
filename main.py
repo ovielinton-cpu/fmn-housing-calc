@@ -4326,7 +4326,7 @@ async def build_ui(page: ft.Page):
                 content=ft.Text(
                     (f"Made on {made}, with {entries} entries.\n\n" if made else "") +
                     "Your money entries, budgets, Quick Add shortcuts and repeating entries on this phone will be "
-                    f"REPLACED by the ones in it. {countries.circle()} groups, debts, cash books, categories, to-dos and savings goals are added to what "
+                    f"REPLACED by the ones in it. {countries.circle()} groups, debts, cash books, trades, categories, to-dos and savings goals are added to what "
                     "you already have.",
                     color=DARK_TEXT, size=13),
                 actions=[
@@ -4528,7 +4528,7 @@ async def build_ui(page: ft.Page):
                             ),
                             ft.Text("Saving a backup file", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
                             ft.Text(
-                                f"One file holds everything: all 3 profiles, your {countries.circle()} groups, debts, savings goals, to-dos, cash books, categories, "
+                                f"One file holds everything: all 3 profiles, your {countries.circle()} groups, debts, savings goals, to-dos, cash books, trades, categories, "
                                 "what you own and, if you want, the photos of your receipts. Your app lock PIN is not in it. Save it to Google Drive or email it to "
                                 "yourself, not only to this phone.",
                                 color=DARK_TEXT, size=12
@@ -8865,7 +8865,8 @@ async def build_ui(page: ft.Page):
             (ft.Icons.DIAMOND_ROUNDED, "#5E35B1", "What I own, minus what I owe", "Watch it grow, and see for how many months your savings would last. Debts has a plan to get out of them."),
             (ft.Icons.PUSH_PIN_ROUNDED, "#AD1457", "Your favourites on Home", "Choose the four tools that you open most."),
             (ft.Icons.MENU_BOOK_ROUNDED, "#8E24AA", "A Petty Cash Book", "For livestock, or any small business: what is left of your capital, and what each bird, goat or bag has cost you."),
-            (ft.Icons.ROCKET_LAUNCH_ROUNDED, "#E64A19", "Bill Storm, the game", "Bills fly at your galaxy. Shoot them down before they land! Every world you have discovered makes your shield stronger."),
+            (ft.Icons.CANDLESTICK_CHART_ROUNDED, "#2E7D32", "For traders", "How large your trade may be, also for gold and cent accounts. And a journal that fills itself from MT5."),
+            (ft.Icons.ROCKET_LAUNCH_ROUNDED, "#E64A19", "Bill Storm, the game", "Bills fly at your galaxy. Shoot them down before they land, but never touch a bomb! Every world you have discovered makes your shield stronger."),
             (ft.Icons.PLAY_CIRCLE_ROUNDED, "#F9A825", "Your year as a show", "Your best month, your longest streak, and the day big money came. It is under Tools."))
 
         def new_line(icon, colour, title, words):

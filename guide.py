@@ -85,9 +85,9 @@ def topics(personal=False, widget=True, online=False):
                 "When your money may not reach until the next payday, those days are red. Home tells you ten days before.",
                 "Put your salary, rent and bills under Repeating entries: the more the app knows, the better it looks ahead."], ("Calendar", "Go to the calendar")),
             ("own", I.DIAMOND_ROUNDED, "#B39DDB", "What I own, minus what I owe", "And for how many months it would last", [
-                "Tools, What I own: tap Add something, and write down your bank account, your cash, land or a car. Your savings goals, debts and groups are counted by themselves.",
-                "Once a month, tap a line and bring its amount up to date. Then you see whether it grows.",
-                "How long would it last? tells you for how many months your savings would pay for everything, if nothing came in.",
+                "Tools, What I own: type how much is in your bank account and how much cash you have. Land or a car can come too. Your savings goals, debts and groups are counted by themselves.",
+                "What I have, minus What I owe, is Really mine. Once a month, tap a line and bring its amount up to date. Then you see whether it grows.",
+                "If no salary came tells you for how many weeks or months your money would be enough. The app counts what you need in a month. Is it wrong? Type your own number.",
                 "Fixed every month shows how much of your income is gone before you begin."], ("Standing", "Go to What I own")),
             ("budget", I.SAVINGS_ROUNDED, "#81C784", "Budgets, and what repeats", "Before the money is gone", [
                 "Money, Budgets: set how much a month may go to Food, Transport and so on. The app warns you before it is used up.",
@@ -106,13 +106,15 @@ def topics(personal=False, widget=True, online=False):
             ("rates", I.CURRENCY_EXCHANGE_ROUNDED, "#AED581", "Today's rates", "Dollars, pounds, euros and many more", [
                 "Tools, Today's rates shows what other money costs in yours, every day.",
                 "Type an amount at the top, and choose from what into what you want to change it.",
-                "Tap Change to choose which ones you see. The first three stand on Home" + (", and on the widget." if widget else ".")], ("Rates", "Go to the rates")),
+                "Tap Change to choose which ones you see. The first three stand on Home" + (", and on the widget." if widget else "."),
+                "You changed money, or got some from abroad? Tap The rate you really got, and type both amounts. You see what it cost you against the official rate."], ("Rates", "Go to the rates")),
         ]),
         ("Every morning", [
             ("weather", I.BEACH_ACCESS_ROUNDED, "#4FC3F7", "The weather", "When will it rain?", [
                 "Tools, Weather: choose your state and your local government, or type the name of a town, also a part of a large one, like Festac or Wuse." if home else "Tools, Weather: choose your town. The app never looks where you are.",
                 "Tap Add a place for one more, like the town where you work. At the top you go from one to the other. Tap its name in the picture to change it, or to take it out.",
                 "You see the weather of this hour, and when rain comes. Below it, hour by hour, and the next days.",
+                "A shower can fall two streets away and miss you. When the picture says rain and you see none, tap No rain here, and it is put right.",
                 *([] if online else ["Switch on Tell me when it rains or Tell me when it is very hot, and your phone says so at 7 in the morning."]),
                 "It also stands on Home" + (", with a line for each place, and on the widget: there the first two have room." if widget else ", with a line for each place."),
                 "It works without internet, with the last forecast. A new one only comes while the app is open, so look in at least every second day."], ("Weather", "Go to the weather")),
@@ -124,6 +126,23 @@ def topics(personal=False, widget=True, online=False):
                 "Tap Died or sold when some die. The costs are then shared by fewer, so each one costs more. Write down there what you sell, too, and money for eggs or milk.",
                 "Type a price under What would you earn, and you see your profit before you sell.",
                 "With Share this book you send it to your partners: as a picture, a PDF or an Excel file. A backup file takes it to a new phone."], ("Cash Book", "Go to the cash book")),
+        ]),
+        ("For traders", [
+            ("trading", I.CANDLESTICK_CHART_ROUNDED, "#81C784", "Forex trading", "Lot size, loss limit and journal", [
+                "Tools, Forex trading, Lot size: choose gold, a pair or an index. Type your balance, the price where you get in, and your stop. You see how many lots, and what you would lose. It knows cent accounts too.",
+                "Set a loss limit, for a day and for a week. When it is reached, the app tells you to stop.",
+                "Journal shows a month of green and red days. Tap a day or a trade to see more, and to write a note.",
+                "Modules shows which robot or which strategy earns, and which one costs you money.",
+                "Broker: write down what you put in and what you took out. Then you see what trading really brought you, in your own money.",
+                "Market shows when London and New York are open, and the days of the big news" + ("." if online else ". With the bell, your phone tells you half an hour before."),
+                "You don't trade? At the bottom of the page, tap Turn trading off."], ("Trading", "Go to trading")),
+            ("mt5", I.LINK_ROUNDED, "#B39DDB", "Link MT5 to your journal", "Your trades write themselves down", [
+                "You need MT5 on a PC, laptop or VPS once. Tools, Forex trading, Link MT5, and tap Begin.",
+                "Send the helper to yourself. On the PC, in MT5: File, Open Data Folder, MQL5, Experts. Put the file in there, open it with a double click, and press F7.",
+                "In MT5: Tools, Options, Expert Advisors (or Experts). Tick Allow WebRequest, and add the address that the app shows you.",
+                "Drag Linton_Link onto a chart of its own. After a few seconds your trades are in the app, each with the name of the robot that opened it.",
+                "You trade by hand, or on your phone? Those trades come too. Open MT5 on the PC now and then, and choose your strategy with one tap.",
+                "The helper never trades, and it doesn't touch your robots. Your trades travel locked: only your phone can read them."], ("MT5", "Go to the link")),
         ]),
         ("Keep going", [
             ("streak", I.LOCAL_FIRE_DEPARTMENT_ROUNDED, "#FFB74D", "Your streak and your galaxy", "Every success adds a world", [
@@ -143,6 +162,7 @@ def topics(personal=False, widget=True, online=False):
                 "With the arrows you see the years before. Tap a month to open it in Money."], ("My Year", "Go to my year")),
             ("storm", I.ROCKET_LAUNCH_ROUNDED, "#FF8A65", "Bill Storm, the game", "Guard your galaxy against the bills", [
                 "Tools, Bill Storm. Bills fly at your worlds. Tap one, and your cannon shoots it down before it lands.",
+                "Never touch a bomb! It explodes, and takes points away. In January there is one, and every month brings more.",
                 "Large ones take more than one shot. Every third month a debt comes: keep tapping, and it gets smaller until it is paid.",
                 "Once a month your salary passes by. Catch it, and your shield gets stronger by 1. A bonus clears the whole sky.",
                 "You begin with a shield of 3, and 1 more for every world that you have discovered. When it is gone, the game is over.",
@@ -158,11 +178,11 @@ def topics(personal=False, widget=True, online=False):
             ("phone", I.PHONE_ANDROID_ROUNDED, "#64B5F6", "A new phone", "Take everything with you", [
                 "On the old phone: Tools, Backup & restore, Save a backup file. Keep it in " + ("Files or iCloud" if online else "Google Drive") + ", or send it to yourself on WhatsApp as a document, not as a photo.",
                 f"On the new phone: open {APP_NAME} (Android: from Google Play, iPhone: {HUB.split('//')[1].strip('/')}). There, tap Backup & restore, and Restore from a file.",
-                "All three profiles, your groups, debts, cash books, goals and to-dos come back. Live groups go on where they were."], ("Tools", "Go to Tools")),
+                "All three profiles, your groups, debts, cash books, trades, goals and to-dos come back. Live groups go on where they were."], ("Tools", "Go to Tools")),
             ("private", I.LOCK_ROUNDED, "#FF8A80", "Keep it private", "A PIN, and hidden amounts", [
                 "Tools, Settings, App lock: set a PIN. The app asks for it every time.",
                 "The eye on Home hides your amounts, for when somebody looks over your shoulder.",
-                "Your figures stay on your phone. Only a group that you make live yourself is kept online, locked, so that nobody without its link can read it."], ("Settings", "Go to Settings")),
+                "Your figures stay on your phone. Only two things go online, when you ask for it, and both are locked: a group that you make live (nobody without its link can read it), and the trades that your own MT5 sends you."], ("Settings", "Go to Settings")),
             *([] if online else [("files", I.FOLDER_OPEN_ROUNDED, "#90CAF9", "PDF, Excel and Word files", "Read them, change them, send them", [
                 "Tools, Office and PDF files: open a file from your phone. In WhatsApp you can also tap a file and choose this app.",
                 "Two fingers make it larger. Tap a cell or a line to change it, or fill in a form.",
