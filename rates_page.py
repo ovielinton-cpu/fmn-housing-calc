@@ -40,6 +40,10 @@ class Rates:
         self.kept, self.history, self.mine, self.on_home = None, {}, [], True
         self.pair, self.amount = None, "1"
         self.editing, self.asking, self.failed_at = False, False, 0.0
+        self.real, self.gave, self.got = False, "", ""  # the rate you really got: open?, and its two amounts
+        self.real_each = ft.Text("", size=19, color="white", weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER)
+        self.real_words = ft.Text("", size=14, color=SOFT, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER)
+        self.real_note = ft.Text("", size=12, color=SOFT, text_align=ft.TextAlign.CENTER)
         self.answer = ft.Text("", size=30, color=GOLD, weight=ft.FontWeight.W_900, text_align=ft.TextAlign.CENTER)
         self.answer_top = ft.Text("", size=13, color=SOFT, text_align=ft.TextAlign.CENTER)
         self.answer_low = ft.Text("", size=12, color=SOFT, text_align=ft.TextAlign.CENTER)
@@ -128,8 +132,9 @@ class Rates:
                 kit.wide_button("Get them now", ft.Icons.REFRESH_ROUNDED, "#2E8B57", self._now)], spacing=12)]
             asyncio.create_task(self.look_for_new())
             return
-        self.body.controls = [self._converter(own), self._list(own, today), self._foot(today)]
+        self.body.controls = [self._converter(own), self._really(), self._list(own, today), self._foot(today)]
         self._count()
+        self._count_really()
         if rates.due(self.kept, time.time()):
             asyncio.create_task(self.look_for_new())
 
@@ -174,6 +179,48 @@ class Rates:
             field,
             ft.Row([chip(0), ft.IconButton(ft.Icons.SWAP_HORIZ_ROUNDED, icon_color=GOLD, icon_size=26, on_click=turn, tooltip="Turn around"), chip(1)], spacing=6),
             ft.Column([self.answer_top, self.answer, self.answer_low], spacing=1, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)], spacing=12)
+
+    # ------------------------------------------------------------------ the rate you really got
+    def _really(self):
+        """Changed money, or got some from abroad: what was the rate, and how much did it cost?"""
+        kit, (a, b) = self.kit, self.pair
+
+        async def turn(e):
+            self.real = not self.real
+            await kit.refresh_open_page()
+        head = kit.nav_row(ft.Icons.FACT_CHECK_ROUNDED, "#B39DDB", "The rate you really got", "" if self.real else "You changed money, or got some from abroad?", turn, ft.Icon(ft.Icons.EXPAND_LESS_ROUNDED if self.real else ft.Icons.EXPAND_MORE_ROUNDED, color=SOFT, size=24))
+        if not self.real:
+            return kit.panel([head], spacing=0)
+
+        def box(words, which):
+            def typed(e):
+                setattr(self, which, e.control.value or "")
+                self._count_really()
+                kit.redraw()
+            return ft.Column([ft.Text(words, size=13, color=GOLD, weight=ft.FontWeight.BOLD), kit.page_field(value=getattr(self, which), on_change=typed, keyboard_type=ft.KeyboardType.NUMBER, max_length=15, counter="", hint_text="0")], spacing=5, tight=True, expand=True)
+        return kit.panel([head, ft.Row([box(f"I gave, in {a}", "gave"), box(f"I got, in {b}", "got")], spacing=10),
+                          ft.Column([self.real_each, self.real_words, self.real_note], spacing=3, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)], spacing=10)
+
+    def _count_really(self):
+        a, b = self.pair
+        gave, got = self.kit.to_number(self.gave), self.kit.to_number(self.got)
+        r = rates.really(self.kept["rates"], a, b, gave, got)
+        self.real_each.value, self.real_words.value, self.real_words.color = "", "", SOFT
+        self.real_each.visible = self.real_words.visible = r is not None
+        if r is None:
+            self.real_note.value = "There is no rate for these two today." if rates.worth(self.kept["rates"], a, b) is None else "Type both amounts. Other currencies: choose them at the top."
+            return
+        each = lambda v: rates.written(v, r["in"])
+        self.real_each.value = f"{each(r['each'])} for 1 {name_of(r['way'])}"
+        self.real_note.value = f"The official middle rate is {each(r['today'])}."
+        if abs(r["percent"]) >= 60:
+            self.real_words.value, self.real_words.color = "That is far from the rate. Is each amount in the right box?", UP
+        elif abs(r["percent"]) < 0.25:
+            self.real_words.value, self.real_words.color = "That is the rate of the day. Well done!", DOWN
+        elif r["percent"] < 0:
+            self.real_words.value, self.real_words.color = f"{rates.written(r['less'], b)} less than at the official rate: {-r['percent']:.1f}%", SOFT if r["percent"] > -2 else UP
+        else:
+            self.real_words.value, self.real_words.color = f"{rates.written(-r['less'], b)} more than at the official rate: {r['percent']:.1f}%", DOWN
 
     async def _set(self, which, code):
         a, b = self.pair

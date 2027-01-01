@@ -12294,7 +12294,7 @@ async def build_ui(page: ft.Page):
         # For traders: how large a trade may be, a journal that fills itself from MT5, modules and strategies, the money with a
         # broker, the market clock and the big news. The rules are in forex.py and mt5_link.py, the pages in trade_page.py:
         # loaded when somebody opens them, or has linked his MT5.
-        trade_bodies = {name: ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH) for name in ("Trading", "Lots", "Journal", "Modules", "Broker", "Market", "MT5")}
+        trade_bodies = {name: ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH) for name in ("Trading", "Lots", "Journal", "Modules", "Module", "Broker", "Market", "MT5")}
         trade_ui = {"it": None}
 
         async def trading():
@@ -12834,7 +12834,7 @@ async def build_ui(page: ft.Page):
             brand_header=brand_header, share_line=share_line, open_share_card=open_share_card, open_month=open_month, open_page=lambda name: open_page(name), refresh_open_page=lambda: refresh_open_page(),
             stage=stage_kit, box=lambda: ajo_draw_overlay_container, on_stage=on_stage, off_stage=off_stage, free=nothing_on_top, load_sounds=load_draw_sounds, letters=lambda: draw_stage["letters"], problem=remember_problem))
         todays = rates_page.Rates(SimpleNamespace(
-            page=page, prefs=prefs, to_number=to_number, card=card, panel=panel, wide_button=wide_button, page_field=page_field, dlg_field=dlg_field, brand_header=brand_header, share_card_shell=share_card_shell,
+            page=page, prefs=prefs, to_number=to_number, card=card, panel=panel, nav_row=nav_row, wide_button=wide_button, page_field=page_field, dlg_field=dlg_field, brand_header=brand_header, share_card_shell=share_card_shell,
             share_line=share_line, open_share_card=open_share_card, show_dialog=show_dialog, snack=snack, redraw=redraw, open_link=lambda url: open_link(url), open_page=lambda name: open_page(name),
             refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names)))
         my_weather = weather_page.Weather(SimpleNamespace(
@@ -12994,6 +12994,7 @@ async def build_ui(page: ft.Page):
             "Lots": ("Lot calculator", trade_bodies["Lots"], trade_refresher("refresh_lots")),
             "Journal": ("Trading journal", trade_bodies["Journal"], trade_refresher("refresh_journal")),
             "Modules": ("Modules and strategies", trade_bodies["Modules"], trade_refresher("refresh_modules")),
+            "Module": ("One module", trade_bodies["Module"], trade_refresher("refresh_module")),
             "Broker": ("Money with my broker", trade_bodies["Broker"], trade_refresher("refresh_broker")),
             "Market": ("Market clock and news", trade_bodies["Market"], trade_refresher("refresh_market")),
             "MT5": ("Link MT5", trade_bodies["MT5"], trade_refresher("refresh_link")),
@@ -13063,7 +13064,7 @@ async def build_ui(page: ft.Page):
             elif name == "Cash Book" and cash_ui["it"] is not None:
                 cash_ui["it"].paint_top(top_sub, top_sub_arrow, top_text, top_actions)
             else:
-                top_sub.value = "Debts" if name in ("Loan", "Debt plan") else "Forex trading" if name in trade_bodies and name != "Trading" else "Tools"
+                top_sub.value = "Debts" if name in ("Loan", "Debt plan") else "Modules and strategies" if name == "Module" else "Forex trading" if name in trade_bodies and name != "Trading" else "Tools"
             if name not in ("Money Tracker", "Ajo Groups") and not (name == "Cash Book" and top_sub_arrow.visible):
                 top_sub.color = "#EADFF6"
             top_lead.content = logo_wrapper if name in MAIN_PAGES else round_button(ft.Icons.ARROW_BACK_ROUNDED, go_back, "Back")
