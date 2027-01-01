@@ -2005,7 +2005,7 @@ def live_run():
                 if k in change:
                     more[k] = change.pop(k)
             g.update(change); post.lay_down(key, pen, n[0], L.state(g, n[0], "NGN", None, door, False, "₦", "Ajo", **more))
-        lay(); seed(pkg, people([], motion_effects="on")); sh(f"am force-stop {pkg}"); sh(f"am start -W -a android.intent.action.VIEW -d 'lintonhub://ajo/{key}' {pkg}"); until("joined", lambda: mine(), 60); wait(3); shot("u_who"); texts("who am I")
+        lay(); seed(pkg, people([])); sh(f"am force-stop {pkg}"); sh(f"am start -W -a android.intent.action.VIEW -d 'lintonhub://ajo/{key}' {pkg}"); until("joined", lambda: mine(), 60); wait(3); shot("u_who"); texts("who am I")
         tap("Emeka", exact=True, after=.3)
         for k in range(4):
             shot(f"u_welcome_{k}"); wait(.5)
