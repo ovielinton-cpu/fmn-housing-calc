@@ -2074,7 +2074,7 @@ def weather_run():
 
     def the_real_one():
         section("the real weather, from choosing the town to the page")
-        seed(pkg, people(motion_effects="on")); start(pkg, "r_home", (9,))
+        seed(pkg, people()); start(pkg, "r_home", (9,))
         for _ in range(3):
             if find("When will it rain?"):
                 break
@@ -2089,9 +2089,9 @@ def weather_run():
         tap("Home", exact=True, after=3); swipe_up(200); shot("r_strip"); texts("Home"); logs("real")
         section("opened again, without internet: nothing is asked for before the time"); say(sh("cmd connectivity airplane-mode enable")); wait(2); sh(f"am force-stop {pkg}"); start(pkg, "r_offline", (10,)); swipe_up(200); shot("r_offline_home"); say("the same forecast:", k and kept()["asked"] == k["asked"]); say(sh("cmd connectivity airplane-mode disable")); wait(6)
         sh(f"am force-stop {pkg}"); start(pkg, "r_again", (14,)); say("still the same, with internet:", k and kept()["asked"] == k["asked"])
-        section("other kinds of weather, with a made-up forecast")
+        section("other kinds of weather, with a made-up forecast"); seed(pkg, people(**made_up(rule=lambda n: ("clearsky", 0.0), cloud=2.0))); start(pkg, "s_still", (9,)); tap("Tools", exact=True, after=2); tap("Weather", after=3); shot("s_still")  # (while the sky moves, Android can't say where things are)
         for tag, rule, more in (("thunder", lambda n: ("heavyrainshowersandthunder", 9.0) if n < 3 else ("cloudy", 0.0), dict(cloud=97.0, mean=25, swing=2)), ("rain", lambda n: ("rain", 2.0), dict(cloud=97.0, mean=25, swing=2)), ("clear", lambda n: ("clearsky", 0.0), dict(cloud=2.0))):
-            seed(pkg, people(motion_effects="on", **made_up(rule=rule, **more))); start(pkg, "s_" + tag, (9,)); tap("Tools", exact=True, after=2); tap("Weather", after=3)
+            seed(pkg, people(motion_effects="on", **made_up(rule=rule, **more))); start(pkg, "s_" + tag, (9,)); tap_again("Tools", after=2); tap_again("Weather", after=3)
             for n in range(6):
                 shot(f"s_{tag}_{n}"); wait(.35)
             frames(pkg, 4, tag)
@@ -2136,11 +2136,12 @@ def weather_run():
             shot("w_" + tag); texts("the widget, " + tag)
         look("now"); sh(f"am kill {pkg}"); now = now_on_phone()
         sh((now + datetime.timedelta(hours=1)).replace(minute=59, second=20).strftime("date %m%d%H%M%Y.%S")); wait(4); look("before_the_hour"); before = [t for t in texts("before") if "°" in t]
+        wakes = lambda: re.findall(r"when=(\S+ \S+|\+?\S+)|origWhen[ =](\S+ \S+)", sh(f"dumpsys alarm | grep -A6 'tag=.*MoneyWidget' | grep -i when"))[:3]; first = wakes(); say("the widget wakes up:", first)
         for _ in range(40):
-            wait(18); after = [t for t in texts("after") if "°" in t]
-            if after != before:
+            wait(18); after = [t for t, _c, _b in __import__("phone").nodes() if "°" in t]
+            if after != before or wakes() != first:
                 break
-        say("painted again by itself:", after != before, "at", now_on_phone()); look("an_hour_later"); tap("Lagos", after=8); shot("w_tapped"); texts("after a tap on the weather")
+        say("painted again by itself:", after != before, "| woken up:", wakes() != first, wakes(), "at", now_on_phone()); look("an_hour_later"); tap("Lagos", after=8); shot("w_tapped"); texts("after a tap on the weather")
         key(3, 2); sh((now + datetime.timedelta(days=4)).strftime("date %m%d%H%M%Y.%S")); wait(5); look("run_out"); sh(now.strftime("date %m%d%H%M%Y.%S")); wait(3)
         section("nothing written down yet, and large letters")
         seed(pkg, people(money_transactions_1="[]", quiet_days="[]", **made_up(rule=later))); start(pkg, "w_none", (9,)); wait(3); look("nothing_yet")
