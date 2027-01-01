@@ -2272,7 +2272,7 @@ def bell_run():
     def press(label, after=2.0):
         """A button of a notification: Android gives its text and its description, the same word twice."""
         for _ in range(2):
-            hit = next((c for t, c, _b in p.nodes() if t in (label, f"{label} {label}", label.upper())), None)
+            hit = next((c for t, c, _b in p.nodes() if t in (label, f"{label} {label}", label.upper(), f"{label.upper()} {label}")), None)
             if hit:
                 say("press", repr(label), hit); sh(f"input tap {hit[0]} {hit[1]}"); wait(after); return True
             wait(1)
@@ -2340,11 +2340,14 @@ def bell_run():
     def the_ring():
         section("they ring: chosen in Settings, tried with the app closed")
         clean(); say("louder or not:", " | ".join(sh("dumpsys audio | grep -iE 'ringer mode|STREAM_RING|STREAM_NOTIFICATION' -A3 | grep -E 'ringer|STREAM|Muted|Current|streamVolume'").split("\n"))[:700])
-        sh("logcat -c"); tap("Sound", after=2); shot("sound"); texts("the choice"); tap("Listen", after=3); sounds("in the app:"); tap("They ring", after=2.5); shot("ring_chosen"); say("saved:", saved(pkg, "reminder_ring"))
+        sh("logcat -c; logcat -b events -c"); tap("Sound", after=2); shot("sound"); texts("the choice"); tap("Listen", after=3); sounds("in the app:"); tap("They ring", after=2.5); shot("ring_chosen"); say("saved:", saved(pkg, "reminder_ring"))
         tap("Try a reminder", after=1.5); due = now_on_phone() + datetime.timedelta(seconds=18); shot("try"); texts("the window"); closed()
         if wait_for(due, 240):
-            wait(1); shot("ring_heads_up"); wait(7); say("rings now:", sh("dumpsys audio | grep -E 'usage=USAGE_NOTIFICATION_RINGTONE' | tail -3")[:500]); wait(18); sounds("the ring:"); channels()
-            say("who played it:\n" + sh("logcat -d | grep -iE 'NotificationPlayer|RingtonePlayer|MediaPlayer|nfh_ring|ExoPlayer' | tail -12")[:1800]); shade("ring_shade"); clean()
+            wait(1); shot("ring_heads_up"); began = time.time()
+            for _ in range(9):  # how long a sound is on
+                say(f"{time.time() - began:4.1f} s on:", sh("dumpsys media.audio_flinger | grep -cE '^ *[A-Z]* *[0-9]+ +(yes|A) |Active Track'"), "|", sh("dumpsys media.player | grep -ciE 'AudioOutput|stream type'"), "|", " ".join(sh("dumpsys audio | grep -E 'state:started' | grep -E 'NOTIFICATION'").split())[:160]); wait(2)
+            sounds("the ring:"); channels()
+            say("the phone wrote down:\n" + sh("logcat -b events -d | grep -E 'notification_alert' | tail -4")[:900], "\n" + sh("dumpsys notification | grep -E 'mSoundNotificationKey|mVibrateNotificationKey|mDisableNotificationEffects'")[:400]); shade("ring_shade"); clean()
         section("once more: pulling down the list stops it")
         start(pkg, "ring_again", (6,)); tap("OK", exact=True, after=1, tries=1); tap("Try a reminder", after=1.5) or (news(), tap("Try a reminder", after=1.5)); closed(); due = now_on_phone()
         if wait_for(due, 240):
@@ -2378,14 +2381,20 @@ def bell_run():
                 rows.append({"type": "expense", "category": c, "amount": float(round(a * r.uniform(0.5, 2)) // 100 * 100), "charge": 0.0, "note": n, "date": f"2026-{m:02d}-{r.randint(1, 28):02d}", "time": f"{r.randint(7, 21):02d}:{r.randint(0, 59):02d}"})
         rows.append({"type": "income", "category": "Gift", "amount": 1450000.0, "charge": 0.0, "note": "Auto: TRF FROM CHUKWUEMEKA OBI", "alert": "Auto: TRF FROM CHUKWUEMEKA OBI", "date": "2026-08-14", "time": "16:42"})
         rows.sort(key=lambda t: (t["date"], t["time"]), reverse=True)
-        seed(pkg, person(motion_effects="") | {"money_transactions_1": json.dumps(rows)}); sh("logcat -c")
-        start(pkg, "year_home", (12,)); w, h, _k = p.size()
-        if not (tap("is ready. Watch it", after=3) or tap("Watch it", after=3)):
-            swipe_up(300); shot("year_lower"); tap("Watch it", after=3)
-        for n in range(1, 9):
-            shot(f"year_{n}"); frames(pkg, 3, f"page {n}"); sh(f"input tap {round(w * 0.75)} {round(h * 0.5)}"); wait(3.2)
-        shot("year_end"); wait(5); shot("year_end_later"); texts("the end")
-        tap("Share", after=6); shot("year_share"); say("in front:", front()); key(4, 2); shot("year_after"); texts("after"); logs("year")
+        w, h, _k = p.size()
+        for still in (True, False):  # first without moving pictures: only then can Android say what is on the screen, and where
+            tag = "still" if still else "year"; say("--- pictures", "stand still" if still else "move")
+            seed(pkg, person(motion_effects="off" if still else "") | {"money_transactions_1": json.dumps(rows)}); sh("logcat -c"); start(pkg, tag + "_home", (12,))
+            tap("Watch it", after=3) if still else tap_again("Watch it", 3)
+            for n in range(1, 9):
+                shot(f"{tag}_{n}"); still or frames(pkg, 3, f"page {n}"); sh(f"input tap {round(w * 0.75)} {round(h * 0.5)}"); wait(2.2)
+            wait(4); shot(tag + "_end")
+            if still:
+                texts("the end"); tap("Share it as a picture", after=4); shot("still_window"); texts("the window"); tap("Show amounts", after=.5); hit = find("Show amounts"); sh(f"input tap {round(w * 0.80)} {hit[1][1] + 12 if hit else round(h * 0.13)}"); wait(2); shot("still_amounts"); texts("with amounts")
+                tap("Share", exact=True, after=6); shot("still_shared"); say("in front:", front()); texts("the phone's own list"); key(4, 2); shot("still_after"); tap("Close", exact=True, after=1.5)
+            else:
+                tap_again("Share it as a picture", 5); shot("year_window"); key(4, 2)
+            logs(tag)
     for step in (bank_day, other_answers, news, the_ring, the_year) if what.startswith("bell2") else (the_update, bank_day, other_answers, news, the_ring, thrown_away, the_year):
         guarded(step)
 
