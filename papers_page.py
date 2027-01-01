@@ -77,7 +77,7 @@ class Documents:
         self.kit = kit
         self.papers, self.trouble = [], False
         self.open, self.side = "", 0       # the document on the page "Document", and which side of it
-        self.tiny, self.new = {}, False    # new: just photographed, its details are still missing
+        self.tiny, self.to_cut = {}, None  # to_cut: (the document, which side, from the camera?): its photo still has the table around it
 
     async def load(self):
         try:
@@ -218,7 +218,7 @@ class Documents:
         if one is None:
             one = papers.clean({"id": papers.new_id(), "kind": kind, "added": datetime.date.today().isoformat(), **got})
             self.papers.insert(0, one)
-            self.side, self.new = 0, True
+            self.side = 0
         elif instead is not None and instead < len(one["pages"]):
             one["pages"][instead:instead + 1] = got["pages"]
             self.side = instead
@@ -227,11 +227,19 @@ class Documents:
             one["pages"] += got["pages"]
         self.open = one["id"]
         await self.save()
+        self.to_cut = None if got["file"] else (one["id"], self.side, by_camera)
         await kit.open_page("Document")
-        if not got["file"]:
-            await self.cut_window(one, self.side, by_camera)
-        elif got["of"] > len(got["pages"]):
+        await self.go_on()
+        if got["of"] > len(got["pages"]):
             kit.snack(f"The first {len(got['pages'])} of {got['of']} pages are shown. The whole PDF is kept.", seconds=6)
+
+    async def go_on(self):
+        """The window for cutting, once the page can be seen (the app may ask for the PIN first)."""
+        if self.to_cut is not None and not self.kit.locked():
+            (pid, side, by_camera), self.to_cut = self.to_cut, None
+            one = self.of(pid)
+            if one is not None and self.open == pid and side < len(one["pages"]):
+                await self.cut_window(one, side, by_camera)
 
     async def after_start(self, got, left):
         """The phone had closed the app while the camera was open."""
@@ -314,7 +322,7 @@ class Documents:
     # ONE OF THEM
     # ==================================================================
     async def show(self, pid, side=0):
-        self.open, self.side, self.new = pid, side, False
+        self.open, self.side = pid, side
         await self.kit.open_page("Document")
 
     def paint_top(self, title, actions):
