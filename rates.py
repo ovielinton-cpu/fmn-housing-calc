@@ -73,6 +73,18 @@ def worth(rates, a, b):
     return rates[b] / rates[a] if rates.get(a) and rates.get(b) else None
 
 
+def really(rates, a, b, gave, got):
+    """You gave so much of a, and got so much of b: how good was that, against the rate of the day?
+    {"way": which of the two is counted as 1, "each": what you got or paid for it, "today": what it is worth, "less": so much of b
+    less than at the rate of the day, "percent": below 0 you got less}. None without both amounts, or without a rate."""
+    now = worth(rates, a, b)
+    if not now or gave <= 0 or got <= 0:
+        return None
+    fair, mine = gave * now, got / gave
+    big = now >= 1  # 1 dollar for 1,360 naira says more than 1 naira for 0.00074 dollars
+    return {"way": a if big else b, "in": b if big else a, "each": mine if big else 1 / mine, "today": now if big else 1 / now, "less": fair - got, "percent": (got / fair - 1) * 100}
+
+
 def remember(history, new, codes):
     """{day: {currency: rate}}: a few currencies are enough, for "since yesterday" and the small picture of the weeks."""
     history = {d: r for d, r in (history or {}).items() if isinstance(d, str) and len(d) == 10 and isinstance(r, dict)}

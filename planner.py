@@ -274,14 +274,35 @@ def lasts(savings, cost):
 
 
 def how_safe(months):
-    """(a word, its colour, what would be next)"""
+    """(a word, its colour, how many months would be the next step)"""
     if months < 1:
-        return "Just beginning", "#FF8A80", 1
+        return "Short", "#FFB74D", 1
     if months < 3:
-        return "On the way", "#FFB74D", 3
+        return "On the way", "#FFD54F", 3
     if months < 6:
         return "Safe", "#5DE88C", 6
-    return "Very safe", "#FFD54F", None
+    return "Very safe", "#5DE88C", None
+
+
+def how_long(months):
+    """In words that everybody can picture: 'About 4 weeks', 'About 3 and a half months'."""
+    days = months * 365 / 12
+    if days < 1:
+        return "Not one day"
+    if days < 12:
+        return f"About {max(1, round(days))} day{'s' if round(days) > 1 else ''}"
+    if months < 2:
+        return f"About {round(days / 7)} weeks"
+    if months < 12:
+        whole, half = divmod(round(months * 2), 2)
+        return f"About {whole}{' and a half' if half else ''} months"
+    return f"About {in_words(round(months))}" if months < 120 else "More than 10 years"
+
+
+def need_of(saved):
+    """What you typed in yourself as your need for one month, or 0: then the app counts it."""
+    need = _amount(saved)
+    return need if 0 < need < 1e13 else 0.0
 
 
 def fixed_bills(recurring, groups=(), me=None, loans=(), code="NGN"):
@@ -337,11 +358,12 @@ def ajo_position(group, mine):
     return each * (put_in - got)
 
 
-def standing(things, goals=(), debts=(), groups=(), me=None, code="NGN", goals_inside=False):
+def standing(things, goals=(), debts=(), groups=(), me=None, code="NGN", goals_inside=False, more=()):
     """{"own": [...], "owe": [...], "total": own minus owe, "liquid": what can be spent at once}. Each line: {"id" (only what you
     typed in), "kind", "title", "amount", "page": where it comes from}. Goals, debts and groups are counted by themselves.
-    goals_inside: the money of the savings goals lies in the accounts that were typed in, so it is not added once more."""
-    own, owe, liquid, names = [], [], 0.0, {k: (n, c) for k, n, c in KINDS}
+    goals_inside: the money of the savings goals lies in the accounts that were typed in, so it is not added once more.
+    more: lines of the same form from other pages (the money that lies with a broker)."""
+    own, owe, liquid, names = [dict(r) for r in more], [], 0.0, {k: (n, c) for k, n, c in KINDS}
     for t in things or ():
         own.append({"id": t["id"], "kind": t["kind"], "title": t["name"] or names[t["kind"]][0], "amount": t["amount"], "page": "", "on": t.get("on", "")})
         liquid += t["amount"] if names[t["kind"]][1] else 0.0

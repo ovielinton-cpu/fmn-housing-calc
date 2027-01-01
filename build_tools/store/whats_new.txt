@@ -3,7 +3,8 @@ New:
 • Money calendar: paydays and bills day by day, with a warning before money gets tight
 • Photos of receipts on your entries
 • What I own minus what I owe, and a plan out of debt
-• Live Ajo: a welcome for new members, who type their own bank account and get a receipt
+• Live Ajo: welcome, own bank account, receipts
 • Your 4 favourite tools on Home
-• Petty Cash Book for livestock or any small business
+• For traders: lot size, and a journal that fills itself from MT5
+• Petty Cash Book for any small business
 • Bill Storm, the game, and your year as a show

@@ -31,11 +31,13 @@ LOOKS = {"bill": (("bill_a", "bill_b", "bill_d", "bill_a", "bill_b", "bill_d", "
          "big": (("big_a", "big_b", "big_a", "big_b"), 33.0, 0.32, 1.80),
          "debt": (("debt",), 62.0, 0.32, 1.55),
          "coin": (("coin",), 31.0, 0.42, 1.0),
-         "gift": (("gift",), 31.0, 0.42, 1.0)}
-TAPS = {"bill": 96, "fast": 100, "big": 116, "debt": 156, "coin": 100, "gift": 100}  # how large the place is that takes your tap
-BOOM = {"bill_a": "a", "bill_b": "a", "bill_c": "b", "bill_d": "c", "big_a": "a", "big_b": "c", "debt": "a", "coin": "a", "gift": "b"}
+         "gift": (("gift",), 31.0, 0.42, 1.0),
+         "bomb": (("bomb",) * 5, 36.0, 0.42, 1.0)}
+TAPS = {"bill": 96, "fast": 100, "big": 116, "debt": 156, "coin": 100, "gift": 100, "bomb": 66}  # how large the place is that takes your tap (a bomb: no larger than you see it)
+PASSES = ("coin", "gift", "bomb")  # what only passes by
+BOOM = {"bomb": "a", "bill_a": "a", "bill_b": "a", "bill_c": "b", "bill_d": "c", "big_a": "a", "big_b": "c", "debt": "a", "coin": "a", "gift": "b"}
 SOUNDS = (("storm_music", 0.40), ("storm_shot_a", 0.60), ("storm_shot_b", 0.60), ("storm_shot_c", 0.60), ("storm_miss", 0.38), ("storm_crack", 0.60), ("storm_land", 0.90), ("storm_coin", 0.85), ("storm_gift", 0.90),
-          ("storm_month", 0.80), ("storm_paid", 0.95), ("storm_over", 0.90))
+          ("storm_month", 0.80), ("storm_paid", 0.95), ("storm_over", 0.90), ("storm_bomb", 0.95))
 
 
 def go(seconds, curve=CURVE.EASE_OUT_CUBIC):
@@ -143,7 +145,7 @@ class BillStorm:
         self.root = ft.Stack([catcher, self.head, field, *home, self.alarm, self.banner, self.panel], expand=True, key=f"storm{self.build}")
 
     def fliers_first(self):
-        order = ["debt", "big", "bill", "fast", "coin", "gift"]
+        order = ["debt", "bomb", "big", "bill", "fast", "coin", "gift"]  # (a bill in front of a bomb takes the tap, but a debt behind it doesn't)
         return [f.box for kind in order for f in self.pool[kind]]
 
     async def nothing(self, e):
@@ -184,8 +186,8 @@ class BillStorm:
         """It waits beyond the edge, where its next flight begins, and looks the right way already."""
         g = self.g
         f.flies, f.left = False, 1
-        if f.kind in ("coin", "gift"):
-            f.start, f.to = rules.across(self.r, g.W, g.H)
+        if f.kind in PASSES:
+            f.start, f.to = rules.across(self.r, g.W, g.H, 0.15, 0.68) if f.kind == "bomb" else rules.across(self.r, g.W, g.H)
             f.goal = None
         else:
             x, y, goal = rules.way(self.r, self.targets, g.W, g.H, g.tall, f.kind)
@@ -234,7 +236,7 @@ class BillStorm:
         """It has landed: on one of your worlds, or on your planet."""
         x, y = f.to
         self.park(f)
-        if f.kind in ("coin", "gift"):
+        if f.kind in PASSES:
             return
         game = self.game
         lost = game.landed(f.kind)
@@ -242,12 +244,16 @@ class BillStorm:
         self.app.play("storm_land")
         self.app.buzz()
         self.shield_box.scale = 1.25
-        if self.clock() - self.alarmed > 0.9:  # (a red edge, and never several times a second: flashes are bad for some eyes)
-            self.alarmed = self.clock()
-            self.alarm.animate_opacity, self.alarm.opacity = NOW, 1
+        self._red_edge()
         self.head_line()
         self.show(self.alarm, self.shield_box)
         self.later(self._calm_down())
+
+    def _red_edge(self):
+        if self.clock() - self.alarmed > 0.9:  # (never several times a second: flashes are bad for some eyes)
+            self.alarmed = self.clock()
+            self.alarm.animate_opacity, self.alarm.opacity = NOW, 1
+            self.show(self.alarm)
 
     async def _calm_down(self):
         await asyncio.sleep(0.12)
@@ -279,6 +285,16 @@ class BillStorm:
             if more:
                 self.shield_box.scale = 1.25
                 self.later(self._calm_down())
+        elif f.kind == "bomb":
+            lost = game.bomb()
+            self.park(f)
+            self.boom(x, y, "a", f"−{number(lost)}" if lost else "Boom!", 2.4, RED)
+            self.app.play("storm_bomb")
+            self.app.buzz()
+            self._red_edge()
+            self.later(self._calm_down())
+            if game.bombs == 1:
+                self.later(self.say("Boom!", "Never touch a bomb", 1.3))
         elif f.kind == "gift":
             self.park(f)
             self.boom(x, y, "b", "Bonus!", 1.2)
@@ -375,6 +391,8 @@ class BillStorm:
         b.turn += 1
         b.words.value, b.words.color, b.words.size = words, ink, 18 * min(1.7, max(1.0, large ** 0.6)) / self.big
         b.box.left, b.box.top = x - b.size / 2, y - b.size / 2
+        edge = 40 + 5.5 * len(words)
+        b.told.left = min(max(x, edge), self.g.W - edge) - x  # (the points can be read at the edge of the screen too)
         b.fire.animate_scale, b.fire.scale, b.fire.animate_opacity, b.fire.opacity = NOW, 0.32 * large, NOW, 1
         b.told.animate_offset, b.told.offset, b.told.animate_opacity, b.told.opacity = NOW, ft.Offset(0, 0), NOW, 1 if words else 0
         self.show(b.box)
@@ -440,7 +458,7 @@ class BillStorm:
                     for f in self.fliers:  # (the phone tells when one lands; this is for the case that it doesn't)
                         if f.flies and now - f.sent > f.takes + 1.5:
                             self.arrived(f)
-                    if not self.coming and not any(f.flies and f.kind not in ("coin", "gift") for f in self.fliers):
+                    if not self.coming and not any(f.flies and f.kind not in PASSES for f in self.fliers):
                         saw += 1
                         if saw > 12:
                             break
@@ -513,7 +531,7 @@ class BillStorm:
         ft.context.mark_update_called()
         if self.on and not self.paused:
             x, y = self.g.W - 34, self.g.top + 26
-            near = [(math.dist(self.where(f), (x, y)) - f.room / 2, n) for n, f in enumerate(self.fliers) if f.flies]
+            near = [(math.dist(self.where(f), (x, y)) - f.room / 2, n) for n, f in enumerate(self.fliers) if f.flies and f.kind != "bomb"]
             beside, n = min(near, default=(999, 0))
             if beside < 14:
                 self.struck(self.fliers[n], *self.where(self.fliers[n]))
@@ -608,7 +626,7 @@ class BillStorm:
             inside = ft.Column(kids + buttons, spacing=12, tight=True, **look)
         high = None
         if g.H < 700:  # (as much as the words need, where that is known; else they scroll)
-            need = {"first": (488 if g.W >= 355 and self.big <= 1.1 else 560) + 26 * (len(kids) > 5), "result": 400}.get(which, 280)
+            need = {"first": (546 if g.W >= 355 and self.big <= 1.1 else 618) + 26 * (len(kids) > 6), "result": 400}.get(which, 280)
             high = min(room, 560 if room < 400 else need)
         self.panel.content = ft.Container(inside, width=min(wide, g.W - 36), height=high, padding=20 if g.H >= 700 else 16, border_radius=24,
                                           bgcolor=ft.Colors.with_opacity(0.90, "#0B0616"), border=ft.Border.all(1.2, ft.Colors.with_opacity(0.75, "#8E6BFF")), margin=ft.Margin(left=0, right=0, top=g.top + 52, bottom=g.bottom + 16))
@@ -647,6 +665,7 @@ class BillStorm:
                 row(ft.Container(self.picture("bill_a", 26, 49.4), rotate=0.5), "The bills are coming!", "Tap them before they land on your worlds. Large ones take more than one shot."),
                 row(ft.Stack([self.picture("coin", 42), ft.Container(ft.Text(app.sign(), size=17 / big / (1 + 0.36 * (len(app.sign()) - 1)), color="#6B3D00", weight=BLACK_BOLD, no_wrap=True), width=42, height=42, alignment=ft.Alignment(0, 0))], width=42, height=42), "Catch your salary", "It passes by once a month and makes your shield stronger."),
                 row(self.picture("gift", 42), "A bonus pays them all", "Tap it, and every bill in the sky is gone."),
+                row(self.picture("bomb", 50), "Never touch a bomb", "It explodes and takes a tenth of your points, whatever it promises."),
                 row(ft.Icon(ft.Icons.SHIELD_ROUNDED, color=CYAN, size=34), f"Your shield: {rules.shield_for(n)}", strong)]
         if best:
             kids.append(ft.Text(f"Your best: {number(best['score'])} points, {rules.month_name(best['month'])}", size=13 / big, color=GOLD, weight=BOLD, text_align=ft.TextAlign.CENTER))
@@ -669,6 +688,8 @@ class BillStorm:
         if new["debts"]:
             kids.append(line("Debts paid off", number(new["debts"])))
         kids.append(line("Hits in a row", number(new["streak"])))
+        if new["bombs"]:
+            kids.append(line("Bombs touched", number(new["bombs"])))
         if best and not record:
             kids.append(line("Your best", f"{number(best['score'])}, {rules.month_name(best['month'])}"))
         self.window("result", kids, [app.gold_button("Play again", ft.Icons.REPLAY_ROUNDED, self.begin)] + ([app.wide_button("Share my score", ft.Icons.IOS_SHARE_ROUNDED, "#8E24AA", share)] if new["score"] > 0 else []) + [self.quiet_button("Done", self.leave_by_button)])

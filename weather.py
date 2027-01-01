@@ -348,15 +348,78 @@ def _between(a, b, n, hour):
 
 
 def at(kept, place, hour):
-    """The weather of one hour: {"hour", "temp", "feels", "humid", "wind", "code", "night", "picture", "words", "mm", "long"}"""
+    """The weather of one hour: {"hour", "temp", "feels", "humid", "wind", "code", "night", "picture", "words", "mm", "long",
+    "maybe": is there only perhaps a shower? Then the sky is the one that most people see}"""
     a, b = _step(kept, hour)
     if a is None:
         return None
     temp, humid, wind = (_between(a, b, n, hour) for n in (1, 2, 3))
     night = not sun_is_up(place, hour)
-    code = a[5] or "cloudy"
+    maybe = _sure(kept["steps"], a) == 1
+    code = _sky_of(a) if maybe else a[5] or "cloudy"
     return {"hour": hour, "temp": temp, "feels": feels(temp, humid, wind), "humid": round(humid), "wind": wind, "code": code, "night": night,
-            "picture": picture(code, night), "words": words(code, night), "mm": a[6], "long": a[7] or 1}
+            "picture": picture(code, night), "words": words(code, night), "mm": a[6], "long": a[7] or 1, "maybe": maybe}
+
+
+def _sky_of(step):
+    """The sky behind a shower that perhaps never comes."""
+    return "fair" if step[4] < 30 else "partlycloudy" if step[4] < 85 else "cloudy"
+
+
+def _sure(steps, step):
+    """Does it rain then? 0: no, 1: perhaps, 2: yes. A forecast speaks for a whole area. A little rain in a single hour is a
+    shower somewhere in it, and most streets stay dry: near the equator nearly always."""
+    _sky, what, _much, showers, thunder = meaning(step[5])
+    if not what or not thunder and step[6] < (0.1 if step[7] <= 1 else 0.5):
+        return 0
+    if thunder:
+        return 2
+    if step[7] > 1:
+        return 2 if step[6] >= (3 if showers else 1) else 1
+    if step[6] >= (1 if showers else 0.3):
+        return 2
+    if showers and step[6] < 0.4:
+        return 1
+    here, total = bisect.bisect_left(steps, step[0], key=lambda s: s[0]), step[6]
+    for way in (-1, 1):  # how much falls without a break
+        n = here + way
+        while 0 <= n < len(steps) and steps[n][7] <= 1 and steps[n][6] >= 0.1 and meaning(steps[n][5])[1]:
+            total, n = total + steps[n][6], n + way
+    return 2 if round(total, 1) >= (2.5 if showers else 1) else 1
+
+
+# ---- what you see yourself
+def seen(now, wet):
+    """What somebody says who stands there: [from, to, 1 when it rains or 0]. It holds for this hour and the next one (rain: as
+    long as a shower takes)."""
+    first = int(now // HOUR)
+    return [first, first + (2 if not wet or now % HOUR >= HOUR / 2 else 1), int(wet)]
+
+
+def sound_seen(raw, now):
+    """{spot: what was said there}, without what is over."""
+    out = {}
+    for at_spot, one in raw.items() if isinstance(raw, dict) else ():
+        if isinstance(one, list) and len(one) == 3 and all(isinstance(v, int) for v in one) and one[0] <= now / HOUR < one[1] <= one[0] + 2:
+            out[str(at_spot)] = [one[0], one[1], int(bool(one[2]))]
+    return out
+
+
+def corrected(kept, said):
+    """The forecast, with what somebody sees there himself."""
+    if not kept or not said:
+        return kept
+    begin, end, wet = said
+    steps = []
+    for s in kept["steps"]:
+        if begin <= s[0] < end and s[7] <= 1:
+            s = [*s]
+            if wet and not (meaning(s[5])[1] and _sure(kept["steps"], s) == 2):
+                s[5], s[6] = "rainshowers", max(s[6], 1.5)
+            elif not wet and meaning(s[5])[1]:
+                s[5], s[6] = _sky_of(s), 0.0
+        steps.append(s)
+    return {**kept, "steps": steps}
 
 
 def right_now(kept, place, now):
@@ -374,23 +437,19 @@ def hours(kept, place, now, most=24):
     return out
 
 
-def _is_wet(step):
-    what, thunder = meaning(step[5])[1], meaning(step[5])[4]
-    return bool(what) and (thunder or step[6] >= (0.1 if step[7] <= 1 else 0.5))
-
-
-def spells(kept, now):
-    """The times when it rains (or snows), from now on: [{"from", "to", "what", "much", "thunder", "showers", "mm", "sure":
-    does the forecast know the hour?}, ...]. An hour without rain in between doesn't make two of one."""
+def spells(kept, now, how=2):
+    """The times when it rains (or snows), from now on: [{"from", "to", "what", "much", "thunder", "showers": is it nothing but
+    showers?, "mm", "sure": does the forecast know the hour?}, ...]. An hour without rain in between doesn't make two of one.
+    how=1: the times when there is perhaps a shower."""
     out = []
     for s in kept["steps"]:
         end = s[0] + max(1, s[7])
-        if end <= now / HOUR or not _is_wet(s):
+        if end <= now / HOUR or _sure(kept["steps"], s) != how:
             continue
         _sky, what, much, showers, thunder = meaning(s[5])
         last = out[-1] if out else None
         if last and last["sure"] == (s[7] <= 1) and last["what"] == what and s[0] - last["to"] <= (1 if s[7] <= 1 else 0):
-            last.update(to=end, much=max(last["much"], much), thunder=last["thunder"] or thunder, showers=last["showers"] or showers, mm=round(last["mm"] + s[6], 1))
+            last.update(to=end, much=max(last["much"], much), thunder=last["thunder"] or thunder, showers=last["showers"] and showers, mm=round(last["mm"] + s[6], 1))
         else:
             out.append({"from": s[0], "to": end, "what": what, "much": much, "thunder": thunder, "showers": showers, "mm": s[6], "sure": s[7] <= 1})
     return out
@@ -399,7 +458,8 @@ def spells(kept, now):
 def _name(spell):
     if spell["thunder"]:
         return "Thunderstorm"
-    return {1: "Light ", 2: "", 3: "Heavy "}[spell["much"]] + spell["what"] if spell["much"] != 2 else spell["what"].capitalize()
+    what = "showers" if spell["showers"] and spell["what"] == "rain" else spell["what"]
+    return {1: "Light ", 2: "", 3: "Heavy "}[spell["much"]] + what if spell["much"] != 2 else what.capitalize()
 
 
 def coming_picture(kept, place, now):
@@ -427,7 +487,7 @@ def _day(when, today):
 
 def news(kept, place, now, unit="C"):
     """What matters most about the weather of the next hours: (a sentence, the same in few words, which kind: wet, hot, cold,
-    wind, fog or dry, and the fewest words, for half a line). None when the forecast has run out."""
+    wind, fog, maybe or dry, and the fewest words, for half a line). None when the forecast has run out."""
     here = right_now(kept, place, now)
     if here is None:
         return None
@@ -438,26 +498,27 @@ def news(kept, place, now, unit="C"):
     first = coming[0] if coming else None
     name = _name(first) if first else ""
     short = "" if first is None else "Thunder" if first["thunder"] else first["what"].capitalize()
+    there = f"{name} in the area" if first and first["showers"] and not first["thunder"] else name  # (a shower misses many streets)
     if first and first["from"] <= this:  # it is falling now
         end, left = local(place, first["to"]), first["to"] - this
         if not first["sure"]:
-            return f"{name} {_part(clock)}", name, "wet", short
+            return f"{there} {_part(clock)}", name, "wet", short
         if left > 20:
-            return f"{name} all day", f"{name} all day", "wet", f"{short} all day"
+            return f"{there} all day", f"{name} all day", "wet", f"{short} all day"
         if left < 1 and first["to"] - first["from"] <= 1:
-            return f"{name} just now", f"{name} now", "wet", f"{short} now"
+            return f"{there} just now", f"{name} now", "wet", f"{short} now"
         until = clock_words(end)
-        return (f"{name} until {until}" + (" tomorrow" if end.date() > today and end.hour >= 5 else "")), f"{name} till {until}", "wet", f"{short} till {until}"
+        return (f"{there} until {until}" + (" tomorrow" if end.date() > today and end.hour >= 5 else "")), f"{name} till {until}", "wet", f"{short} till {until}"
     if first and first["sure"] and first["from"] - this <= 24:
         begins, long = local(place, first["from"]), first["to"] - first["from"]
         same, hour = begins.date() == today, clock_words(begins)
         tonight = begins.hour < 5 and not same or same and clock.hour < 5 and begins.hour < 5
         if tonight:
-            return f"{name} tonight, from about {hour}", f"{name} tonight", "wet", f"{short} tonight"
+            return f"{there} tonight, from about {hour}", f"{name} tonight", "wet", f"{short} tonight"
         if same:
             word = "from" if long >= 3 else "around"
-            return f"{name} {word} {hour}", f"{name} {word} {hour}", "wet", f"{short} at {hour}"
-        return f"{name} tomorrow from {hour}", f"{name} tomorrow", "wet", f"{short} tomorrow"
+            return f"{there} {word} {hour}", f"{name} {word} {hour}", "wet", f"{short} at {hour}"
+        return f"{there} tomorrow from {hour}", f"{name} tomorrow", "wet", f"{short} tomorrow"
     night = hours(kept, place, now)
     soon = night[:15]
     if soon:
@@ -471,6 +532,14 @@ def news(kept, place, now, unit="C"):
         fog = next((h for h in soon if meaning(h["code"])[0] == "fog"), None)
         if fog:
             return ("Fog just now" if fog is soon[0] else f"Fog around {clock_words(local(place, fog['hour']))}"), "Fog", "fog", "Fog"
+    maybe = next(iter(spells(kept, now, 1)), None)
+    if maybe and maybe["from"] - this <= 12 and (maybe["from"] <= this or local(place, maybe["from"]).date() == today or clock.hour >= 18):
+        begins, ends = local(place, maybe["from"]), local(place, maybe["to"])
+        what = "a shower" if maybe["showers"] and maybe["what"] == "rain" else f"a little {maybe['what']}"
+        when = _part(clock if maybe["from"] <= this else begins) if not maybe["sure"] else "tonight" if (begins if maybe["from"] > this else clock).hour < 5 else f"until {clock_words(ends)}" if maybe["from"] <= this else f"around {clock_words(begins)}"
+        return f"Maybe {what} {when}", f"Maybe {what}", "maybe", f"Maybe {maybe['what']}"
+    if maybe and (first is None or maybe["from"] < first["from"]):  # ("dry until ..." must be true for the last street too)
+        first = maybe
     end = clock.replace(hour=23, minute=59)
     if first is None:
         last = local(place, kept["steps"][-1][0]).date()
@@ -484,7 +553,8 @@ def news(kept, place, now, unit="C"):
 
 
 def days(kept, place, now, most=9):
-    """One line for each day: {"day", "high", "low", "code", "picture", "words", "mm", "wet": the first hour of rain or None}.
+    """One line for each day: {"day", "high", "low", "code", "picture", "words", "mm", "wet": the first hour of rain or None,
+    "maybe": perhaps a shower, and nothing more}.
     high is None for today when the forecast only began in the evening."""
     first, steps, out = local(place, now / HOUR).date(), kept["steps"], []
     begin, end = steps[0][0], steps[-1][0] + (0 if steps[-1][7] else 1)
@@ -497,13 +567,16 @@ def days(kept, place, now, most=9):
         temps = [(h, _between(*_step(kept, h), 1, h)) for h in known if _step(kept, h)[0]]
         if not temps:
             continue
-        sky = _of_the_day([s for s in steps if start <= s[0] < start + 24], start)
+        sky = _of_the_day([s for s in steps if start <= s[0] < start + 24], start, steps)
         high = max(t for _h, t in temps) if temps[0][0] - start <= 14.5 else None
         mine = [s for s in steps if start <= s[0] < start + 24]
-        mm, wet, about = round(sum(s[6] for s in mine), 1), [s for s in mine if _is_wet(s)], words(sky)
+        mm, wet, about = round(sum(s[6] for s in mine), 1), [s for s in mine if _sure(steps, s) == 2], words(sky)
+        perhaps = [] if wet else [meaning(s[5]) for s in mine if _sure(steps, s) == 1 and s[0] + max(1, s[7]) > now / HOUR]
         if wet and mm >= 0.5 and not meaning(sky)[1]:  # dry while you are awake
             about += f", {meaning(max(wet, key=lambda s: s[6])[5])[1]} at night"
-        out.append({"day": day, "high": high, "low": min(t for _h, t in temps), "code": sky, "picture": picture(sky), "words": about, "mm": mm, "wet": next((s[0] for s in wet if s[0] + s[7] > now / HOUR), None)})
+        elif perhaps:
+            about += ", maybe a shower" if any(m[3] for m in perhaps) else f", maybe a little {perhaps[0][1]}"
+        out.append({"day": day, "high": high, "low": min(t for _h, t in temps), "code": sky, "picture": picture(sky), "words": about, "mm": mm if wet else 0.0, "maybe": bool(perhaps), "wet": next((s[0] for s in wet if s[0] + s[7] > now / HOUR), None)})
         if len(out) == most:
             break
     return out
@@ -512,10 +585,10 @@ def days(kept, place, now, most=9):
 _DRY = ("clearsky", "fair", "partlycloudy", "cloudy")
 
 
-def _of_the_day(steps, start):
+def _of_the_day(steps, start, around=None):
     """One picture for a whole day: thunder and real rain win, a short shower leaves the sun in it."""
     awake = [s for s in steps if start + 6 <= s[0] < start + 22] or steps
-    wet = [s for s in awake if _is_wet(s)]
+    wet = [s for s in awake if _sure(around or steps, s) == 2]
     if wet:
         long, mm = sum(max(1, s[7]) for s in wet), sum(s[6] for s in wet)
         worst = max(wet, key=lambda s: (meaning(s[5])[4] and s[6] >= 0.3, meaning(s[5])[2], s[6]))
@@ -528,7 +601,7 @@ def _of_the_day(steps, start):
         return kind + ("showers" if long <= 7 and clouds < 85 and much < 3 else "")
     if any(s[5] == "fog" for s in awake) and sum(s[5] == "fog" for s in awake) * 2 > len(awake):
         return "fog"
-    sky = [_DRY.index(s[5]) if s[5] in _DRY else 3 for s in awake]
+    sky = [_DRY.index("cloudy" if s[5] == "fog" else s[5] if s[5] in _DRY else _sky_of(s)) for s in awake]
     return _DRY[min(3, int(sum(sky) / len(sky) + 0.5))] if sky else "cloudy"
 
 
@@ -547,7 +620,11 @@ def advice(kept, place, now, unit="C"):
             return "Bring in tonight what must stay dry." if clock.hour >= 15 else "The day stays dry. Bring in tonight what must not get wet."
         if first["thunder"]:
             return "Take an umbrella, and be under a roof when it thunders."
+        if first["showers"] and first["much"] < 3:
+            return "Showers fall on some streets and miss others. Take an umbrella."
         return "Take an umbrella, and a little extra for transport."
+    if kind == "maybe":
+        return "Most streets stay dry."
     if kind == "hot":
         return "Drink plenty of water, and look for shade at noon."
     if kind == "cold":

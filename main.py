@@ -1248,12 +1248,13 @@ def darken(control, on_button=False):
 
 
 BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "salary_history", "alert_category_rules", "savings_goals", "month_todos",
-                     "debts", "quiet_days", "challenges", "worlds_found", "ajo_live", "cash_books", "my_things", "worth_months", "debt_plan", "ajo_mine")
+                     "debts", "quiet_days", "challenges", "worlds_found", "ajo_live", "cash_books", "my_things", "worth_months", "debt_plan", "ajo_mine",
+                     "trades", "trading", "trade_link", "broker_moves", "broker_balances")
 # Your app settings, so a restore after reinstalling brings them back too (theme, animations,
 # vibration, hidden amounts, and how far the bank-SMS import had got).
 BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms", "sky_places",
                        "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency", "evening_question", "storm_best",
-                       "weather_town", "weather_unit", "weather_on_home", "weather_morning", "weather_hot", "home_tools", "goals_apart")
+                       "weather_town", "weather_unit", "weather_on_home", "weather_morning", "weather_hot", "home_tools", "goals_apart", "month_need")
 
 
 APP_VERSION = "2.2"  # decides who still has to see "what's new": only a big update changes it
@@ -4325,7 +4326,7 @@ async def build_ui(page: ft.Page):
                 content=ft.Text(
                     (f"Made on {made}, with {entries} entries.\n\n" if made else "") +
                     "Your money entries, budgets, Quick Add shortcuts and repeating entries on this phone will be "
-                    f"REPLACED by the ones in it. {countries.circle()} groups, debts, cash books, categories, to-dos and savings goals are added to what "
+                    f"REPLACED by the ones in it. {countries.circle()} groups, debts, cash books, trades, categories, to-dos and savings goals are added to what "
                     "you already have.",
                     color=DARK_TEXT, size=13),
                 actions=[
@@ -4497,6 +4498,17 @@ async def build_ui(page: ft.Page):
                     if both:
                         await prefs.set(key, both)
 
+            # Trading: the trades, the money with brokers, and the link to MT5.
+            traded = [key for key in ("trades", "trading", "trade_link", "broker_moves", "broker_balances") if key in extras]
+            if traded:
+                import forex
+                for key in traded:
+                    both = forex.together(key, await prefs.get(key), extras[key])
+                    if both:
+                        await prefs.set(key, both)
+                if await prefs.get("trade_link"):
+                    await (await trading()).begin()
+
             # Saved salary calculations: only fill in if this phone has none.
             if "salary_history" in extras and not await get_json("salary_history", []):
                 await prefs.set("salary_history", extras["salary_history"])
@@ -4516,7 +4528,7 @@ async def build_ui(page: ft.Page):
                             ),
                             ft.Text("Saving a backup file", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
                             ft.Text(
-                                f"One file holds everything: all 3 profiles, your {countries.circle()} groups, debts, savings goals, to-dos, cash books, categories, "
+                                f"One file holds everything: all 3 profiles, your {countries.circle()} groups, debts, savings goals, to-dos, cash books, trades, categories, "
                                 "what you own and, if you want, the photos of your receipts. Your app lock PIN is not in it. Save it to Google Drive or email it to "
                                 "yourself, not only to this phone.",
                                 color=DARK_TEXT, size=12
@@ -8853,7 +8865,8 @@ async def build_ui(page: ft.Page):
             (ft.Icons.DIAMOND_ROUNDED, "#5E35B1", "What I own, minus what I owe", "Watch it grow, and see for how many months your savings would last. Debts has a plan to get out of them."),
             (ft.Icons.PUSH_PIN_ROUNDED, "#AD1457", "Your favourites on Home", "Choose the four tools that you open most."),
             (ft.Icons.MENU_BOOK_ROUNDED, "#8E24AA", "A Petty Cash Book", "For livestock, or any small business: what is left of your capital, and what each bird, goat or bag has cost you."),
-            (ft.Icons.ROCKET_LAUNCH_ROUNDED, "#E64A19", "Bill Storm, the game", "Bills fly at your galaxy. Shoot them down before they land! Every world you have discovered makes your shield stronger."),
+            (ft.Icons.CANDLESTICK_CHART_ROUNDED, "#2E7D32", "For traders", "How large your trade may be, also for gold and cent accounts. And a journal that fills itself from MT5."),
+            (ft.Icons.ROCKET_LAUNCH_ROUNDED, "#E64A19", "Bill Storm, the game", "Bills fly at your galaxy. Shoot them down before they land, but never touch a bomb! Every world you have discovered makes your shield stronger."),
             (ft.Icons.PLAY_CIRCLE_ROUNDED, "#F9A825", "Your year as a show", "Your best month, your longest streak, and the day big money came. It is under Tools."))
 
         def new_line(icon, colour, title, words):
@@ -9400,7 +9413,7 @@ async def build_ui(page: ft.Page):
         # -------------------- REMINDERS, ALSO WHILE THE APP IS CLOSED --------------------
         # The phone itself keeps the alarms (phone_alarms.py): a reminder comes with the app closed, and also after a restart
         # or an update. Where that doesn't work, the app looks at the clock every minute while it is open.
-        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "ajo_live", "hide_amounts", "evening_question", "quiet_days", "challenges", "reminder_ring", "weather_now", "weather_town", "weather_unit", "weather_morning", "weather_hot",  # a change here changes the alarms
+        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "ajo_live", "hide_amounts", "evening_question", "quiet_days", "challenges", "reminder_ring", "weather_now", "weather_town", "weather_unit", "weather_morning", "weather_hot", "news_days",  # a change here changes the alarms
                       *(f"money_transactions_{n}" for n in range(1, PROFILE_COUNT + 1)))
         alarms = {"phone": None, "known": {}, "task": None, "at": 0.0, "open": "", "evening": False, "ring": False}  # evening: is the evening question on. ring: 20 seconds, not one short sound
 
@@ -9437,7 +9450,7 @@ async def build_ui(page: ft.Page):
             alarms["ring"] = (await prefs.get("reminder_ring")) == "1"
             # (A phone can be late: an alarm of the last hour may still be about to come, so it is left alone.)
             lately, fast = now - habits.PATIENCE, time.time() * 1000 - live_ui["it"].now() if live_ui["it"] else 0
-            recent = logic.phone_reminders(*lists, lately, show_amounts, me=await names_in_groups()) + logic.draw_reminders(lists[2], await known_live(), lately, fast) + await my.coming_questions(now, show_amounts, lately) + await my_weather.coming_rain(lately)
+            recent = logic.phone_reminders(*lists, lately, show_amounts, me=await names_in_groups()) + logic.draw_reminders(lists[2], await known_live(), lately, fast) + await my.coming_questions(now, show_amounts, lately) + await my_weather.coming_rain(lately) + await coming_news(lately)
             waiting = await phone.get_pending()
             for n in waiting - {alarm_id(r["key"]) for r in recent} - {TEST_ALARM}:
                 await phone.cancel(n)
@@ -11383,7 +11396,7 @@ async def build_ui(page: ft.Page):
             version_text = f"You have Build {BUILD or '?'}. See your newest builds" if is_personal_build() else f"You have version {RELEASE}. Look for a newer one"
 
             words = {"debts": (debt_text if debt_text and not hidden else "") or "Who owes you, who you owe, and what a loan costs", "weather": await my_weather.in_a_line(),
-                     "galaxy": f"{len(await my.found())} of {len(habits.WORLDS)} worlds discovered", "storm": await storm_words(), "update": version_text,
+                     "galaxy": f"{len(await my.found())} of {len(habits.WORLDS)} worlds discovered", "storm": await storm_words(), "update": version_text, "trading": await trade_words(),
                      "widget": "The one on your screen is the small size. Tap for the large one" if small_widget() else "Your money, the rates and what comes next, on your phone's own screen"}
             there = all_tools()
 
@@ -11391,7 +11404,7 @@ async def build_ui(page: ft.Page):
                 return panel([ft.Text(title, size=13, color=CAPTION_GOLD, weight=ft.FontWeight.W_800)] + [nav_row(*there[k][:3], words.get(k) or there[k][4], there[k][5]) for k in keys if k in there], spacing=8)
             tools_body.controls = [section(title, keys) for title, keys in TOOL_SECTIONS]
 
-        TOOL_SECTIONS = (("My money", ("calendar", "own", "debts", "cash", "repeat", "salary", "housing")), ("Look it up", ("receipts", "search", "weather", "rates", "excel", "office")),
+        TOOL_SECTIONS = (("My money", ("calendar", "own", "debts", "cash", "repeat", "salary", "housing", "trading")), ("Look it up", ("receipts", "search", "weather", "rates", "excel", "office")),
                          ("Look back, and have fun", ("year", "week", "challenges", "galaxy", "storm")), ("The app", ("alerts", "favourites", "widget", "backup", "settings", "guide", "update")))
         NOT_FOR_HOME = ("favourites", "widget", "settings", "guide", "update")  # (these are not opened every day)
 
@@ -11407,6 +11420,7 @@ async def build_ui(page: ft.Page):
                 "debts": (i.HANDSHAKE_ROUNDED, "#CE93D8", "Debts", "Debts", "Who owes you, and who you owe", page_opener("Debts")),
                 "cash": (i.MENU_BOOK_ROUNDED, GOLD, "Petty Cash Book", "Cash book", "What each bird, goat or bag costs you", page_opener("Cash Book")),
                 "repeat": (i.REPEAT_ROUNDED, "#80E8D0", "Repeating entries", "Repeating", "Rent, salary and bills, added by themselves", manage_recurring_dialog),
+                "trading": (i.CANDLESTICK_CHART_ROUNDED, "#5DE88C", "Forex trading", "Trading", "Lot calculator, journal from MT5, market clock", page_opener("Trading")),
                 "weather": (i.BEACH_ACCESS_ROUNDED, "#4FC3F7", "Weather", "Weather", "Sun, rain and heat, at home and at work", page_opener("Weather")),
                 "rates": (i.CURRENCY_EXCHANGE_ROUNDED, "#AED581", "Today's rates", "Rates", "What dollars, pounds and others cost today", page_opener("Rates")),
                 "search": (i.SEARCH_ROUNDED, "#64B5F6", "Search", "Search", "Find any entry, in any month", open_search),
@@ -12244,9 +12258,15 @@ async def build_ui(page: ft.Page):
                     show_dialog=show_dialog, snack=snack, redraw=redraw, refresh=_refresh, to_number=to_number, naira=naira, fmt_money=fmt_money, fit_size=fit_size, month_stats=month_stats,
                     category_icon=category_icon, category_colour=category_colour, load_transactions=load_transactions, load_recurring=load_recurring, load_todos=load_todos, load_debts=load_debts, load_goals=load_goals,
                     load_ajo_groups=load_ajo_groups, names_in_groups=names_in_groups, my_name=lambda: saved_name_state["value"], open_page=lambda name: open_page(name), refresh_open_page=lambda: refresh_open_page(),
-                    open_repeating=manage_recurring_dialog, open_add_on=add_on_day, plan_on=lambda day: open_todo_dialog(day=day), safety_goal=safety_goal, new_debt=new_debt,
+                    open_repeating=manage_recurring_dialog, open_add_on=add_on_day, plan_on=lambda day: open_todo_dialog(day=day), safety_goal=safety_goal, new_debt=new_debt, broker_money=broker_money,
                     brand_header=brand_header, share_card_shell=share_card_shell, share_line=share_line, open_share_card=open_share_card))
             return ahead_ui["it"]
+
+        async def broker_money():
+            """What lies with your brokers, in your own money, as lines for "What I own"."""
+            if not await prefs.get("trade_link") and not await prefs.get("broker_balances"):
+                return []
+            return await (await trading()).lines_for_owning()
 
         async def refresh_calendar():
             await (await looking_ahead()).refresh_calendar()
@@ -12271,6 +12291,42 @@ async def build_ui(page: ft.Page):
             await save_debts(items)
             await debts_changed()
             return new_id
+
+        # For traders: how large a trade may be, a journal that fills itself from MT5, modules and strategies, the money with a
+        # broker, the market clock and the big news. The rules are in forex.py and mt5_link.py, the pages in trade_page.py:
+        # loaded when somebody opens them, or has linked his MT5.
+        trade_bodies = {name: ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH) for name in ("Trading", "Lots", "Journal", "Modules", "Module", "Broker", "Market", "MT5")}
+        trade_ui = {"it": None}
+
+        async def trading():
+            if trade_ui["it"] is None:
+                trade_page = await asyncio.to_thread(__import__, "trade_page")
+                trade_ui["it"] = trade_ui["it"] or trade_page.Trading(SimpleNamespace(
+                    page=page, prefs=prefs, bodies=trade_bodies, letters=lambda: draw_stage["letters"], side=lambda: side_pad["v"], panel=panel, panel_title=panel_title, card=card, nav_row=nav_row, icon_tile=icon_tile,
+                    wide_button=wide_button, small_button=small_button, link_button=link_button, progress_bar=ui_progress_bar, page_field=page_field, dlg_field=dlg_field, field_with_caption=field_with_caption,
+                    show_dialog=show_dialog, snack=snack, redraw=redraw, refresh=_refresh, to_number=to_number, naira=naira, fit_size=fit_size, share_file=share_file, save_file=save_any_file, copy=copy_to_clipboard, problem=remember_problem,
+                    open_page=lambda name: open_page(name), refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names), is_open=lambda name: page_now["name"] == name and build_gen["n"] == my_gen,
+                    alive=lambda: build_gen["n"] == my_gen, in_front=lambda: app_active["value"] and build_gen["n"] == my_gen and not lock_state["locked"], can_ring=lambda: alarms["phone"] is not None or os.getenv("NFH_RING") == "1",
+                    ask_permission=ask_for_notifications, alarms_changed=alarms_changed))
+            return trade_ui["it"]
+
+        async def save_any_file(data, name):
+            """Where the phone (or a browser) should keep it. False when it was not kept."""
+            path = await picker_save_file(dialog_title="Save the file", file_name=name, file_type=ft.FilePickerFileType.ANY, src_bytes=data)
+            return bool(path) or page.web and path is None
+
+        def trade_refresher(work):
+            async def go():
+                await getattr(await trading(), work)()
+            return go
+
+        async def coming_news(since):
+            """The notices before the big news, when a trader wants them."""
+            return await (await trading()).coming_news(since) if '"bell":1' in (await prefs.get("trading") or "") else []
+
+        async def trade_words():
+            """For the list in Tools."""
+            return (await (await trading()).in_a_line()) if await prefs.get("trades") else None
 
         def gold_button(text, icon, handler):
             return ft.Container(ft.Row([ft.Icon(icon, color=INK, size=20), ft.Text(text, color=INK, size=15, weight=ft.FontWeight.BOLD)],
@@ -12779,7 +12835,7 @@ async def build_ui(page: ft.Page):
             brand_header=brand_header, share_line=share_line, open_share_card=open_share_card, open_month=open_month, open_page=lambda name: open_page(name), refresh_open_page=lambda: refresh_open_page(),
             stage=stage_kit, box=lambda: ajo_draw_overlay_container, on_stage=on_stage, off_stage=off_stage, free=nothing_on_top, load_sounds=load_draw_sounds, letters=lambda: draw_stage["letters"], problem=remember_problem))
         todays = rates_page.Rates(SimpleNamespace(
-            page=page, prefs=prefs, to_number=to_number, card=card, panel=panel, wide_button=wide_button, page_field=page_field, dlg_field=dlg_field, brand_header=brand_header, share_card_shell=share_card_shell,
+            page=page, prefs=prefs, to_number=to_number, card=card, panel=panel, nav_row=nav_row, wide_button=wide_button, page_field=page_field, dlg_field=dlg_field, brand_header=brand_header, share_card_shell=share_card_shell,
             share_line=share_line, open_share_card=open_share_card, show_dialog=show_dialog, snack=snack, redraw=redraw, open_link=lambda url: open_link(url), open_page=lambda name: open_page(name),
             refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names)))
         my_weather = weather_page.Weather(SimpleNamespace(
@@ -12935,6 +12991,14 @@ async def build_ui(page: ft.Page):
             "Loan": ("What a loan costs", ahead_bodies["Loan"], refresh_loan),
             "Debt plan": ("My plan out of debt", ahead_bodies["Debt plan"], refresh_debt_plan),
             "Cash Book": ("Petty Cash Book", cash_body, refresh_cash_ui),
+            "Trading": ("Forex trading", trade_bodies["Trading"], trade_refresher("refresh")),
+            "Lots": ("Lot calculator", trade_bodies["Lots"], trade_refresher("refresh_lots")),
+            "Journal": ("Trading journal", trade_bodies["Journal"], trade_refresher("refresh_journal")),
+            "Modules": ("Modules and strategies", trade_bodies["Modules"], trade_refresher("refresh_modules")),
+            "Module": ("One module", trade_bodies["Module"], trade_refresher("refresh_module")),
+            "Broker": ("Money with my broker", trade_bodies["Broker"], trade_refresher("refresh_broker")),
+            "Market": ("Market clock and news", trade_bodies["Market"], trade_refresher("refresh_market")),
+            "MT5": ("Link MT5", trade_bodies["MT5"], trade_refresher("refresh_link")),
             "My Year": ("My year", my_year.body, my_year.refresh),
             "Search": ("Search", search_tab_content, run_search),
             "Office": ("Office and PDF files", office_body, refresh_office_ui),
@@ -13001,7 +13065,7 @@ async def build_ui(page: ft.Page):
             elif name == "Cash Book" and cash_ui["it"] is not None:
                 cash_ui["it"].paint_top(top_sub, top_sub_arrow, top_text, top_actions)
             else:
-                top_sub.value = "Debts" if name in ("Loan", "Debt plan") else "Tools"
+                top_sub.value = "Debts" if name in ("Loan", "Debt plan") else "Modules and strategies" if name == "Module" else "Forex trading" if name in trade_bodies and name != "Trading" else "Tools"
             if name not in ("Money Tracker", "Ajo Groups") and not (name == "Cash Book" and top_sub_arrow.visible):
                 top_sub.color = "#EADFF6"
             top_lead.content = logo_wrapper if name in MAIN_PAGES else round_button(ft.Icons.ARROW_BACK_ROUNDED, go_back, "Back")
@@ -13540,6 +13604,8 @@ async def build_ui(page: ft.Page):
                 asyncio.create_task(capture_loop())
             if (await prefs.get("ajo_live") or "{}") != "{}" or await prefs.get("ajo_join"):
                 await live()
+            if await prefs.get("trade_link"):
+                await (await trading()).begin()
             if not file_opened and window_open():
                 asyncio.create_task(opening_popups())  # when that one is closed
             elif not file_opened:
@@ -13622,6 +13688,8 @@ async def build_ui(page: ft.Page):
             await asyncio.sleep(0.8)
             if live_ui["it"] is not None:
                 live_ui["it"].wake()
+            if trade_ui["it"] is not None:
+                trade_ui["it"].wake()
             for step in (look_at_phone_animations, check_todo_reminders, apply_recurring_all):
                 if not app_active["value"] or build_gen["n"] != my_gen:
                     return  # gone again already
@@ -13635,7 +13703,7 @@ async def build_ui(page: ft.Page):
                 if away > 60 or page_now["day"] != datetime.date.today():
                     paint_top_bar()  # the greeting follows the clock
                     _refresh(top_bar)
-                    await asyncio.wait_for(refresh_if_open("Home", "Money Tracker", "Tools", "Debts", "Settings", "My Week", "Challenges", "Weather"), timeout=10)
+                    await asyncio.wait_for(refresh_if_open("Home", "Money Tracker", "Tools", "Debts", "Settings", "My Week", "Challenges", "Weather", "Trading", "Market"), timeout=10)
             except Exception:
                 pass
             asyncio.create_task(new_weather())

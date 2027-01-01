@@ -14,7 +14,7 @@ import weather
 NOW, CURVE = ft.Animation(1), ft.AnimationCurve
 TOWN, CLOUD = 1680 / 470, 1 / 0.62  # how wide the pictures are for their height
 DAY = {"clear": ("#1A68D4", "#4FA8F2", "#BFE7FF"), "fair": ("#1A68D4", "#4FA8F2", "#BFE7FF"), "partly": ("#2A6FC6", "#72B2E8", "#CFE8FA"), "cloudy": ("#4A6585", "#829CB8", "#BFCDDB"), "fog": ("#74899D", "#A5B6C5", "#D8E1E8"),
-       "wet": ("#2C3E55", "#54708E", "#8BA2B8"), "thunder": ("#17172F", "#36365F", "#696795")}
+       "showers": ("#2F6DB8", "#7BAAD0", "#CBDDE9"), "wet": ("#2C3E55", "#54708E", "#8BA2B8"), "thunder": ("#17172F", "#36365F", "#696795")}
 LOW = {"clear": ("#33308A", "#C85C92", "#FFB468"), "cloudy": ("#3A3A66", "#8E6A8E", "#D9A07F")}  # when the sun rises or sets
 NIGHT = {"clear": ("#04051A", "#15123C", "#3A2C74"), "cloudy": ("#080A1C", "#171A36", "#2E315A")}
 
@@ -22,7 +22,7 @@ NIGHT = {"clear": ("#04051A", "#15123C", "#3A2C74"), "cloudy": ("#080A1C", "#171
 def mood(here, place):
     """What the picture needs to know: {"time": day, low or night, "sky", "what", "much", "thunder", "high": how high the sun
     or the moon stands (0 to 1), "way": how far it is on its way}"""
-    sky, what, much, _showers, thunder = weather.meaning(here["code"])
+    sky, what, much, showers, thunder = weather.meaning(here["code"])
     hour = here["hour"]
     day = weather.local(place, hour).date()
     rise, down = weather.sun(place, day)
@@ -34,7 +34,7 @@ def mood(here, place):
             way = min(1, max(0, (hour - rise) / max(0.1, down - rise)))
         else:
             way = ((hour - down) % 24) / max(0.1, 24 - (down - rise))
-    return {"time": time, "sky": sky, "what": what, "much": much, "thunder": thunder, "way": min(1, max(0, way)), "night": here["night"]}
+    return {"time": time, "sky": sky, "what": what, "much": much, "thunder": thunder, "way": min(1, max(0, way)), "night": here["night"], "sunny": showers and much < 3 and not thunder}  # (sunny: between the showers the sun comes out)
 
 
 def moon_of_tonight(hour, lat, size):
@@ -58,9 +58,9 @@ class Scene:
         """The picture, wide x high, without words."""
         self.wide = wide
         m = mood(here, place)
-        wet, grey = bool(m["what"]), m["sky"] == "cloudy" or bool(m["what"])
+        wet, grey = bool(m["what"]), m["sky"] == "cloudy" or bool(m["what"]) and not m["sunny"]
         if m["time"] == "day":
-            colours = DAY["thunder" if m["thunder"] else "wet" if wet else m["sky"]]
+            colours = DAY["thunder" if m["thunder"] else "showers" if m["sunny"] else "wet" if wet else m["sky"]]
         else:
             colours = (LOW if m["time"] == "low" else NIGHT)["cloudy" if grey or m["sky"] == "fog" else "clear"]
         layers = [ft.Container(left=0, top=0, width=wide, height=high, gradient=ft.LinearGradient(begin=ft.Alignment(0, -1), end=ft.Alignment(0, 1), colors=list(colours), stops=[0, 0.55, 1]))]
@@ -90,7 +90,7 @@ class Scene:
 
     def _light(self, wide, high, m, here, place):
         """The sun or the moon, in the right half (the words are on the left), where it stands now."""
-        if m["what"] and m["much"] > 1 or m["sky"] in ("cloudy", "fog") and m["time"] == "day":
+        if m["what"] and m["much"] > 1 and not m["sunny"] or m["sky"] in ("cloudy", "fog") and m["time"] == "day":
             return []
         x, y = wide * (0.58 + 0.28 * m["way"]), high * (0.46 - 0.24 * math.sin(math.pi * m["way"]))
         if m["night"]:
@@ -113,8 +113,10 @@ class Scene:
         if m["what"] and m["sky"] == "partly":
             many = [(0.18, -0.04, 0.46, "b", 0.10, 21), (0.40, 0.04, 0.50, "b", -0.09, 19), (0.60, 0.16, 0.54, "a", 0.10, 16)]
         grey = m["sky"] == "cloudy" or bool(m["what"])
+        if m["sunny"]:
+            many = [(0.24, -0.02, 0.44, "b", 0.10, 21), (0.50, 0.24, 0.56, "a", -0.09, 16)]
         if m["time"] == "day":
-            tint = "#6C6A92" if m["thunder"] else "#93A2BC" if m["what"] and m["much"] > 1 else "#B9C4D6" if grey else "#DDE5EE" if m["sky"] == "fog" else None
+            tint = "#6C6A92" if m["thunder"] else "#CDD6E4" if m["sunny"] else "#93A2BC" if m["what"] and m["much"] > 1 else "#B9C4D6" if grey else "#DDE5EE" if m["sky"] == "fog" else None
         elif m["time"] == "low":
             tint = "#A78BB0" if grey else "#FFD2C0"
         else:

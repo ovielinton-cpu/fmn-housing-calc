@@ -26,13 +26,14 @@
   <p>This policy explains what information the Linton Finance Hub app ("the app", called Naira Finance Hub until December 2026) handles and how. The app is published by Linton ("we", "us"). We built the app so that your financial information stays on your own phone.</p>
 
   <h2>1. Information you enter stays on your device</h2>
-  <p>Everything you type or save in the app is stored only on your phone, including the things in this list. (The one exception is an Ajo group that you make live yourself, see section 3.)</p>
+  <p>Everything you type or save in the app is stored only on your phone, including the things in this list. (There are two exceptions, and both only when you ask for them: an Ajo group that you make live yourself, see section 3, and the trades that your own MetaTrader 5 sends you, see section 6.)</p>
   <ul>
     <li>housing upfront and salary/PAYE calculations, and saved salary history;</li>
     <li>your money entries, budgets, categories, repeating entries and Quick Add shortcuts;</li>
     <li>your to-do list, savings goals, and the debts you write down (including the names you give them);</li>
     <li>Ajo group names, members, their bank accounts if you write them down, contributions, payout order and history;</li>
     <li>the towns you choose for the weather, what you call them (like home or work), and their last forecasts;</li>
+    <li>your trades, your notes on them, and the money you have with a broker (if you use the pages for traders);</li>
     <li>what you own (if you write it down), your plan to get out of debt, and the photos of receipts that you put on your entries;</li>
     <li>your streak, the days on which you spent nothing, your savings challenges and the worlds you discovered;</li>
     <li>your name or nickname used for the greeting.</li>
@@ -65,18 +66,30 @@
   <ul>
     <li><b>Your records</b> are kept in the storage of the app on your Home Screen (or of that browser), and nowhere else. If you remove it from the Home Screen or delete the website's data in your phone's settings, they are gone, so save a backup file first.</li>
     <li><b>What the website sees.</b> The files of the app come from GitHub, and flags and emojis from Google Fonts. Like every website, both see the internet address of your phone. Nothing that you write down is sent to them.</li>
-    <li><b>No adverts, no cookies, no permissions.</b> Sections 6 and 7 are about the Android app.</li>
+    <li><b>No adverts, no cookies, no permissions.</b> Sections 7 and 8 are about the Android app.</li>
   </ul>
 
   <h2>5. The weather</h2>
   <p>This only happens when you choose a town on the page "Weather". The app then gets the forecast for it from MET Norway, the weather service of Norway (api.met.no), every few hours and only while the app is open. When you choose more than one town, it does so for each.</p>
   <ul>
     <li><b>What is sent:</b> the town's place on the map, rounded to about one kilometre, and the name and version of the app. Not what you call the place (home or work), and nothing about you or your records. Like every website, MET Norway sees the internet address of your phone, and keeps it with the place on the map in its logs for a time (<a href="https://docs.api.met.no/doc/TermsOfService">their terms</a>).</li>
+    <li><b>What you tell the app yourself</b> ("No rain here") stays on your phone.</li>
     <li><b>The app never looks where you are.</b> It has no permission for your location. Every town is one that you choose from a list inside the app.</li>
     <li><b>To stop it:</b> on the page "Weather", tap the name of the town in the picture, and then "Take it out".</li>
   </ul>
 
-  <h2>6. Advertising (Google AdMob)</h2>
+  <h2>6. Forex trading, and the link to MetaTrader 5</h2>
+  <p>The app never trades, and it gives no advice. Your journal, your notes, your loss limits and what you write down about your money with a broker stay on your phone, like everything else.</p>
+  <p>The link to MetaTrader 5 (MT5) only exists when you tap "Begin" on the page "Link MT5", and put the small helper into MT5 on your own computer yourself. From then on the helper sends your trades to your phone.</p>
+  <ul>
+    <li><b>What is sent:</b> your closed and open trades of the last 12 months (what, when, how large, the prices, won or lost, and the name and number that the trade carries), your balance, money that you put in or took out, the name of your broker's server, and the last four digits of your account number. Your loss limits go the other way, so that MT5 can warn you too.</li>
+    <li><b>What is never sent:</b> your password, your full account number or your name. The helper can't trade, and it can't change anything in your account.</li>
+    <li><b>Locked before it leaves your computer.</b> It is encrypted with a code that the app made for you. The code is only on your phone and in your copy of the helper. We cannot read your trades, and neither can Google. Give the code to nobody.</li>
+    <li><b>Where it is.</b> In the same Firebase database of Google in Belgium (European Union) as the live groups, over an encrypted connection. Like every website, Google sees the internet address of your computer and of your phone.</li>
+    <li><b>How long.</b> Each message takes the place of the one before. "End the link" deletes everything there at once; otherwise it is deleted about a year after the last time you used the app. What your phone has already fetched stays in your journal.</li>
+  </ul>
+
+  <h2>7. Advertising (Google AdMob)</h2>
   <p>The app shows banner ads provided by Google AdMob. To show and measure ads and to prevent fraud, Google's software in the app may collect and share the following with Google:</p>
   <table>
     <tr><th>Data</th><th>Purpose</th></tr>
@@ -88,10 +101,10 @@
   <p>This data is sent over an encrypted connection. Google's use of it is covered by Google's own policy: <a href="https://policies.google.com/technologies/partner-sites">How Google uses information from sites or apps that use its services</a> and the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</p>
   <p>You can reset your advertising ID or opt out of personalised ads at any time in your phone's Settings → Google → Ads (or Settings → Privacy → Ads on some phones).</p>
 
-  <h2>7. Permissions</h2>
+  <h2>8. Permissions</h2>
   <ul>
-    <li><strong>Internet</strong>: so that ads can load, to fetch the exchange rates of the day, for live Ajo groups if you use them (section 3), and for the weather if you choose a town (section 5). For the rates the app asks a public service (currency-api at Cloudflare or jsDelivr, or ExchangeRate-API) for the same list that everybody gets. Nothing about you or your records is sent; like every website, the service sees your internet address.</li>
-    <li><strong>Notifications</strong>: to remind you of your to-dos, debts and Ajo dates and, if you want that, to ask you once in the evening what you spent, to tell you what is new in your live Ajo groups, or to tell you in the morning about rain or great heat. The app asks first, and you can say no.</li>
+    <li><strong>Internet</strong>: so that ads can load, to fetch the exchange rates of the day, for live Ajo groups if you use them (section 3), for the weather if you choose a town (section 5), and for the link to MT5 if you begin one (section 6). On the pages for traders the app also looks once a week at a list of our own, kept by GitHub, whether the date of a big news day has changed. For the rates the app asks a public service (currency-api at Cloudflare or jsDelivr, or ExchangeRate-API) for the same list that everybody gets. Nothing about you or your records is sent; like every website, the service sees your internet address.</li>
+    <li><strong>Notifications</strong>: to remind you of your to-dos, debts and Ajo dates and, if you want that, to ask you once in the evening what you spent, to tell you what is new in your live Ajo groups, to tell you in the morning about rain or great heat, or, if you switch it on, half an hour before big economic news. The app asks first, and you can say no.</li>
     <li><strong>Start with the phone</strong>: only to set these reminders again after you restart your phone, and the look at your live Ajo groups if you switched it on. The reminders stay on your phone.</li>
     <li><strong>Vibration</strong>: a short buzz when you tap a button. You can switch it off in Settings.</li>
   </ul>
@@ -100,20 +113,20 @@
   <p>To send a file or a reminder straight to WhatsApp, the app checks whether WhatsApp is installed on your phone. It reads nothing in WhatsApp.</p>
   <p>The app does not read your contacts, messages, photos or precise location.</p>
 
-  <h2>8. App lock</h2>
+  <h2>9. App lock</h2>
   <p>If you set a PIN, the app keeps only a scrambled check of it on your phone, never the PIN itself. If your version of the app offers fingerprint unlock, the check is done by your phone; the app only learns whether it succeeded and never sees your fingerprint.</p>
 
-  <h2>9. Deleting your data</h2>
-  <p>The admin of a live Ajo group takes it off the internet with "Stop the live group"; that deletes the group, what its members said, and their receipts.</p>
+  <h2>10. Deleting your data</h2>
+  <p>The admin of a live Ajo group takes it off the internet with "Stop the live group"; that deletes the group, what its members said, and their receipts. "End the link" on the page "Link MT5" deletes the trades that are kept online for you.</p>
   <p>Because everything else is stored only on your phone, you are in full control of it. You can delete individual entries inside the app, delete an Ajo group, or remove everything by clearing the app's storage or uninstalling the app. Backup files you saved yourself must be deleted from wherever you saved them. We hold no copy of it, so there is nothing for us to delete.</p>
 
-  <h2>10. Children</h2>
+  <h2>11. Children</h2>
   <p>The app is intended for adults (18 and over) and is not directed at children.</p>
 
-  <h2>11. Changes to this policy</h2>
+  <h2>12. Changes to this policy</h2>
   <p>If we change how the app handles information, we will update this page and the date at the top.</p>
 
-  <h2>12. Contact</h2>
+  <h2>13. Contact</h2>
   <p>Questions about this policy: <strong>ovielinton@gmail.com</strong></p>
 </main>
 </body>

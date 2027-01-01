@@ -19,7 +19,7 @@ Linton Finance Hub shows you where your money goes, and makes it a pleasure to k
 • Your streak: every day you write something down counts
 • One question every evening, if you like. Answer in the notification: "lunch 1500, bus 300"
 • Your own galaxy: every success adds a world
-• Bill Storm, a game in your galaxy: shoot the bills down before they land
+• Bill Storm, a game in your galaxy: shoot the bills down, and never touch a bomb
 • Savings challenges, your week in one picture, and your year as a show
 • A living widget: safe to spend today, the weather, the rates, and what comes next
 
@@ -37,11 +37,17 @@ Linton Finance Hub shows you where your money goes, and makes it a pleasure to k
 • Members tap "I have paid" and add the bank's receipt. You confirm, and they get the app's receipt as proof
 The app keeps the records of your group. It never holds or moves money.
 
+📈 FOR FOREX TRADERS
+• Your lot size and margin, also for gold and cent accounts
+• A journal that fills itself from MT5, and shows which robot or strategy earns
+• Loss limits, market hours and the big news days
+The app never trades, and it gives no advice.
+
 🐔 PETTY CASH BOOK FOR POULTRY, LIVESTOCK OR ANY SMALL BUSINESS
-• What is left of your capital, and what each bird, goat or bag has cost you, also when some died or were sold
+• What is left of your capital, and what each bird, goat or bag has cost you
 
 💸 DEBTS
-• Who owes you and who you owe, with dates and reminders. When the money shows up in your records, the debt is marked as paid
+• Who owes you and who you owe, with dates and reminders
 
 ✅ TO-DO LIST AND SAVINGS GOALS
 • Plan your salary, with amounts, dates and reminders, and watch your goals fill up
@@ -50,15 +56,14 @@ The app keeps the records of your group. It never holds or moves money.
 • Read and change files, fill in PDF forms, save or send them
 
 🔒 YOUR RECORDS STAY ON YOUR PHONE
-• No sign-up, no login, no account
+• No sign-up, no account
 • Your figures are never sent to us. A live group is locked before it leaves your phone: only people with your link can open it
 • Hide your amounts with one tap, and lock the app with a PIN
-• Back up everything to one file, or let your phone's Google backup keep a copy
+• Back up everything to one file
 
 💼 FOR NIGERIA: SALARY, PAYE AND HOUSING UPFRONT
 • Your take-home pay after pension, NHF and PAYE (Nigeria Tax Act 2025)
 • Your upfront housing money for the year
-These tools are only shown when your country is Nigeria.
 
 ⚠️ NOT A GOVERNMENT APP
 Linton Finance Hub is an independent app. It is not affiliated with, endorsed by, or representing the Nigerian government or any government agency. All results are estimates for guidance only.
@@ -67,4 +72,3 @@ Linton Finance Hub is an independent app. It is not affiliated with, endorsed by
 • PAYE tax bands (Nigeria Tax Act 2025): Nigeria Revenue Service – https://www.nrs.gov.ng/
 • Pension 8% (Pension Reform Act 2014): National Pension Commission – https://www.pencom.gov.ng/
 • NHF 2.5% (National Housing Fund): Federal Mortgage Bank of Nigeria – https://www.fmbn.gov.ng/
-These links are also in the app, on the Salary page.
