@@ -130,7 +130,7 @@ def evening_questions(row, now, hour=20, minute=0, extra="", said=None, alerts=0
             title, body, page = "One more thing for today", "", "Challenges"
         elif cash:
             title = "Did you pay cash today?"
-            body = f"{'One bank alert is' if alerts == 1 else f'{alerts} bank alerts are'} written down already. Only what you paid in cash is missing."
+            body = f"Your {'bank alert is' if alerts == 1 else f'{alerts} bank alerts are'} in already. Only cash is missing."  # (a folded notification shows about 40 letters)
         elif k == 0 and row["now"] >= 2:
             title, body = f"{row['now']} days in a row", f"What did you spend today? Write it down and make it {row['now'] + 1}."
         if extra and k == 0:

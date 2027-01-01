@@ -9224,7 +9224,7 @@ async def build_ui(page: ft.Page):
             (see take_taps in phone_alarms.py)."""
             todo, day = reminder.get("todo", ""), reminder.get("day", "")
             button = {"text": "Done", "say": f"done:{todo}"} if todo else {"text": reminder["nothing"], "say": f"quiet:{day}"} if day else None
-            answer = {"text": "Answer", "hint": one_line.example(), "say": f"spent:{day}", "thanks": "I have it. It is in Money when you open the app", "opens": "Money Tracker"} if day else None
+            answer = {"text": "Answer", "hint": one_line.example(), "say": f"spent:{day}", "thanks": "Got it. Open the app to see it", "opens": "Money Tracker"} if day else None
             return {"title": reminder["title"], "body": reminder["body"], "opens": reminder["page"], "button": button, "answer": answer, "ring": alarms["ring"], "until": reminder.get("until")}
 
         async def handed_over():
