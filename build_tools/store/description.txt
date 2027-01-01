@@ -24,7 +24,7 @@ Linton Finance Hub shows you where your money goes, and makes it a pleasure to k
 • A living widget: safe to spend today, the weather, the rates, and what comes next
 
 ⛅ THE WEATHER
-• When rain comes, hour by hour, in the town you choose, and a word in the morning about rain or great heat
+• When rain comes, hour by hour, at home and at work, and a word in the morning about rain or great heat
 
 🌍 IN YOUR OWN MONEY
 • Every amount shows the money sign of your country: ₦, GH₵, KSh, FCFA, R, $ and many more

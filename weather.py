@@ -1,5 +1,5 @@
-"""The weather of the town you chose. The rules, without a screen: weather_page.py has the page and the line on Home,
-phone_widget.py the widget, places.py the towns.
+"""The weather of the towns you chose: at home, at work, or anywhere else. The rules, without a screen: weather_page.py has
+the page and the lines on Home, phone_widget.py the widget, places.py the towns.
 
 It comes from MET Norway (api.met.no), free for every use (CC BY 4.0) as long as we name them. Their terms: say who asks,
 never ask again before the time that their answer names (outside Scandinavia three hours), and only while the app is open.
@@ -18,6 +18,8 @@ AT_LEAST = 3 * 3600  # between two questions for the same town
 HOUR = 3600
 FAHRENHEIT = {"US", "PR", "GU", "VI", "AS", "MP", "BS", "BZ", "KY", "PW", "FM", "MH", "LR"}
 MILES = {"US", "PR", "GU", "VI", "AS", "MP", "GB", "LR"}
+TAGS = {"home": ("Home", "at home"), "work": ("Work", "at work"), "shop": ("Shop", "at the shop"), "farm": ("Farm", "at the farm"), "school": ("School", "at school")}
+MOST = 5  # so many places
 
 
 # ---- asking and keeping
@@ -130,6 +132,68 @@ def town(saved):
         return {"name": str(d["name"])[:60], "country": str(d.get("country") or ""), "lat": lat, "lon": lon, "clock": clock}
     except (TypeError, ValueError, KeyError, AttributeError):
         return None
+
+
+# ---- several places
+def spot(place):
+    """What a forecast is kept under: two places in one town share it."""
+    return f"{place['lat']},{place['lon']}"
+
+
+def places(saved):
+    """Your places, in your order: towns as town() reads them, each with its "tag" (one of TAGS) or "". (The app from before
+    kept one town, without a list around it.)"""
+    try:
+        d = json.loads(saved) if isinstance(saved, str) else saved
+    except ValueError:
+        return []
+    out = []
+    for one in d if isinstance(d, list) else [d]:
+        place = town(one)
+        if place is None:
+            continue
+        tag = one.get("tag")
+        tag = tag if isinstance(tag, str) and tag in TAGS and all(p["tag"] != tag for p in out) else ""
+        if tag or all(spot(p) != spot(place) for p in out):
+            out.append({**place, "tag": tag})
+    return out[:MOST]
+
+
+def forecasts(saved, mine):
+    """What is kept about these places: {spot: what sound() gives}."""
+    try:
+        d = json.loads(saved) if isinstance(saved, str) else saved
+        d = {d["of"]: d} if "steps" in d else d  # (from before: of one town)
+        known = {at: sound(d.get(at)) for at in {spot(p) for p in mine}}
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return {}
+    return {at: {**kept, "of": at} for at, kept in known.items() if kept}
+
+
+def name_of(place):
+    """Home, Work ... or the name of the town"""
+    return TAGS[place["tag"]][0] if place.get("tag") else place["name"]
+
+
+def where(place):
+    """at home, at work ... or in Abuja"""
+    return TAGS[place["tag"]][1] if place.get("tag") else f"in {place['name']}"
+
+
+def yours(mine):
+    """The places where you are yourself, for the morning: those with a word of your own, else the first."""
+    return [p for p in mine if p["tag"]] or mine[:1]
+
+
+def listed(words):
+    """a, b and c"""
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + f" and {words[-1]}"
+
+
+def apart(a, b):
+    """Kilometres between two places, near enough."""
+    east = ((a["lon"] - b["lon"] + 180) % 360 - 180) * math.cos(math.radians((a["lat"] + b["lat"]) / 2))
+    return math.hypot(east, a["lat"] - b["lat"]) * 111.2
 
 
 def due(kept, now):
@@ -363,7 +427,7 @@ def _day(when, today):
 
 def news(kept, place, now, unit="C"):
     """What matters most about the weather of the next hours: (a sentence, the same in few words, which kind: wet, hot, cold,
-    wind, fog or dry). None when the forecast has run out."""
+    wind, fog or dry, and the fewest words, for half a line). None when the forecast has run out."""
     here = right_now(kept, place, now)
     if here is None:
         return None
@@ -373,48 +437,50 @@ def news(kept, place, now, unit="C"):
     coming = spells(kept, now)
     first = coming[0] if coming else None
     name = _name(first) if first else ""
+    short = "" if first is None else "Thunder" if first["thunder"] else first["what"].capitalize()
     if first and first["from"] <= this:  # it is falling now
         end, left = local(place, first["to"]), first["to"] - this
         if not first["sure"]:
-            return f"{name} {_part(clock)}", name, "wet"
+            return f"{name} {_part(clock)}", name, "wet", short
         if left > 20:
-            return f"{name} all day", f"{name} all day", "wet"
+            return f"{name} all day", f"{name} all day", "wet", f"{short} all day"
         if left < 1 and first["to"] - first["from"] <= 1:
-            return f"{name} just now", f"{name} now", "wet"
+            return f"{name} just now", f"{name} now", "wet", f"{short} now"
         until = clock_words(end)
-        return (f"{name} until {until}" + (" tomorrow" if end.date() > today and end.hour >= 5 else "")), f"{name} till {until}", "wet"
+        return (f"{name} until {until}" + (" tomorrow" if end.date() > today and end.hour >= 5 else "")), f"{name} till {until}", "wet", f"{short} till {until}"
     if first and first["sure"] and first["from"] - this <= 24:
         begins, long = local(place, first["from"]), first["to"] - first["from"]
         same, hour = begins.date() == today, clock_words(begins)
         tonight = begins.hour < 5 and not same or same and clock.hour < 5 and begins.hour < 5
         if tonight:
-            return f"{name} tonight, from about {hour}", f"{name} tonight", "wet"
+            return f"{name} tonight, from about {hour}", f"{name} tonight", "wet", f"{short} tonight"
         if same:
             word = "from" if long >= 3 else "around"
-            return f"{name} {word} {hour}", f"{name} {word} {hour}", "wet"
-        return f"{name} tomorrow from {hour}", f"{name} tomorrow", "wet"
+            return f"{name} {word} {hour}", f"{name} {word} {hour}", "wet", f"{short} at {hour}"
+        return f"{name} tomorrow from {hour}", f"{name} tomorrow", "wet", f"{short} tomorrow"
     night = hours(kept, place, now)
     soon = night[:15]
     if soon:
         hot, cold, wild = max(soon, key=lambda h: h["feels"]), min(night, key=lambda h: h["temp"]), max(soon, key=lambda h: h["wind"])
         if wild["wind"] >= 13.9:
-            return f"{wind_words(wild['wind'])} around {clock_words(local(place, wild['hour']))}", wind_words(wild["wind"]), "wind"
+            return f"{wind_words(wild['wind'])} around {clock_words(local(place, wild['hour']))}", wind_words(wild["wind"]), "wind", wind_words(wild["wind"])
         if hot["feels"] >= 42:  # (40 is an ordinary afternoon near the equator)
-            return f"Feels like {degrees(hot['feels'], unit)} around {clock_words(local(place, int(hot['hour'])))}", f"Feels like {degrees(hot['feels'], unit)}", "hot"
+            return f"Feels like {degrees(hot['feels'], unit)} around {clock_words(local(place, int(hot['hour'])))}", f"Feels like {degrees(hot['feels'], unit)}", "hot", f"Feels {degrees(hot['feels'], unit)}"
         if cold["temp"] <= 0:
-            return f"Down to {degrees(cold['temp'], unit)}: it can freeze", "It can freeze", "cold"
+            return f"Down to {degrees(cold['temp'], unit)}: it can freeze", "It can freeze", "cold", "Freezing"
         fog = next((h for h in soon if meaning(h["code"])[0] == "fog"), None)
         if fog:
-            return ("Fog just now" if fog is soon[0] else f"Fog around {clock_words(local(place, fog['hour']))}"), "Fog", "fog"
+            return ("Fog just now" if fog is soon[0] else f"Fog around {clock_words(local(place, fog['hour']))}"), "Fog", "fog", "Fog"
     end = clock.replace(hour=23, minute=59)
     if first is None:
         last = local(place, kept["steps"][-1][0]).date()
         if (last - today).days >= 5:
-            return f"No rain until {last.strftime('%A')}" if (last - today).days < 7 else "No rain in sight", "No rain in sight", "dry"
+            return f"No rain until {last.strftime('%A')}" if (last - today).days < 7 else "No rain in sight", "No rain in sight", "dry", "No rain"
     elif (local(place, first["from"]).date() - today).days >= 2:
-        day = local(place, first["from"]).strftime("%A")
-        return f"Dry until {day}", f"Dry until {day}", "dry"
-    return ("No rain tonight", "No rain tonight", "dry") if end.hour and clock.hour >= 18 else ("No rain today", "No rain today", "dry")
+        day = local(place, first["from"])
+        return f"Dry until {day.strftime('%A')}", f"Dry until {day.strftime('%A')}", "dry", f"Dry till {day.strftime('%a')}"
+    told = "No rain tonight" if end.hour and clock.hour >= 18 else "No rain today"
+    return told, told, "dry", "No rain"
 
 
 def days(kept, place, now, most=9):
@@ -495,8 +561,9 @@ def advice(kept, place, now, unit="C"):
 
 # ---- for the widget and for the morning
 def for_the_widget(kept, place, now, unit="C", most=66):
-    """What the widget shows in each of the next hours, ready to read, so that it is right while the app is closed: {"town",
-    "hours": [[the hour, the picture, "27°", "Rain from 3 PM", "33° / 25°", is it about rain (1 or 0)], ...]}"""
+    """What the widget shows in each of the next hours, ready to read, so that it is right while the app is closed: {"name":
+    Home, Work ... or the town, "town", "at": its spot, "hours": [[the hour, the picture, "27°", "Rain from 3 PM", "33° / 25°",
+    is it about rain (1 or 0), "Rain at 3 PM"], ...]}"""
     out, first = [], int(now // HOUR)
     for hour in range(first, first + most):
         then = max(now, hour * HOUR + 60)
@@ -505,8 +572,8 @@ def for_the_widget(kept, place, now, unit="C", most=66):
             break
         today = days(kept, place, then, 1)
         told = news(kept, place, then, unit)
-        out.append([hour, one["picture"], degrees(one["temp"], unit), told[1] if told else one["words"], f"{degrees(today[0]['high'], unit)} / {degrees(today[0]['low'], unit)}" if today and today[0]["high"] is not None else "", int(bool(told and told[2] == "wet"))])
-    return {"town": place["name"], "hours": out} if out else {}
+        out.append([hour, one["picture"], degrees(one["temp"], unit), told[1] if told else one["words"], f"{degrees(today[0]['high'], unit)} / {degrees(today[0]['low'], unit)}" if today and today[0]["high"] is not None else "", int(bool(told and told[2] == "wet")), told[3] if told else one["words"]])
+    return {"name": name_of(place), "town": place["name"], "at": spot(place), "hours": out} if out else {}
 
 
 def very_hot(hour):
@@ -514,9 +581,10 @@ def very_hot(hour):
     return hour["temp"] >= 38 or hour["feels"] >= 44
 
 
-def mornings(kept, place, now, hour=7, minute=0, unit="C", most=2, rain=True, heat=True):
-    """Rain or great heat on one of the next days: [(when the phone says so, a title, a sentence), ...], for the mornings that
-    are still to come and that the forecast knows hour by hour. when is on the clock of that town."""
+def _mornings(kept, place, now, hour, minute, unit, most, rain, heat):
+    """Rain or great heat on one of the next days, for the mornings that are still to come and that the forecast knows hour by
+    hour: [{"when": on the clock of that town, "what": rain, sleet, snow or "", "title", "till": "6 PM" or "", "hot": a
+    sentence or ""}, ...]"""
     out, clock = [], local(place, now / HOUR)
     for n in range(most + 1):
         when = datetime.datetime.combine(clock.date() + datetime.timedelta(days=n), datetime.time(hour, minute))
@@ -528,18 +596,61 @@ def mornings(kept, place, now, hour=7, minute=0, unit="C", most=2, rain=True, he
         if heat:
             day = [h for h in (at(kept, place, at_that + k + 0.5) for k in range(14)) if h and h["long"] == 1]
             hot = max((h for h in day if very_hot(h)), key=lambda h: h["feels"], default=None)
+        if not wet and not hot:
+            continue
+        one = {"when": when, "what": "", "title": "Very hot today", "till": "", "hot": ""}
         if hot:
             felt, warm, then = degrees(hot["feels"], unit), degrees(max(h["temp"] for h in day), unit), clock_words(local(place, int(hot["hour"])))
-            hot = f"It feels like {felt} around {then}." if hot["feels"] - hot["temp"] >= 2 else f"Up to {warm} around {then}."
+            one["hot"] = f"It feels like {felt} around {then}." if hot["feels"] - hot["temp"] >= 2 else f"Up to {warm} around {then}."
         if wet:
             begins, ends = local(place, wet["from"]), local(place, wet["to"])
-            name = _name(wet)
-            title = f"{name} this morning" if wet["from"] <= at_that + 0.5 else f"{name} today from {clock_words(begins)}"
-            until = f"Until about {clock_words(ends)}. " if ends.date() == when.date() else ""
-            out.append((when, title, until + ("Take an umbrella, and a little extra for transport." if wet["what"] == "rain" else "Take your time on the road.") + (f" Very hot too: {hot[0].lower()}{hot[1:]}" if hot else "")))
-        elif hot:
-            out.append((when, "Very hot today", f"{hot} Drink plenty of water, and stay in the shade at noon."))
+            one.update(what=wet["what"], title=f"{_name(wet)} this morning" if wet["from"] <= at_that + 0.5 else f"{_name(wet)} today from {clock_words(begins)}", till=clock_words(ends) if ends.date() == when.date() else "")
+        out.append(one)
     return out[:most]
+
+
+def _small(words):
+    return words[:1].lower() + words[1:]
+
+
+def _tip(rain):
+    return "Take an umbrella, and a little extra for transport." if rain else "Take your time on the road."
+
+
+def mornings(kept, place, now, hour=7, minute=0, unit="C", most=2, rain=True, heat=True):
+    """[(when the phone says so, a title, a sentence), ...] for one place. when is on the clock of that town."""
+    return [(one["when"], one["title"], _about(one)) for one in _mornings(kept, place, now, hour, minute, unit, most, rain, heat)]
+
+
+def _about(one):
+    if not one["what"]:
+        return f"{one['hot']} Drink plenty of water, and stay in the shade at noon."
+    return (f"Until about {one['till']}. " if one["till"] else "") + _tip(one["what"] == "rain") + (f" Very hot too: {_small(one['hot'])}" if one["hot"] else "")
+
+
+def all_mornings(several, now, hour=7, minute=0, unit="C", most=2, rain=True, heat=True, named=False):
+    """The same for several places [(what is kept, the place), ...], one notice for a day: [(the hour since 1970, the day, a
+    title, a sentence, the spot it is about), ...]. With more than one place, and when named, it says where."""
+    days_of = {}
+    for kept, place in several:
+        for one in _mornings(kept, place, now, hour, minute, unit, most, rain, heat):
+            days_of.setdefault(one["when"].date(), []).append((place, one))
+    out = []
+    for day, found in sorted(days_of.items())[:most]:
+        place, one = found[0]
+        title, body = one["title"], _about(one)
+        if len(found) > 1:
+            wet, hot = [f for f in found if f[1]["what"]], [f for f in found if not f[1]["what"]]
+            falls = listed([w for w in ("rain", "sleet", "snow") if any(f[1]["what"] == w for f in wet)] or [""]).capitalize()
+            there = lambda some: listed([where(p) for p, _one in some])
+            title = f"{falls} {there(wet)}, very hot {there(hot)}" if wet and hot else f"{falls} today {there(wet)}" if wet else f"Very hot today {there(hot)}"
+            body = " ".join(f"{name_of(p)}: " + (_small(o["title"].replace(" today from", " from")) + (f" until about {o['till']}" if o["till"] else "") + "." + (f" {o['hot']}" if o["hot"] else "") if o["what"] else _small(o["hot"])) for p, o in found)
+            body += " " + (_tip(any(f[1]["what"] == "rain" for f in wet)) if wet else "Drink plenty of water, and stay in the shade at noon.")
+        elif named or len(several) > 1:
+            there = where(place)
+            title = f"{there[0].upper()}{there[1:]}: {_small(title)}"
+        out.append((min(hour_of(p, o["when"]) for p, o in found), day, title, body, spot(place)))
+    return out
 
 
 def unit_of(saved, country):

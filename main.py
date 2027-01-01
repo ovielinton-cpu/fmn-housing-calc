@@ -5288,7 +5288,7 @@ async def build_ui(page: ft.Page):
                        hint_style=ft.TextStyle(color=quiet, size=14), content_padding=ft.Padding(left=12, right=12, top=10, bottom=10))
             note_field = NFTextField(value=note, hint_text=f"What for? Or: {one_line.example()}", max_length=200, capitalization=ft.TextCapitalization.SENTENCES,
                                      prefix_icon=ft.Icon(ft.Icons.EDIT_ROUNDED, size=18, color=quiet), **box)
-            charge_field = NFTextField(hint_text="Bank charge", keyboard_type=ft.KeyboardType.NUMBER, max_length=10, expand=True, **box)
+            charge_field = NFTextField(hint_text="Bank charge" if (page.width or 360) >= 330 * max(1.0, draw_stage["letters"]) else "Charge", keyboard_type=ft.KeyboardType.NUMBER, max_length=10, expand=True, **box)
             date_text = ft.Text(day_name(st["date"].isoformat()) if st["date"] else "Today", size=14, color=ink, weight=ft.FontWeight.BOLD)
             if draft:
                 note_field.value, charge_field.value = draft["note"], draft["charge"]
@@ -8846,7 +8846,7 @@ async def build_ui(page: ft.Page):
             return items
 
         NEW_NOW = (  # what came with 2.2
-            (ft.Icons.BEACH_ACCESS_ROUNDED, "#0277BD", "The weather", "When rain comes, hour by hour, in the town you choose. It stands on Home" + ("." if ONLINE else " and on the widget, and your phone can tell you in the morning about rain or great heat.")),
+            (ft.Icons.BEACH_ACCESS_ROUNDED, "#0277BD", "The weather", "When rain comes, hour by hour: at home, at work, or in any other town. It stands on Home" + ("." if ONLINE else " and on the widget, and your phone can tell you in the morning about rain or great heat.")),
             (ft.Icons.GROUPS_ROUNDED, "#C2185B", f"Live {countries.circle()}: welcome!", "Everybody says welcome to a new member. Members type their own bank account, and get a receipt when a payment is confirmed."),
             (ft.Icons.CALENDAR_MONTH_ROUNDED, "#00838F", "Money calendar", "Your paydays, bills, debts and rounds, day by day. It warns you before money gets tight."),
             *([] if ONLINE else [(ft.Icons.PHOTO_CAMERA_ROUNDED, "#D84315", "Photos of receipts", "Tap the little camera when you write something down. Tools, My receipts shows them all.")]),
@@ -9515,8 +9515,10 @@ async def build_ui(page: ft.Page):
             native_notify(reminder["title"], reminder["body"], notif_id=n)
 
         async def reminder_opens(name):
-            name, _, gid = name.partition(":")  # "Ajo Groups:1790000000001" comes from a notice about a live group
-            if gid and any(g["id"] == gid for g in await load_ajo_groups()):
+            name, _, gid = name.partition(":")  # "Ajo Groups:1790000000001" comes from a notice about a live group, "Weather:6.47,3.28" from one about rain
+            if gid and name == "Weather":
+                await my_weather.show(gid)
+            elif gid and any(g["id"] == gid for g in await load_ajo_groups()):
                 await save_active_ajo_id(gid)
             if name not in PAGES and name != "Add" or build_gen["n"] != my_gen:
                 return
@@ -10139,7 +10141,7 @@ async def build_ui(page: ft.Page):
             except Exception as ex:
                 remember_problem("Days in a row", ex)
 
-            # ---- the weather of your town
+            # ---- the weather of your places
             try:
                 weather_card = await my_weather.strip()
                 if weather_card is not None:
@@ -11405,7 +11407,7 @@ async def build_ui(page: ft.Page):
                 "debts": (i.HANDSHAKE_ROUNDED, "#CE93D8", "Debts", "Debts", "Who owes you, and who you owe", page_opener("Debts")),
                 "cash": (i.MENU_BOOK_ROUNDED, GOLD, "Petty Cash Book", "Cash book", "What each bird, goat or bag costs you", page_opener("Cash Book")),
                 "repeat": (i.REPEAT_ROUNDED, "#80E8D0", "Repeating entries", "Repeating", "Rent, salary and bills, added by themselves", manage_recurring_dialog),
-                "weather": (i.BEACH_ACCESS_ROUNDED, "#4FC3F7", "Weather", "Weather", "Sun, rain and heat in your town", page_opener("Weather")),
+                "weather": (i.BEACH_ACCESS_ROUNDED, "#4FC3F7", "Weather", "Weather", "Sun, rain and heat, at home and at work", page_opener("Weather")),
                 "rates": (i.CURRENCY_EXCHANGE_ROUNDED, "#AED581", "Today's rates", "Rates", "What dollars, pounds and others cost today", page_opener("Rates")),
                 "search": (i.SEARCH_ROUNDED, "#64B5F6", "Search", "Search", "Find any entry, in any month", open_search),
                 "excel": (i.TABLE_CHART_ROUNDED, "#81C784", "Export to Excel", "Excel", "Your entries as a file, with totals", export_excel),
@@ -13581,7 +13583,7 @@ async def build_ui(page: ft.Page):
                 remember_problem("Rates", ex)
 
         async def new_weather():
-            """Every few hours, when there is internet and you chose a town (see weather.py for the rules of MET Norway)."""
+            """Every few hours, when there is internet and you chose a town or several (see weather.py for the rules of MET Norway)."""
             try:
                 await my_weather.load()
                 await my_weather.look_for_new()

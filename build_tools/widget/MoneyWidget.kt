@@ -80,7 +80,7 @@ class MoneyWidget : AppWidgetProvider() {
         // Once more when the sky gets its next colour, and just after midnight: a new day has another amount. With the
         // weather on it: at every full hour. (The phone needn't wake up for it.)
         val next = Calendar.getInstance()
-        if (weather(read(kept(context).getString("news", null))) != null) {
+        if (places(read(kept(context).getString("news", null))).any { it.now != null }) {
             next.add(Calendar.HOUR_OF_DAY, 1)
         } else {
             val hour = SKIES.firstOrNull { it > next.get(Calendar.HOUR_OF_DAY) }
@@ -131,7 +131,7 @@ class MoneyWidget : AppWidgetProvider() {
                 val space = ((if (wide > 0) wide else 340) - 108) / (letters * 1.08f)  // as many as really have room, also with large letters
                 look.setTextViewText(R.id.nfh_line, inOneLine((worth.size downTo 1).map { worth.take(it) }.firstOrNull { some -> some.sumOf { short(it).length * 6.0 + 33 } - 8 <= space } ?: worth.take(1)))
                 val streak = news.optInt("streak", 0)
-                val sun = weather(news)?.let { "   " + (SIGNS[it.optString(1)] ?: "") + " " + it.optString(2) } ?: ""
+                val sun = first(places(news))?.now?.let { "   " + (SIGNS[it.optString(1)] ?: "") + " " + it.optString(2) } ?: ""
                 val fire = if (streak >= 2 && news.optString("last") in listOf(day(0), day(-1))) "   \uD83D\uDD25 $streak" else ""
                 look.setTextViewText(R.id.nfh_title, listOf(title + sun + fire, title + sun, title + fire, title).firstOrNull { length(context, it, 12f, false) <= (if (wide > 0) wide else 340) - 112 } ?: title)
             }
@@ -161,39 +161,67 @@ class MoneyWidget : AppWidgetProvider() {
     }
 
     // The same said in several ways, the longest first: the first one that has room.
-    private fun fitting(context: Context, ways: List<String>, size: Float, room: Float): String = ways.firstOrNull { length(context, it, size, false) + 2 <= room } ?: ways.last()
+    private fun fitting(context: Context, ways: List<String>, size: Float, room: Float, bold: Boolean = false): String = ways.firstOrNull { length(context, it, size, bold) + 2 <= room } ?: ways.last()
 
-    // The weather of this hour, from the forecast that the app kept: [the hour, the picture, "27\u00B0", "Rain from 3 PM", "33\u00B0 / 25\u00B0", is it about rain (1 or 0)].
-    private fun weather(news: JSONObject): JSONArray? {
-        val hours = news.optJSONObject("weather")?.optJSONArray("hours") ?: return null
-        val now = System.currentTimeMillis() / 3600000L
-        return (0 until hours.length()).asSequence().mapNotNull { hours.optJSONArray(it) }.firstOrNull { it.optLong(0) == now }
+    // One of your places: Home, Work, or the name of a town. now: its weather of this hour, from the forecast that the app kept:
+    // [the hour, the picture, "27\u00B0", "Rain from 3 PM", "33\u00B0 / 25\u00B0", is it about rain (1 or 0), "Rain at 3 PM"], or null.
+    private class Place(val name: String, val town: String, val at: String, val now: JSONArray?)
+
+    private fun places(news: JSONObject): List<Place> {
+        val list = news.optJSONObject("weather")?.optJSONArray("places") ?: return emptyList()
+        val hour = System.currentTimeMillis() / 3600000L
+        return (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { one ->
+            val hours = one.optJSONArray("hours") ?: JSONArray()
+            Place(one.optString("name"), one.optString("town"), one.optString("at"), (0 until hours.length()).asSequence().mapNotNull { hours.optJSONArray(it) }.firstOrNull { it.optLong(0) == hour })
+        }
     }
 
-    // Sun or rain: a line of its own when there is room for it, else small in the corner. Gives back how much height it took.
+    // When there is only room for one of them: where it rains, else the first.
+    private fun first(places: List<Place>): Place? = places.firstOrNull { it.now?.optInt(5) == 1 } ?: places.firstOrNull { it.now != null } ?: places.firstOrNull()
+
+    // Sun or rain: a line of its own when there is room for it (two places side by side), else small in the corner. Gives back how much height it took.
     private fun sunOrRain(context: Context, look: RemoteViews, news: JSONObject, roomy: Boolean, wide: Int): Float {
-        val town = news.optJSONObject("weather")?.optString("town") ?: ""
-        val now = weather(news)
-        val line = town.isNotEmpty() && roomy
+        val all = places(news)
+        val known = all.filter { it.now != null }
+        val half = (wide - 33f) / 2 - 54  // for the words of each, beside its picture
+        val two = roomy && known.size >= 2 && half >= 84
+        val one = first(all)
+        val now = one?.now
+        val name = (if (all.size > 1) one?.name else one?.town) ?: ""
+        val page = "Weather:" + (one?.at ?: "")
+        val line = one != null && roomy && !two
         val corner = now != null && !roomy && wide >= 220
+        look.setViewVisibility(R.id.nfh_two, if (two) View.VISIBLE else View.GONE)
         look.setViewVisibility(R.id.nfh_weather, if (line) View.VISIBLE else View.GONE)
         look.setViewVisibility(R.id.nfh_corner, if (corner) View.VISIBLE else View.GONE)
         val picture = PICTURES[now?.optString(1)] ?: R.drawable.nfh_w_partly_day
+        if (two) {
+            val halves = listOf(listOf(R.id.nfh_t1, R.id.nfh_t1_pic, R.id.nfh_t1_now, R.id.nfh_t1_name, R.id.nfh_t1_what), listOf(R.id.nfh_t2, R.id.nfh_t2_pic, R.id.nfh_t2_now, R.id.nfh_t2_name, R.id.nfh_t2_what))
+            halves.forEachIndexed { n, (box, pic, warm, called, what) ->
+                val here = known[n].now!!
+                look.setImageViewResource(pic, PICTURES[here.optString(1)] ?: R.drawable.nfh_w_partly_day)
+                look.setTextViewText(warm, here.optString(2))
+                fit(context, look, called, known[n].name, 12f, half - 5 - length(context, here.optString(2), 16f), 9f)
+                fit(context, look, what, fitting(context, listOf(here.optString(3), here.optString(6)), 11f, half, true), 11f, half, 9f)
+                look.setTextColor(what, if (here.optInt(5) == 1) 0xFF9AD8FF.toInt() else 0xFFFFFFFF.toInt())
+                look.setOnClickPendingIntent(box, opens(context, "Weather:" + known[n].at, 710 + n))
+            }
+        }
         if (line) {
             look.setImageViewResource(R.id.nfh_w_pic, picture)
             look.setTextViewText(R.id.nfh_w_now, now?.optString(2) ?: "")
             val space = wide - 105f - (if (now == null) 0f else length(context, now.optString(2), 20f))  // beside the picture and the degrees
             fit(context, look, R.id.nfh_w_what, now?.optString(3) ?: fitting(context, listOf("Open the app for new weather", "Open for new weather"), 12f, space), 13f, space, 10f)
             look.setTextColor(R.id.nfh_w_what, if (now?.optInt(5) == 1) 0xFF9AD8FF.toInt() else 0xFFFFFFFF.toInt())
-            fit(context, look, R.id.nfh_w_where, town + (now?.optString(4)?.let { if (it.isEmpty()) "" else ", $it" } ?: ""), 11f, space, 9f, false)
-            look.setOnClickPendingIntent(R.id.nfh_weather, opens(context, "Weather", 710))
+            fit(context, look, R.id.nfh_w_where, name + (now?.optString(4)?.let { if (it.isEmpty()) "" else ", $it" } ?: ""), 11f, space, 9f, false)
+            look.setOnClickPendingIntent(R.id.nfh_weather, opens(context, page, 710))
         }
         if (corner) {
             look.setImageViewResource(R.id.nfh_c_pic, picture)
             look.setTextViewText(R.id.nfh_c_now, now!!.optString(2))
-            look.setOnClickPendingIntent(R.id.nfh_corner, opens(context, "Weather", 710))
+            look.setOnClickPendingIntent(R.id.nfh_corner, opens(context, page, 710))
         }
-        return if (line) 50f else 0f
+        return if (line || two) 50f else 0f
     }
 
     // Fills in the amount, and gives back the words above it. room: for the line about your streak.
