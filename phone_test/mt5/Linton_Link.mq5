@@ -346,9 +346,8 @@ int Ask(const string method, const string path, const string body, string &answe
       ArrayResize(data, n > 0 ? n - 1 : 0);
    }
    ResetLastError();
-   int code = WebRequest(method, WEB + "/" + path, "Content-Type: application/json\r\n", 15000, data, got, back);
-   answer = CharArrayToString(got, 0, WHOLE_ARRAY, CP_UTF8);
-   if(code == -1) answer = IntegerToString(GetLastError());
+   int code = WebRequest(method, WEB + "/" + path, "Content-Type: application/json\r\n", 15000, data, got, back), error = GetLastError();
+   answer = code == -1 ? IntegerToString(error) : ArraySize(got) > 0 ? CharArrayToString(got, 0, WHOLE_ARRAY, CP_UTF8) : "";   // (an empty answer would be an error of its own)
    return code;
 }
 

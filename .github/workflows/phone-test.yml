@@ -64,7 +64,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -q certifi
+      - run: pip install -q certifi pywinauto
       - run: pwsh -File phone_test/mt5/run.ps1
       - uses: actions/upload-artifact@v4
         if: always()
@@ -183,7 +183,7 @@ jobs:
         if: always()
         with: { name: "out-phone-${{ matrix.phone.run }}-${{ matrix.phone.api }}", path: phone_test/out, if-no-files-found: warn }
   report:
-    needs: [facts, zoom, build, phone, iphone]
+    needs: [facts, zoom, build, phone, iphone, mt5]
     if: always()
     runs-on: ubuntu-latest
     steps:
