@@ -55,7 +55,7 @@ if __name__ == "__main__":
     # notices: white, and only the shape counts
     save(draw(WHITE, 96, shield=0.875), APP / "assets/notify_icon.png", optimize=True)
     for name, size in (("mdpi", 24), ("hdpi", 36), ("xhdpi", 48), ("xxhdpi", 72), ("xxxhdpi", 96)):
-        save(draw(WHITE, size, shield=0.875), HERE.parent / f"personal/android_res/drawable-{name}/ic_stat_nfh.png", optimize=True)
+        save(draw(WHITE, size, shield=0.875), HERE.parent / f"reminders/res/drawable-{name}/ic_stat_nfh.png", optimize=True)
     # Google Play's own page
     save(draw(FULL, 512), HERE.parent / "store/icon.png", optimize=True)
     if len(sys.argv) > 1:

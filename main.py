@@ -35,6 +35,7 @@ import habit_pages
 import bill_storm
 import habits
 import moving_amount
+import one_line
 import phone_alarms
 import phone_copy
 import phone_live
@@ -42,12 +43,7 @@ import phone_widget
 from phone_text import java_text
 import rates_page
 import star_trail
-# Two add-ons that only the newer builds carry: reminders that ring while the app is closed (the Google Play
-# version has its own way for this, phone_alarms.py), and unlocking with a fingerprint.
-try:
-    import flet_notifications as ftn
-except Exception:
-    ftn = None
+# An add-on that only the newer builds carry: unlocking with a fingerprint.
 try:
     import flet_local_auth as fla
 except Exception:
@@ -4644,6 +4640,14 @@ async def build_ui(page: ft.Page):
                 return "Yesterday"
             return f"{d.strftime('%a')} {d.day} {d.strftime('%B')}" + ("" if d.year == datetime.date.today().year else f" {d.year}")
 
+        def clock_of(entry):
+            """"7:41 AM", or nothing when the entry has no time."""
+            try:
+                hh, mm = (int(x) for x in (entry.get("time") or "").split(":")[:2])
+                return f"{hh % 12 or 12}:{mm:02d} {'AM' if hh < 12 else 'PM'}"
+            except ValueError:
+                return ""
+
         def icon_tile(icon, colour, size=40):
             return ft.Container(ft.Icon(icon, color=colour, size=size // 2), width=size, height=size, border_radius=12,
                                 bgcolor=ft.Colors.with_opacity(0.16, colour), alignment=ft.Alignment(0, 0))
@@ -4654,12 +4658,7 @@ async def build_ui(page: ft.Page):
             cat = t.get("category") or "Other"
             raw_note = str(t.get("note") or "").strip()
             title = re.sub(r"^\s*Auto:\s*", "", raw_note)
-            try:
-                hh, mm = (int(x) for x in (t.get("time") or "").split(":")[:2])
-                clock = f"{hh % 12 or 12}:{mm:02d} {'AM' if hh < 12 else 'PM'}"
-            except ValueError:
-                clock = ""
-            sub = ", ".join(x for x in ((cat if title else ""), (fmt_txn_when(t) if with_date else clock)) if x)
+            sub = ", ".join(x for x in ((cat if title else ""), (fmt_txn_when(t) if with_date else clock_of(t))) if x)
             marks = []
             if raw_note.startswith("Auto:"):
                 marks.append(ft.Icon(ft.Icons.BOLT_ROUNDED, size=13, color=GOLD))
@@ -5159,19 +5158,18 @@ async def build_ui(page: ft.Page):
             order = {c: i for i, c in enumerate(first + CATEGORY_OPTIONS)}
             return sorted(CATEGORY_OPTIONS, key=lambda c: (-use.get(c, 0), order.get(c, 99)))
 
-        async def save_new_entry(entry):
-            """Puts one new entry in the open profile. Returns False if it could not be saved."""
+        async def save_new_entries(entries):
+            """Puts new entries in the open profile, all of them or none. Returns False if they could not be saved."""
             full = await transactions_for_change()
             if full is None:
                 return False
-            full.insert(0, entry)
-            return await save_transactions(full[:10000])
+            return await save_transactions((list(entries) + full)[:10000])
 
         add_draft = {"at": 0.0}  # what was typed when the sheet was closed by accident
 
         sheet_strip = {"box": None}  # the part of the add window that lies behind the phone's three buttons
 
-        async def open_add_sheet(e=None, kind="expense", day=None):
+        async def open_add_sheet(e=None, kind="expense", day=None, note=""):
             dark = ui_theme["dark"]
             sheet_bg, ink, quiet = ("#0F0920", "white", "#B9ACCB") if dark else ("#FFFFFF", INK, "#6B5A7E")
             soft = ft.Colors.with_opacity(0.09 if dark else 0.07, "white" if dark else INK)
@@ -5180,8 +5178,8 @@ async def build_ui(page: ft.Page):
             top_space, bottom_space, _typing = screen_space()
             usable = (page.height or 800) - top_space - bottom_space
             small, tiny = usable < 700, usable < 605
-            st = {"type": kind, "typed": "", "category": None, "picked": False, "date": None, "busy": False}
-            draft = add_draft if time.monotonic() - add_draft["at"] < 600 and add_draft.get("st") else None
+            st = {"type": kind, "typed": "", "category": None, "picked": False, "date": None, "busy": False, "line": [], "own": {}}  # line: see read_note
+            draft = add_draft if time.monotonic() - add_draft["at"] < 600 and add_draft.get("st") and not note else None
             if draft:
                 st.update(draft["st"], busy=False)
             if day:
@@ -5192,10 +5190,12 @@ async def build_ui(page: ft.Page):
             message = ft.Text("", size=12, color="#FF8A80" if dark else "#C62828", text_align=ft.TextAlign.CENTER, visible=False)
             save_text = ft.Text("", size=16, weight=ft.FontWeight.BOLD, color="white")
             chips_row = ft.Row([], spacing=8, scroll=ft.ScrollMode.HIDDEN)
+            line_list = ft.Column([], spacing=4, tight=True, visible=False)
+            learned = one_line.learn(transactions)
             box = dict(bgcolor=soft, border_color=ft.Colors.TRANSPARENT, focused_border_color="#7E5CB5", border_radius=14, color=ink,
                        cursor_color="#7E5CB5", text_style=ft.TextStyle(color=ink, weight=ft.FontWeight.BOLD, size=14),
                        hint_style=ft.TextStyle(color=quiet, size=14), content_padding=ft.Padding(left=12, right=12, top=10, bottom=10))
-            note_field = NFTextField(hint_text="What for? (optional)", max_length=100, capitalization=ft.TextCapitalization.SENTENCES,
+            note_field = NFTextField(value=note, hint_text=f"What for? Or: {line_example()}", max_length=200, capitalization=ft.TextCapitalization.SENTENCES,
                                      prefix_icon=ft.Icon(ft.Icons.EDIT_ROUNDED, size=18, color=quiet), **box)
             charge_field = NFTextField(hint_text="Bank charge", keyboard_type=ft.KeyboardType.NUMBER, max_length=10, expand=True, **box)
             date_text = ft.Text(day_name(st["date"].isoformat()) if st["date"] else "Today", size=14, color=ink, weight=ft.FontWeight.BOLD)
@@ -5217,10 +5217,39 @@ async def build_ui(page: ft.Page):
 
             def paint_amount():
                 whole, dot, part = st["typed"].partition(".")
-                amount_text.value = f"{countries.money().front}{int(whole or 0):,}{dot}{part}"
+                amount_text.value = f"{countries.money().front}{int(whole or 0):,}{dot}{part}" if not st["line"] else naira(sum(x["amount"] for x in st["line"]))
                 amount_text.size = fit_size(amount_text.value, min(page.width or 360, 520) - 44, 30 if tiny else (36 if small else 42))
-                amount_text.color = ink if st["typed"] else quiet
+                amount_text.color = ink if st["typed"] or st["line"] else quiet
                 message.visible = False
+
+            def read_note():
+                """"Lunch 1500, bus 300" in the note, and no amount on the number keys: then each of them is an entry of its own."""
+                line = one_line.read(note_field.value, st["type"]) if not st["typed"] and re.search(r"[^\W_]", note_field.value or "") else None
+                st["line"] = [] if line is None else line.entries
+                for x in st["line"]:
+                    x["category"] = st["own"].get(x["note"].lower()) or one_line.category(x["note"], x["type"], CATEGORY_OPTIONS, learned, guess_todo_category)
+                several = len(st["line"]) > 1
+
+                def other(x):
+                    def go(ev):
+                        def picked(cat):
+                            st["own"][x["note"].lower()] = cat
+                            read_note()
+                            redraw()
+                        open_category_list(picked)
+                    return go
+                rows = [ft.Container(ft.Row([ft.Icon(category_icon(x["category"]), size=18, color=category_colour(x["category"])),
+                                             ft.Text(x["note"] or x["category"], size=14, color=ink, weight=ft.FontWeight.BOLD, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                                             ft.Text(x["category"] if x["note"] else "", size=12, color=quiet),
+                                             ft.Text(("+" if x["type"] == "income" else "") + naira(x["amount"]), size=14, color=ink, weight=ft.FontWeight.BOLD)], spacing=8),
+                                     padding=ft.Padding(left=10, right=10, top=6, bottom=6), border_radius=10, bgcolor=soft, on_click=other(x), ink=True) for x in st["line"][:6]]
+                if len(st["line"]) > 6:
+                    rows.append(ft.Text(f"and {len(st['line']) - 6} more", size=12, color=quiet))
+                if line is not None and st["line"] and line.left:
+                    rows.append(ft.Text(f"No amount yet: {', '.join(line.left)}", size=12, color="#FFB74D" if dark else "#B35900"))
+                line_list.controls, line_list.visible, chips_row.visible = rows, several or len(rows) > 1, not several
+                paint_amount()
+                paint_type()
 
             def press(key):
                 def go(ev):
@@ -5236,7 +5265,7 @@ async def build_ui(page: ft.Page):
                     elif len(typed) < 11:
                         typed = (typed + key).lstrip("0") or "0"
                     st["typed"] = typed
-                    paint_amount()
+                    read_note()
                     redraw()
                 return go
 
@@ -5276,7 +5305,7 @@ async def build_ui(page: ft.Page):
                     on = st["type"] == name
                     type_buttons[name].bgcolor = colour if on else None
                     type_buttons[name].content.color = "white" if on else ink
-                save_text.value = "Save expense" if st["type"] == "expense" else "Save income"
+                save_text.value = f"Save {len(st['line'])} entries" if len(st["line"]) > 1 else "Save expense" if st["type"] == "expense" else "Save income"
 
             def choose_type(name):
                 def go(ev):
@@ -5284,7 +5313,7 @@ async def build_ui(page: ft.Page):
                         st["type"] = name
                         if not st["picked"]:
                             st["category"] = st["lead"] = None
-                        paint_type()
+                        read_note()
                         paint_chips()
                         redraw()
                 return go
@@ -5295,14 +5324,19 @@ async def build_ui(page: ft.Page):
 
             async def note_changed(ev):
                 # "DSTV" is Utilities, "bus fare" is Transport: suggest it until you choose one yourself.
-                if not st["picked"] and st["type"] == "expense":
-                    guess = guess_todo_category(note_field.value)
+                before = (amount_text.value, save_text.value, len(line_list.controls))
+                read_note()
+                changed = bool(st["line"]) or before != (amount_text.value, save_text.value, len(line_list.controls))
+                if not st["picked"]:
+                    guess = st["line"][0]["category"] if st["line"] else one_line.category(note_field.value, st["type"], CATEGORY_OPTIONS, learned, guess_todo_category)
                     guess = guess if guess != "Other" else None
                     if guess != st["category"]:
                         st["category"] = st["lead"] = guess
                         paint_chips()
-                        redraw()
-            note_field.on_change = with_length_warning(note_field, 100, note_changed)
+                        changed = True
+                if changed:
+                    redraw()
+            note_field.on_change = with_length_warning(note_field, 200, note_changed)
 
             def on_date(ev):
                 picked = ev.control.value
@@ -5343,33 +5377,40 @@ async def build_ui(page: ft.Page):
                     message.value, message.visible = "The bank charge must be a number.", True
                     redraw()
                     return
-                if amount <= 0:
+                if amount <= 0 and not st["line"]:
                     message.value, message.visible = "Type the amount first.", True
                     redraw()
                     return
                 st["busy"] = True
                 day = st["date"] or datetime.date.today()
-                entry = {"type": st["type"], "category": st["category"] or "Other", "amount": amount, "charge": charge,
-                         "note": " ".join((note_field.value or "").split()), "date": day.isoformat()}
-                if st["date"] is None:
-                    entry["time"] = datetime.datetime.now().strftime("%H:%M")
-                if not await save_new_entry(entry):
+                if st["line"]:
+                    new = [{"type": x["type"], "category": x["category"], "amount": x["amount"], "charge": 0.0, "note": x["note"]} for x in st["line"]]
+                    if len(new) == 1:
+                        new[0]["category"] = st["category"] or "Other"
+                else:
+                    new = [{"type": st["type"], "category": st["category"] or "Other", "amount": amount, "note": " ".join((note_field.value or "").split())[:100]}]
+                new[0]["charge"] = charge
+                for entry in new:
+                    entry["date"] = day.isoformat()
+                    if st["date"] is None:
+                        entry["time"] = datetime.datetime.now().strftime("%H:%M")
+                if not await save_new_entries(new):
                     st["busy"] = False
                     return
                 page.pop_dialog()
                 current_view_date["year"], current_view_date["month"] = day.year, day.month
                 await money_changed()
-                snack(f"Saved: {naira(amount)}, {entry['note'] or entry['category']}", color="#2E8B57", seconds=3)
+                snack(f"Saved {len(new)} entries: {naira(sum(x['amount'] for x in new))}" if len(new) > 1 else f"Saved: {naira(new[0]['amount'])}, {new[0]['note'] or new[0]['category']}", color="#2E8B57", seconds=3)
 
             def use_shortcut(s):
                 async def go(ev):
                     if st["busy"]:
                         return
                     st["busy"] = True
-                    ok = await save_new_entry({
+                    ok = await save_new_entries([{
                         "type": s.get("type", "expense"), "category": s.get("category", "Other"), "amount": s.get("amount", 0), "charge": 0.0,
                         "note": s.get("note") or s.get("label") or "", "date": datetime.date.today().isoformat(),
-                        "time": datetime.datetime.now().strftime("%H:%M")})
+                        "time": datetime.datetime.now().strftime("%H:%M")}])
                     st["busy"] = False
                     if not ok:
                         return
@@ -5388,15 +5429,16 @@ async def build_ui(page: ft.Page):
                     padding=ft.Padding(left=10, right=12, top=7, bottom=7), border_radius=16, bgcolor="#FFECB3", on_click=use_shortcut(s), ink=True)
                     for s in shortcuts[:12]], spacing=8, scroll=ft.ScrollMode.HIDDEN)]
 
-            paint_type()
+            read_note()
+            if note and not st["picked"]:
+                await note_changed(None)
             paint_chips()
-            paint_amount()
             body = ft.Column(
                 [
                     ft.Row([ft.Container(width=44, height=5, border_radius=3, bgcolor=ft.Colors.with_opacity(0.25, ink))], alignment=ft.MainAxisAlignment.CENTER),
                     ft.Container(ft.Row([type_buttons["expense"], type_buttons["income"]], spacing=4), padding=4, border_radius=24, bgcolor=soft),
                     *quick,
-                    amount_text, message, chips_row, note_field,
+                    amount_text, message, chips_row, line_list, note_field,
                     ft.Row([ft.Container(ft.Row([ft.Icon(ft.Icons.TODAY_ROUNDED, size=18, color=quiet), date_text], spacing=8), expand=True, height=46,
                                          border_radius=14, bgcolor=soft, padding=ft.Padding(left=12, right=12, top=0, bottom=0),
                                          alignment=ft.Alignment(-1, 0), on_click=lambda ev: show_dialog(date_picker), ink=True),
@@ -5760,13 +5802,13 @@ async def build_ui(page: ft.Page):
                     return
                 txn_busy["value"] = True
                 try:
-                    ok = await save_new_entry({
+                    ok = await save_new_entries([{
                         "type": entry.get("type", "expense"), "category": entry.get("category", "Other"),
                         "amount": entry.get("amount", 0), "charge": entry.get("charge", 0.0) or 0.0,
                         # you repeated it yourself, so it is not a bank alert any more
                         "note": re.sub(r"^\s*Auto:\s*", "", entry.get("note", "") or ""),
                         "date": datetime.date.today().isoformat(), "time": datetime.datetime.now().strftime("%H:%M"),
-                    })
+                    }])
                 finally:
                     txn_busy["value"] = False
                 if not ok:
@@ -8648,8 +8690,16 @@ async def build_ui(page: ft.Page):
                 actions_alignment=ft.MainAxisAlignment.END))
             redraw()
 
+        def window_open():
+            return any(getattr(d, "open", False) for d in open_popups)
+
         async def opening_popups():
-            """After an update: what is new, once. Then today's urgent reminders."""
+            """After an update: what is new, once. Then today's urgent reminders. Never on top of a window that is there already."""
+            until = time.monotonic() + 600
+            while window_open():
+                if build_gen["n"] != my_gen or time.monotonic() > until:
+                    return
+                await asyncio.sleep(0.4)
             if lock_state["locked"] or build_gen["n"] != my_gen or await tell_records_came_back():
                 return
             try:
@@ -9019,9 +9069,9 @@ async def build_ui(page: ft.Page):
                                 ],
                                 spacing=6, wrap=True, run_spacing=6,
                             ),
-                            ft.Text("Your phone rings at that time if the app is still open. If not, you see it when you next open the app."
+                            ft.Text("Your phone reminds you at that time if the app is still open. If not, you see it when you next open the app."
                                     if alarms["phone"] is None else
-                                    f"Your phone rings at that time{getattr(alarms['phone'], 'late', '')}, even when the app is closed.", color="#666666", size=11),
+                                    f"Your phone reminds you at that time{alarms['phone'].late}, even when the app is closed.", color="#666666", size=11),
                             error_text,
                         ],
                         tight=True, spacing=12,
@@ -9155,44 +9205,33 @@ async def build_ui(page: ft.Page):
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
 
-        # -------------------- REMINDERS THAT RING WHILE THE APP IS CLOSED --------------------
-        # The phone itself keeps the alarms (with an add-on of Flet, or with phone_alarms.py in the Google Play
-        # version): they ring with the app closed, and also after a restart or an update. Where neither works, the
-        # app looks at the clock every minute while it is open.
-        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "ajo_live", "hide_amounts", "evening_question", "quiet_days", "challenges",  # a change here changes the alarms
+        # -------------------- REMINDERS, ALSO WHILE THE APP IS CLOSED --------------------
+        # The phone itself keeps the alarms (phone_alarms.py): a reminder comes with the app closed, and also after a restart
+        # or an update. Where that doesn't work, the app looks at the clock every minute while it is open.
+        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "ajo_live", "hide_amounts", "evening_question", "quiet_days", "challenges", "reminder_ring",  # a change here changes the alarms
                       *(f"money_transactions_{n}" for n in range(1, PROFILE_COUNT + 1)))
-        alarms = {"phone": None, "known": {}, "task": None, "at": 0.0, "open": "", "evening": False}  # evening: is the evening question on
+        alarms = {"phone": None, "known": {}, "task": None, "at": 0.0, "open": "", "evening": False, "ring": False}  # evening: is the evening question on. ring: 20 seconds, not one short sound
 
         def alarm_id(key):
             return zlib.crc32(key.encode("utf-8")) & 0x7FFFFFFF
 
         TEST_ALARM = alarm_id("test")
 
-        def alarm_parts(reminder):
-            """How a reminder looks in the notification shade, and what it carries back when it is tapped."""
-            todo, day = reminder.get("todo", ""), reminder.get("day", "")
-            if ftn is None:
-                button = {"text": "Done", "say": f"done:{todo}"} if todo else {"text": "Nothing today", "say": f"quiet:{day}"} if day else None
-                return {"title": reminder["title"], "body": reminder["body"], "opens": reminder["page"], "button": button}
-            return dict(
-                title=reminder["title"], body=reminder["body"],
-                payload=json.dumps({"page": reminder["page"], "todo": todo, "day": day}),
-                actions=[ftn.NotificationAction(id="done", title="Done", foreground=False)] if todo else [ftn.NotificationAction(id="quiet", title="Nothing today", foreground=False)] if day else None,
-                options=ftn.NotificationOptions(android=ftn.AndroidOptions(
-                    channel=ftn.NotificationChannel(id="reminders", name="Reminders", description="To-dos, debts and savings groups",
-                                                    importance=ftn.AndroidImportance.HIGH),
-                    style=ftn.AndroidBigTextStyle(text=reminder["body"] or " "), category=ftn.AndroidCategory.REMINDER,
-                    visibility=ftn.AndroidVisibility.PRIVATE, color="#6A1BB0")))
+        def line_example():
+            """"lunch 1500, bus 300", with amounts that fit this country (see one_line.py)."""
+            lunch, bus = (1500, 300) if countries.money().size == 1000 else (countries.example(10_000), countries.example(3_000))
+            return f"lunch {lunch}, bus {bus}"
 
-        async def alarm_mode():
-            """Rings on the minute when the phone allows it; otherwise it may come up to an hour late."""
-            exact = await alarms["phone"].can_schedule_exact_alarms()
-            if ftn is None:
-                return exact  # phone_alarms.py does what the phone allows
-            return ftn.AndroidScheduleMode.EXACT_ALLOW_WHILE_IDLE if exact else ftn.AndroidScheduleMode.INEXACT_ALLOW_WHILE_IDLE
+        def alarm_parts(reminder):
+            """How a reminder looks in the notification shade, and what it tells the app when something is tapped or typed there
+            (see take_taps in phone_alarms.py)."""
+            todo, day = reminder.get("todo", ""), reminder.get("day", "")
+            button = {"text": "Done", "say": f"done:{todo}"} if todo else {"text": reminder["nothing"], "say": f"quiet:{day}"} if day else None
+            answer = {"text": "Answer", "hint": line_example(), "say": f"spent:{day}", "thanks": "I have it. It is in Money when you open the app", "opens": "Money Tracker"} if day else None
+            return {"title": reminder["title"], "body": reminder["body"], "opens": reminder["page"], "button": button, "answer": answer, "ring": alarms["ring"], "until": reminder.get("until")}
 
         async def handed_over():
-            """{reminder: time} of what the phone was asked to ring for."""
+            """{reminder: time} of what the phone was asked to show."""
             try:
                 return dict(json.loads(await prefs.get("phone_alarms") or "{}"))
             except Exception:
@@ -9203,24 +9242,32 @@ async def build_ui(page: ft.Page):
             longer count (ticked, paid, deleted or moved)."""
             phone = alarms["phone"]
             now = datetime.datetime.now()
+            if not await prefs.get("alarms_since"):
+                await prefs.set("alarms_since", now.isoformat())  # from now on the phone writes down when a reminder came
             lists = (reminder_todos(await load_todos()), await load_debts(), await load_ajo_groups())
-            # (An alarm of the last hour may still be about to ring, so it is left alone.)
             show_amounts = (await prefs.get("hide_amounts")) != "1"
             alarms["evening"] = bool((await my.evening())["on"])
-            lately, fast = now - datetime.timedelta(minutes=70), time.time() * 1000 - live_ui["it"].now() if live_ui["it"] else 0
-            recent = logic.phone_reminders(*lists, lately, show_amounts, me=await names_in_groups()) + logic.draw_reminders(lists[2], await known_live(), lately, fast) + await my.coming_questions(now, show_amounts)
-            waiting = {p.id for p in await phone.get_pending()}
+            alarms["ring"] = (await prefs.get("reminder_ring")) == "1"
+            # (A phone can be late: an alarm of the last hour may still be about to come, so it is left alone.)
+            lately, fast = now - habits.PATIENCE, time.time() * 1000 - live_ui["it"].now() if live_ui["it"] else 0
+            recent = logic.phone_reminders(*lists, lately, show_amounts, me=await names_in_groups()) + logic.draw_reminders(lists[2], await known_live(), lately, fast) + await my.coming_questions(now, show_amounts, lately)
+            waiting = await phone.get_pending()
             for n in waiting - {alarm_id(r["key"]) for r in recent} - {TEST_ALARM}:
                 await phone.cancel(n)
                 alarms["known"].pop(n, None)
-            mode = await alarm_mode()
+            exact = await phone.can_schedule_exact_alarms()
+            for r in recent:
+                # The phone never showed the question of this evening (some throw alarms away when an app is swiped off the
+                # list): you are here now, so it comes ten minutes later, unless you write something down.
+                if r["key"].startswith("evening:") and alarm_id(r["key"]) in waiting and now - r["when"] > datetime.timedelta(minutes=1 if exact else 12):
+                    r["when"] = now + datetime.timedelta(minutes=10)
             coming = [r for r in recent if r["when"] > now + datetime.timedelta(seconds=15)]
             for r in coming:
                 # Everything is handed over again each time the app starts: a phone that force-stops
                 # apps throws their alarms away without telling.
-                n, sign = alarm_id(r["key"]), (r["when"], r["title"], r["body"], mode)
+                n, sign = alarm_id(r["key"]), (r["when"], r["title"], r["body"], exact, alarms["ring"])
                 if n not in waiting or alarms["known"].get(n) != sign:
-                    await phone.schedule(n, when=r["when"], schedule_mode=mode, **alarm_parts(r))
+                    await phone.schedule(n, when=r["when"], **alarm_parts(r))
                     alarms["known"][n] = sign
             oldest, now_s = (now - datetime.timedelta(days=60)).isoformat(), now.isoformat()
             handed = {k: v for k, v in (await handed_over()).items() if oldest < v <= now_s}
@@ -9229,6 +9276,22 @@ async def build_ui(page: ft.Page):
             if coming and not lock_state["locked"] and not await prefs.get("notify_asked"):
                 await prefs.set("notify_asked", "1")
                 request_notify_permission()
+
+        async def evening_news(now):
+            """What became of the last evening question (see habits.last_evening), and when the next one comes."""
+            phone, evening = alarms["phone"], await my.evening()
+            if phone is None:
+                return None, None
+            days = {(now.date() - k * habits.DAY).isoformat(): None for k in (0, 1)}
+            for d in days:
+                days[d] = alarm_id(f"evening:{d}")
+            came, waiting, handed = phone.came(), await phone.get_pending(), await handed_over()
+            since = await prefs.get("alarms_since") or ""
+            written = {d for d in await all_days() if d < since[:10]} | await own_days()
+            last = habits.last_evening(now, evening["hour"], evening["minute"], {d: datetime.datetime.fromisoformat(handed[f"evening:{d}"]) for d in days if f"evening:{d}" in handed},
+                                       {d: came[n] for d, n in days.items() if n in came}, {d for d, n in days.items() if n in waiting}, written, since)
+            coming = await my.coming_questions(now)
+            return last, coming[0]["when"] if coming else None
 
         async def sync_when_quiet():
             while build_gen["n"] == my_gen:
@@ -9239,10 +9302,6 @@ async def build_ui(page: ft.Page):
                 try:
                     await asyncio.wait_for(set_phone_alarms(), timeout=40)
                 except Exception as ex:
-                    if "icon" in str(ex).lower() and alarms["phone"].android_default_icon != "flet_notifications_icon":
-                        alarms["phone"].android_default_icon = "flet_notifications_icon"
-                        redraw()
-                        continue
                     remember_problem("Reminders", ex)
                 if alarms["at"] == stamp:
                     return
@@ -9268,17 +9327,6 @@ async def build_ui(page: ft.Page):
                     pass
             native_notify(reminder["title"], reminder["body"], notif_id=n)
 
-        def alarm_info(e):
-            try:
-                info = json.loads(e.payload or "{}")
-            except (TypeError, ValueError):
-                info = {}
-            return info if isinstance(info, dict) else {}
-
-        async def on_reminder_tap(e):
-            """A reminder was tapped: open the page it is about (after the PIN, if there is one)."""
-            await reminder_opens(alarm_info(e).get("page"))
-
         async def reminder_opens(name):
             name, _, gid = name.partition(":")  # "Ajo Groups:1790000000001" comes from a notice about a live group
             if gid and any(g["id"] == gid for g in await load_ajo_groups()):
@@ -9294,13 +9342,8 @@ async def build_ui(page: ft.Page):
             """"Add" is the window behind the + button: the evening question leads there."""
             if name != "Add":
                 await open_page(name)
-            elif not any(getattr(d, "open", False) for d in open_popups):
+            elif not window_open():
                 await open_add_sheet()
-
-        async def on_reminder_button(e):
-            """The button on a reminder. With the app closed, the phone keeps the tap until the app opens."""
-            info = alarm_info(e)
-            await reminder_answered(f"{e.action_id}:{info.get('todo') if e.action_id == 'done' else info.get('day')}")
 
         async def reminder_answered(words):
             """"done:1790000": a to-do is done. "quiet:2026-12-26": nothing was spent that day."""
@@ -9314,11 +9357,10 @@ async def build_ui(page: ft.Page):
                 await refresh_if_open("Home", "Challenges", "My Week")
 
         async def what_was_tapped():
-            """The phone keeps what was tapped on the widget until the app looks (phone_widget.py), and in the Google Play
-            version also what was tapped in a reminder (phone_alarms.py)."""
+            """The phone keeps what was tapped or typed in a reminder, and what was tapped on the widget, until the app looks."""
             phone, answers = alarms["phone"], []
             try:
-                if phone is not None and ftn is None:
+                if phone is not None:
                     opens, answers = phone.take_taps()
                 elif widget["it"] is not None:
                     opens = widget["it"].page_asked_for()
@@ -9328,26 +9370,160 @@ async def build_ui(page: ft.Page):
                 remember_problem("Reminders", ex)
                 return
             for words in answers:
-                await reminder_answered(words)
+                if not words.startswith("spent:"):
+                    await reminder_answered(words)
+            typed = [words for words in answers if words.startswith("spent:")]
+            if typed:
+                try:
+                    await write_answers(typed)
+                except Exception as ex:
+                    remember_problem("Answer", ex)
             if opens:
                 await reminder_opens(opens)
+            await show_answers()
+
+        # ---- the evening question, answered in the notification: "lunch 1500, bus 300"
+        typed_answers = []  # [(day, what was typed, the new entries, words without an amount)], until it was shown
+
+        async def words_to_entries(text, kind, day, clock=None):
+            """(new entries, words without an amount, was "nothing" the answer): see one_line.py."""
+            line = one_line.read(text, kind)
+            learned = one_line.learn(await load_transactions()) if line.entries else None
+            out = []
+            for e in line.entries:
+                entry = {"type": e["type"], "category": one_line.category(e["note"], e["type"], CATEGORY_OPTIONS, learned, guess_todo_category), "amount": e["amount"], "charge": 0.0, "note": e["note"], "date": day}
+                out.append({**entry, "time": clock} if clock else entry)
+            return out, line.left, line.nothing
+
+        async def write_answers(typed):
+            for words in typed:
+                _kind, day, at, text = words.split(":", 3)
+                if not re.fullmatch(r"\d{4}-\d\d-\d\d", day):
+                    continue
+                when = datetime.datetime.fromtimestamp(int(at) / 1000)
+                entries, left, nothing = await words_to_entries(text, "expense", day, when.strftime("%H:%M") if when.date().isoformat() == day else None)
+                if nothing:
+                    await my.mark_quiet(day)
+                    continue
+                if entries and not await save_new_entries(entries):
+                    left, entries = [text], []  # it could not be saved: nothing of it gets lost
+                typed_answers.append((day, text, entries, left))
+
+        async def show_answers():
+            """A small window: this is what I made of your answer. Each entry can be taken out again."""
+            if not typed_answers or lock_state["locked"] or build_gen["n"] != my_gen:
+                return
+            answers = list(typed_answers)
+            typed_answers.clear()
+            hidden = (await prefs.get("hide_amounts")) == "1"
+            mask = hide_amounts_in if hidden else (lambda t: t)
+            saved = await load_transactions()
+            body = ft.Column([], spacing=10, tight=True)
+
+            def undo(entry):
+                async def go(e):
+                    full = await transactions_for_change()
+                    if full is None or entry not in full:
+                        return
+                    full.remove(entry)
+                    if await save_transactions(full):
+                        for a in answers:
+                            if entry in a[2]:
+                                a[2].remove(entry)
+                        paint()
+                        redraw()
+                        await money_changed()
+                return go
+
+            def later(day, words):
+                async def go(e):
+                    page.pop_dialog()
+                    await open_add_sheet(day=None if day == datetime.date.today().isoformat() else datetime.date.fromisoformat(day), note=words)
+                return go
+
+            def paint():
+                body.controls = []
+                for day, text, entries, left in answers:
+                    name = day_name(day)
+                    body.controls.append(ft.Text(f"{name}: \u201C{re.sub(r'[0-9]', '•', text) if hidden else text}\u201D", color="#666666", size=12))
+                    for t in entries:
+                        twin = next((x for x in saved if x is not t and x != t and habits.from_a_bank(x) and x.get("date") == t["date"] and x.get("type") == t["type"] and abs(float(x.get("amount") or 0) - t["amount"]) < 0.005), None)
+                        body.controls.append(ft.Row([
+                            ft.Icon(category_icon(t["category"]), size=22, color=category_colour(t["category"])),
+                            ft.Column([ft.Text(t["note"] or t["category"], size=14, color=DARK_TEXT, weight=ft.FontWeight.BOLD, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
+                                       ft.Text(t["category"] if twin is None else "The same amount is there from your bank" + (f", {clock_of(twin)}" if clock_of(twin) else ""), size=12, color="#666666" if twin is None else "#C62828")], spacing=0, tight=True, expand=True),
+                            ft.Text(("+ " if t["type"] == "income" else "") + mask(naira(t["amount"])), size=14, color="#2E8B57" if t["type"] == "income" else DARK_TEXT, weight=ft.FontWeight.BOLD),
+                            ft.IconButton(ft.Icons.DELETE_OUTLINE_ROUNDED, icon_size=20, icon_color="#C62828", on_click=undo(t), tooltip="Take it out again")], spacing=8))
+                    for words in left:
+                        body.controls.append(ft.Row([ft.Icon(ft.Icons.HELP_OUTLINE_ROUNDED, size=22, color="#EF6C00"),
+                                                     ft.Text(f"{words}: no amount", size=13, color=DARK_TEXT, expand=True, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
+                                                     ft.TextButton("Add it", on_click=later(day, words), style=ft.ButtonStyle(color=PURPLE_TEXT))], spacing=8))
+                    if not entries and not left:
+                        body.controls.append(ft.Text("Nothing of it is written down.", color=DARK_TEXT, size=13))
+            paint()
+            await refresh_open_page()
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("Written down from your answer" if any(a[2] for a in answers) else "Your answer", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(body, width=300),
+                actions=[ft.ElevatedButton("OK", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))], actions_alignment=ft.MainAxisAlignment.END))
 
         def start_phone_alarms():
             if not on_android(page):
                 return
-            try:
-                if ftn is not None:
-                    alarms["phone"] = ftn.Notifications(android_default_icon="ic_stat_nfh", on_tap=on_reminder_tap, on_action=on_reminder_button)
-                    page.services.append(alarms["phone"])
+            alarms["phone"] = phone_alarms.for_this_app(_android_activity, lambda ex: remember_problem("Reminders", ex), may_ask=is_personal_build())
+            if alarms["phone"] is not None:
+                alarms_changed()
+
+        async def choose_reminder_sound(e=None):
+            """One short sound, or a ring of 20 seconds."""
+            ring = (await prefs.get("reminder_ring")) == "1"
+            playing = {"on": False}
+
+            async def quiet_again():
+                if playing["on"]:
+                    playing["on"] = False
+                    try:
+                        await sounds["reminder_ring"].pause()
+                    except Exception:
+                        pass
+
+            async def listen(ev):
+                if playing["on"]:
+                    await quiet_again()
                 else:
-                    alarms["phone"] = phone_alarms.for_this_app(_android_activity, lambda ex: remember_problem("Reminders", ex))
-                    if alarms["phone"] is None:
-                        return
-            except Exception as ex:
-                alarms["phone"] = None
-                remember_problem("Reminders", ex)
-                return
-            alarms_changed()
+                    try:
+                        load_draw_sounds((("reminder_ring", 1),))
+                        await sounds["reminder_ring"].play(ft.Duration(milliseconds=0))
+                        playing["on"] = True
+                    except Exception as ex:
+                        remember_problem("Ring", ex)
+
+            def pick(value):
+                async def go(ev):
+                    page.pop_dialog()
+                    await quiet_again()
+                    await prefs.set("reminder_ring", "1" if value else "0")
+                    await refresh_if_open("Settings")
+                    snack("Reminders ring for 20 seconds now." if value else "Reminders make one short sound now.", color="#2E8B57")
+                return go
+
+            async def close(ev):
+                page.pop_dialog()
+                await quiet_again()
+
+            def choice(value, icon, colour, title, text):
+                on = ring == value
+                return ft.Container(ft.Row([ft.Icon(icon, color=colour, size=26), ft.Column([ft.Text(title, size=15, color=PURPLE_TEXT, weight=ft.FontWeight.BOLD), ft.Text(text, size=12, color=DARK_TEXT)], spacing=0, tight=True, expand=True),
+                                            ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED if on else ft.Icons.RADIO_BUTTON_UNCHECKED_ROUNDED, color="#2E8B57" if on else "#9E9E9E", size=22)], spacing=12),
+                                    on_click=pick(value), ink=True, border_radius=12, bgcolor="#F3E9FF", padding=12)
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("How shall reminders sound?", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(ft.Column([
+                    choice(False, ft.Icons.NOTIFICATIONS_ROUNDED, "#1E88E5", "One short sound", "Like a message"),
+                    choice(True, ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#EF6C00", "They ring", "For 20 seconds, as loud as a call"),
+                    ft.TextButton(content=ft.Row([ft.Icon(ft.Icons.PLAY_CIRCLE_ROUNDED, color="#EF6C00", size=22), ft.Text("Listen to the ring", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD)], spacing=8, tight=True), on_click=listen),
+                    ft.Text("To stop a ring, swipe the reminder away. When your phone is on silent, it stays silent.", color="#666666", size=12)], spacing=10, tight=True), width=300),
+                actions=[ft.TextButton("Close", on_click=close, style=ft.ButtonStyle(color=PURPLE_TEXT))], actions_alignment=ft.MainAxisAlignment.END))
 
         async def reminder_rows():
             """Settings: is the phone letting the reminders through?"""
@@ -9355,11 +9531,10 @@ async def build_ui(page: ft.Page):
             if phone is None:
                 return []
             try:
-                allowed = await asyncio.wait_for(phone.are_notifications_enabled(), timeout=4)
-                exact = await asyncio.wait_for(phone.can_schedule_exact_alarms(), timeout=4)
+                allowed = await phone.are_notifications_enabled()
+                exact = await phone.can_schedule_exact_alarms()
             except Exception:
                 return []
-            at_once = exact or ftn is not None
 
             async def open_phone_settings(e):
                 try:
@@ -9371,37 +9546,52 @@ async def build_ui(page: ft.Page):
                 try:
                     await phone.request_exact_alarm_permission()
                 except Exception:
-                    pass
-                alarms_changed()
-                await refresh_if_open("Settings")
+                    snack("Open your phone's Settings, then Apps, then this app, and allow alarms.", seconds=5)
 
             async def try_it(e):
+                ring = alarms["ring"] = (await prefs.get("reminder_ring")) == "1"
                 try:
-                    await phone.schedule(TEST_ALARM, when=datetime.datetime.now() + datetime.timedelta(seconds=20), schedule_mode=await alarm_mode(),
-                                         **alarm_parts({"title": "It works", "body": "Your reminders ring even when the app is closed.", "page": "Home"}))
+                    await phone.schedule(TEST_ALARM, when=datetime.datetime.now() + datetime.timedelta(seconds=20),
+                                         **alarm_parts({"title": "It works", "body": "Your reminders come even when the app is closed.", "page": "Home"}))
                 except Exception as ex:
                     friendly_error(f"Try a reminder: {type(ex).__name__}: {ex}")
                     return
+
+                async def app_page(ev):
+                    page.pop_dialog()
+                    await open_app_page()
+                comes = "your phone rings" if ring else "a notification comes, with one short sound"
                 show_dialog(ft.AlertDialog(
                     scrollable=True, modal=True, bgcolor="#FFFFFF",
                     title=ft.Text("Now close the app", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
                     content=ft.Container(ft.Column([
-                        ft.Text("Close it fully and wait. A reminder rings in about 20 seconds." if at_once
-                                else "Close it fully and wait, with the screen on. A reminder rings in a minute or two.", color=DARK_TEXT, size=14),
-                        ft.Text(f"Nothing within {'two' if at_once else 'ten'} minutes? Then your phone puts the app to sleep. Open the phone's Settings, Apps, "
-                                "this app, Battery, and choose \"No restrictions\" (or \"Unrestricted\").", color="#666666", size=12),
+                        ft.Text(f"Close it fully and wait. In about 20 seconds {comes}." if exact
+                                else f"Close it fully and wait, with the screen on. In a minute or two {comes}.", color=DARK_TEXT, size=14),
+                        ft.Text(f"Nothing within {'two' if exact else 'ten'} minutes? Then your phone puts the app to sleep. Tap Battery below, "
+                                "then Battery once more, and choose \"No restrictions\" (or \"Unrestricted\").", color="#666666", size=12),
                     ], tight=True, spacing=10), width=300),
-                    actions=[ft.ElevatedButton("OK", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
+                    actions=[ft.TextButton("Battery", on_click=app_page, style=ft.ButtonStyle(color=PURPLE_TEXT)), ft.ElevatedButton("OK", on_click=lambda ev: page.pop_dialog(), style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
                     actions_alignment=ft.MainAxisAlignment.END))
-            rows = [nav_row(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#81C784", "Reminders", "On. They ring even when the app is closed", open_phone_settings) if allowed
+
+            async def open_evening(e):
+                await my.open_evening()
+            rows = [nav_row(ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED, "#81C784", "Reminders", "On. They come even when the app is closed", open_phone_settings) if allowed
                     else nav_row(ft.Icons.NOTIFICATIONS_OFF_ROUNDED, MONEY_RED, "Reminders are blocked", "Tap here and allow notifications for this app", open_phone_settings)]
-            if not exact and getattr(phone, "exact_can_be_allowed", True):
-                rows.append(nav_row(ft.Icons.TIMER_ROUNDED, "#FFB74D", "Ring exactly on time", "Tap and allow it. Until then they can come up to an hour late", allow_exact))
+            if not exact and phone.exact_can_be_allowed:
+                rows.append(nav_row(ft.Icons.TIMER_ROUNDED, "#FFB74D", "Exactly on time", "Tap and allow it. Until then they can come a few minutes late", allow_exact))
+            rows.append(nav_row(ft.Icons.VOLUME_UP_ROUNDED, "#CE93D8", "Sound", "They ring for 20 seconds, like a call" if (await prefs.get("reminder_ring")) == "1" else "One short sound. Tap to let them ring", choose_reminder_sound))
             evening = await my.evening()
-            rows.append(nav_row(ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED, "#FFB74D", "Evening question", f"What did you spend? Every evening at {habit_pages.clock(evening['hour'], evening['minute'])}" if evening["on"] else "Off. Your phone can ask what you spent", lambda e: my.open_evening(evening)))
+            rows.append(nav_row(ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED, "#FFB74D", "Evening question", f"What did you spend? Every evening at {habit_pages.clock(evening['hour'], evening['minute'])}" if evening["on"] else "Off. Your phone can ask what you spent", open_evening))
             if allowed:
-                rows.append(nav_row(ft.Icons.PLAY_CIRCLE_ROUNDED, "#64B5F6", "Try a reminder", f"Rings in {'20 seconds' if at_once else 'a minute or two'}, with the app closed", try_it))
+                rows.append(nav_row(ft.Icons.PLAY_CIRCLE_ROUNDED, "#64B5F6", "Try a reminder", f"It comes in {'20 seconds' if exact else 'a minute or two'}, with the app closed", try_it))
             return [panel(rows, spacing=8)]
+
+        async def open_app_page():
+            """This app in the phone's own settings: there is Battery, too."""
+            try:
+                await alarms["phone"].open_app_page()
+            except Exception:
+                snack("Open your phone's Settings, then Apps, then this app, then Battery.", seconds=6)
 
         todo_notify_state = {"running": False}
 
@@ -9419,7 +9609,7 @@ async def build_ui(page: ft.Page):
                 handed, waiting = {}, set()
                 if alarms["phone"] is not None:
                     handed = await handed_over()
-                    waiting = {p.id for p in await asyncio.wait_for(alarms["phone"].get_pending(), timeout=5)}
+                    waiting = await alarms["phone"].get_pending()
                 hidden = (await prefs.get("hide_amounts")) == "1"
                 changed = False
                 for t, due in due_now:
@@ -9514,7 +9704,7 @@ async def build_ui(page: ft.Page):
             while build_gen["n"] == my_gen:
                 every = 0 if motion["still"] else balance_every()
                 if not (every and moving.text and page_now["name"] == "Home" and app_active["value"] and not lock_state["locked"]
-                        and not ajo_draw_overlay_container.visible and not any(getattr(d, "open", False) for d in open_popups)):
+                        and not ajo_draw_overlay_container.visible and not window_open()):
                     shown = None
                     await asyncio.sleep(0.4 if every else 1.0)
                     continue
@@ -10721,10 +10911,10 @@ async def build_ui(page: ft.Page):
             money_in = (kind == "owed_to_me") == paying_back
             what = (f"{person} paid back" if paying_back else f"Lent to {person}") if kind == "owed_to_me" else \
                    (f"Paid back {person}" if paying_back else f"Borrowed from {person}")
-            return await save_new_entry({
+            return await save_new_entries([{
                 "type": "income" if money_in else "expense", "category": "Borrowed" if "Borrowed" in CATEGORY_OPTIONS else "Other",
                 "amount": amount, "charge": 0.0, "note": what[:100], "date": datetime.date.today().isoformat(),
-                "time": datetime.datetime.now().strftime("%H:%M"), "debt": debt_id})
+                "time": datetime.datetime.now().strftime("%H:%M"), "debt": debt_id}])
 
         def open_debt_form(kind, debt=None):
             """Add a debt, or change one."""
@@ -11314,6 +11504,7 @@ async def build_ui(page: ft.Page):
             tapped, alarms["open"] = alarms["open"], ""
             if tapped:
                 await open_from_reminder(tapped)
+            await show_answers()
             await opening_popups()
 
         def lock_app():
@@ -12066,6 +12257,14 @@ async def build_ui(page: ft.Page):
                 days |= its_days
             return days
 
+        async def own_days():
+            """The days you have said something about yourself: bank alerts don't count (see habits.said_yourself)."""
+            return habits.said_yourself([entries for entries, _days in await all_books(only_ready=not home_ready["v"])], await my.quiet())
+
+        async def today_by_bank():
+            """How many entries of today came from bank alerts."""
+            return habits.bank_alerts_on([entries for entries, _days in await all_books(only_ready=not home_ready["v"])], datetime.date.today().isoformat())
+
         async def read_all_books():
             """After the first picture of Home: now also the books that aren't open."""
             before = await all_days()
@@ -12074,6 +12273,7 @@ async def build_ui(page: ft.Page):
             index = json.dumps({str(n + 1): sorted(days)[-400:] for n, (_entries, days) in enumerate(books) if days})
             if index != (await prefs.get("days_of_books") or "{}"):
                 await prefs.set("days_of_books", index)
+            alarms_changed()  # (what you wrote down today in another book counts for the evening question, too)
             if await all_days() != before:
                 await refresh_if_open("Home")
         home_ready = {"v": build_gen["n"] > 1}
@@ -12102,7 +12302,7 @@ async def build_ui(page: ft.Page):
         def nothing_on_top():
             """Is this a good moment for a party?"""
             return (build_gen["n"] == my_gen and not build_gen["covered"] and app_active["value"] and not lock_state["locked"] and not ajo_draw_overlay_container.visible and not sky_only["on"]
-                    and page_now["name"] != "Office file" and not screen_state["typing"] and not any(getattr(d, "open", False) for d in open_popups))
+                    and page_now["name"] != "Office file" and not screen_state["typing"] and not window_open())
 
         def on_stage(show):
             draw_stage["world"] = show
@@ -12233,7 +12433,7 @@ async def build_ui(page: ft.Page):
             open_share_card("Share my score", card, "Bill_Storm", share_text=storm_now["module"].share_words(result), plain_lines=plain)
 
         my = habit_pages.Habits(SimpleNamespace(
-            page=page, prefs=prefs, box=lambda: ajo_draw_overlay_container, stage=stage_kit, on_stage=on_stage, off_stage=off_stage, free=nothing_on_top, facts=habit_facts, all_days=all_days,
+            page=page, prefs=prefs, box=lambda: ajo_draw_overlay_container, stage=stage_kit, on_stage=on_stage, off_stage=off_stage, free=nothing_on_top, facts=habit_facts, all_days=all_days, own_days=own_days, today_by_bank=today_by_bank, evening_news=evening_news, app_page=open_app_page, notification_page=lambda: alarms["phone"].open_settings(),
             load_transactions=load_transactions, safe_a_day=safe_a_day, open_add=write_it_down, open_add_on=add_on_day, ask_permission=ask_for_notifications,
             can_ring=lambda: alarms["phone"] is not None or os.getenv("NFH_RING") == "1", new_sky=lambda: paint_background(), night=lambda: dark_mode_state["value"], clear_screen=only_the_sky, play=play_storm, play_words=storm_words, motion=lambda: motion["on"], side=lambda: side_pad["v"], letters=lambda: draw_stage["letters"],
             mask=hide_amounts_in, naira=naira, fmt_money=fmt_money, to_number=to_number, panel=panel, nav_row=nav_row, wide_button=wide_button, dlg_field=dlg_field, field_with_caption=field_with_caption,
@@ -12984,7 +13184,9 @@ async def build_ui(page: ft.Page):
                 asyncio.create_task(capture_loop())
             if (await prefs.get("ajo_live") or "{}") != "{}" or await prefs.get("ajo_join"):
                 await live()
-            if not file_opened:
+            if not file_opened and window_open():
+                asyncio.create_task(opening_popups())  # when that one is closed
+            elif not file_opened:
                 await opening_popups()
             await read_all_books()
             try:

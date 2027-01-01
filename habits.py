@@ -84,6 +84,7 @@ def weeks_back(days, today, count=5):
 # THE EVENING QUESTION: one notification a day, never two
 # ---------------------------------------------------------------------------
 ASK_AHEAD = 5  # evenings. Whoever doesn't open the app for so long is left in peace.
+PATIENCE = datetime.timedelta(minutes=70)  # so late can a phone be. Until then its question is left alone.
 _ASK = (("What did you spend today?", "Transport, food, airtime? It takes ten seconds."),
         ("How was your money today?", "Write down what went out, while you still know it."),
         ("One minute for your money", "What did you spend today?"),
@@ -91,31 +92,71 @@ _ASK = (("What did you spend today?", "Transport, food, airtime? It takes ten se
         ("Did money leave your pocket today?", "Tell the app, so it can tell you what is safe to spend."))
 
 
-def evening_questions(row, now, hour=20, minute=0, extra=""):
-    """[{"key", "when", "title", "body", "page", "day"}] for the coming evenings. Today is left out when it is written
-    down already, except on Sunday: then the week is ready to look at. row: see in_a_row(). extra: a word about a
-    savings challenge, for today only."""
-    out = []
-    for k in range(ASK_AHEAD):
+def from_a_bank(entry):
+    """Was it written down by a bank alert? (It keeps its mark when you give it another name.)"""
+    return bool(entry.get("alert")) or str(entry.get("note") or "").startswith("Auto:")
+
+
+def said_yourself(books, quiet=()):
+    """The days you have said something about yourself. A bank alert knows nothing of what you paid in cash, and what the
+    app adds every month doesn't count either: see recorded_days()."""
+    return recorded_days([[t for t in book or [] if isinstance(t, dict) and not from_a_bank(t)] for book in books], quiet)
+
+
+def bank_alerts_on(books, day):
+    """How many bank alerts wrote something down on this day."""
+    return sum(1 for book in books for t in book or [] if isinstance(t, dict) and t.get("date") == day and from_a_bank(t))
+
+
+def evening_questions(row, now, hour=20, minute=0, extra="", said=None, alerts=0, after=None):
+    """[{"key", "when", "title", "body", "page", "day", "nothing", "until"}] for the coming evenings. Today is left out when
+    you have written something down yourself, except on Sunday: then the week is ready to look at. row: see in_a_row().
+    extra: a word about a savings challenge, for today only. said: have you said something about today yourself? alerts: how
+    many bank alerts are there today. after: from which moment on (the phone can still be late with the last one)."""
+    said, after, out = row["today"] if said is None else said, after or now, []
+    for k in range(-1, ASK_AHEAD):
         d = now.date() + k * DAY
         when = datetime.datetime.combine(d, datetime.time(hour, minute))
-        if when <= now:
+        if when <= after:
             continue
-        done, sunday = k == 0 and row["today"], d.weekday() == 6
+        done, cash, sunday = k == 0 and said, k == 0 and alerts > 0 and not said, d.weekday() == 6
         if done and not sunday and not extra:
             continue
         title, body, page = *_ASK[d.toordinal() % len(_ASK)], "Add"
         if sunday:
             title, page = "Your week in one picture is ready", "My Week"
-            body = "See how it compares with the week before." if done else "First: what did you spend today? Then see how it compares with the week before."
+            body = "See how it compares with the week before." if done else f"First: {'did you pay something in cash today' if cash else 'what did you spend today'}? Then see how it compares with the week before."
         elif done:
             title, body, page = "One more thing for today", "", "Challenges"
+        elif cash:
+            title = "Did you pay cash today?"
+            body = f"{'One bank alert is' if alerts == 1 else f'{alerts} bank alerts are'} written down already. Only what you paid in cash is missing."
         elif k == 0 and row["now"] >= 2:
             title, body = f"{row['now']} days in a row", f"What did you spend today? Write it down and make it {row['now'] + 1}."
         if extra and k == 0:
             body = (body + " " + extra).strip()
-        out.append({"key": f"evening:{d.isoformat()}", "when": when, "title": title, "body": body, "page": page, "day": "" if done else d.isoformat()})
+        out.append({"key": f"evening:{d.isoformat()}", "when": when, "title": title, "body": body, "page": page, "day": "" if done else d.isoformat(),
+                    "nothing": "No cash today" if cash else "Nothing today", "until": when + datetime.timedelta(hours=4)})
     return out
+
+
+def last_evening(now, hour, minute, handed, came, waiting, written, since=""):
+    """What became of the last question: (when it was due or came, what), or None when there was none.
+    "asked"; "blocked": the phone doesn't show this app's notifications; "late": it can still come; "stopped": the phone
+    never showed it; "had": the phone was to show it, more isn't known; "quiet": something was written down already.
+    handed: {day: when the phone was to show it}. came: {day: (when it came, was it let through)}. waiting: the days whose
+    question the phone still has. written: the days that were written down. since: from when on "came" is known."""
+    due = datetime.datetime.combine(now.date(), datetime.time(hour, minute))
+    if due > now:
+        due -= DAY
+    day = due.date().isoformat()
+    if day in came:
+        return came[day][0], "asked" if came[day][1] else "blocked"
+    if day in handed and handed[day] <= now:
+        if day in waiting and now - handed[day] < PATIENCE:
+            return handed[day], "late"
+        return handed[day], "stopped" if since and handed[day].isoformat() >= since else "had"
+    return (due, "quiet") if day in written else None
 
 
 # ---------------------------------------------------------------------------

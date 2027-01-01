@@ -95,8 +95,8 @@ subprojects {
 }
 """
 
-# Reminders that ring while the Google Play app is closed (ReminderReceiver.kt). The system wakes it after a restart
-# of the phone and after an update, because Android forgets the alarms then.
+# Reminders while the app is closed (build_tools/reminders). The system wakes this part after a restart of the phone and after
+# an update, because Android forgets the alarms then, and when alarms on the minute are allowed (only your own app asks for that).
 REMINDERS = """        <!-- Reminders: shows them at their time, without starting the app. -->
         <receiver
             android:name=".ReminderReceiver"
@@ -104,11 +104,9 @@ REMINDERS = """        <!-- Reminders: shows them at their time, without startin
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
-"""
-KEEP_ICON = """<?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/ic_stat_nfh" />
 """
 
 # The widget for the phone's own screen (build_tools/widget).
@@ -148,7 +146,6 @@ OWN_COPY = """    <application
 """
 
 PERSONAL_ANDROID = """[tool.flet.android]
-res_dir = "build_tools/personal/android_res"
 extract_packages = ["fpdf"]
 """
 # READ_SMS: import bank alerts from the SMS inbox. SCHEDULE_EXACT_ALARM: reminders on the minute (the
@@ -199,25 +196,27 @@ def open_with(main, code):
     manifest.write_text(swap(text, "    <queries>\n", WHATSAPP, "AndroidManifest.xml"), encoding="utf-8")
 
 
+def into_res(main, folder):
+    """Pictures, sounds and layouts that belong to the Android side of the app."""
+    for kind in folder.iterdir():
+        (main / "res" / kind.name).mkdir(parents=True, exist_ok=True)
+        for file in kind.iterdir():
+            shutil.copy(file, main / "res" / kind.name / file.name)
+
+
 def reminders(main, code):
-    """The Google Play app's reminders ring while it is closed."""
-    shutil.copy(HERE / "play" / "ReminderReceiver.kt", code / "ReminderReceiver.kt")
+    """Reminders come while the app is closed: with one short sound, or with a ring (the same file the app plays in Settings)."""
+    shutil.copy(HERE / "reminders" / "ReminderReceiver.kt", code / "ReminderReceiver.kt")
+    into_res(main, HERE / "reminders" / "res")
+    shutil.copy(APP / "assets" / "reminder_ring.ogg", main / "res" / "raw" / "nfh_ring.ogg")
     manifest = main / "AndroidManifest.xml"
     manifest.write_text(swap(read(manifest), GOES_BEFORE, REMINDERS + GOES_BEFORE, "AndroidManifest.xml"), encoding="utf-8")
-    for folder in (HERE / "personal" / "android_res").iterdir():  # the white shield for the phone's top line
-        (main / "res" / folder.name).mkdir(parents=True, exist_ok=True)
-        shutil.copy(folder / "ic_stat_nfh.png", main / "res" / folder.name / "ic_stat_nfh.png")
-    (main / "res" / "raw").mkdir(parents=True, exist_ok=True)
-    (main / "res" / "raw" / "keep.xml").write_text(KEEP_ICON, encoding="utf-8")
 
 
 def widget(main, code):
     """The widget for the phone's own screen."""
     shutil.copy(HERE / "widget" / "MoneyWidget.kt", code / "MoneyWidget.kt")
-    for folder in (HERE / "widget" / "res").iterdir():
-        (main / "res" / folder.name).mkdir(parents=True, exist_ok=True)
-        for file in folder.iterdir():
-            shutil.copy(file, main / "res" / folder.name / file.name)
+    into_res(main, HERE / "widget" / "res")
     manifest = main / "AndroidManifest.xml"
     manifest.write_text(swap(read(manifest), GOES_BEFORE, WIDGET + GOES_BEFORE, "AndroidManifest.xml"), encoding="utf-8")
 
@@ -283,7 +282,7 @@ def play(folder):
     text = swap(text, "List<FletExtension> extensions = [\n", "List<FletExtension> extensions = [\nSoundsTogether(),\n", "main.dart")
     text = two_fingers(project, adverts_later(project, text))
     path.write_text(text + read(HERE / "play" / "opening_screen.dart").replace("@APP_NAME@", app_name()) + read(HERE / "play" / "sounds_together.dart"), encoding="utf-8")
-    print("Added: the opening screen, adverts after the app, zoom with two fingers, music under other sounds, \"Open with\" for Office files and Ajo groups, a clean start after Android closes the app, the start on Android 8 and older, and reminders that ring while it is closed")
+    print("Added: the opening screen, adverts after the app, zoom with two fingers, music under other sounds, \"Open with\" for Office files and Ajo groups, a clean start after Android closes the app, the start on Android 8 and older, and reminders while it is closed")
 
 
 def app_name():
@@ -304,6 +303,7 @@ def personal(folder):
     for name in ("MainActivity.kt", "NotificationCaptureService.kt"):
         shutil.copy(mine / name, code / name)
     open_with(main, code)
+    reminders(main, code)
     widget(main, code)
     live_watch(main, code)
     own_copy(main, code)
@@ -336,7 +336,7 @@ def personal(folder):
     text = swap(text, "[tool.flet.android]\n", PERSONAL_ANDROID, "pyproject.toml")
     text = swap(text, "[tool.flet.android.permission]\n", PERSONAL_PERMISSIONS, "pyproject.toml")
     path.write_text(text, encoding="utf-8")
-    print("Added: the bank-alert listener, a helper that hands taps to Python, zoom with two fingers, \"Open with\" for Office files and Ajo groups, and adverts after the app. Packages:", ", ".join(wanted))
+    print("Added: the bank-alert listener, a helper that hands taps to Python, zoom with two fingers, \"Open with\" for Office files and Ajo groups, reminders while it is closed, and adverts after the app. Packages:", ", ".join(wanted))
 
 
 if __name__ == "__main__":
