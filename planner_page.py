@@ -493,8 +493,11 @@ class Planner:
             self.all_rows = not self.all_rows
             asyncio.create_task(kit.refresh_open_page())
 
-        async def share(e):
-            self._share_loan(x)
+        def after_typing(show):
+            async def go(e):
+                await kit.refresh_open_page()  # new boxes: else the keyboard jumps up again when the window closes
+                show(x)
+            return go
         rows = x["rows"] if self.all_rows else x["rows"][:3]
         table = [ft.Row([ft.Text(h, size=11, color=SOFT, weight=ft.FontWeight.BOLD, expand=True, text_align=ft.TextAlign.LEFT if k == 0 else ft.TextAlign.RIGHT) for k, h in enumerate(("Month", "You pay", "Interest", "Left"))], spacing=4)] \
             + [ft.Row([ft.Text(str(k), size=12, color="white", expand=True)] + [ft.Text(kit.fmt_money(v, 0), size=12, color="white", expand=True, text_align=ft.TextAlign.RIGHT, max_lines=1) for v in (pay, interest, left)], spacing=4) for k, pay, interest, left in rows]
@@ -504,7 +507,7 @@ class Planner:
             fact("You borrow", money(amount), "#81C784"), fact("It costs you", money(x["cost"]), "#EF9A9A"), fact(f"In all, in {planner.in_words(n)}", money(x["total"])), fact("Real interest", f"{real:,.0f}% a year", colour),
             ft.Text(f"For every {money(100)} you get, you pay back {money(per_100)}." + (" The interest is counted on the whole amount until the end, also on what you have paid back already: that makes it much dearer than it sounds." if t["way"] == "flat" and real > 0 else ""), size=12, color=SOFT)], spacing=9),
             kit.panel([kit.panel_title("Month by month"), *table, *([ft.Row([kit.link_button("Show less" if self.all_rows else f"All {n} months", more)])] if n > 3 else [])], spacing=6),
-            kit.panel([ft.Row([kit.wide_button("Share", ft.Icons.IOS_SHARE_ROUNDED, "#8E24AA", share, expand=True), kit.wide_button("I took this loan", ft.Icons.ADD_ROUNDED, "#2E8B57", lambda e: self._took_it(x), expand=True)], spacing=10)], spacing=0)]
+            kit.panel([ft.Row([kit.wide_button("Share", ft.Icons.IOS_SHARE_ROUNDED, "#8E24AA", after_typing(self._share_loan), expand=True), kit.wide_button("I took this loan", ft.Icons.ADD_ROUNDED, "#2E8B57", after_typing(self._took_it), expand=True)], spacing=10)], spacing=0)]
 
     def _share_loan(self, x):
         kit, t = self.kit, self.typed
