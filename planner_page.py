@@ -298,7 +298,7 @@ class Planner:
 
     def _total(self, now, history, today, money, hidden):
         """The sum as you would write it on paper: what you have, minus what you owe, is yours."""
-        kit, known = self.kit, self._at_hand(now) or any(r["id"] for r in now["own"])
+        kit, known = self.kit, self._at_hand(now) or any(r["id"] for r in now["own"]) or now["total"] > 0.5
         words = ("−" if now["total"] < -0.5 else "") + money(abs(now["total"]))
         wide = (kit.page.width or 400) - 2 * kit.side() - 36
 
@@ -312,10 +312,10 @@ class Planner:
                      ft.Text("The app knows what you owe, but not yet what you have. Begin with the money in your bank account." if now["owe"] else "Begin with the money in your bank account. Your debts, savings goals and groups come in by themselves.", size=13, color=SOFT), self._first_ones()]
             return kit.panel(rows, spacing=9)
         rows += [ft.Text("Really mine", size=13, color=SOFT), ft.Text(words, size=kit.fit_size(words, wide, 36, 18), color=GOLD if now["total"] >= 0 else RED, weight=ft.FontWeight.W_800, max_lines=1)]
-        if now["total"] < 0:
-            rows.append(ft.Text("You owe more than you have. With every debt that you pay off this number goes up." if self._at_hand(now) else "Your bank account and your cash are not in it yet.", size=13, color=SOFT))
         if not self._at_hand(now):
-            rows.append(self._first_ones())
+            rows += [ft.Text("Your bank account and your cash are not in it yet.", size=13, color=SOFT), self._first_ones()]
+        elif now["total"] < 0:
+            rows.append(ft.Text("You owe more than you have. With every debt that you pay off this number goes up.", size=13, color=SOFT))
         before = [(k, v[0] - v[1]) for k, v in history.items() if k < f"{today:%Y-%m}"]
         moved = now["total"] - before[-1][1] if before else None
         if moved is not None and not hidden and abs(moved) >= 1:
