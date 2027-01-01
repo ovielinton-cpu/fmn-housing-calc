@@ -22,6 +22,7 @@ import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
@@ -112,10 +113,10 @@ class MoneyWidget : AppWidgetProvider() {
         val roomForLine = (if (wide > 0) wide else 340) - (if (big) 48f + length(context, worlds) else 110f)
         val title = money(context, look, news, big, wide, roomForLine)
         if (big) {
-            val rates = room >= 178 && rates(context, look, news)
+            val rates = room >= 178 && rates(context, look, news, if (wide > 0) wide else 340)
             look.setViewVisibility(R.id.nfh_rates, if (rates) View.VISIBLE else View.GONE)
             var left = room - 116 - (if (rates) 68 else 0)
-            left -= sunOrRain(context, look, news, left >= 50, wide == 0 || wide >= 220)
+            left -= sunOrRain(context, look, news, left >= 50, if (wide > 0) wide else 340)
             val foot = left >= 22
             if (rates && !foot) look.setViewVisibility(R.id.nfh_left, View.GONE)  // the two would touch
             look.setViewVisibility(R.id.nfh_foot, if (foot) View.VISIBLE else View.GONE)
@@ -149,7 +150,14 @@ class MoneyWidget : AppWidgetProvider() {
     private fun length(context: Context, words: String, size: Float = 12f, bold: Boolean = true): Float {
         val phone = context.resources.displayMetrics
         val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size * phone.scaledDensity; typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT }
-        return pen.measureText(words) / phone.density
+        return pen.measureText(words) * 1.06f / phone.density  // (some phones draw the letters a little further apart)
+    }
+
+    // Words on one line, a little smaller when they would not fit. They are only cut when they would be too small to read.
+    private fun fit(context: Context, look: RemoteViews, view: Int, words: String, size: Float, room: Float, least: Float, bold: Boolean = true) {
+        val long = length(context, words, size, bold)
+        look.setTextViewText(view, words)
+        look.setTextViewTextSize(view, TypedValue.COMPLEX_UNIT_SP, if (long <= room) size else max(least, size * room / long))
     }
 
     // The same said in several ways, the longest first: the first one that has room.
@@ -163,20 +171,21 @@ class MoneyWidget : AppWidgetProvider() {
     }
 
     // Sun or rain: a line of its own when there is room for it, else small in the corner. Gives back how much height it took.
-    private fun sunOrRain(context: Context, look: RemoteViews, news: JSONObject, roomy: Boolean, wideEnough: Boolean): Float {
+    private fun sunOrRain(context: Context, look: RemoteViews, news: JSONObject, roomy: Boolean, wide: Int): Float {
         val town = news.optJSONObject("weather")?.optString("town") ?: ""
         val now = weather(news)
         val line = town.isNotEmpty() && roomy
-        val corner = now != null && !roomy && wideEnough
+        val corner = now != null && !roomy && wide >= 220
         look.setViewVisibility(R.id.nfh_weather, if (line) View.VISIBLE else View.GONE)
         look.setViewVisibility(R.id.nfh_corner, if (corner) View.VISIBLE else View.GONE)
         val picture = PICTURES[now?.optString(1)] ?: R.drawable.nfh_w_partly_day
         if (line) {
             look.setImageViewResource(R.id.nfh_w_pic, picture)
             look.setTextViewText(R.id.nfh_w_now, now?.optString(2) ?: "")
-            look.setTextViewText(R.id.nfh_w_what, now?.optString(3) ?: "Open the app for new weather")
+            val space = wide - 105f - (if (now == null) 0f else length(context, now.optString(2), 20f))  // beside the picture and the degrees
+            fit(context, look, R.id.nfh_w_what, now?.optString(3) ?: fitting(context, listOf("Open the app for new weather", "Open for new weather"), 12f, space), 13f, space, 10f)
             look.setTextColor(R.id.nfh_w_what, if (now?.optInt(5) == 1) 0xFF9AD8FF.toInt() else 0xFFFFFFFF.toInt())
-            look.setTextViewText(R.id.nfh_w_where, town + (now?.optString(4)?.let { if (it.isEmpty()) "" else ", $it" } ?: ""))
+            fit(context, look, R.id.nfh_w_where, town + (now?.optString(4)?.let { if (it.isEmpty()) "" else ", $it" } ?: ""), 11f, space, 9f, false)
             look.setOnClickPendingIntent(R.id.nfh_weather, opens(context, "Weather", 710))
         }
         if (corner) {
@@ -237,7 +246,8 @@ class MoneyWidget : AppWidgetProvider() {
             streak == 1 && last == day(-1) -> listOf("\uD83D\uDD25 Make it 2 days in a row", "\uD83D\uDD25 Make it 2 days")
             else -> listOf("Start a new streak today", "Start a new streak")
         }
-        look.setTextViewText(R.id.nfh_line, line.firstOrNull { length(context, it) + 2 <= room } ?: line.last())
+        val say = line.firstOrNull { length(context, it) + 2 <= room } ?: line.last()
+        if (big) fit(context, look, R.id.nfh_line, say, 12f, room - 2, 9.5f) else look.setTextViewText(R.id.nfh_line, say)
         if (big) {
             val used = if (fresh && !hide) news.optInt("used", -1) else -1
             look.setViewVisibility(R.id.nfh_bar, if (used < 0) View.GONE else View.VISIBLE)
@@ -285,7 +295,7 @@ class MoneyWidget : AppWidgetProvider() {
         return line
     }
 
-    private fun rates(context: Context, look: RemoteViews, news: JSONObject): Boolean {
+    private fun rates(context: Context, look: RemoteViews, news: JSONObject, wide: Int): Boolean {
         val list = worths(context, news)
         val columns = listOf(R.id.nfh_r1, R.id.nfh_r2, R.id.nfh_r3)
         val names = listOf(R.id.nfh_r1_name, R.id.nfh_r2_name, R.id.nfh_r3_name)
@@ -296,7 +306,7 @@ class MoneyWidget : AppWidgetProvider() {
             look.setViewVisibility(columns[n], if (one == null) View.GONE else View.VISIBLE)
             if (one == null) continue
             look.setTextViewText(names[n], (one.flag + " 1 " + one.code).trim())
-            look.setTextViewText(amounts[n], number(one.worth))
+            fit(context, look, amounts[n], number(one.worth), 16f, (wide - 38f) / list.size - 4, 10f)
             look.setTextViewText(moves[n], if (one.same) "no change" else one.sign + " " + String.format(Locale.US, "%.2f%%", abs(one.moved) * 100))
             look.setTextColor(moves[n], one.colour)
         }

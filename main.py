@@ -8822,10 +8822,13 @@ async def build_ui(page: ft.Page):
             redraw()
             return True
 
+        came_for = {"at": -999.0}  # when a notification or the widget was tapped that leads to a page
+
         async def maybe_show_reminders_popup():
-            """Once a day, when the app is opened, list anything urgent. True when there was something."""
+            """Once a day, when the app is opened, list anything urgent. True when there was something. Whoever comes for
+            something else, from a notification or the widget, sees that first, and the list the next time."""
             try:
-                if lock_state["locked"] or build_gen["n"] != my_gen:
+                if lock_state["locked"] or build_gen["n"] != my_gen or time.monotonic() - came_for["at"] < 30:
                     return
                 today_s = datetime.date.today().isoformat()
                 if await prefs.get("reminders_shown_on") == today_s:
@@ -9408,6 +9411,7 @@ async def build_ui(page: ft.Page):
                 except Exception as ex:
                     remember_problem("Answer", ex)
             if opens:
+                came_for["at"] = time.monotonic()
                 await reminder_opens(opens)
             await show_answers()
 
