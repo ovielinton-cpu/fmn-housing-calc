@@ -17,11 +17,12 @@ import weather_sky
 
 GOLD, INK, SOFT, SKY, WATER = "#FFD54F", "#2A0845", "#D9CFE6", "#80D8FF", "#7CC4FF"
 PURPLE, DARK = "#4B0082", "#222222"  # on the white windows; at night main.py turns them light
+EDGE = "#8E7CC3"  # a thin line that can be seen on the white windows and on the dark ones
 CENTRE = ft.Alignment(0, 0)
 MORNING = (7, 0)  # when the phone tells about rain and great heat
 ON_HOME = 3  # so many places stand on Home, and the first two of them on the widget
 ICONS = {"home": ft.Icons.HOME_ROUNDED, "work": ft.Icons.WORK_ROUNDED, "shop": ft.Icons.STOREFRONT_ROUNDED, "farm": ft.Icons.AGRICULTURE_ROUNDED, "school": ft.Icons.SCHOOL_ROUNDED, "": ft.Icons.LOCATION_ON_ROUNDED}
-ASKS = {"home": "Where do you live?", "work": "Where do you work?", "shop": "Where is your shop?", "farm": "Where is your farm?", "school": "Where is the school?", "": "Which town?"}
+ASKS = {"home": "Where do you live?", "work": "Where do you work?", "shop": "Where is your shop?", "farm": "Where is your farm?", "school": "Where is the school?", "": "Which place?"}
 
 
 def picture(name, size):
@@ -200,7 +201,7 @@ class Weather:
             kit.page.pop_dialog()
         kit.show_dialog(ft.AlertDialog(
             scrollable=True, bgcolor="#FFFFFF", title=ft.Text("Add a place", color=PURPLE, weight=ft.FontWeight.BOLD),
-            content=ft.Container(ft.Column([row(tag, weather.TAGS[tag][0]) for tag in weather.TAGS if tag not in used] + [row("", "Another town")], spacing=2, tight=True), width=280),
+            content=ft.Container(ft.Column([row(tag, weather.TAGS[tag][0]) for tag in weather.TAGS if tag not in used] + [row("", "Another place")], spacing=2, tight=True), width=280),
             actions=[ft.TextButton("Cancel", on_click=leave, style=ft.ButtonStyle(color=PURPLE))]))
 
     async def about_place(self):
@@ -240,7 +241,7 @@ class Weather:
         def chip(tag, words):
             on = place["tag"] == tag
             return ft.Container(ft.Row([ft.Icon(ICONS[tag], size=17, color="white" if on else PURPLE), ft.Text(words, size=14, color="white" if on else PURPLE, weight=ft.FontWeight.BOLD)], spacing=6, tight=True),
-                                on_click=then(named(tag)), ink=True, border_radius=18, padding=ft.Padding(left=11, right=13, top=8, bottom=8), bgcolor="#2E8B57" if on else ft.Colors.with_opacity(0.08, PURPLE), border=ft.Border.all(1, "#2E8B57" if on else ft.Colors.with_opacity(0.35, PURPLE)))
+                                on_click=then(named(tag)), ink=True, border_radius=18, padding=ft.Padding(left=11, right=13, top=8, bottom=8), bgcolor="#2E8B57" if on else ft.Colors.with_opacity(0.08, PURPLE), border=ft.Border.all(1, "#2E8B57" if on else EDGE))
 
         def line(icon, words, do, colour=PURPLE):
             return ft.Container(ft.Row([ft.Icon(icon, size=20, color=colour), ft.Text(words, size=15, color=colour if colour != PURPLE else DARK, weight=ft.FontWeight.W_600, expand=True)], spacing=12), on_click=then(do), ink=True, border_radius=10, padding=ft.Padding(left=4, right=4, top=10, bottom=10))
@@ -248,11 +249,11 @@ class Weather:
         def leave(e):
             kit.page.pop_dialog()
         kit.show_dialog(ft.AlertDialog(
-            scrollable=True, bgcolor="#FFFFFF", title=ft.Text(place["name"], color=PURPLE, weight=ft.FontWeight.BOLD),
+            scrollable=True, bgcolor="#FFFFFF", title=ft.Column([ft.Text(place["name"], color=PURPLE, weight=ft.FontWeight.BOLD), *([ft.Text(place["state"], size=14, color="#666666")] if place.get("state") else [])], spacing=0, tight=True),
             content=ft.Container(ft.Column([
                 ft.Text("What is this place for you?", size=13, color="#666666"),
-                ft.Row([chip(tag, words) for tag, (words, _at) in weather.TAGS.items()] + [chip("", "Only the town")], wrap=True, spacing=8, run_spacing=8),
-                ft.Container(height=4), line(ft.Icons.LOCATION_CITY_ROUNDED, "Choose another town", another),
+                ft.Row([chip(tag, words) for tag, (words, _at) in weather.TAGS.items()] + [chip("", "Only its name")], wrap=True, spacing=8, run_spacing=8),
+                ft.Container(height=4), line(ft.Icons.LOCATION_CITY_ROUNDED, "Choose another place", another),
                 *([line(ft.Icons.ARROW_UPWARD_ROUNDED, "Put it first", first)] if self.mine.index(place) else []),
                 line(ft.Icons.DELETE_OUTLINE_ROUNDED, "Take it out", away, "#C62828")], spacing=4, tight=True), width=300),
             actions=[ft.TextButton("Close", on_click=leave, style=ft.ButtonStyle(color=PURPLE))]))
@@ -396,9 +397,9 @@ class Weather:
             await self.choose_town()
         return [kit.panel([
             ft.Row([picture("shower_day", 120)], alignment=ft.MainAxisAlignment.CENTER),
-            ft.Text("Which town are you in?", size=19, color="white", weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER),
+            ft.Text("Where are you?", size=19, color="white", weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER),
             ft.Text("Then you see here when rain is coming, hour by hour, and how the next days will be. After that you can add more places, like the one where you work. It also works without internet, with the last forecast.", size=13, color=SOFT, text_align=ft.TextAlign.CENTER),
-            kit.wide_button("Choose your town", ft.Icons.LOCATION_CITY_ROUNDED, "#2E8B57", choose),
+            kit.wide_button("Choose your state and LGA" if countries.country() == "NG" else "Choose your town", ft.Icons.LOCATION_CITY_ROUNDED, "#2E8B57", choose),
             ft.Text("The app never looks where you are. Only the town that you choose is sent, to MET Norway, Norway's weather service.", size=11, color=SOFT, text_align=ft.TextAlign.CENTER)], spacing=12)]
 
     def _waiting(self):
@@ -411,7 +412,7 @@ class Weather:
             await self.about_place()
         return [kit.panel([
             ft.Row([picture("partly_day", 104)], alignment=ft.MainAxisAlignment.CENTER),
-            ft.Text(f"The weather in {self.place['name']}", size=18, color="white", weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER),
+            ft.Text(f"The weather in {self.place['name']}" + (f", {self.place['state']}" if self.place.get("state") else ""), size=18, color="white", weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER),
             *([ft.Text("It comes as soon as your phone has internet. After that you see it without internet too, for more than two days.", size=13, color=SOFT, text_align=ft.TextAlign.CENTER),
                kit.wide_button("Look again", ft.Icons.REFRESH_ROUNDED, "#2E8B57", again)] if weather.spot(self.place) in self.failed else [
                    ft.Row([ft.ProgressRing(width=16, height=16, stroke_width=2, color=GOLD), ft.Text("One moment, it is on its way", size=13, color=SOFT)], spacing=10, alignment=ft.MainAxisAlignment.CENTER)]),
@@ -437,7 +438,7 @@ class Weather:
         def words(text, size, weight=ft.FontWeight.W_600, **more):
             return ft.Text(text, size=size / big, color="white", weight=weight, style=shadow, **more)
         text = ft.Column([
-            ft.Container(ft.Row([ft.Icon(ICONS[place["tag"]], color="white", size=18), words(place["name"], 17, ft.FontWeight.W_800, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Icon(ft.Icons.ARROW_DROP_DOWN_ROUNDED, color="white", size=22)], spacing=3, tight=True),
+            ft.Container(ft.Row([ft.Icon(ICONS[place["tag"]], color="white", size=18), words(place["name"] + (f", {place['state']}" if place.get("state") else ""), 17 if not place.get("state") else 15, ft.FontWeight.W_800, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Icon(ft.Icons.ARROW_DROP_DOWN_ROUNDED, color="white", size=22)], spacing=3, tight=True),
                          on_click=change, ink=True, border_radius=10, tooltip="Change this place", padding=ft.Padding(left=0, right=4, top=2, bottom=2)),
             words(weather.degrees(here["temp"], self.unit), 74, ft.FontWeight.W_700, height=86),
             words(here["words"], 18, ft.FontWeight.W_800), *([words("   ".join(under), 13)] if under else [])], spacing=0, tight=True)
@@ -563,42 +564,84 @@ class Weather:
     # CHOOSING THE TOWN
     # ==================================================================
     async def choose_town(self, tag="", instead=None):
-        """For one more place (tag: what it is), or for one that you have: instead."""
+        """For one more place (tag: what it is), or for one that you have: instead. In Nigeria there are two ways: the state
+        and its local government, or the name of a town."""
         kit = self.kit
-        home = (instead or self.place or {}).get("country") or countries.country()
+        before = instead or self.place or {}
+        home = before.get("country") or countries.country()
         try:
             await asyncio.to_thread(towns.of_country, home)  # (online the list only comes now)
+            states = await asyncio.to_thread(towns.states, home)
         except Exception as ex:
             kit.problem("Towns", ex)
             kit.snack("The list of towns did not come. Is there internet?", color="#C62828")
             return
-        rows = ft.ListView([], spacing=0, expand=True, padding=0)
-        typed_now = {"words": "", "gone": False}
+        now = {"words": "", "gone": False, "state": towns.state_of(before) if before and states else "", "way": "state" if states else "name"}
+        rows, top, tight = ft.Container(expand=True), ft.Column([], spacing=8, tight=True), self._tight()
+        field = kit.dlg_field(hint_text="Type its name", on_change=lambda e: typed(e), max_length=40, counter="")
 
         def pick(town):
             async def go(e):
-                typed_now["gone"] = True
+                now["gone"] = True
                 kit.page.pop_dialog()
                 await self.put(towns.to_keep(town), tag, instead)
                 if not kit.is_open("Weather"):
                     await kit.open_page("Weather")
             return go
 
+        def line(name, under, on_click, lead=None, more=False, on=False):
+            return ft.Container(ft.Row([*([lead] if lead else []),
+                                        ft.Column([ft.Text(name, size=15, color=PURPLE if on else DARK, weight=ft.FontWeight.W_800 if on else ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), *([ft.Text(under, size=12, color="#666666")] if under else [])], spacing=0, tight=True, expand=True),
+                                        *([ft.Icon(ft.Icons.CHEVRON_RIGHT_ROUNDED if more else ft.Icons.CHECK_ROUNDED, size=20, color=PURPLE)] if more or on else [])], spacing=8), on_click=on_click, ink=True, border_radius=10, padding=ft.Padding(left=4, right=6, top=9, bottom=9))
+
+        def way(name, words):
+            on = now["way"] == name
+
+            def go(e):
+                now["way"] = name
+                fill()
+                kit.redraw()
+            return ft.Container(ft.Text(words, size=13, color="white" if on else PURPLE, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER), on_click=go, ink=True, expand=True, border_radius=12, padding=ft.Padding(left=4, right=4, top=8, bottom=8),
+                                bgcolor="#2E8B57" if on else ft.Colors.with_opacity(0.08, PURPLE), border=ft.Border.all(1, "#2E8B57" if on else EDGE), alignment=CENTRE)
+
+        def box(label, value, on, on_click):
+            return ft.Container(ft.Row([ft.Column([ft.Text(label, size=11, color="#666666"), ft.Text(value, size=15, color=DARK, weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)], spacing=0, tight=True, expand=True), ft.Icon(ft.Icons.ARROW_DROP_DOWN_ROUNDED, size=24, color=PURPLE)], spacing=4),
+                                on_click=on_click, ink=on_click is not None, border_radius=12, padding=ft.Padding(left=12, right=6, top=5, bottom=6), border=ft.Border.all(2 if on else 1, PURPLE if on else EDGE))
+
+        def open_state(state):
+            def go(e):
+                now.update(state=state, way="state")
+                fill()
+                kit.redraw()
+            return go
+
+        def listed(lines):
+            rows.content = ft.ListView([*lines, ft.Container(ft.Text("Places: GeoNames (CC BY 4.0). Only the place on the map goes to MET Norway.", size=10, color="#757575"), padding=ft.Padding(left=4, right=4, top=8, bottom=4))], spacing=0, expand=True, padding=0)  # (a new one begins at its top)
+
         def fill():
-            words = typed_now["words"]
+            ways = [ft.Row([way("state", "State, LGA" if tight else "State and LGA"), way("name", "Type it" if tight else "Type a town")], spacing=8)] if states else []
+            if now["way"] == "state":
+                state = now["state"]
+                top.controls = [*ways, box("State", state or "Choose your state", not state, open_state("") if state else None), *([] if tight else [box("Local government", "Now choose it below" if state else "Comes after the state", bool(state), None)])]
+                chosen = (instead or {}).get("name") if (instead or {}).get("state") == state else None
+                listed([line(t.name + (f" ({t.also})" if t.also else ""), "", pick(t), on=t.name == chosen) for t in states[state]] if state else [line(s, "", open_state(s), more=True) for s in states])
+                return
+            top.controls = [*ways, field]
+            words = now["words"]
             found = towns.find(words, home, 40)
-            if not words and self.place is None:
+            if not words and not self.mine:
                 zone = kit.zone().rpartition("/")[2].replace("_", " ")  # the clock of the phone is often set to the town itself
                 first = [t for t in found if t.name == zone]
                 found = first + [t for t in found if t not in first]
-            rows.controls = [ft.Container(ft.Row([ft.Text(countries.flag(t.country), size=20, width=30),
-                                                  ft.Column([ft.Text(t.name + (f" ({t.also})" if t.also else ""), size=15, color=DARK, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                                                             *([ft.Text(", ".join(x for x in (countries.COUNTRIES[t.country][0] if t.country != home else "", towns.near(t)) if x), size=12, color="#666666")] if t.country != home or towns.near(t) else [])], spacing=0, tight=True, expand=True)], spacing=8),
-                                          on_click=pick(t), ink=True, padding=ft.Padding(left=2, right=6, top=8, bottom=8)) for t in found] \
-                or [ft.Text("No town with that name. Look at the spelling, or take a larger town near you: the weather is nearly the same there.", size=13, color=DARK)]
+
+            def flag(country):
+                return ft.Text(countries.flag(country), size=20, width=30)
+            lines = [line(t.name + (f" ({t.also})" if t.also else ""), ", ".join(x for x in (countries.COUNTRIES[t.country][0] if t.country != home else "", towns.near(t)) if x), pick(t), flag(t.country)) for t in found]
+            lines[1:1] = [line(s, "Choose the local government", open_state(s), flag(home), more=True) for s in towns.states_called(words, home)]
+            listed(lines or [ft.Text("No town with that name. Look at the spelling, or take a larger town near you: the weather is nearly the same there.", size=13, color=DARK)])
 
         def typed(e):
-            typed_now["words"] = e.control.value or ""
+            now["words"] = e.control.value or ""
             fill()
             kit.redraw()
 
@@ -609,18 +652,17 @@ class Weather:
             except Exception as ex:
                 kit.problem("Towns", ex)
                 return
-            if not typed_now["gone"] and typed_now["words"]:
+            if not now["gone"] and now["words"] and now["way"] == "name":
                 fill()
                 kit.redraw()
 
         def leave(e):
-            typed_now["gone"] = True
+            now["gone"] = True
             kit.page.pop_dialog()
         fill()
         kit.show_dialog(ft.AlertDialog(
-            modal=True, bgcolor="#FFFFFF", title=ft.Text(ASKS[instead["tag"] if instead else tag] if self.mine else "Your town", color=PURPLE, weight=ft.FontWeight.BOLD),
-            content=ft.Container(ft.Column([kit.dlg_field(hint_text="Type its name", on_change=typed, max_length=40, counter=""), ft.Container(rows, expand=True),
-                                            ft.Text("Towns: GeoNames (CC BY 4.0). Only the town's place on the map goes to MET Norway.", size=10, color="#757575")], spacing=8), width=300, height=400),
+            modal=True, bgcolor="#FFFFFF", title=ft.Text(ASKS[instead["tag"] if instead else tag] if self.mine else "Where are you?" if states else "Your town", color=PURPLE, weight=ft.FontWeight.BOLD),
+            content=ft.Container(ft.Column([top, rows], spacing=8), width=300, height=min(480, max(400, (kit.page.height or 700) * 0.58))),
             actions=[ft.TextButton("Cancel", on_click=leave, style=ft.ButtonStyle(color=PURPLE))]))
         asyncio.create_task(whole_world())
 

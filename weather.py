@@ -122,14 +122,14 @@ def sound(saved):
 
 def town(saved):
     """The town you chose: {"name", "country", "lat", "lon", "clock": [[from which hour on, minutes before or behind
-    Greenwich], ...]}, or None."""
+    Greenwich], ...]}, and "state" for a local government of Nigeria; or None."""
     try:
         d = json.loads(saved) if isinstance(saved, str) else saved
         clock = [[int(a), int(b)] for a, b in d["clock"]]
         lat, lon = round(float(d["lat"]), 2), round(float(d["lon"]), 2)
         if not clock or not str(d["name"]).strip() or not (-90 <= lat <= 90 and -180 <= lon <= 180) or any(abs(m) > 15 * 60 for _h, m in clock):
             return None
-        return {"name": str(d["name"])[:60], "country": str(d.get("country") or ""), "lat": lat, "lon": lon, "clock": clock}
+        return {"name": str(d["name"])[:60], "country": str(d.get("country") or ""), "lat": lat, "lon": lon, "clock": clock, **({"state": str(d["state"])[:40]} if d.get("state") else {})}
     except (TypeError, ValueError, KeyError, AttributeError):
         return None
 

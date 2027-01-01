@@ -110,8 +110,8 @@ def topics(personal=False, widget=True, online=False):
         ]),
         ("Every morning", [
             ("weather", I.BEACH_ACCESS_ROUNDED, "#4FC3F7", "The weather", "When will it rain?", [
-                "Tools, Weather: choose your town. Type its name, also a part of a large town, like Festac or Wuse." if home else "Tools, Weather: choose your town. The app never looks where you are.",
-                "Tap Add a place for one more, like the town where you work. At the top you go from one to the other. Tap the name of the town in the picture to change it, or to take it out.",
+                "Tools, Weather: choose your state and your local government, or type the name of a town, also a part of a large one, like Festac or Wuse." if home else "Tools, Weather: choose your town. The app never looks where you are.",
+                "Tap Add a place for one more, like the town where you work. At the top you go from one to the other. Tap its name in the picture to change it, or to take it out.",
                 "You see the weather of this hour, and when rain comes. Below it, hour by hour, and the next days.",
                 *([] if online else ["Switch on Tell me when it rains or Tell me when it is very hot, and your phone says so at 7 in the morning."]),
                 "It also stands on Home" + (", with a line for each place, and on the widget: there the first two have room." if widget else ", with a line for each place."),
