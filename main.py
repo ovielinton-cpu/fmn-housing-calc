@@ -734,6 +734,7 @@ import struct
 _PNG_SIG = b"\x89PNG\r\n\x1a\n"
 _DATA_CHUNK = b"nfHd"  # private, ancillary chunk: image viewers ignore it
 _PHOTO_CHUNK = b"nfPh"  # the same for the photos of receipts, as a zip
+_PAPER_CHUNK = b"nfDc"  # and for your documents, locked with your own word (see papers.lock_up)
 
 
 def _asset_path(name):
@@ -763,21 +764,21 @@ def make_branded_file(card_name, data_bytes):
         return data_bytes, "json"
 
 
-def with_photos(branded, zipped):
-    """Puts the photos of receipts into a backup picture. (An older version of the app just doesn't see them.)"""
+def with_photos(branded, zipped, name=_PHOTO_CHUNK):
+    """Puts the photos of receipts (or the documents) into a backup picture. (An older version of the app just doesn't see them.)"""
     if not zipped or not branded.startswith(_PNG_SIG):
         return branded
-    chunk = struct.pack(">I", len(zipped)) + _PHOTO_CHUNK + zipped + struct.pack(">I", zlib.crc32(_PHOTO_CHUNK + zipped) & 0xFFFFFFFF)
+    chunk = struct.pack(">I", len(zipped)) + name + zipped + struct.pack(">I", zlib.crc32(name + zipped) & 0xFFFFFFFF)
     iend = branded.rindex(b"IEND") - 4
     return branded[:iend] + chunk + branded[iend:]
 
 
-def photos_in(raw):
-    """The photos of receipts in a backup picture, as a zip; nothing when there are none."""
+def photos_in(raw, name=_PHOTO_CHUNK):
+    """The photos of receipts in a backup picture, as a zip (or the locked documents); nothing when there are none."""
     pos = 8
     while raw.startswith(_PNG_SIG) and pos + 8 <= len(raw):
         length = struct.unpack(">I", raw[pos:pos + 4])[0]
-        if raw[pos + 4:pos + 8] == _PHOTO_CHUNK:
+        if raw[pos + 4:pos + 8] == name:
             return raw[pos + 8:pos + 8 + length]
         pos += 12 + length
     return b""
@@ -4130,18 +4131,35 @@ async def build_ui(page: ft.Page):
             except Exception as ex:  # a list that couldn't be read: then nothing is thrown away
                 remember_problem("Receipts", ex)
 
-        async def backup_data(e, photos=True):
+        async def papers_here():
+            """Your documents on this phone (see papers.py); [] when there are none."""
+            if ONLINE or not os.path.isdir(os.path.join(os.getenv("FLET_APP_STORAGE_DATA") or "", "papers")):
+                return []
+            import papers
+            try:
+                return await asyncio.to_thread(papers.load)
+            except Exception as ex:
+                remember_problem("Documents", ex)
+                return []
+
+        async def backup_data(e, photos=True, papers_word=""):
+            """papers_word: your documents go along, locked with this word."""
             zipped, n_photos, too_many = b"", 0, 0
+            parcel, n_papers, papers_left, mine = b"", 0, 0, []
             try:
                 backup_obj = await collect_backup()
                 if photos and not ONLINE:
                     import phone_photos
                     zipped, n_photos, too_many = await asyncio.to_thread(phone_photos.pack, await photos_needed())
+                if papers_word:
+                    import papers
+                    mine = await papers_here()
+                    parcel, n_papers, papers_left = await asyncio.to_thread(papers.lock_up, mine, papers_word)
             except Exception:
                 storage_problem()
                 return
             backup_bytes, ext = make_branded_file("backup_card.png", json.dumps(backup_obj).encode("utf-8"))
-            backup_bytes = with_photos(backup_bytes, zipped)
+            backup_bytes = with_photos(with_photos(backup_bytes, zipped), parcel, _PAPER_CHUNK)
 
             file_path = await picker_save_file(
                 dialog_title="Save Backup File",
@@ -4153,7 +4171,10 @@ async def build_ui(page: ft.Page):
             file_path = file_path or (page.web and file_path is None)  # web: the browser downloads it and returns nothing
             if file_path:
                 await prefs.set("last_backup_on", datetime.date.today().isoformat())
-            saved = "Backup saved for all 3 profiles" + (f", with {n_photos} receipt{'s' if n_photos != 1 else ''}" if n_photos else "") + "! Keep this file somewhere safe." + (f" ({too_many} older receipts didn't fit.)" if too_many else "")
+                if parcel:
+                    await prefs.set("papers_backup", json.dumps({"on": datetime.date.today().isoformat(), "ids": [p["id"] for p in mine] if not papers_left else []}))
+            along = " and ".join(f"{n} {word}{'s' if n != 1 else ''}" for n, word in ((n_photos, "receipt"), (n_papers, "document")) if n)
+            saved = "Backup saved for all 3 profiles" + (f", with {along}" if along else "") + "! Keep this file somewhere safe." + (f" ({too_many} older receipts didn't fit.)" if too_many else "") + (f" ({papers_left} documents didn't fit.)" if papers_left else "")
             show_dialog(ft.SnackBar(ft.Text(saved if file_path else "Backup cancelled.", color="white"), bgcolor=PURPLE_TEXT, duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
             redraw()
 
@@ -4173,10 +4194,23 @@ async def build_ui(page: ft.Page):
             except Exception:
                 photos = 0
             photos_too = ft.Checkbox(value=True, active_color="#2E8B57", label=f"With my receipts ({photos} photo{'s' if photos != 1 else ''})", label_style=ft.TextStyle(color=DARK_TEXT, size=13))
+            n_papers = len(await papers_here())
+            papers_word, papers_wrong = dlg_field(hint_text="Your secret word", max_length=60, password=True, can_reveal_password=True), ft.Text("", color="red", size=12, visible=False)
+            papers_word_box = ft.Column([papers_word, ft.Text("It locks your documents inside the file. Nobody can open them without it, not even you, so write it down.", color="#666666", size=11), papers_wrong], spacing=4, tight=True)
+
+            def papers_yes_no(ev):
+                papers_word_box.visible = bool(papers_too.value)
+                redraw()
+            papers_too = ft.Checkbox(value=True, active_color="#2E8B57", label=f"With my documents ({n_papers})", label_style=ft.TextStyle(color=DARK_TEXT, size=13), on_change=papers_yes_no)
 
             async def save_now(ev):
+                word = (papers_word.value or "").strip() if n_papers and papers_too.value else ""
+                if n_papers and papers_too.value and len(word) < 6:
+                    papers_wrong.value, papers_wrong.visible = "Type a word of 6 letters or more, or take the tick away.", True
+                    redraw()
+                    return
                 page.pop_dialog()
-                await backup_data(ev, photos=bool(photos_too.value))
+                await backup_data(ev, photos=bool(photos_too.value), papers_word=word)
 
             async def pick_file(ev):
                 page.pop_dialog()
@@ -4225,6 +4259,7 @@ async def build_ui(page: ft.Page):
                         [
                             ft.Text(last_text, color=last_color, size=13, weight=ft.FontWeight.BOLD),
                             *([photos_too] if photos else []),
+                            *([papers_too, papers_word_box] if n_papers else []),
                             ft.ElevatedButton(content=ft.Text("Save a backup file", color="white", weight=ft.FontWeight.BOLD),
                                               on_click=save_now, style=ft.ButtonStyle(bgcolor="#2E8B57")),
                             ft.OutlinedButton(content=ft.Text("Restore from a file", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
@@ -4286,12 +4321,45 @@ async def build_ui(page: ft.Page):
                     redraw()
                     return
 
-                ask_restore(backup_obj, b"" if ONLINE else photos_in(bytes(picked.bytes)))
+                ask_restore(backup_obj, b"" if ONLINE else photos_in(bytes(picked.bytes)), b"" if ONLINE else photos_in(bytes(picked.bytes), _PAPER_CHUNK))
             except Exception:
                 show_dialog(ft.SnackBar(ft.Text("That doesn't look like a valid backup file.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
                 redraw()
 
-        def ask_restore(backup_obj, photos=b""):
+        def ask_papers_word(parcel, then):
+            """The documents in a backup open with the word that locked them. then(how many came back) goes on with the rest."""
+            import papers
+            word, wrong = dlg_field(hint_text="Your secret word", max_length=60, password=True, can_reveal_password=True), ft.Text("", color="red", size=12)
+
+            async def go(ev):
+                wrong.value = "One moment…"
+                redraw()
+                try:
+                    n = await asyncio.to_thread(papers.open_up, parcel, (word.value or "").strip())
+                except papers.WrongWord:
+                    wrong.value = "That is not the word."
+                    redraw()
+                    return
+                except Exception as ex:
+                    remember_problem("Documents from the backup", ex)
+                    wrong.value = "The documents in this file are damaged."
+                    redraw()
+                    return
+                page.pop_dialog()
+                await then(n)
+
+            async def leave(ev):
+                page.pop_dialog()
+                await then(0)
+            show_dialog(ft.AlertDialog(
+                scrollable=True, modal=True, bgcolor="#FFFFFF",
+                title=ft.Text("Your documents", color=PURPLE_TEXT, weight=ft.FontWeight.BOLD),
+                content=ft.Container(ft.Column([ft.Text("They are in this backup too, locked. Type the word that you chose when you saved it.", color=DARK_TEXT, size=13), word, wrong], tight=True, spacing=10), width=300),
+                actions=[ft.TextButton("Without them", on_click=leave, style=ft.ButtonStyle(color=PURPLE_TEXT)), ft.ElevatedButton("Open", on_click=go, style=ft.ButtonStyle(bgcolor="#2E8B57", color="white"))],
+                actions_alignment=ft.MainAxisAlignment.END))
+            redraw()
+
+        def ask_restore(backup_obj, photos=b"", parcel=b""):
             try:
                 made = datetime.date.fromisoformat(str(backup_obj.get("created", ""))[:10]).strftime("%d %B %Y").lstrip("0")
             except ValueError:
@@ -4301,6 +4369,12 @@ async def build_ui(page: ft.Page):
 
             async def do_restore(ev):
                 page.pop_dialog()
+                if parcel:
+                    ask_papers_word(parcel, go_on)
+                else:
+                    await go_on()
+
+            async def go_on(n_papers=0):
                 try:
                     await make_safety_copy(before_restore=True)  # so this restore can itself be undone
                 except Exception:
@@ -4313,7 +4387,7 @@ async def build_ui(page: ft.Page):
                         remember_problem("Receipts from the backup", ex)
                 prefs.restoring = True
                 try:
-                    await apply_backup(backup_obj)
+                    await apply_backup(backup_obj, f" {n_papers} document{'s are' if n_papers != 1 else ' is'} back too." if n_papers else "")
                 except Exception:
                     show_dialog(ft.SnackBar(ft.Text("The restore stopped before the end. Please try it again.", color="white"), bgcolor="#C62828", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
                     redraw()
@@ -4337,7 +4411,7 @@ async def build_ui(page: ft.Page):
             ))
             redraw()
 
-        async def apply_backup(backup_obj):
+        async def apply_backup(backup_obj, more=""):
             if "profiles" in backup_obj:
                 # New-format backup: restore all 3 profiles, each into its own correct slot
                 for i in range(1, PROFILE_COUNT + 1):
@@ -4369,7 +4443,7 @@ async def build_ui(page: ft.Page):
             # Open the app afresh, so the names, categories, settings and look from the backup all show.
             build_gen["stay_unlocked"] = True
             await build_main_app()
-            show_dialog(ft.SnackBar(ft.Text(restore_msg, color="white"), bgcolor="#2E8B57", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
+            show_dialog(ft.SnackBar(ft.Text(restore_msg + more, color="white"), bgcolor="#2E8B57", duration=ft.Duration(seconds=4), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
             redraw()
 
         async def merge_backup_extras(extras):
@@ -4529,8 +4603,8 @@ async def build_ui(page: ft.Page):
                             ft.Text("Saving a backup file", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
                             ft.Text(
                                 f"One file holds everything: all 3 profiles, your {countries.circle()} groups, debts, savings goals, to-dos, cash books, trades, categories, "
-                                "what you own and, if you want, the photos of your receipts. Your app lock PIN is not in it. Save it to Google Drive or email it to "
-                                "yourself, not only to this phone.",
+                                "what you own and, if you want, the photos of your receipts and your documents. The documents are locked inside it with a word that you "
+                                "choose. Your app lock PIN is not in it. Save it to Google Drive or email it to yourself, not only to this phone.",
                                 color=DARK_TEXT, size=12
                             ),
                             ft.Text("What the file looks like", weight=ft.FontWeight.BOLD, color="#C62828", size=13),
@@ -9514,7 +9588,7 @@ async def build_ui(page: ft.Page):
             alarms["ring"] = (await prefs.get("reminder_ring")) == "1"
             # (A phone can be late: an alarm of the last hour may still be about to come, so it is left alone.)
             lately, fast = now - habits.PATIENCE, time.time() * 1000 - live_ui["it"].now() if live_ui["it"] else 0
-            recent = logic.phone_reminders(*lists, lately, show_amounts, me=await names_in_groups()) + logic.draw_reminders(lists[2], await known_live(), lately, fast) + await my.coming_questions(now, show_amounts, lately) + await my_weather.coming_rain(lately) + await coming_news(lately)
+            recent = logic.phone_reminders(*lists, lately, show_amounts, me=await names_in_groups()) + logic.draw_reminders(lists[2], await known_live(), lately, fast) + await my.coming_questions(now, show_amounts, lately) + await my_weather.coming_rain(lately) + await coming_news(lately) + await coming_papers(lately)
             waiting = await phone.get_pending()
             for n in waiting - {alarm_id(r["key"]) for r in recent} - {TEST_ALARM}:
                 await phone.cancel(n)
@@ -9595,6 +9669,8 @@ async def build_ui(page: ft.Page):
             name, _, gid = name.partition(":")  # "Ajo Groups:1790000000001" comes from a notice about a live group, "Weather:6.47,3.28" from one about rain
             if gid and name == "Weather":
                 await my_weather.show(gid)
+            elif gid and name == "Document":
+                (await documents()).open = gid
             elif gid and any(g["id"] == gid for g in await load_ajo_groups()):
                 await save_active_ajo_id(gid)
             if name not in PAGES and name != "Add" or build_gen["n"] != my_gen:
@@ -11468,7 +11544,7 @@ async def build_ui(page: ft.Page):
                 return panel([ft.Text(title, size=13, color=CAPTION_GOLD, weight=ft.FontWeight.W_800)] + [nav_row(*there[k][:3], words.get(k) or there[k][4], there[k][5]) for k in keys if k in there], spacing=8)
             tools_body.controls = [section(title, keys) for title, keys in TOOL_SECTIONS]
 
-        TOOL_SECTIONS = (("My money", ("calendar", "own", "debts", "cash", "repeat", "salary", "housing", "trading")), ("Look it up", ("receipts", "search", "weather", "rates", "excel", "office")),
+        TOOL_SECTIONS = (("My money", ("calendar", "own", "debts", "cash", "repeat", "salary", "housing", "trading")), ("Look it up", ("receipts", "documents", "search", "weather", "rates", "excel", "office")),
                          ("Look back, and have fun", ("year", "week", "challenges", "galaxy", "storm")), ("The app", ("alerts", "favourites", "widget", "backup", "settings", "guide", "update")))
         NOT_FOR_HOME = ("favourites", "widget", "settings", "guide", "update")  # (these are not opened every day)
 
@@ -11504,6 +11580,7 @@ async def build_ui(page: ft.Page):
                 out["housing"] = (i.HOME_WORK_ROUNDED, "#FFB74D", "Housing upfront", "Housing", "Your housing money for the year, at once", page_opener("Housing"))
             if not ONLINE:  # (online it is always the newest one)
                 out["receipts"] = (i.RECEIPT_LONG_ROUNDED, "#FFAB91", "My receipts", "Receipts", "Photos of them, on your entries", page_opener("Receipts"))
+                out["documents"] = (i.BADGE_ROUNDED, "#80CBC4", "My documents", "Documents", "NIN slip, driver's licence, voter's card, passport" if countries.at_home() else "ID card, driver's licence, passport and more", page_opener("Documents"))
                 out["office"] = (i.FOLDER_OPEN_ROUNDED, "#90CAF9", "Office and PDF files", "Files", "Read and change PDF, Word and Excel", page_opener("Office"))
                 out["update"] = (i.SYSTEM_UPDATE_ROUNDED, "#AED581", "Update app", "Update", "Look for a newer one", update_app)
             if is_personal_build():
@@ -11702,6 +11779,7 @@ async def build_ui(page: ft.Page):
                 dot.bgcolor = "#FFD54F" if i < filled else ft.Colors.with_opacity(0.25, ft.Colors.WHITE)
 
         async def save_pin(pin, recovery_word):
+            pin_state["shown"] = time.monotonic()
             salt = os.urandom(8).hex()
             pin_state.update({"salt": salt, "hash": hash_secret(pin, salt),
                               "recovery": hash_secret(recovery_word.strip().lower(), salt)})
@@ -11768,11 +11846,13 @@ async def build_ui(page: ft.Page):
 
         async def unlock_app():
             lock_state.update({"locked": False, "entered": "", "fails": 0})
+            pin_state["shown"] = time.monotonic()
             paint_lock_dots()
             lock_message.value = LOCK_PROMPT
             lock_overlay.visible = False
             place_bottom()
             set_back_button()
+            await refresh_if_open(*document_bodies)  # they were waiting for the PIN
             redraw()
             tapped, alarms["open"] = alarms["open"], ""
             if tapped:
@@ -11780,7 +11860,7 @@ async def build_ui(page: ft.Page):
             await show_answers()
             await opening_popups()
 
-        def lock_app():
+        def lock_app(why=""):
             if not pin_state["hash"] or lock_state["locked"] or build_gen["n"] != my_gen:
                 return
             if build_gen["covered"]:  # the tour or the countries, opened from Settings: the app comes back, locked
@@ -11788,7 +11868,7 @@ async def build_ui(page: ft.Page):
                 return
             lock_state.update({"locked": True, "entered": ""})
             paint_lock_dots()
-            lock_message.value = LOCK_PROMPT
+            lock_message.value = why or LOCK_PROMPT
             lock_overlay.visible = True
             place_bottom()
             set_back_button()
@@ -12172,12 +12252,16 @@ async def build_ui(page: ft.Page):
 
         async def share_file(data, name, mime, text=None):
             """The phone's own share list with a file in it. False when the phone can't do that."""
+            return await share_files([(data, name, mime)], text)
+
+        async def share_files(files, text=None):
+            """The same with several: [(what is in it, its name, what it is)]."""
             external_busy["n"] += 1
             try:
-                result = await share_service.share_files([ft.ShareFile.from_bytes(data, mime_type=mime, name=name)], text=text or None)
+                result = await share_service.share_files([ft.ShareFile.from_bytes(data, mime_type=mime, name=name) for data, name, mime in files], text=text or None)
                 return getattr(result, "status", None) != ft.ShareResultStatus.UNAVAILABLE
             except Exception as ex:
-                remember_problem("Sharing a file", ex, name)
+                remember_problem("Sharing a file", ex, files[0][1])
                 return False
             finally:
                 external_busy["n"] -= 1
@@ -12232,7 +12316,7 @@ async def build_ui(page: ft.Page):
                 def goes_out(seconds):
                     external_busy["until"] = time.time() + seconds
                 receipts_ui["it"] = receipts_ui["it"] or receipts_page.Receipts(SimpleNamespace(
-                    page=page, prefs=prefs, body=receipts_body, activity=_android_activity if on_android(page) else lambda: None, goes_out=goes_out, pick_receipt=pick_receipt, make_small=small_receipt, problem=remember_problem,
+                    page=page, prefs=prefs, body=receipts_body, activity=_android_activity if on_android(page) else lambda: None, goes_out=goes_out, pick_file=pick_file, make_small=small_receipt, problem=remember_problem, both=receipts_or_documents,
                     panel=panel, wide_button=wide_button, small_button=small_button, link_button=link_button, choice_row=choice_row, show_dialog=show_dialog, snack=snack, naira=naira, day_name=day_name,
                     my_name=lambda: saved_name_state["value"], load_transactions=load_transactions, refresh_open_page=lambda: refresh_open_page(), new_entry_with=lambda name: open_add_sheet(photo=name),
                     share_file=share_file, save_file=picker_save_file, make_pdf=make_pdf, safe_filename=safe_filename))
@@ -12240,6 +12324,56 @@ async def build_ui(page: ft.Page):
 
         async def refresh_receipts():
             await (await receipts()).refresh()
+
+        # Your documents: NIN slip, driver's licence, passport and more. papers.py and papers_page.py, loaded when somebody
+        # opens the page or has one.
+        document_bodies = {name: ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH) for name in ("Documents", "Document")}
+        documents_ui = {"it": None}
+        WITHOUT_PIN = 300  # seconds: so long after the PIN, or after you last looked at them, they open without it
+
+        def receipts_or_documents(which):
+            """The switch at the top of both pages."""
+            def half(name, icon):
+                on = name == which
+
+                async def go(e):
+                    if not on:
+                        await open_page(name, going_back=True)
+                return ft.Container(ft.Row([ft.Icon(icon, size=18, color=INK if on else "white"), ft.Text(name, size=14, color=INK if on else "white", weight=ft.FontWeight.BOLD)], spacing=7, alignment=ft.MainAxisAlignment.CENTER),
+                                    expand=True, on_click=go, ink=not on, border_radius=18, bgcolor=GOLD if on else ft.Colors.with_opacity(0.01, ft.Colors.BLACK), padding=ft.Padding(left=6, right=6, top=9, bottom=9))
+            return ft.Container(ft.Row([half("Receipts", ft.Icons.RECEIPT_LONG_ROUNDED), half("Documents", ft.Icons.BADGE_ROUNDED)], spacing=4), border_radius=22, padding=4, bgcolor=ft.Colors.with_opacity(0.4, ft.Colors.BLACK))
+
+        async def documents():
+            if documents_ui["it"] is None:
+                papers_page = await asyncio.to_thread(__import__, "papers_page")
+
+                async def photo(*how):
+                    await (await receipts()).choose(*how)
+                documents_ui["it"] = documents_ui["it"] or papers_page.Documents(SimpleNamespace(
+                    page=page, prefs=prefs, bodies=document_bodies, letters=lambda: draw_stage["letters"], side=lambda: side_pad["v"], land=countries.country, both=receipts_or_documents, photo=photo, pick_document=lambda: pick_file("Choose the document"), phone_reads=phone_reads_picture,
+                    card=card, panel=panel, wide_button=wide_button, gold_button=gold_button, round_button=round_button, choice_row=choice_row, make_option_row=make_option_row, show_menu_dialog=show_menu_dialog, dlg_field=dlg_field, field_with_caption=field_with_caption,
+                    show_dialog=show_dialog, snack=snack, undo_snack=undo_snack, redraw=redraw, problem=remember_problem, picked_to_date=picked_to_date, safe_filename=safe_filename, copy=copy_to_clipboard, share_files=share_files, make_pdf=make_pdf,
+                    has_pin=lambda: bool(pin_state["hash"]), set_pin=lambda: open_set_pin_dialog(), open_backup=lambda e: open_backup_dialog(e), alarms_changed=alarms_changed, ask_permission=ask_for_notifications,
+                    open_page=lambda name: open_page(name), go_back=lambda: go_back(), refresh_open_page=lambda: refresh_open_page()))
+            return documents_ui["it"]
+
+        def documents_shown(name, show):
+            """The page name, but first the PIN or the finger, unless you have just shown that it is you."""
+            async def refresh():
+                if pin_state["hash"] and time.monotonic() - pin_state.get("shown", -WITHOUT_PIN) >= WITHOUT_PIN:
+                    document_bodies[name].controls = [panel([ft.Row([ft.Icon(ft.Icons.LOCK_ROUNDED, size=44, color=GOLD)], alignment=ft.MainAxisAlignment.CENTER), ft.Text("Your documents are locked", size=17, color="white", weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER),
+                                                             wide_button("Open them", ft.Icons.LOCK_OPEN_ROUNDED, "#1E88E5", lambda e: lock_app("Enter your PIN to see your documents"))])]
+                    lock_app("Enter your PIN to see your documents")
+                    return
+                pin_state["shown"] = time.monotonic()
+                await getattr(await documents(), show)()
+                if page_now["name"] == name:
+                    paint_top_bar()  # its name, and what can be done with it
+            return refresh
+
+        async def coming_papers(since):
+            """The notices before a document runs out."""
+            return await (await documents()).coming(since) if await papers_here() else []
 
         def photo_square(state, changed, left, title, on_white=False):
             """The little camera on the windows for an entry; when there is a photo, it shows that one. state["photo"]: its name.
@@ -12307,7 +12441,7 @@ async def build_ui(page: ft.Page):
 
             async def new_entry(name, typed):
                 await open_add_sheet(photo=name, typed=typed)
-            return await (await receipts()).after_start(attach, new_entry)
+            return await (await receipts()).after_start(attach, new_entry, documents)
 
         # What looks ahead is in planner_page.py: the calendar, what you own, what a loan costs and the plan out of debt.
         ahead_bodies = {name: ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH) for name in ("Calendar", "Standing", "Loan", "Debt plan")}
@@ -12587,15 +12721,20 @@ async def build_ui(page: ft.Page):
             except ValueError:
                 return live_ajo.small_picture(phone_reads_picture(data), most)  # HEIC: only the phone itself knows it
 
-        async def pick_receipt(most=None):
-            """A receipt from the phone: a screenshot, a photo or a PDF, as a small picture. None: nothing was chosen; False: it can't be read."""
-            result = await picker_pick_files(dialog_title="Choose the receipt", file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=["jpg", "jpeg", "png", "webp"] + ([] if ONLINE else ["heic", "heif", "pdf"]),
+        async def pick_file(title):
+            """A screenshot, a photo or a PDF from the phone, as it is. None: nothing was chosen."""
+            result = await picker_pick_files(dialog_title=title, file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=["jpg", "jpeg", "png", "webp"] + ([] if ONLINE else ["heic", "heif", "pdf"]),
                                              allow_multiple=False, with_data=True)  # (an iPhone turns its photos into JPEG when it isn't offered more)
             files = getattr(result, "files", result)
-            if not files or not getattr(files[0], "bytes", None):
+            return bytes(files[0].bytes) if files and getattr(files[0], "bytes", None) else None
+
+        async def pick_receipt(most=None):
+            """A receipt from the phone, as a small picture. None: nothing was chosen; False: it can't be read."""
+            data = await pick_file("Choose the receipt")
+            if data is None:
                 return None
             try:
-                return await asyncio.to_thread(small_receipt, bytes(files[0].bytes), most)
+                return await asyncio.to_thread(small_receipt, data, most)
             except Exception as ex:
                 remember_problem("Receipt", ex)
                 return False
@@ -13050,6 +13189,8 @@ async def build_ui(page: ft.Page):
             "Housing": ("Housing upfront", housing_tab_content, refresh_calculators),
             "Debts": ("Debts", debts_body, refresh_debts_ui),
             "Receipts": ("My receipts", receipts_body, refresh_receipts),
+            "Documents": ("My documents", document_bodies["Documents"], documents_shown("Documents", "refresh")),
+            "Document": ("Document", document_bodies["Document"], documents_shown("Document", "refresh_one")),
             "Calendar": ("Money calendar", ahead_bodies["Calendar"], refresh_calendar),
             "Standing": ("What I own", ahead_bodies["Standing"], refresh_standing),
             "Loan": ("What a loan costs", ahead_bodies["Loan"], refresh_loan),
@@ -13128,6 +13269,10 @@ async def build_ui(page: ft.Page):
                 office_ui["it"].paint_top(top_title, top_sub, top_actions)
             elif name == "Cash Book" and cash_ui["it"] is not None:
                 cash_ui["it"].paint_top(top_sub, top_sub_arrow, top_text, top_actions)
+            elif name == "Document":
+                top_sub.value = "My documents"
+                if documents_ui["it"] is not None and not lock_state["locked"]:
+                    documents_ui["it"].paint_top(top_title, top_actions)
             else:
                 top_sub.value = "Debts" if name in ("Loan", "Debt plan") else "EAs and strategies" if name == "Module" else "Forex trading" if name in trade_bodies and name != "Trading" else "Tools"
             if name not in ("Money Tracker", "Ajo Groups") and not (name == "Cash Book" and top_sub_arrow.visible):
