@@ -5583,10 +5583,13 @@ async def build_ui(page: ft.Page):
             ))
 
         # -------------------- SEARCH: every month at once --------------------
-        search_state = {"words": "", "kind": "", "category": "", "shown": 40, "run": 0}
-        search_summary = ft.Text("", size=13, color="#F1EAFB", style=ON_SKY)
+        # how: what the amount that you type in means: "" exactly this one, "above", "below" or "between". ask: the choice is open before an amount is there
+        search_state = {"words": "", "kind": "", "category": "", "shown": 40, "run": 0, "how": "", "to": "", "ask": False, "largest": False}
+        search_summary = ft.Text("", size=13, color="#F1EAFB", style=ON_SKY, expand=True)
+        search_order = ft.Container(ink=True, border_radius=14, padding=ft.Padding(left=8, right=8, top=5, bottom=5))
         search_results = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         search_chips = ft.Row([], spacing=8, scroll=ft.ScrollMode.HIDDEN)
+        search_amounts = ft.Row([], spacing=7, visible=False)
 
         def filter_chip(text, on, handler, icon=None, close=None):
             items = ([ft.Icon(icon, size=16, color=INK if on else "white")] if icon else []) + [ft.Text(text, size=13, weight=ft.FontWeight.BOLD, color=INK if on else "white")]
@@ -5595,10 +5598,27 @@ async def build_ui(page: ft.Page):
             return ft.Container(ft.Row(items, spacing=5, tight=True), padding=ft.Padding(left=13, right=13, top=8, bottom=8), border_radius=18,
                                 bgcolor=GOLD if on else card_colour(), on_click=handler, ink=True)
 
+        def amount_box(title, value, count, on):
+            """Exactly, above, below or between: with how many entries that would be."""
+            async def choose(e):
+                search_state.update(how=value, shown=40)
+                await run_search()
+            return ft.Container(ft.Column([ft.Text(title, size=13, weight=ft.FontWeight.BOLD, color=INK if on else "white", max_lines=1, text_align=ft.TextAlign.CENTER),
+                                           ft.Text(count, size=11, color=INK if on else SOFT_TEXT, max_lines=1, text_align=ft.TextAlign.CENTER)], spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+                                expand=True, on_click=choose, ink=True, border_radius=14, bgcolor=GOLD if on else card_colour(), padding=ft.Padding(left=3, right=3, top=7, bottom=7))
+
         async def run_search():
             """Looks through every month of the open profile."""
             transactions = await load_transactions()
-            hits = logic.search_transactions(transactions, search_state["words"], search_state["kind"], search_state["category"])
+            kind, category = search_state["kind"], search_state["category"]
+            words, amount, second, typed = logic.amount_wish(search_state["words"])
+            how = typed or search_state["how"]
+            if how == "between" and second is None:
+                second = logic.amount_wish(search_state["to"])[1]
+            span = {} if amount is None else {"low": amount} if how == "above" else {"high": amount} if how == "below" else {"equal": amount}
+            if amount is not None and how == "between":
+                span = {"low": min(amount, second), "high": max(amount, second)} if second is not None else {"low": amount}
+            hits = logic.search_transactions(transactions, words, kind, category, largest=search_state["largest"], **span)
 
             def set_kind(kind):
                 async def go(e):
@@ -5615,31 +5635,66 @@ async def build_ui(page: ft.Page):
             async def clear_category(e):
                 search_state.update(category="", shown=40)
                 await run_search()
+
+            async def ask_amount(e):
+                search_state.update(ask=True, how=search_state["how"] or "above")
+                await run_search()
+                try:
+                    await search_field.focus()
+                except Exception:
+                    pass
+
+            async def no_amount(e):  # the other words stay
+                search_field.value = search_state["words"] = words
+                search_state.update(how="", to="", ask=False, shown=40)
+                search_to.value = ""
+                await run_search()
+            span_words = "" if amount is None or not how else f"{naira(amount)} and above" if "high" not in span else f"Up to {naira(amount)}" if "low" not in span else f"{naira(span['low'])} to {naira(span['high'])}"
             search_chips.controls = [
                 filter_chip("All", not search_state["kind"], set_kind("")),
                 filter_chip("Money out", search_state["kind"] == "expense", set_kind("expense")),
                 filter_chip("Money in", search_state["kind"] == "income", set_kind("income")),
+                filter_chip("Amount", bool(span_words), ask_amount, ft.Icons.PAYMENTS_ROUNDED, close=no_amount if span_words else None),
                 filter_chip(search_state["category"] or "Category", bool(search_state["category"]), pick_category, ft.Icons.CATEGORY_ROUNDED,
                             close=clear_category if search_state["category"] else None),
             ]
-            money_in = sum(float(t.get("amount") or 0) for _, t in hits if t.get("type") == "income")
-            money_out = sum(float(t.get("amount") or 0) for _, t in hits if t.get("type") != "income")
+            search_amounts.visible = amount is not None or search_state["ask"]
+            search_to.visible = search_amounts.visible and how == "between" and typed != "between"
+            if search_amounts.visible:
+                counts = {}
+                if amount is not None:
+                    values = [logic.amount_of(t) for _, t in logic.search_transactions(transactions, words, kind, category)]
+                    counts = {"above": sum(v > amount - 0.004 for v in values), "below": sum(v < amount + 0.004 for v in values), "": len(hits) if not how else len(logic.search_transactions(transactions, words, kind, category, equal=amount))}
+                    if second is not None:
+                        low, high = sorted((amount, second))
+                        counts["between"] = sum(low - 0.004 < v < high + 0.004 for v in values)
+                search_amounts.controls = [amount_box(title, value, f"{counts[value]:,}" if value in counts else "–", how == value) for title, value in (("Exactly", ""), ("Above", "above"), ("Below", "below"), ("Between", "between"))]
+            money_in = sum(logic.amount_of(t) for _, t in hits if t.get("type") == "income")
+            money_out = sum(logic.amount_of(t) for _, t in hits if t.get("type") != "income")
             searching = bool(search_state["words"].strip() or search_state["kind"] or search_state["category"])
-            if not searching:
-                search_summary.value = f"{len(hits)} entries in all your months. Type a word or an amount."
+            if search_state["ask"] and amount is None:
+                search_summary.value = "Type an amount, like 400,000 or 400k."
+            elif not searching:
+                search_summary.value = f"{len(hits):,} entries in all your months. Type a word or an amount."
             else:
-                parts = [f"{len(hits)} entr{'y' if len(hits) == 1 else 'ies'}"]
+                parts = [f"{len(hits):,} entr{'y' if len(hits) == 1 else 'ies'}" + (f" of {span_words[:1].lower()}{span_words[1:]}" if span_words else "")]
                 if money_out:
                     parts.append(f"{naira(money_out)} out")
                 if money_in:
                     parts.append(f"{naira(money_in)} in")
                 search_summary.value = ", ".join(parts)
+
+            async def other_order(e):
+                search_state.update(largest=not search_state["largest"], shown=40)
+                await run_search()
+            search_order.content = ft.Row([ft.Icon(ft.Icons.SWAP_VERT_ROUNDED, size=16, color=GOLD), ft.Text("Largest first" if search_state["largest"] else "Newest first", size=12, color=GOLD, weight=ft.FontWeight.BOLD, style=ON_SKY)], spacing=3, tight=True)
+            search_order.on_click, search_order.visible = other_order, len(hits) > 1
             groups, last = [], None
             for idx, t in hits[:search_state["shown"]]:
-                key = str(t.get("date", ""))[:7]
+                key = "" if search_state["largest"] else str(t.get("date", ""))[:7]
                 if key != last:
                     try:
-                        name = datetime.date(int(key[:4]), int(key[5:7]), 1).strftime("%B %Y")
+                        name = "The largest first" if search_state["largest"] else datetime.date(int(key[:4]), int(key[5:7]), 1).strftime("%B %Y")
                     except ValueError:
                         name = "No date"
                     groups.append([ft.Text(name, size=13, color=SOFT_TEXT, weight=ft.FontWeight.BOLD)])
@@ -5652,12 +5707,17 @@ async def build_ui(page: ft.Page):
                     await run_search()
                 search_results.controls.append(ft.TextButton(
                     content=ft.Text(f"Show more ({len(hits) - search_state['shown']} left)", color=GOLD, weight=ft.FontWeight.BOLD), on_click=more))
+            if searching and hits:
+                async def as_excel(e):
+                    await save_excel([t for _, t in hits], "Search" + (f" {search_state['words'].strip()}" if search_state["words"].strip() else ""))
+                search_results.controls.append(ft.Row([link_button("Save these as Excel", as_excel)], alignment=ft.MainAxisAlignment.CENTER))
             if searching and not hits:
-                search_results.controls = [panel([ft.Text("Nothing found. Try fewer words, or another category.", color="white", size=14)])]
+                others = "" if amount is None else "Tap Above or Below to see the amounts around it." if not how else "Try another amount."
+                search_results.controls = [panel([ft.Text(f"There is no entry of {naira(amount)}. {others}" if amount is not None and not how and not words else f"Nothing found. {others or 'Try fewer words, or another category.'}", color="white", size=14)])]
             redraw()
 
         async def on_search_typed(e):
-            search_state["words"], search_state["shown"] = search_field.value or "", 40
+            search_state["words"], search_state["to"], search_state["shown"] = search_field.value or "", search_to.value or "", 40
             search_state["run"] += 1
             mine = search_state["run"]
             await asyncio.sleep(0.25)  # wait for a pause in the typing
@@ -5665,43 +5725,47 @@ async def build_ui(page: ft.Page):
                 await run_search()
 
         async def clear_search(e):
-            search_field.value = ""
-            search_state["words"] = ""
+            search_field.value = search_to.value = ""
+            search_state.update(words="", how="", to="", ask=False)
             await run_search()
 
-        search_field = page_field(hint_text="Search every month", prefix_icon=ft.Icon(ft.Icons.SEARCH_ROUNDED, color=SOFT_TEXT, size=20),
+        search_field = page_field(hint_text="A word or an amount", prefix_icon=ft.Icon(ft.Icons.SEARCH_ROUNDED, color=SOFT_TEXT, size=20),
                                   suffix_icon=ft.IconButton(icon=ft.Icons.CANCEL_ROUNDED, icon_color=SOFT_TEXT, icon_size=20, on_click=clear_search, tooltip="Clear"),
                                   max_length=40, on_change=on_search_typed)
-        search_tab_content = ft.Column([search_field, search_chips, search_summary, search_results], spacing=12,
+        search_to = page_field(hint_text="and the other amount", keyboard_type=ft.KeyboardType.NUMBER, max_length=15, counter="", on_change=on_search_typed, visible=False)
+        search_tab_content = ft.Column([search_field, search_amounts, search_to, search_chips, ft.Row([search_summary, search_order], spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER), search_results], spacing=12,
                                        horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
         async def open_search(e=None, category="", kind=""):
-            search_field.value = ""
-            search_state.update(words="", category=category, kind=kind, shown=40)
+            search_field.value = search_to.value = ""
+            search_state.update(words="", category=category, kind=kind, shown=40, how="", to="", ask=False, largest=False)
             await open_page("Search")
 
         # -------------------- EXCEL FILE --------------------
+        async def save_excel(entries, title):
+            """These entries as a file, with totals."""
+            who = profile_names_state.get(str(active_profile_state["value"]), f"Profile {active_profile_state['value']}")
+            if not entries:
+                snack("There are no entries to put in the file yet.")
+                return
+            try:
+                data = await asyncio.to_thread(logic.transactions_workbook, entries, f"{who}: {title}", saved_name_state["value"])
+            except Exception as ex:
+                snack(f"Couldn't make the Excel file ({type(ex).__name__}). Please try again.", color="#C62828")
+                return
+            path = await picker_save_file(
+                dialog_title="Save Excel File", file_name=f"{FILE_NAME}_{safe_filename(who)}_{safe_filename(title)}.xlsx",
+                file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=["xlsx"], src_bytes=data)
+            path = path or (page.web and path is None)
+            snack("Excel file saved." if path else "Save cancelled.", color="#2E8B57" if path else PURPLE_TEXT)
+
         async def export_excel(e=None):
             year, month = current_view_date["year"], current_view_date["month"]
             month_name = datetime.date(year, month, 1).strftime("%B %Y")
-            who = profile_names_state.get(str(active_profile_state["value"]), f"Profile {active_profile_state['value']}")
 
             def make(title, test):
                 async def go(ev):
-                    entries = [t for t in await load_transactions() if isinstance(t, dict) and test(str(t.get("date", "")))]
-                    if not entries:
-                        snack("There are no entries to put in the file yet.")
-                        return
-                    try:
-                        data = await asyncio.to_thread(logic.transactions_workbook, entries, f"{who}: {title}", saved_name_state["value"])
-                    except Exception as ex:
-                        snack(f"Couldn't make the Excel file ({type(ex).__name__}). Please try again.", color="#C62828")
-                        return
-                    path = await picker_save_file(
-                        dialog_title="Save Excel File", file_name=f"{FILE_NAME}_{safe_filename(who)}_{safe_filename(title)}.xlsx",
-                        file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=["xlsx"], src_bytes=data)
-                    path = path or (page.web and path is None)
-                    snack("Excel file saved." if path else "Save cancelled.", color="#2E8B57" if path else PURPLE_TEXT)
+                    await save_excel([t for t in await load_transactions() if isinstance(t, dict) and test(str(t.get("date", "")))], title)
                 return go
             rows = [make_option_row(ft.Icons.TABLE_CHART_ROUNDED, text, "#2E8B57", make(title, test)) for text, title, test in (
                 (month_name, month_name, lambda d: d[:7] == f"{year:04d}-{month:02d}"),
