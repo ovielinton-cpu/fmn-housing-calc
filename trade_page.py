@@ -1341,7 +1341,7 @@ class Trading:
     async def loop(self):
         kit = self.kit
         while kit.alive() and self.link and self.on:
-            await asyncio.sleep(1)
+            await asyncio.sleep(1 if kit.in_front() else 3)
             if not kit.in_front() or time.monotonic() < self.next_look:
                 continue
             here, pause = next((name for name in NAMES if kit.is_open(name)), None), 0
