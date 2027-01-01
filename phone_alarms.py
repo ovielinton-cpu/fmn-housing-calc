@@ -9,7 +9,7 @@ import json
 
 from phone_text import java_text
 
-RECEIVER = "com.linton.naira_finance_hub.ReminderReceiver"
+RECEIVER = ".ReminderReceiver"  # after the name of the app: the two apps have different ones
 LIST = "nfh_reminders"
 
 
@@ -27,7 +27,7 @@ class PhoneAlarms:
         from jnius import autoclass
         activity = self.activity()
         intent = autoclass("android.content.Intent")(action)
-        intent.setClassName(activity.getPackageName(), RECEIVER)
+        intent.setClassName(activity.getPackageName(), activity.getPackageName() + RECEIVER)
         return activity, intent
 
     def is_there(self):
