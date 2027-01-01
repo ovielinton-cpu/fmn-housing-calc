@@ -43,6 +43,7 @@ import phone_widget
 from phone_text import java_text
 import rates_page
 import star_trail
+import weather_page
 import year_page
 # An add-on that only the newer builds carry: unlocking with a fingerprint.
 try:
@@ -291,6 +292,19 @@ def phone_country():
         from jnius import autoclass, cast
         phone = cast("android.telephony.TelephonyManager", _android_activity().getSystemService("phone"))
         return countries.guess((phone.getNetworkCountryIso(), phone.getSimCountryIso()), autoclass("java.util.TimeZone").getDefault().getID())
+    except Exception:
+        return ""
+
+
+def phone_zone():
+    """What the phone's clock is set to, for example "Africa/Lagos"."""
+    if ONLINE:
+        return in_browser.time_zone() or ""
+    if os.getenv("NFH_ZONE") is not None:  # only used in tests
+        return os.environ["NFH_ZONE"]
+    try:
+        from jnius import autoclass
+        return autoclass("java.util.TimeZone").getDefault().getID() or ""
     except Exception:
         return ""
 
@@ -1217,7 +1231,8 @@ BACKUP_EXTRA_KEYS = ("ajo_groups", "active_ajo_group_id", "category_changes", "s
 # Your app settings, so a restore after reinstalling brings them back too (theme, animations,
 # vibration, hidden amounts, and how far the bank-SMS import had got).
 BACKUP_SETTING_KEYS = ("theme_override", "motion_effects", "vibrate_on_tap", "hide_amounts", "sms_import_cursor_ms", "sky_places",
-                       "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency", "evening_question", "storm_best")
+                       "salary_pension_on", "salary_nhf_on", "balance_every", "balance_speed", "country", "currency", "evening_question", "storm_best",
+                       "weather_town", "weather_unit", "weather_on_home", "weather_morning")
 
 
 APP_VERSION = "2.2"  # decides who still has to see "what's new": only a big update changes it
@@ -9210,7 +9225,7 @@ async def build_ui(page: ft.Page):
         # -------------------- REMINDERS, ALSO WHILE THE APP IS CLOSED --------------------
         # The phone itself keeps the alarms (phone_alarms.py): a reminder comes with the app closed, and also after a restart
         # or an update. Where that doesn't work, the app looks at the clock every minute while it is open.
-        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "ajo_live", "hide_amounts", "evening_question", "quiet_days", "challenges", "reminder_ring",  # a change here changes the alarms
+        ALARM_KEYS = ("month_todos", "debts", "ajo_groups", "ajo_live", "hide_amounts", "evening_question", "quiet_days", "challenges", "reminder_ring", "weather_now", "weather_town", "weather_morning",  # a change here changes the alarms
                       *(f"money_transactions_{n}" for n in range(1, PROFILE_COUNT + 1)))
         alarms = {"phone": None, "known": {}, "task": None, "at": 0.0, "open": "", "evening": False, "ring": False}  # evening: is the evening question on. ring: 20 seconds, not one short sound
 
@@ -9247,7 +9262,7 @@ async def build_ui(page: ft.Page):
             alarms["ring"] = (await prefs.get("reminder_ring")) == "1"
             # (A phone can be late: an alarm of the last hour may still be about to come, so it is left alone.)
             lately, fast = now - habits.PATIENCE, time.time() * 1000 - live_ui["it"].now() if live_ui["it"] else 0
-            recent = logic.phone_reminders(*lists, lately, show_amounts, me=await names_in_groups()) + logic.draw_reminders(lists[2], await known_live(), lately, fast) + await my.coming_questions(now, show_amounts, lately)
+            recent = logic.phone_reminders(*lists, lately, show_amounts, me=await names_in_groups()) + logic.draw_reminders(lists[2], await known_live(), lately, fast) + await my.coming_questions(now, show_amounts, lately) + await my_weather.coming_rain(lately)
             waiting = await phone.get_pending()
             for n in waiting - {alarm_id(r["key"]) for r in recent} - {TEST_ALARM}:
                 await phone.cancel(n)
@@ -9939,6 +9954,14 @@ async def build_ui(page: ft.Page):
                     cards.append(row_card)
             except Exception as ex:
                 remember_problem("Days in a row", ex)
+
+            # ---- the weather of your town
+            try:
+                weather_card = await my_weather.strip()
+                if weather_card is not None:
+                    cards.append(weather_card)
+            except Exception as ex:
+                remember_problem("Weather", ex)
 
             # ---- what the money of other countries costs today
             try:
@@ -11160,6 +11183,7 @@ async def build_ui(page: ft.Page):
                 ], spacing=8),
                 panel([
                     nav_row(ft.Icons.AUTO_AWESOME_ROUNDED, GOLD, f"My {year}", "Watch your year, and share it as a picture", open_this_year),
+                    nav_row(ft.Icons.BEACH_ACCESS_ROUNDED, "#4FC3F7", "Weather", await my_weather.in_a_line(), page_opener("Weather")),
                     nav_row(ft.Icons.CURRENCY_EXCHANGE_ROUNDED, "#AED581", "Today's rates", "What dollars, pounds and others cost today", page_opener("Rates")),
                     nav_row(ft.Icons.SEARCH_ROUNDED, "#64B5F6", "Search", "Find any entry, in any month", open_search),
                     nav_row(ft.Icons.TABLE_CHART_ROUNDED, "#81C784", "Export to Excel", "Your entries as a file, with totals", export_excel),
@@ -12336,6 +12360,11 @@ async def build_ui(page: ft.Page):
             page=page, prefs=prefs, to_number=to_number, card=card, panel=panel, wide_button=wide_button, page_field=page_field, dlg_field=dlg_field, brand_header=brand_header, share_card_shell=share_card_shell,
             share_line=share_line, open_share_card=open_share_card, show_dialog=show_dialog, snack=snack, redraw=redraw, open_link=lambda url: open_link(url), open_page=lambda name: open_page(name),
             refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names)))
+        my_weather = weather_page.Weather(SimpleNamespace(
+            page=page, prefs=prefs, version=RELEASE, card=card, panel=panel, panel_title=panel_title, wide_button=wide_button, dlg_field=dlg_field, show_dialog=show_dialog, snack=snack, redraw=redraw, refresh=_refresh,
+            open_link=lambda url: open_link(url), open_page=lambda name: open_page(name), refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names),
+            is_open=lambda name: page_now["name"] == name and build_gen["n"] == my_gen, in_front=lambda: app_active["value"] and build_gen["n"] == my_gen, zone=phone_zone, motion=lambda: motion["on"], side=lambda: side_pad["v"],
+            letters=lambda: draw_stage["letters"], can_ring=lambda: alarms["phone"] is not None or os.getenv("NFH_RING") == "1", ask_permission=ask_for_notifications, problem=remember_problem))
         help_pages = guide.Guide(SimpleNamespace(page=page, panel=panel, nav_row=nav_row, show_dialog=show_dialog, redraw=redraw, tour=lambda: show_tutorial_screen(), open_page=lambda name: open_page(name),
                                                  play=play_storm, personal=is_personal_build, has_widget=lambda: widget["it"] is not None))
         world_check = {"at": 0.0, "task": None}
@@ -12361,7 +12390,7 @@ async def build_ui(page: ft.Page):
         # -------------------- THE WIDGET ON THE PHONE'S SCREEN --------------------
         widget = {"it": None, "at": 0.0, "task": None}
         WIDGET_KEYS = ("money_transactions_", "recurring_rules_", "month_todos", "quiet_days", "hide_amounts", "active_profile", "country", "currency", "app_pin_hash",
-                       "ajo_groups", "ajo_live", "debts", "worlds_found", "rates_now", "rates_mine", "motion_effects")
+                       "ajo_groups", "ajo_live", "debts", "worlds_found", "rates_now", "rates_mine", "motion_effects", "weather_now", "weather_town", "weather_unit")
 
         def widget_later(key="money_transactions_"):
             """Something changed that the widget shows: write it a new note, when everything of this round is saved."""
@@ -12401,7 +12430,11 @@ async def build_ui(page: ft.Page):
             last = (today_d if row["today"] else today_d - habits.DAY) if row["now"] else None
             locked = bool(await prefs.get("app_pin_hash"))
             hide = locked or (await prefs.get("hide_amounts")) == "1"
-            lines, worth = [], {}
+            lines, worth, rain = [], {}, {}
+            try:
+                rain = await my_weather.for_the_widget()
+            except Exception as ex:
+                remember_problem("Weather", ex)
             try:
                 lines = phone_widget.what_comes(reminder_todos(await load_todos()), await load_debts(), await load_ajo_groups(), today_d, not hide, not locked, await names_in_groups())
                 if todays.kept is None:
@@ -12410,7 +12443,7 @@ async def build_ui(page: ft.Page):
             except Exception as ex:
                 remember_problem("Widget", ex)
             return phone_widget.note(this["net"], this["count"], await safe_now(today_d, this["net"]), (row["now"], last), countries.money().front, hide, this["income"], this["spent"],
-                                     f"{len(await my.found())} of {len(habits.WORLDS)} worlds", not motion["wanted"] or motion["still"], lines, worth)
+                                     f"{len(await my.found())} of {len(habits.WORLDS)} worlds", not motion["wanted"] or motion["still"], lines, worth, rain)
 
         def start_widget():
             if on_android(page):
@@ -12485,6 +12518,7 @@ async def build_ui(page: ft.Page):
             "Challenges": ("Savings challenges", my.challenge_body, my.refresh_challenges),
             "My Galaxy": ("My galaxy", my.galaxy_body, my.refresh_galaxy),
             "Rates": ("Today's rates", todays.body, todays.refresh),
+            "Weather": ("Weather", my_weather.body, my_weather.refresh),
         }
         trail = []  # the pages the back arrow returns to
         NAV_HEIGHT, AD_HEIGHT = 62, 66
@@ -13098,6 +13132,7 @@ async def build_ui(page: ft.Page):
             await asyncio.sleep(3)
             if build_gen["n"] == my_gen:
                 asyncio.create_task(new_rates())
+                asyncio.create_task(new_weather())
             if alerts_on and build_gen["n"] == my_gen:
                 try:
                     await ingest_then_refresh()  # alerts found again when the listener was restarted (MainActivity.kt)
@@ -13114,6 +13149,14 @@ async def build_ui(page: ft.Page):
                 await todays.look_for_new()
             except Exception as ex:
                 remember_problem("Rates", ex)
+
+        async def new_weather():
+            """Every few hours, when there is internet and you chose a town (see weather.py for the rules of MET Norway)."""
+            try:
+                await my_weather.load()
+                await my_weather.look_for_new()
+            except Exception as ex:
+                remember_problem("Weather", ex)
 
         async def look_back():
             """Did the phone close the app because something was wrong? Then keep the reason for a report."""
@@ -13160,9 +13203,10 @@ async def build_ui(page: ft.Page):
                 if away > 60 or page_now["day"] != datetime.date.today():
                     paint_top_bar()  # the greeting follows the clock
                     _refresh(top_bar)
-                    await asyncio.wait_for(refresh_if_open("Home", "Money Tracker", "Tools", "Debts", "Settings", "My Week", "Challenges"), timeout=10)
+                    await asyncio.wait_for(refresh_if_open("Home", "Money Tracker", "Tools", "Debts", "Settings", "My Week", "Challenges", "Weather"), timeout=10)
             except Exception:
                 pass
+            asyncio.create_task(new_weather())
             if alerts_on and app_active["value"]:
                 await asyncio.sleep(0.7)
                 last_auto_ingest["t"] = time.monotonic()
