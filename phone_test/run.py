@@ -1700,6 +1700,61 @@ def store_run():
         for step in (game, book, sky):
             guarded(step, "part"); logs("store5_" + step.__name__)
 
+    def sixth_round():
+        """Version 2.2: Home with the favourites and the weather, the calendar, and the widget with home and work."""
+        import datetime
+        here = os.path.dirname(os.path.abspath(__file__)); sys.path.append(os.path.join(here, "live"))
+        import fake_weather, towns, weather
+        sh("date 011409302027.00"); tidy_top(); day, before = "2027-01-14", "2027-01-13"
+        few = {"USD": 1, "NGN": 1393.86, "EUR": 0.9376, "GBP": 0.7829, "XOF": 615.03, "CNY": 7.01, "AED": 3.6725, "CAD": 1.392, "ZAR": 18.4, "GHS": 11.5, "KES": 129.2}
+        rates_too = {"rates_now": json.dumps({"day": day, "next": int(now_on_phone().timestamp()) + 864000, "by": 2, "rates": few}), "rates_days": json.dumps({before: dict(few, NGN=1390.94, EUR=0.9350, GBP=0.7817), day: few})}
+        now = now_on_phone().replace(tzinfo=datetime.timezone(datetime.timedelta(hours=1))).timestamp(); first = int(now // 3600); places, known = [], {}
+        for name, tag, rule, more in (("Surulere", "home", lambda n: ("partlycloudy", 0.0) if n < 7 else ("rainshowers", 1.6) if n < 10 else ("fair", 0.0), dict(mean=28.0, swing=4.0, cloud=40.0)), ("Ikeja", "work", lambda n: ("fair", 0.0) if n < 5 else ("heavyrainshowersandthunder", 7.0) if n < 7 else ("partlycloudy", 0.0), dict(mean=28.6, swing=4.4, cloud=30.0))):
+            place = {**towns.to_keep(next(t for t in towns.states("NG")["Lagos State"] if t.name == name)), "tag": tag}; real = weather.town(place)
+            k = weather.read(fake_weather.made_up(now, rule=lambda h, r=rule: r(h - first), humid=62.0, **more), now); k.update(next=int(now + 500 * 3600), of=weather.spot(real)); places.append(place); known[weather.spot(real)] = k
+        rules = [{"id": "r1", "type": "expense", "category": "Utilities", "amount": 9500, "note": "Internet", "day": 20, "last_added": ""}, {"id": "r2", "type": "expense", "category": "Entertainment", "amount": 6500, "note": "Films", "day": 23, "last_added": ""},
+                 {"id": "r3", "type": "expense", "category": "Transport", "amount": 15000, "note": "School bus", "day": 18, "last_added": ""}, {"id": "r4", "type": "income", "category": "Business", "amount": 65000, "note": "Tailoring, uniforms", "day": 27, "last_added": ""}]
+        v = dict(store(now_on_phone(), True), balance_every="0", weather_town=json.dumps(places), weather_now=json.dumps(known), recurring_rules_1=json.dumps(rules), ajo_mine=json.dumps({"1790000000021": "Amaka"}), goals_apart="yes", year_card_hidden_2026="1", **rates_too)
+
+        def opened6():
+            seed(pkg, v); start(pkg, "store6", (10,)); o.popup(); wait(1)
+
+        def at_home():
+            opened6(); grab("home"); texts("Home")
+            for n, dp in enumerate((40, 60, 80)):
+                w, h, k = p.size(); y = round(h * 0.62); sh(f"input swipe {w // 2} {y} {w // 2} {round(y - (dp + 18) * k)} 900"); wait(1.8); grab(f"home_{n}")
+
+        def month():
+            opened6(); tap("Calendar", exact=True, after=4); grab("calendar"); texts("the calendar"); swipe_up(160, after=2); grab("calendar_b")
+
+        def sky():
+            for n, tag in enumerate(("Home, Surulere", "Work, Ikeja")):
+                opened6(); scroll_to(tag, dp=160); tap(tag, after=6); grab(f"weather_{n}")
+
+        def widget():
+            opened6(); menu("Tools")
+            for _ in range(5):
+                at = find("on your phone's own screen")
+                if at and at[1][1] < p.size()[1] * .8:
+                    break
+                swipe_up(400)
+            tap("on your phone's own screen", after=4)
+            for label in ("Add automatically", "Add to home screen", "Add"):
+                if find(label, exact=True):
+                    tap(label, exact=True, after=3); break
+            p.key(3, 3); w, h, _k = p.size()
+            if not find("Safe to spend"):
+                sh(f"input swipe {round(w * .9)} {h // 2} {round(w * .1)} {h // 2} 250"); wait(2)
+            texts("the widget")
+            for hour in ("0930", "1130", "1830", "2130"):
+                sh(f"date 0114{hour}2027.00"); sh(f"am broadcast -a nfh.NEW_DAY -n {pkg}/{pkg}.MoneyWidget"); wait(4)
+                for k in range(3):
+                    grab(f"widget_{hour}_{k}"); wait(1.1)
+        for step in (at_home, month, sky, widget):
+            guarded(step, "part"); logs("store6_" + step.__name__)
+
+    if what == "store6":
+        sixth_round(); return
     if what == "store5":
         fifth_round(); return
     if what == "store4":
@@ -2698,5 +2753,5 @@ def ahead_run():
         guarded(step)
 
 
-guarded({"ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "mini_rain": mini_rain_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "mini_rain": mini_rain_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "store6": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
