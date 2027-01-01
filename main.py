@@ -11573,7 +11573,7 @@ async def build_ui(page: ft.Page):
                 "trading": (i.CANDLESTICK_CHART_ROUNDED, "#5DE88C", "Forex trading", "Trading", "Lot calculator, journal from MT5, market clock", page_opener("Trading")),
                 "weather": (i.BEACH_ACCESS_ROUNDED, "#4FC3F7", "Weather", "Weather", "Sun, rain and heat, at home and at work", page_opener("Weather")),
                 "rates": (i.CURRENCY_EXCHANGE_ROUNDED, "#AED581", "Today's rates", "Rates", "What dollars, pounds and others cost today", page_opener("Rates")),
-                "search": (i.SEARCH_ROUNDED, "#64B5F6", "Search", "Search", "Find any entry, in any month", open_search),
+                "search": (i.SEARCH_ROUNDED, "#64B5F6", "Search", "Search", "Any entry of any month, by word or amount", open_search),
                 "excel": (i.TABLE_CHART_ROUNDED, "#81C784", "Export to Excel", "Excel", "Your entries as a file, with totals", export_excel),
                 "year": (i.AUTO_AWESOME_ROUNDED, GOLD, f"My {year}", f"My {year}", "Watch your year, and share it as a picture", open_this_year),
                 "week": (i.INSIGHTS_ROUNDED, "#80E8D0", "My week", "My week", "How it compares, in one picture", page_opener("My Week")),

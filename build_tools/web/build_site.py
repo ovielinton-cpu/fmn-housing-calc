@@ -115,7 +115,7 @@ with tempfile.TemporaryDirectory() as t:
     app, parts = Path(t) / "app", Path(t) / "app" / "__pypackages__"
     app.mkdir()
     for f in APP.glob("*.py"):
-        if not f.name.startswith(("office_", "pdf_", "phone_photos", "receipts_", "phone_test")) and f.name not in LATER:  # (the first: not offered online)
+        if not f.name.startswith(("office_", "papers", "pdf_", "phone_photos", "receipts_", "phone_test")) and f.name not in LATER:  # (the first: not offered online)
             shutil.copy(f, app / f.name)
     if a.place:  # (only for tests on one computer)
         p = app / "live_ajo.py"
