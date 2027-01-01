@@ -1189,24 +1189,77 @@ def draw_reminders(groups, live, after, fast=0, ahead=10):
 # ---------------------------------------------------------------------------
 # SEARCH
 # ---------------------------------------------------------------------------
-def search_transactions(transactions, words="", kind="", category="", limit=None):
-    """Entries from every month that contain all the words (note, category, bank wording or amount),
-    newest first. Returns [(index in the saved list, entry)]."""
+_TYPED_AMOUNT = re.compile(r"(?<![\w.,])(?:ngn\s*|[^\w\s.,<>=()\[\]/+-]{1,3}\s*|n(?=\d))?(\d{1,3}(?: \d{3})+(?![\d,])|\d[\d,]*(?:\.\d+)?)\s?(k|thousand|m|million|b|bn|billion)?(?![\w.]*\w)")
+_TIMES = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9, "billion": 1e9}
+
+
+def amount_wish(words):
+    """An amount in what somebody types into the search: "400000", "₦400,000", "400k", "above 5000", "food below 2k",
+    "1000 to 5000". Returns (the other words, the amount, a second one, how). how: "above", "below" or "between" when that was
+    typed too, else "". The amount is None when there is none, or when there are some that don't belong together."""
+    text, numbers = " ".join(str(words or "").lower().split()), []
+
+    def mark(m):
+        numbers.append((float(m[1].replace(",", "").replace(" ", "")) * _TIMES.get(m[2], 1), m[0]))
+        return f"{{{len(numbers) - 1}}}"
+
+    def back(rest):  # what is no amount is a word like the others
+        return " ".join(re.sub(r"\{(\d+)\}", lambda m: numbers[int(m[1])][1], rest).split())
+    marked = re.sub(r"(?<=\d)\s*[–—]\s*(?=\S*\d)", "-", text)
+    if re.fullmatch(r"\D*\d[\d,.]*\s?[kmb]?-\D?\d[\d,.]*\s?[kmb]?\D*", marked):  # two amounts with a dash: no date and no phone number
+        a, b = (re.sub(r"\D", "", x) for x in marked.split("-", 1))
+        if len(b) > 2 and a[:1] != "0" and b[:1] != "0":
+            marked = marked.replace("-", " to ")
+    marked = _TYPED_AMOUNT.sub(mark, marked)
+    for how, pattern in (("between", r"(?:between|from)?\s*\{(\d+)\}\s*to\s*\{(\d+)\}"), ("between", r"between\s*\{(\d+)\}\s*and\s*\{(\d+)\}"),
+                         ("below", r"(?:\bbelow|\bunder|\bless than|\bnot more than|\bat most|\bup to|<=?)\s*\{(\d+)\}"), ("above", r"(?:\babove|\bover|\bmore than|\bat least|\bfrom|>=?)\s*\{(\d+)\}"),
+                         ("above", r"\{(\d+)\}\s*(?:(?:and|or) (?:above|more|over|up)\b|upwards?\b|\+)"), ("below", r"\{(\d+)\}\s*(?:and|or) (?:below|less|under)\b")):
+        m = re.search(pattern, marked)
+        if m:
+            found = sorted(numbers[int(g)][0] for g in m.groups())
+            return back(marked[:m.start()] + " " + marked[m.end():]), found[0], found[1] if len(found) > 1 else None, how
+    if len(numbers) != 1:
+        return back(marked), None, None, ""
+    return back(marked.replace("{0}", " ")), numbers[0][0], None, ""
+
+
+def amount_of(entry):
+    try:
+        return float(entry.get("amount") or 0)
+    except (TypeError, ValueError, AttributeError):
+        return 0.0
+
+
+def same_amount(value, typed):
+    """400,000.50 is found with 400000 too: the kobo only count when you type them."""
+    return abs(value - typed) < 0.005 or (typed == int(typed) and int(value) == int(typed))
+
+
+def search_transactions(transactions, words="", kind="", category="", limit=None, low=None, high=None, equal=None, largest=False):
+    """Entries from every month that contain all the words (note, category, bank wording or amount), newest first, or the
+    largest first. low, high: only amounts from here, up to here. equal: exactly this amount, or this number in the words of an
+    entry (a reference, a house number). Returns [(index in the saved list, entry)]."""
     wanted = [w for w in (words or "").lower().replace(",", "").split() if w]
+    digits = f"{equal:.0f}" if equal is not None and equal == int(equal) else None
     hits = []
     for i, t in enumerate(transactions or []):
         if not isinstance(t, dict) or (kind and t.get("type") != kind) or (category and (t.get("category") or "Other") != category):
             continue
+        value = amount_of(t)
+        if (low is not None and value < low - 0.004) or (high is not None and value > high + 0.004):
+            continue
+        if equal is not None and not same_amount(value, equal):
+            # (A balance in the words of a bank, "400,000.00", is not meant: that is another amount.)
+            if not digits or not any(digits in n and not re.search(r",\d{3}|\.\d", n) for k in ("note", "category", "alert") for n in re.findall(r"\d[\d,.]*\d|\d", str(t.get(k) or ""))):
+                continue
         if wanted:
-            try:
-                amount = f"{float(t.get('amount') or 0):.2f}"
-            except (TypeError, ValueError):
-                amount = ""
-            text = " ".join(str(t.get(k) or "") for k in ("note", "category", "alert")).lower() + " " + amount
+            text = " ".join(str(t.get(k) or "") for k in ("note", "category", "alert")).lower() + f" {value:.2f}"
             if not all(w in text for w in wanted):
                 continue
         hits.append((i, t))
-    hits.sort(key=lambda p: (p[1].get("date", ""), 1 if p[1].get("time") else 0, p[1].get("time") or "", -p[0]), reverse=True)
+    hits.sort(key=lambda p: (str(p[1].get("date") or ""), 1 if p[1].get("time") else 0, str(p[1].get("time") or ""), -p[0]), reverse=True)
+    if largest:
+        hits.sort(key=lambda p: -amount_of(p[1]))
     return hits[:limit] if limit else hits
 
 

@@ -175,6 +175,8 @@ def unpack(text):
         if not t["id"] or t["id"] in ids or not t["sym"] or t["out"] <= 0:
             continue
         t["side"] = 1 if t["side"] >= 0 else -1
+        if t["mod"] == f"Robot {t['magic']}":  # so it was called in Build 83
+            t["mod"] = f"EA {t['magic']}"
         ids.add(t["id"])
         out.append(t)
     return sorted(out, key=lambda t: (-t["out"], t["id"]))
@@ -199,7 +201,7 @@ def by_hand(number, symbol, side, net, out, account="USD", lots=0.0, began=0, mo
 
 
 def module_of(t):
-    """The name of the module, as the robot wrote it; for your own trades the strategy that you gave it."""
+    """The name of the EA or of its module, as it stands on the order; for your own trades the strategy that you gave it."""
     return t.get("own") or t.get("mod") or "Without a name"
 
 

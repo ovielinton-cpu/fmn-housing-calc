@@ -1,7 +1,7 @@
 New:
 • Weather at home and at work: when rain comes, also on the widget
-• Money calendar: paydays and bills day by day, with a warning before money gets tight
-• Photos of receipts on your entries
+• Money calendar: paydays and bills, day by day
+• Photos of receipts, and your documents: NIN slip, licence, passport
 • What I own minus what I owe, and a plan out of debt
 • Live Ajo: welcome, own bank account, receipts
 • Your 4 favourite tools on Home

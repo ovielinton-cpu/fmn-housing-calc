@@ -1,4 +1,4 @@
-"""The pages for traders: how large a trade may be, the journal (it fills itself from MT5), modules and strategies, the money
+"""The pages for traders: how large a trade may be, the journal (it fills itself from MT5), EAs and strategies, the money
 with a broker, the market clock and the big news, and the link to MT5. The rules are in forex.py and mt5_link.py; main.py
 hands over what is needed of the app itself (kit).
 
@@ -25,7 +25,8 @@ CENTRE, MIDDLE = ft.Alignment(0, 0), ft.CrossAxisAlignment.CENTER
 NAMES = ("Trading", "Lots", "Journal", "Modules", "Module", "Broker", "Market", "MT5")
 PERIODS = (("day", "Today"), ("week", "Week"), ("month", "Month"), ("year", "Year"), ("all", "All"))
 SPAN = {"day": "Today", "week": "This week", "month": "This month", "year": "This year", "all": "All together"}
-CLOSED_BY = {"sl": "Stop loss", "tp": "Target reached", "robot": "Closed by the robot", "hand": "Closed by hand", "out": "Stopped out: no margin left"}
+ONLY_READS = "The helper in MT5 only reads. It can't trade, and it never asks for your password."
+CLOSED_BY = {"sl": "Stop loss", "tp": "Target reached", "robot": "Closed by the EA", "hand": "Closed by hand", "out": "Stopped out: no margin left"}
 CALC = {"symbol": "XAUUSD", "account": "USD", "balance": "", "risk": "1", "entry": "", "stop": "", "target": "", "leverage": 500}
 LEVERAGES = (50, 100, 200, 500, 1000, 2000)
 SHOWN = 25  # so many trades of the list at once
@@ -60,7 +61,7 @@ class Trading:
         self.on, self.ready = False, False
         self.trades, self.link, self.moves, self.balances, self.days = [], None, [], [], None
         self.set = {}  # limits, chosen account, the last numbers in the calculator, names of strategies ...
-        self.chosen, self.reach, self.month, self.day, self.many, self.only = None, "all", None, None, SHOWN, None  # (a module is judged by all its trades, until you choose another time)
+        self.chosen, self.reach, self.month, self.day, self.many, self.only = None, "all", None, None, SHOWN, None  # (an EA is judged by all its trades, until you choose another time)
         self.post, self.looking, self.next_look, self.asked_days = None, asyncio.Lock(), 0.0, False
         self.rates, self.hidden, self.run = None, False, None
         self.waiting = None  # the small line "waiting for MT5" on the page of the link
@@ -199,12 +200,12 @@ class Trading:
 
             async def go(e):
                 await then(value)
-            return ft.Container(ft.Text(words, size=12 if small else 13, color=INK if on else "white", weight=ft.FontWeight.BOLD), on_click=go, ink=True, border_radius=16, padding=ft.Padding(left=12, right=12, top=7, bottom=7),
+            return ft.Container(ft.Text(words, size=12 if small else 13, color=INK if on else "white", weight=ft.FontWeight.BOLD), on_click=go, ink=True, border_radius=16, padding=ft.Padding(left=10 if small else 12, right=10 if small else 12, top=7, bottom=7),
                                 bgcolor=GOLD if on else ft.Colors.with_opacity(0.42, "#1A1030"), border=ft.Border.all(1, GOLD if on else ft.Colors.with_opacity(0.28, ft.Colors.WHITE)))
-        return ft.Row([one(v, w) for v, w in options], wrap=True, spacing=7, run_spacing=7)
+        return ft.Row([one(v, w) for v, w in options], wrap=True, spacing=6 if small else 7, run_spacing=7)
 
     def which(self, time_of="period", accounts=True):
-        """Which account, and which time ("period" on the first page, "reach" for the modules, None: no choice of a time)."""
+        """Which account, and which time ("period" on the first page, "reach" for the EAs, None: no choice of a time)."""
         there, rows = self.accounts(), []
 
         async def account(value):
@@ -218,7 +219,7 @@ class Trading:
             await self.kit.refresh_open_page()
         if accounts and len(there) > 1:
             rows.append(self.chips([(acc, name) for acc, (name, _c, _d) in there.items()], self.account()[0], account, small=True))
-        if time_of:
+        if time_of and self.trades:
             rows.append(self.chips(PERIODS, getattr(self, time_of), period, small=True))
         return rows
 
@@ -277,7 +278,7 @@ class Trading:
             ft.Row([ft.Container(ft.Icon(ft.Icons.CANDLESTICK_CHART_ROUNDED, size=44, color=GREEN), width=84, height=84, border_radius=26, bgcolor=ft.Colors.with_opacity(0.16, GREEN), alignment=CENTRE)], alignment=ft.MainAxisAlignment.CENTER),
             ft.Text("Trading is turned off", size=20, color="white", weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER),
             line(ft.Icons.CALCULATE_ROUNDED, GOLD, "How large your trade may be, also for gold and cent accounts"),
-            line(ft.Icons.MENU_BOOK_ROUNDED, GREEN, "A journal that fills itself from MT5: every trade with the name of its module or strategy"),
+            line(ft.Icons.MENU_BOOK_ROUNDED, GREEN, "A journal that fills itself from MT5: every trade with the name of its EA or strategy"),
             line(ft.Icons.SHIELD_ROUNDED, RED, "A limit for your losses, with a warning"),
             line(ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED, SKY, "What your broker money cost you, and what it brought, in your own money"),
             line(ft.Icons.PUBLIC_ROUNDED, "#B39DDB", "When London and New York are open, and the days of the big news"),
@@ -296,8 +297,9 @@ class Trading:
                 await kit.open_page(name)
             return go
         if not self.trades and not (self.link or {}).get("accounts"):
-            return kit.panel([ft.Text("Your journal is empty", size=18, color="white", weight=ft.FontWeight.W_800), ft.Text("Link MT5 once, and every closed trade comes here by itself: from your robots, and the ones you make by hand. Or type a trade in.", size=13, color=SOFT),
-                              ft.Row([kit.small_button("Link MT5", ft.Icons.LINK_ROUNDED, BLUE, to("MT5")), kit.small_button("Type a trade in", ft.Icons.ADD_ROUNDED, OK_GREEN, lambda e: self.trade_window())], spacing=8, run_spacing=8, wrap=True)], spacing=10)
+            return kit.panel([ft.Text("Your journal is empty", size=18, color="white", weight=ft.FontWeight.W_800), ft.Text("Why link your MT5? Your trades then come here by themselves, and you see:", size=13, color=SOFT), self._why(4, short=True),
+                              ft.Row([kit.small_button("Link MT5", ft.Icons.LINK_ROUNDED, BLUE, to("MT5")), kit.small_button("Type a trade in", ft.Icons.ADD_ROUNDED, OK_GREEN, lambda e: self.trade_window())], spacing=8, run_spacing=8, wrap=True),
+                              ft.Text(ONLY_READS, size=12, color=SOFT)], spacing=11)
         rows = [ft.Row([ft.Text(SPAN[self.period], size=13, color=SOFT, expand=True), *([ft.Text(f"Balance {self.money(told['bal'], cur)}", size=12, color=SOFT)] if told else [])]),
                 ft.Text(words, size=kit.fit_size(words, wide, 38, 18), color=self.tint(n["net"]), weight=ft.FontWeight.W_800, max_lines=1)]
         own = self.in_own(n["net"], cur)
@@ -308,6 +310,22 @@ class Trading:
         else:
             rows.append(ft.Text("No closed trades in this time.", size=13, color=SOFT))
         return kit.panel(rows, spacing=8)
+
+    def _why(self, most=9, short=False):
+        """What it is good for to link MT5."""
+        own = countries.money_name()
+        own = "your own money" if "(" in own else own
+        reasons = (
+            (ft.Icons.SMART_TOY_ROUNDED, SKY, "Which EA earns, and which one loses", "MT5 has one long list for everything. Here every EA and every strategy gets its own profit, win rate and deepest fall. So you know which one to keep, and which one to stop.", "Each one with its own profit and win rate"),
+            (ft.Icons.CALENDAR_MONTH_ROUNDED, GREEN, "Your good and your bad days", "A month in green and red. Tap a day or a trade, and write down what you learned from it.", "A month in green and red"),
+            (ft.Icons.SHIELD_ROUNDED, RED, "When it is time to stop", "Set a limit for the day and for the week. When it is reached, the app tells you, and MT5 can send a message to your phone.", "A warning when your loss limit is reached"),
+            (ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED, "#80E8D0", "What trading really brings you", f"What you put in, what you took out and what is there now, also in {own}.", f"What you put in and took out, also in {own}"),
+            (ft.Icons.BOLT_ROUNDED, GOLD, "Nothing to write down", "From your EAs, from your PC and from the MT5 app on your phone: a closed trade is here after a few seconds. So you can follow your VPS from anywhere.", ""))
+
+        def line(icon, colour, title, words, few):
+            return ft.Row([ft.Container(ft.Icon(icon, color=colour, size=19), width=36, height=36, border_radius=12, alignment=CENTRE, bgcolor=ft.Colors.with_opacity(0.16, colour)),
+                           ft.Column([ft.Text(title, size=14, color="white", weight=ft.FontWeight.BOLD), ft.Text(few if short else words, size=12, color=SOFT)], spacing=1, tight=True, expand=True)], spacing=11, vertical_alignment=MIDDLE if short else ft.CrossAxisAlignment.START)
+        return ft.Column([line(*r) for r in reasons[:most]], spacing=9 if short else 13, tight=True)
 
     def _untold(self):
         """Trades made by hand that nobody has given a strategy yet."""
@@ -385,7 +403,7 @@ class Trading:
         def tile(icon, colour, words, name, mark=None):
             return ft.Container(ft.Column([ft.Container(ft.Icon(icon, color=colour, size=25), width=50, height=50, border_radius=17, alignment=CENTRE, bgcolor=ft.Colors.with_opacity(0.16, colour), border=ft.Border.all(1.5, mark) if mark else None),
                                            ft.Text(words, size=12 / small ** 0.6, color="white", weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, text_align=ft.TextAlign.CENTER)], spacing=5, tight=True, horizontal_alignment=MIDDLE), expand=True, on_click=to(name), ink=True, border_radius=14, padding=ft.Padding(left=0, right=0, top=6, bottom=6))
-        tiles = [tile(ft.Icons.CALCULATE_ROUNDED, GOLD, "Lot size", "Lots"), tile(ft.Icons.MENU_BOOK_ROUNDED, GREEN, "Journal", "Journal"), tile(ft.Icons.SMART_TOY_ROUNDED, "#90CAF9", "Modules", "Modules"),
+        tiles = [tile(ft.Icons.CALCULATE_ROUNDED, GOLD, "Lot size", "Lots"), tile(ft.Icons.MENU_BOOK_ROUNDED, GREEN, "Journal", "Journal"), tile(ft.Icons.SMART_TOY_ROUNDED, "#90CAF9", "EAs", "Modules"),
                  tile(ft.Icons.ACCOUNT_BALANCE_WALLET_ROUNDED, "#80E8D0", "Broker", "Broker"), tile(ft.Icons.PUBLIC_ROUNDED, "#F48FB1", "Market", "Market"), tile(ft.Icons.LINK_ROUNDED, "#B39DDB", "MT5 linked" if linked else "Link MT5", "MT5", GREEN if linked else None)]
         return kit.card(ft.Column([ft.Row(tiles[:3], spacing=4), ft.Row(tiles[3:], spacing=4)], spacing=4, tight=True), border_radius=20, padding=ft.Padding(left=8, right=8, top=8, bottom=7))
 
@@ -414,7 +432,7 @@ class Trading:
             await self.tell_limits()
         kit.show_dialog(ft.AlertDialog(scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("My loss limit", color=PURPLE, weight=ft.FontWeight.BOLD), content=ft.Container(ft.Column([
             *([ft.Text("For the trades that you type in" if acc == "typed" else f"For the account {there[acc][0]}", size=14, color=PURPLE, weight=ft.FontWeight.BOLD)] if len(there) > 1 and acc in there else []),
-            ft.Text("When it is reached, the app tells you to stop." + (" MT5 sends a message to your phone too, when push messages are set up there." if self.told(acc) else "") + " It can't stop a trade or a robot.", size=13, color=GREY), ft.Text("The most I want to lose:", size=14, color=DARK, weight=ft.FontWeight.BOLD), *fields.values(), ft.Text("Empty: no limit.", size=12, color=GREY)], spacing=11, tight=True), width=300),
+            ft.Text("When it is reached, the app tells you to stop." + (" MT5 sends a message to your phone too, when push messages are set up there." if self.told(acc) else "") + " It can't stop a trade or an EA.", size=13, color=GREY), ft.Text("The most I want to lose:", size=14, color=DARK, weight=ft.FontWeight.BOLD), *fields.values(), ft.Text("Empty: no limit.", size=12, color=GREY)], spacing=11, tight=True), width=300),
             actions=[ft.TextButton("Cancel", on_click=lambda e: kit.page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE)), ft.ElevatedButton("Save", on_click=save, style=ft.ButtonStyle(bgcolor=OK_GREEN, color="white"))], actions_alignment=ft.MainAxisAlignment.END))
 
     # ==================================================================
@@ -517,8 +535,8 @@ class Trading:
         share = got["loss"] / balance * 100 if balance > 0 else 0
         rows = [ft.Row([ft.Text(big, size=34, color=GOLD, weight=ft.FontWeight.W_800, expand=True), ft.Container(ft.Text("Buy" if got["buy"] else "Sell", size=13, color=INK, weight=ft.FontWeight.W_800), bgcolor=SKY if got["buy"] else "#F48FB1", border_radius=10, padding=ft.Padding(left=12, right=12, top=4, bottom=4))])]
         if got["small"]:
-            rows.append(ft.Text(f"Careful: even the smallest lot would lose {forex.written(got['loss'], cur)}, that is {share:.1f}% of your balance. Put the stop nearer, or let this trade go.", size=13, color=ORANGE, weight=ft.FontWeight.BOLD))
-        rows.append(line("At your stop you lose", f"{forex.written(got['loss'], cur)}", RED, ", ".join(x for x in (f"{share:.1f}%", self.in_own(got["loss"], cur)) if x)))
+            rows.append(ft.Text(f"Careful: even the smallest lot would lose {forex.written(got['loss'], cur)}, that is {f'{share:.1f}% of your balance' if share <= 100 else 'more than your whole balance'}. Put the stop nearer, or let this trade go.", size=13, color=ORANGE, weight=ft.FontWeight.BOLD))
+        rows.append(line("At your stop you lose", f"{forex.written(got['loss'], cur)}", RED, ", ".join(x for x in (f"{share:.1f}%" if share <= 100 else "", self.in_own(got["loss"], cur)) if x)))
         if got["win"] is not None:
             rows.append(line("At your target you win", forex.written(got["win"], cur), GREEN, ", ".join(x for x in (f"{got['times']:.1f} times the loss", self.in_own(got["win"], cur)) if x)))
         rows.append(line("One pip" if got["pips"] else "When the price moves by 1.00", forex.written(got["move"], cur), more=f"your stop is {got['pips']:.1f} pips away" if got["pips"] else ""))
@@ -566,7 +584,7 @@ class Trading:
         if not mine:
             async def link(e):
                 await kit.open_page("MT5")
-            kit.bodies["Journal"].controls = [*self.which(None), kit.panel([ft.Text("No trades yet", size=18, color="white", weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER), ft.Text("Link MT5, and they come by themselves, with the name of the module that opened them. Or type them in.", size=13, color=SOFT, text_align=ft.TextAlign.CENTER), kit.wide_button("Link MT5", ft.Icons.LINK_ROUNDED, BLUE, link), add], spacing=12)]
+            kit.bodies["Journal"].controls = [*self.which(None), kit.panel([ft.Text("No trades yet", size=18, color="white", weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER), ft.Text("Link your MT5 once, and they come by themselves. Then you see:", size=13, color=SOFT, text_align=ft.TextAlign.CENTER), self._why(4, short=True), kit.wide_button("Link MT5", ft.Icons.LINK_ROUNDED, BLUE, link), add], spacing=12)]
             return
         newest = forex.local_day(mine[0]["out"])
         y, m = self.month or (newest.year, newest.month)
@@ -763,7 +781,7 @@ class Trading:
         def line(a, b, colour=DARK):
             return ft.Row([ft.Text(a, size=13, color=GREY, width=86), ft.Text(b, size=14, color=colour, weight=ft.FontWeight.W_600, expand=True)], spacing=6, vertical_alignment=ft.CrossAxisAlignment.START)
         rows = [line("Result", self.money(t["net"], cur, True) + (f", {t['net'] / t['risk']:+.2f}R".replace("-", "−") if t["risk"] > 0 else ""), "#2E7D32" if t["net"] > 0 else "#C62828" if t["net"] < 0 else DARK),
-                line("Module" if t["how"] == "robot" else "Made", t["mod"] + {"phone": " on your phone", "pc": " on a PC", "web": " in the browser"}.get(t["how"], "") if t["mod"] else "Without a name"),
+                line("EA" if t["how"] == "robot" else "Made", t["mod"] + {"phone": " on your phone", "pc": " on a PC", "web": " in the browser"}.get(t["how"], "") if t["mod"] else "Without a name"),
                 line("In", f"{price(t['a'])}, {day_words(t['in'])}"), line("Out", f"{price(t['b'])}, {day_words(t['out'])}"), line("Open for", words), line("End", CLOSED_BY.get(t["why"], "Closed"))]
         if t["risk"] > 0:
             rows.append(line("At risk", self.money(t["risk"], cur)))
@@ -864,7 +882,7 @@ class Trading:
             actions=([ft.TextButton("Delete", on_click=drop, style=ft.ButtonStyle(color="#C62828"))] if one else []) + [ft.TextButton("Cancel", on_click=lambda e: kit.page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE)), ft.ElevatedButton("Save", on_click=save, style=ft.ButtonStyle(bgcolor=OK_GREEN, color="white"))], actions_alignment=ft.MainAxisAlignment.END))
 
     # ==================================================================
-    # MODULES AND STRATEGIES
+    # EAS AND STRATEGIES
     # ==================================================================
     async def refresh_modules(self):
         await self.load()
@@ -889,15 +907,15 @@ class Trading:
                 ft.Row([ft.Container(expand=max(1, round(share * 100)), height=5, border_radius=3, bgcolor=GREEN if n["net"] >= 0 else RED), *([ft.Container(expand=max(1, round((1 - share) * 100)))] if share < 0.995 else [])], spacing=0),
                 ft.Text(f"{n['n']} trade{'s' if n['n'] != 1 else ''}, {n['rate']:.0f}% won, {'no loss yet' if n['factor'] is None else 'factor ' + forex.factor_words(n)}" + (f", {n['r']:+.2f}R each".replace("-", "−") if n["r"] is not None and n["r_n"] * 2 >= n["n"] else ""), size=12, color=SOFT)], spacing=4, tight=True), on_click=go, ink=True, border_radius=12, padding=ft.Padding(left=2, right=2, top=6, bottom=6))
         total = forex.numbers(mine)
-        body.append(kit.panel([ft.Text(f"{len(there)} modules and strategies: {earn} earn, {lose} lose" if len(there) > 1 else "One module or strategy", size=14, color="white", weight=ft.FontWeight.BOLD), self.figures([(self.money(total["net"], cur, True), "Together", self.tint(total["net"])), (f"{total['rate']:.0f}%", "Won", None), (forex.factor_words(total), "Profit factor", None), (self.money(total["down"], cur), "Deepest fall", RED if total["down"] else None)])], spacing=10))
+        body.append(kit.panel([ft.Text(f"{len(there)} EAs and strategies: {earn} earn, {lose} lose" if len(there) > 1 else "One EA or strategy", size=14, color="white", weight=ft.FontWeight.BOLD), self.figures([(self.money(total["net"], cur, True), "Together", self.tint(total["net"])), (f"{total['rate']:.0f}%", "Won", None), (forex.factor_words(total), "Profit factor", None), (self.money(total["down"], cur), "Deepest fall", RED if total["down"] else None)])], spacing=10))
         body.append(kit.panel([row(name, n) for name, n, _t in there], spacing=5))
         if any(m[1]["n"] < 20 for m in there):
-            body.append(self.small_print("With fewer than 20 trades a module can just have been lucky, or unlucky."))
+            body.append(self.small_print("With fewer than 20 trades an EA can just have been lucky, or unlucky."))
         kit.bodies["Modules"].controls = body
         self.start()
 
     async def refresh_module(self):
-        """One module, or one strategy of your own, with its trades."""
+        """One EA (or one module of it), or one strategy of your own, with its trades."""
         await self.load()
         kit, (_acc, cur) = self.kit, self.account()
         one = next((m for m in forex.modules(self.mine(self.reach)) if m[0] == self.only), None)
@@ -1117,7 +1135,8 @@ class Trading:
                 kit.snack("Your phone tells you 30 minutes before.", color=OK_GREEN, seconds=4)
             kit.alarms_changed()
         news = forex.news(now, 8, self.days)
-        kit.bodies["Market"].controls = [panel, kit.panel([kit.panel_title("The big news"), *[line(n) for n in news], *([ft.Row([ft.Column([ft.Text("Tell me 30 minutes before", size=14, color="white", weight=ft.FontWeight.BOLD), ft.Text("Then you can look at your open trades", size=12, color=SOFT)], spacing=0, tight=True, expand=True), ft.Switch(value=bool(self.set.get("bell")), on_change=bell, active_color="#43A047")])] if kit.can_ring() else []),
+        tell = [ft.Row([ft.Column([ft.Text("Tell me 30 minutes before", size=14, color="white", weight=ft.FontWeight.BOLD), ft.Text("Then you can look at your open trades", size=12, color=SOFT)], spacing=0, tight=True, expand=True), ft.Switch(value=bool(self.set.get("bell")), on_change=bell, active_color="#43A047")])] if kit.can_ring() else []
+        kit.bodies["Market"].controls = [panel, kit.panel([kit.panel_title("The big news"), *tell, *[line(n) for n in news],
                                                                 ft.Text("Dates from the calendars of the US labour office, the Fed, the ECB and the Bank of England. They can change a date: then the app gets the new one, when it has internet.", size=11, color=SOFT)], spacing=9)]
         if not self.asked_days and now - float(self.set.get("days_at") or 0) > 7 * 86400:
             self.asked_days = True
@@ -1157,9 +1176,12 @@ class Trading:
             await self.make_link()
         if link is None:
             body.controls = [kit.panel([
-                ft.Row([ft.Icon(ft.Icons.LINK_ROUNDED, size=46, color="#B39DDB")], alignment=ft.MainAxisAlignment.CENTER), ft.Text("Your trades come by themselves", size=19, color="white", weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER),
-                ft.Text("A small helper runs in MT5 on your PC, laptop or VPS. When a trade is closed, it sends it to this phone: what it was, won or lost, and the name of the module that opened it. Trades that you make by hand come too, also those from the MT5 app on your phone.", size=13, color=SOFT, text_align=ft.TextAlign.CENTER),
-                self._points((ft.Icons.BLOCK_ROUNDED, "It never trades, and it doesn't touch your robots"), (ft.Icons.LOCK_ROUNDED, "Your trades travel locked: only this phone can read them"), (ft.Icons.POWER_SETTINGS_NEW_ROUNDED, "MT5 doesn't have to run all day: the next time it is opened, everything comes along")),
+                ft.Row([ft.Icon(ft.Icons.LINK_ROUNDED, size=46, color="#B39DDB")], alignment=ft.MainAxisAlignment.CENTER), ft.Text("Why link your MT5?", size=19, color="white", weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER),
+                self._why(),
+                ft.Container(height=1, bgcolor=ft.Colors.with_opacity(0.16, ft.Colors.WHITE)),
+                ft.Text("How it works", size=15, color="white", weight=ft.FontWeight.BOLD),
+                ft.Text("A small helper runs in MT5 on your PC, laptop or VPS. When a trade is closed, it sends it to this phone, with the name of the EA that opened it. An EA with several modules shows each module by its own name.", size=13, color=SOFT),
+                self._points((ft.Icons.BLOCK_ROUNDED, "It only reads. It can't trade, and it doesn't touch your EAs"), (ft.Icons.KEY_OFF_ROUNDED, "It never asks for your password"), (ft.Icons.LOCK_ROUNDED, "Your trades travel locked: only this phone can read them"), (ft.Icons.POWER_SETTINGS_NEW_ROUNDED, "MT5 doesn't have to run all day: the next time it is opened, everything comes along")),
                 kit.wide_button("Begin", ft.Icons.ARROW_FORWARD_ROUNDED, OK_GREEN, begin), self.small_print("You need MT5 on a PC, laptop or VPS once. The MT5 app on a phone can't do this.")], spacing=12)]
             return
         body.controls = [*self._linked(link), *self._steps(link), self._end()]
@@ -1341,7 +1363,7 @@ class Trading:
     async def loop(self):
         kit = self.kit
         while kit.alive() and self.link and self.on:
-            await asyncio.sleep(1)
+            await asyncio.sleep(1 if kit.in_front() else 3)
             if not kit.in_front() or time.monotonic() < self.next_look:
                 continue
             here, pause = next((name for name in NAMES if kit.is_open(name)), None), 0

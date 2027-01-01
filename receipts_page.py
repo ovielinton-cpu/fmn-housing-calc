@@ -97,37 +97,53 @@ class Receipts:
             self.tiny[name] = photos.read(name, True)
         return self.tiny[name]
 
-    async def choose(self, then, left=None):
+    async def choose(self, then, left=None, words=None, keep=None, pick=None):
         """From the camera, or from the phone? then(name) gets the kept photo. left: what has to be written down, in case the
-        phone closes the app while the camera is open (see after_start)."""
-        kit = self.kit
+        phone closes the app while the camera is open (see after_start). For something else than a receipt: words (a title, a
+        line for the camera, a line for the phone), keep(what the camera or the phone gave) and pick()."""
+        kit, words = self.kit, words or ("Photo of the receipt", "Put the receipt on a flat, bright place", "A photo, a screenshot or a PDF on your phone")
+        keep, pick = keep or self._keep, pick or self._pick
         if not await asyncio.to_thread(photos.has_camera, kit.activity):
-            await self._from_phone(then)
+            await self._from_phone(then, keep, pick)
             return
 
         async def camera(e):
             kit.page.pop_dialog()
-            await self._from_camera(then, left)
+            await self._from_camera(then, left, keep)
 
         async def phone(e):
             kit.page.pop_dialog()
-            await self._from_phone(then)
-        kit.show_dialog(ft.AlertDialog(modal=True, scrollable=True, bgcolor="#FFFFFF", title=ft.Text("Photo of the receipt", color=PURPLE, weight=ft.FontWeight.BOLD),
-                                       content=ft.Container(ft.Column([kit.choice_row(ft.Icons.PHOTO_CAMERA_ROUNDED, "#1E88E5", "Take a photo", "Put the receipt on a flat, bright place", camera), kit.choice_row(ft.Icons.IMAGE_ROUNDED, "#8E24AA", "Choose one", "A photo, a screenshot or a PDF on your phone", phone)], spacing=10, tight=True), width=300),
+            await self._from_phone(then, keep, pick)
+        kit.show_dialog(ft.AlertDialog(modal=True, scrollable=True, bgcolor="#FFFFFF", title=ft.Text(words[0], color=PURPLE, weight=ft.FontWeight.BOLD),
+                                       content=ft.Container(ft.Column([kit.choice_row(ft.Icons.PHOTO_CAMERA_ROUNDED, "#1E88E5", "Take a photo", words[1], camera), kit.choice_row(ft.Icons.IMAGE_ROUNDED, "#8E24AA", "Choose one", words[2], phone)], spacing=10, tight=True), width=300),
                                        actions=[ft.TextButton("Cancel", on_click=lambda e: kit.page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE))], actions_alignment=ft.MainAxisAlignment.END))
 
-    async def _from_phone(self, then):
-        picture = await self.kit.pick_receipt(photos.MOST)
-        if picture is None:
-            return
-        if picture is False:
-            self.kit.snack("This file can't be used. Take a photo or a screenshot of the receipt, and choose that.", color="#C62828", seconds=6)
-            return
-        await then(await asyncio.to_thread(photos.keep, picture))
+    def _keep(self, data):
+        return photos.keep(self.kit.make_small(data, photos.MOST))
 
-    async def _from_camera(self, then, left):
+    async def _pick(self):
+        return await self.kit.pick_file("Choose the receipt")
+
+    async def _kept(self, keep, data, sorry):
+        """What keep(data) has made of it, or None: then it was said why not."""
+        try:
+            return await asyncio.to_thread(keep, data)
+        except Exception as ex:
+            self.kit.problem("Photo", ex)
+            self.kit.snack(str(ex) if isinstance(ex, ValueError) and str(ex).endswith(".") else sorry, color="#C62828", seconds=6)
+            return None
+
+    async def _from_phone(self, then, keep, pick):
+        data = await pick()
+        if data is None:
+            return
+        kept = await self._kept(keep, data, "This file can't be used. Take a photo or a screenshot of it, and choose that.")
+        if kept is not None:
+            await then(kept)
+
+    async def _from_camera(self, then, left, keep):
         kit = self.kit
-        self.camera = {"then": then, "at": time.monotonic()}
+        self.camera = {"then": then, "keep": keep, "at": time.monotonic()}
         await kit.prefs.set("photo_waiting", json.dumps({**(left or {}), "at": time.time()}))
         kit.goes_out(900)  # (the app lock doesn't come while you take the photo)
         try:
@@ -138,25 +154,17 @@ class Receipts:
             kit.problem("Camera", ex)
             kit.snack("The camera didn't open. Take the photo first, then choose it here.", color="#C62828", seconds=6)
 
-    async def _picture(self, patience):
-        """What the camera has brought, kept: its name. None: nobody took one."""
-        kit = self.kit
-        data = await asyncio.to_thread(photos.taken, kit.activity, patience)
-        if data is None:
-            return None
-        try:
-            return await asyncio.to_thread(lambda: photos.keep(kit.make_small(data, photos.MOST)))
-        except Exception as ex:
-            kit.problem("Receipt", ex)
-            kit.snack("This photo can't be used. Please take it once more.", color="#C62828", seconds=6)
-            return None
+    async def _picture(self, patience, keep):
+        """What the camera has brought, kept. None: nobody took one."""
+        data = await asyncio.to_thread(photos.taken, self.kit.activity, patience)
+        return None if data is None else await self._kept(keep, data, "This photo can't be used. Please take it once more.")
 
     async def came_back(self):
         """You are back in the app: has the camera brought a picture?"""
         going, self.camera = self.camera, None
         if going is None:
             return
-        name = await self._picture(1.5)
+        name = await self._picture(1.5, going["keep"])
         if name is None:
             if time.monotonic() - going["at"] < 3 and self.camera is None:
                 self.camera = going  # it was only about to open
@@ -168,9 +176,10 @@ class Receipts:
         self.kit.goes_out(5)
         await going["then"](name)
 
-    async def after_start(self, attach, new_entry):
+    async def after_start(self, attach, new_entry, documents):
         """Did the phone close the app while the camera was open? Then go on where you were. attach(key, name) puts the photo on
-        an entry; new_entry(name, what was typed) opens the window for a new one. True: there was one."""
+        an entry; new_entry(name, what was typed) opens the window for a new one; documents() gets a photo that was meant for one
+        of your documents. True: there was one."""
         kit = self.kit
         try:
             left = json.loads(await kit.prefs.get("photo_waiting") or "{}")
@@ -181,7 +190,14 @@ class Receipts:
         await kit.prefs.set("photo_waiting", "")
         if not 0 <= time.time() - float(left.get("at") or 0) < 3600:
             return False
-        name = await self._picture(0.5)
+        if "paper" in left:
+            papers = await documents()
+            kept = await self._picture(0.5, papers.take_in)
+            if kept is None:
+                return False
+            await papers.after_start(kept, left)
+            return True
+        name = await self._picture(0.5, self._keep)
         if name is None:
             return False
         if left.get("entry"):
@@ -237,11 +253,11 @@ class Receipts:
         async def new(e):
             await self.choose(kit.new_entry_with, {})
         if not found:
-            self.body.controls = [kit.panel([ft.Row([ft.Icon(ft.Icons.RECEIPT_LONG_ROUNDED, size=48, color=GOLD)], alignment=ft.MainAxisAlignment.CENTER), ft.Text("Never look for a receipt again", size=18, color="white", weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER),
+            self.body.controls = [kit.both("Receipts"), kit.panel([ft.Row([ft.Icon(ft.Icons.RECEIPT_LONG_ROUNDED, size=48, color=GOLD)], alignment=ft.MainAxisAlignment.CENTER), ft.Text("Never look for a receipt again", size=18, color="white", weight=ft.FontWeight.W_800, text_align=ft.TextAlign.CENTER),
                                              ft.Text("Take a photo of it when you write an entry down: the little camera beside the bank charge. For things with a guarantee, school fees, or money that somebody pays back to you.", size=13, color=SOFT, text_align=ft.TextAlign.CENTER),
                                              kit.wide_button("Photo of a receipt", ft.Icons.PHOTO_CAMERA_ROUNDED, "#1E88E5", new)], spacing=12)]
             return
-        n, rows = sum(len(r) for _k, r in found), []
+        n, rows = sum(len(r) for _k, r in found), [kit.both("Receipts")]
         rows.append(kit.panel([ft.Row([ft.Text(str(n), size=30, color=GOLD, weight=ft.FontWeight.W_900), ft.Text(f"receipt{'s' if n != 1 else ''} on your entries. They stay on this phone, and come along in your backup file.", size=13, color=SOFT, expand=True)], spacing=12), kit.wide_button("Photo of a receipt", ft.Icons.PHOTO_CAMERA_ROUNDED, "#1E88E5", new)], spacing=10))
         for key, those in found[:self.shown]:
             rows.append(self._month(key, those, hidden))

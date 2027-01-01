@@ -3,7 +3,7 @@ SOURCE = r'''//+----------------------------------------------------------------
 //|                                                 Linton_Link.mq5  |
 //|  Sends your closed trades from MT5 to your Linton Finance Hub.   |
 //|                                                                  |
-//|  It never trades and never touches your robots. Put it on a      |
+//|  It never trades and never touches your EAs. Put it on a         |
 //|  chart of its own. What it sends is locked with your code: only  |
 //|  your app can read it. Trades made by hand come along too, also  |
 //|  those from your phone: it reads the account.                    |
@@ -15,7 +15,7 @@ SOURCE = r'''//+----------------------------------------------------------------
 #property copyright   "Linton Finance Hub"
 #property link        "https://ovielinton-cpu.github.io/hub/"
 #property version     "1.00"
-#property description "Sends your closed trades to your Linton Finance Hub, with the name of the module that opened them."
+#property description "Sends your closed trades to your Linton Finance Hub, with the name of the EA that opened them."
 #property description "It never trades. Put it on a chart of its own."
 
 input string InpCode   = "";     // The code from your app (Trading, Link MT5)
