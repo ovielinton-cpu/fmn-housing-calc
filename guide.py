@@ -130,7 +130,7 @@ def topics(personal=False, widget=True, online=False):
         ("For traders", [
             ("trading", I.CANDLESTICK_CHART_ROUNDED, "#81C784", "Forex trading", "Lot size, loss limit and journal", [
                 "Tools, Forex trading, Lot size: choose gold, a pair or an index. Type your balance, the price where you get in, and your stop. You see how many lots, and what you would lose. It knows cent accounts too.",
-                "Set a loss limit, for a day and for a week. When it is reached, the app tells you to stop.",
+                "Set a loss limit, for a day and for a week. Each account has its own. When it is reached, the app tells you to stop.",
                 "Journal shows a month of green and red days. Tap a day or a trade to see more, and to write a note.",
                 "Modules shows which robot or which strategy earns, and which one costs you money.",
                 "Broker: write down what you put in and what you took out. Then you see what trading really brought you, in your own money.",
