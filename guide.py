@@ -6,6 +6,7 @@ import flet as ft
 
 import countries
 import habits
+import one_line
 from brand import APP_NAME, HUB, ONLINE
 
 GOLD, INK, SOFT = "#FFD54F", "#2A0845", "#D9CFE6"
@@ -23,12 +24,13 @@ def topics(personal=False, widget=True, online=False):
                 "In Safari, tap the Share sign. On a newer iPhone, tap the three dots first. Then choose Add to Home Screen.",
                 "Always open it from there. On the Home Screen your iPhone keeps your figures. What you write in Safari itself can be deleted after a week without a visit.",
                 "Your figures are only on this phone, nowhere else. So save a backup file now and then: Tools, Backup & restore.",
-                "Reminders show when you open the app: online, nothing can ring while it is closed.",
+                "Reminders show when you open the app: online, nothing can come while it is closed.",
                 "It keeps itself up to date. A new version is there the next time you open it."], ("Tools", "Go to Tools"))])] if online else []),
         ("The first minutes", [
             ("start", I.ROCKET_LAUNCH_ROUNDED, GOLD, "Begin here", "Your money in ten seconds a day", [
                 "Tap the yellow + at the bottom, choose Income, and write down what came in this month.",
                 "Tap + again whenever you spend something: type the amount, tap a category, and tap Save expense.",
+                f'Several at once? Write them in the line What for, for example "{one_line.example()}". With the microphone of your keyboard you can just say it.',
                 "Home shows what is left this month, and how much a day is safe to spend. Your to-dos and repeating entries are taken off already.",
                 "The money sign of your country is in Tools, Settings, Country and currency."], ("Home", "Go to Home")),
             ("correct", I.EDIT_ROUNDED, "#64B5F6", "Correct or delete an entry", "And find an old one", [
@@ -97,6 +99,16 @@ def topics(personal=False, widget=True, online=False):
                 "Every success adds a world to My galaxy: a week in a row, a goal that is full, a month within your budgets. " + f"There are {len(habits.WORLDS)} to discover.",
                 "Tools, Savings challenges: put a little aside every day, or 52 weeks long, and tick it off.",
                 "Tools, My week shows how this week compares, in a picture that you can share."], ("My Galaxy", "Go to my galaxy")),
+            *([] if online else [("evening", I.NOTIFICATIONS_ACTIVE_ROUNDED, "#FFD54F", "Reminders and the evening question", "Answer right in the notification", [
+                f'In the evening your phone asks what you spent. Tap Answer under the question, type for example "{one_line.example()}", and send it. Each one becomes an entry of its own.',
+                "Spent nothing? Tap Nothing today. When you have written something down yourself that day, your phone doesn't ask.",
+                "Tools, Settings, Evening question: switch it on or off, and choose the time. There you also see what became of the last question.",
+                "Tools, Settings, Sound: one short sound, or a ring of 20 seconds, as loud as a call.",
+                "Nothing comes? Try it with Tools, Settings, Try a reminder. Some phones put apps to sleep: allow this one under Battery, No restrictions."], ("Settings", "Go to Settings"))]),
+            ("year", I.PLAY_CIRCLE_ROUNDED, "#FFB74D", "Your year as a show", "Your best month, and the day big money came", [
+                "Tools, My year: tap Watch, and your year passes by, page after page. A tap goes on, a tap on the left edge goes back.",
+                "At the end you can share it as a picture. Amounts are only on it when you switch them on.",
+                "With the arrows you see the years before. Tap a month to open it in Money."], ("My Year", "Go to my year")),
             ("storm", I.ROCKET_LAUNCH_ROUNDED, "#FF8A65", "Bill Storm, the game", "Guard your galaxy against the bills", [
                 "Tools, Bill Storm. Bills fly at your worlds. Tap one, and your cannon shoots it down before it lands.",
                 "Large ones take more than one shot. Every third month a debt comes: keep tapping, and it gets smaller until it is paid.",

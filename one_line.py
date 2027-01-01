@@ -18,9 +18,16 @@ _MEASURE = ("kg|kgs|g|grams?|l|ltrs?|lit(?:re|er)s?|cl|ml|m|cm|mm|met(?:re|er)s?
             "tins?|plates?|wraps?|bunch(?:es)?|baskets?|trips?|times|days?|weeks?|months?|years?|hours?|hrs?|mins?|minutes?|people|persons?|gb|mb|am|pm|st|nd|rd|th|%")
 # words that say nothing about what it was for, at the beginning and at the end
 _BEFORE = {"i", "we", "spent", "spend", "bought", "buy", "paid", "pay", "used", "just", "also", "and", "then", "for", "on", "of", "the", "a", "an", "my", "our", "about", "like", "is", "was", "today", "it", "only", "plus", "with", "to"}
-_AFTER = {"for", "at", "is", "was", "cost", "costs", "on", "of", "about", "and", "the", "a", "today", "only", "each", "by", "to", "with", "naira"}
+_AFTER = {"for", "at", "is", "was", "cost", "costs", "on", "of", "about", "and", "the", "a", "today", "only", "each", "by", "to", "with", "naira", "na"}
 _CAME = re.compile(r"\b(received?|salary|wages|income|sold|sales?|refund(?:ed)?|got paid|paid me|gave me|sent me|credited)\b", re.I)
-_NOTHING = re.compile(r"\W*(i\s+)?(did\s*n.?t\s+(spend|buy)\s*(anything|a thing)?|(have\s+)?(spent|bought)?\s*(nothing|none|nil|zero|no|nope|nada|0|no spending|no money|not a \w+))(\s+(today|at all|yet|o+))*\W*", re.I)
+_NOTHING = re.compile(r"\W*(i\s+)?((did\s*n.?t|did not|no|never)\s+(spend|buy|chop)\s*(anything|nothing|money|a thing)?|(have\s+)?(spent|bought)?\s*(nothing|nothin|notin|notting|none|nil|zero|no|nope|nada|0|no spending|no money|not a \w+))"
+                      r"(\s+(today|at all|yet|o+))*\W*", re.I)
+
+
+def example():
+    """"lunch 1500, bus 300", with amounts that fit this country."""
+    lunch, bus = (1500, 300) if countries.money().size == 1000 else (countries.example(10_000), countries.example(3_000))
+    return f"lunch {lunch}, bus {bus}"
 
 
 def _marks():
@@ -250,9 +257,9 @@ _EVERY_DAY = (
     ("Transport", "transport|transportation|tfare|t-fare|fare|bus|okada|keke|danfo|brt|taxi|cab|uber|bolt|indrive|boda|bodaboda|boda boda|matatu|trotro|tro-tro|dala dala|tuktuk|bike|train|flight|ferry|fuel|petrol|diesel|engine oil|mechanic|"
                   "vulcani[sz]er|tyres?|tires?|car wash|parking|park|toll|driver"),
     ("Health", "drugs?|medicines?|medication|pharmacy|chemist|hospital|clinic|doctor|dentist|lab|lab test|test|scan|injection|panadol|paracetamol|malaria|glasses|hmo"),
-    ("Food", "food|foodstuffs?|lunch|breakfast|dinner|supper|brunch|snacks?|water|pure water|drinks?|cokes?|coca cola|fanta|sprite|pepsi|7up|malt|malta|beer|wine|juice|tea|coffee|milk|sugar|salt|milo|bournvita|bread|eggs?|rice|beans|garri|gari|yams?|plantains?|boli|"
+    ("Food", "food|foodstuffs?|chop|swallow|lunch|breakfast|dinner|supper|brunch|snacks?|water|pure water|drinks?|cokes?|coca cola|fanta|sprite|pepsi|7up|malt|malta|beer|wine|juice|tea|coffee|milk|sugar|salt|milo|bournvita|bread|eggs?|rice|beans|garri|gari|yams?|plantains?|boli|"
              "eba|amala|fufu|semo|semovita|poundo|ugali|nshima|sadza|jollof|waakye|kenkey|banku|chapati|soup|stew|pepper|tomato(?:es)?|onions?|maggi|palm oil|groundnut oil|groundnuts?|vegetable oil|oil|ogbono|egusi|okra|okro|vegetables?|ugu|fish|stockfish|"
-             "crayfish|meat|beef|goat meat|chicken|turkey|ponmo|suya|kilishi|shawarma|pizza|burger|pies?|meat pie|gala|biscuits?|chin ?chin|puff ?puff|buns?|akara|moi ?moi|indomie|noodles|spaghetti|pasta|flour|corn|maize|mama put|buka|canteen|restaurant|eatery|kfc|"
+             "crayfish|meat|beef|goat meat|chicken|turkey|ponmo|suya|kilishi|shawarma|pizza|burger|pies?|meat pie|gala|biscuits?|chin ?chin|puff ?puff|buns?|akara|moi ?moi|okpa|masa|ofada|dodo|pepper ?soup|nkwobi|asun|indomie|noodles|spaghetti|pasta|flour|corn|maize|mama put|buka|canteen|restaurant|eatery|kfc|"
              "provisions?|grocer(?:y|ies)|market|supermarket|shoprite|fruits?|oranges?|bananas?|apples?|mango(?:es)?|pineapples?|watermelon|ice cream|yogh?urt|zobo|kunu|kunun|palm wine|suga"),
     ("Entertainment", "movies?|cinema|netflix|showmax|spotify|club|party|outing|games?|football|viewing cent(?:re|er)|bet|betting|bet9ja|sportybet|lotto|lottery|concert|beach"),
     ("Miscellaneous", "offering|tithes?|church|mosque|sadaqah|sadaka|zakat|donation|charity|gifts?|barbers?|barbing|haircut|hair|salon|saloon|make ?up|nails|cream|perfume|cloth(?:es)?|cloths|clothing|dress|shirts?|trousers?|shoes?|slippers|bags?|tailor|laundry|dry clean(?:ing|er)?|"

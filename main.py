@@ -43,6 +43,7 @@ import phone_widget
 from phone_text import java_text
 import rates_page
 import star_trail
+import year_page
 # An add-on that only the newer builds carry: unlocking with a fingerprint.
 try:
     import flet_local_auth as fla
@@ -4983,8 +4984,7 @@ async def build_ui(page: ft.Page):
             r = logic.year_review(transactions, year)
 
             async def open_year(e):
-                year_view["year"] = year
-                await open_page("My Year")
+                await my_year.open(year)
 
             def line(label, value, colour="white"):
                 return ft.Row([ft.Text(label, size=13, color=SOFT_TEXT, expand=True), ft.Text(value, size=14, color=colour, weight=ft.FontWeight.BOLD)])
@@ -5195,7 +5195,7 @@ async def build_ui(page: ft.Page):
             box = dict(bgcolor=soft, border_color=ft.Colors.TRANSPARENT, focused_border_color="#7E5CB5", border_radius=14, color=ink,
                        cursor_color="#7E5CB5", text_style=ft.TextStyle(color=ink, weight=ft.FontWeight.BOLD, size=14),
                        hint_style=ft.TextStyle(color=quiet, size=14), content_padding=ft.Padding(left=12, right=12, top=10, bottom=10))
-            note_field = NFTextField(value=note, hint_text=f"What for? Or: {line_example()}", max_length=200, capitalization=ft.TextCapitalization.SENTENCES,
+            note_field = NFTextField(value=note, hint_text=f"What for? Or: {one_line.example()}", max_length=200, capitalization=ft.TextCapitalization.SENTENCES,
                                      prefix_icon=ft.Icon(ft.Icons.EDIT_ROUNDED, size=18, color=quiet), **box)
             charge_field = NFTextField(hint_text="Bank charge", keyboard_type=ft.KeyboardType.NUMBER, max_length=10, expand=True, **box)
             date_text = ft.Text(day_name(st["date"].isoformat()) if st["date"] else "Today", size=14, color=ink, weight=ft.FontWeight.BOLD)
@@ -8662,6 +8662,8 @@ async def build_ui(page: ft.Page):
         NEW_NOW = (  # what came with 2.2
             (ft.Icons.MENU_BOOK_ROUNDED, "#8E24AA", "A Petty Cash Book", "For livestock, or any small business: what is left of your capital, and what each bird, goat or bag has cost you."),
             (ft.Icons.ROCKET_LAUNCH_ROUNDED, "#E64A19", "Bill Storm, the game", "Bills fly at your galaxy. Shoot them down before they land! Every world you have discovered makes your shield stronger."),
+            (ft.Icons.EDIT_NOTE_ROUNDED, "#00897B", "Several at once", f'Write "{one_line.example()}" in one line, and each is an entry of its own.' + ("" if ONLINE else " You can also answer the evening question like that, right in the notification.")),
+            (ft.Icons.PLAY_CIRCLE_ROUNDED, "#F9A825", "Your year as a show", "Your best month, your longest streak, and the day big money came. It is under Tools."),
             (ft.Icons.FULLSCREEN_ROUNDED, "#3949AB", "A clear sky", "Tap the corners at the top of Home, and only your galaxy is left. Move your worlds, and draw with shining stars."))
 
         def new_line(icon, colour, title, words):
@@ -9217,17 +9219,12 @@ async def build_ui(page: ft.Page):
 
         TEST_ALARM = alarm_id("test")
 
-        def line_example():
-            """"lunch 1500, bus 300", with amounts that fit this country (see one_line.py)."""
-            lunch, bus = (1500, 300) if countries.money().size == 1000 else (countries.example(10_000), countries.example(3_000))
-            return f"lunch {lunch}, bus {bus}"
-
         def alarm_parts(reminder):
             """How a reminder looks in the notification shade, and what it tells the app when something is tapped or typed there
             (see take_taps in phone_alarms.py)."""
             todo, day = reminder.get("todo", ""), reminder.get("day", "")
             button = {"text": "Done", "say": f"done:{todo}"} if todo else {"text": reminder["nothing"], "say": f"quiet:{day}"} if day else None
-            answer = {"text": "Answer", "hint": line_example(), "say": f"spent:{day}", "thanks": "I have it. It is in Money when you open the app", "opens": "Money Tracker"} if day else None
+            answer = {"text": "Answer", "hint": one_line.example(), "say": f"spent:{day}", "thanks": "I have it. It is in Money when you open the app", "opens": "Money Tracker"} if day else None
             return {"title": reminder["title"], "body": reminder["body"], "opens": reminder["page"], "button": button, "answer": answer, "ring": alarms["ring"], "until": reminder.get("until")}
 
         async def handed_over():
@@ -9986,25 +9983,13 @@ async def build_ui(page: ft.Page):
             except Exception as ex:
                 remember_problem("My week", ex)
 
-            # ---- the year in one picture (from 20 December until the end of January)
-            review_year = today_d.year if (today_d.month, today_d.day) >= (12, 20) else (today_d.year - 1 if today_d.month == 1 else None)
-            if review_year and week_card is None and await prefs.get(f"year_card_hidden_{review_year}") != "1" and \
-                    sum(1 for t in transactions if str(t.get("date", ""))[:4] == str(review_year)) >= 15:
-                async def open_review(e, y=review_year):
-                    year_view["year"] = y
-                    await open_page("My Year")
-
-                async def hide_review(e, y=review_year):
-                    await prefs.set(f"year_card_hidden_{y}", "1")
-                    await refresh_open_page()
-                cards.append(ft.Container(
-                    ft.Row([ft.Icon(ft.Icons.AUTO_AWESOME_ROUNDED, color=INK, size=24),
-                            ft.Column([ft.Text(f"Your {review_year} in one picture", color=INK, size=15, weight=ft.FontWeight.W_800),
-                                       ft.Text("See your year and share it on WhatsApp", color=INK, size=12)], spacing=0, tight=True, expand=True),
-                            ft.IconButton(ft.Icons.CLOSE_ROUNDED, icon_color=INK, icon_size=18, on_click=hide_review, tooltip="Hide")],
-                           spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-                    padding=ft.Padding(left=14, right=4, top=8, bottom=8), border_radius=20, on_click=open_review, ink=True,
-                    gradient=ft.LinearGradient(begin=ft.Alignment(-1, 0), end=ft.Alignment(1, 0), colors=["#FFD54F", "#FFB74D"])))
+            # ---- the year to look back at (from 20 December until the end of January)
+            try:
+                year_banner = await my_year.banner(today_d, transactions) if week_card is None else None
+                if year_banner is not None:
+                    cards.append(year_banner)
+            except Exception as ex:
+                remember_problem("My year", ex)
 
             # ---- month-end to-do list
             p_year, p_month = prev_month(today_d.year, today_d.month)
@@ -11107,128 +11092,6 @@ async def build_ui(page: ft.Page):
                 actions_alignment=ft.MainAxisAlignment.END,
             ))
 
-        # -------------------- MY YEAR: the year in one picture --------------------
-        year_view = {"year": datetime.date.today().year, "amounts": False}
-        year_body = ft.Column([], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
-
-        async def year_extras(year):
-            """Ajo rounds closed and goals reached in that year."""
-            rounds = 0
-            for g in await load_ajo_groups():
-                past = [h for c in g.get("past_cycles", []) for h in (c.get("history", []) if isinstance(c, dict) else c or [])]
-                rounds += sum(1 for h in logic.ajo_rounds_over(g)[0] + past if str(h.get("date", ""))[:4] == str(year) and not h.get("skipped"))
-            goals = sum(1 for g in await load_goals() if goal_numbers(g)[2] >= 100)
-            return rounds, goals
-
-        def year_lines(r, rounds, goals, amounts):
-            """What the picture says: [(icon, text, value)]."""
-            out = []
-            if r["best_month"]:
-                out.append((ft.Icons.EMOJI_EVENTS_ROUNDED, "Best month", r["best_month"]))
-            if r["top_spend_month"]:
-                out.append((ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED, "Spent most in", r["top_spend_month"]))
-            if r["biggest"]:
-                out.append((ft.Icons.SHOPPING_BAG_ROUNDED, "Biggest expense", r["biggest"]["note"][:22] + (f", {naira(r['biggest']['amount'])}" if amounts else "")))
-            if rounds:
-                out.append((ft.Icons.GROUPS_ROUNDED, f"{countries.circle()} rounds done", str(rounds)))
-            if goals:
-                out.append((ft.Icons.FLAG_ROUNDED, "Savings goals reached", str(goals)))
-            out.append((ft.Icons.EDIT_NOTE_ROUNDED, "Entries recorded", f"{r['count']:,}"))
-            return out
-
-        def year_headline(r):
-            if r["saved_pct"] is not None and r["saved_pct"] >= 1:
-                return f"I kept {r['saved_pct']:.0f}%", "of the money that came in"
-            return f"{r['count']:,} entries", f"recorded in {r['months']} month{'s' if r['months'] != 1 else ''}"
-
-        def year_card(r, rounds, goals, amounts):
-            big, small = year_headline(r)
-            kids = [brand_header(f"My {r['year']}"),
-                    ft.Column([ft.Text(big, size=34, color=GOLD, weight=ft.FontWeight.W_900), ft.Text(small, size=14, color="white")], spacing=0, tight=True)]
-            if amounts:
-                kids.append(ft.Column([share_line("Money in", naira(r["income"]), MONEY_GREEN, 14), share_line("Money out", naira(r["spent"]), MONEY_RED, 14),
-                                       share_line("Left", naira(r["net"]), "white", 14)], spacing=4, tight=True))
-            if r["categories"]:
-                kids.append(ft.Text("Where it went", size=13, color=SOFT_TEXT, weight=ft.FontWeight.BOLD))
-                for cat, amt, pct in r["categories"][:4]:
-                    colour = category_colour(cat)
-                    kids.append(ft.Row([ft.Icon(category_icon(cat), size=18, color=colour),
-                                        ft.Column([ft.Row([ft.Text(cat, size=13, color="white", expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                                                           ft.Text(f"{pct:.0f}%" + (f", {naira(amt)}" if amounts else ""), size=13, color="white", weight=ft.FontWeight.BOLD)]),
-                                                   ui_progress_bar(pct, colour, height=6)], spacing=3, tight=True, expand=True)], spacing=8))
-            kids.append(ft.Container(ft.Column([
-                ft.Row([ft.Icon(icon, size=16, color=GOLD), ft.Text(label, size=12, color=SOFT_TEXT, expand=True),
-                        ft.Text(value, size=13, color="white", weight=ft.FontWeight.BOLD)], spacing=6) for icon, label, value in year_lines(r, rounds, goals, amounts)],
-                spacing=6, tight=True), padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.12, ft.Colors.WHITE)))
-            kids.append(ft.Text(f"Made with the {APP_NAME} app", size=10, color=SOFT_TEXT, text_align=ft.TextAlign.CENTER))
-            return share_card_shell(kids)
-
-        async def refresh_year_ui():
-            year = year_view["year"]
-            transactions = await load_transactions()
-            r = logic.year_review(transactions, year)
-            rounds, goals = await year_extras(year)
-            amounts = year_view["amounts"]
-
-            def go(step):
-                async def handler(e):
-                    year_view["year"] = min(max(year + step, 2020), datetime.date.today().year)
-                    paint_top_bar()
-                    await refresh_open_page()
-                return handler
-
-            async def switch_amounts(e):
-                year_view["amounts"] = bool(e.control.value)
-                await refresh_open_page()
-
-            async def share(e):
-                big, small = year_headline(r)
-                plain = [(f"{APP_NAME}", "brand"), (f"My {year}", "sub"), ("", "gap"), (big, "big"), (small, "text"), ("", "gap")]
-                if amounts:
-                    plain += [("Money in", fmt_money(r["income"], 0), "good"), ("Money out", fmt_money(r["spent"], 0), "bad"), ("Left", fmt_money(r["net"], 0), "text"), ("", "gap")]
-                plain += [(cat, f"{pct:.0f}%", "text") for cat, _a, pct in r["categories"][:4]] + [("", "gap")]
-                plain += [(label, value, "soft") for _i, label, value in year_lines(r, rounds, goals, amounts)] + [("", "gap"), (f"Made with the {APP_NAME} app", "soft")]
-                open_share_card(f"Share My {year}", year_card(r, rounds, goals, amounts), f"My_{year}", share_text=f"My {year} in one picture. Made with {APP_NAME}.",
-                                plain_lines=plain)
-
-            head = panel([ft.Row([
-                ft.IconButton(ft.Icons.CHEVRON_LEFT_ROUNDED, icon_color="white", on_click=go(-1), tooltip="Year before"),
-                ft.Text(str(year), size=18, color="white", weight=ft.FontWeight.W_800, expand=True, text_align=ft.TextAlign.CENTER),
-                ft.IconButton(ft.Icons.CHEVRON_RIGHT_ROUNDED, icon_color="white" if year < datetime.date.today().year else ft.Colors.with_opacity(0.25, ft.Colors.WHITE),
-                              on_click=go(1), tooltip="Year after")])], spacing=0)
-            if not r["count"]:
-                year_body.controls = [head, panel([ft.Text(f"There are no entries for {year}.", color="white", size=14)])]
-                return
-            peak = max([1.0] + [max(a, b) for a, b in r["by_month"]])
-
-            def month_line(i, a, b):
-                async def open_month(e):
-                    current_view_date["year"], current_view_date["month"] = year, i + 1
-                    money_view["tab"] = "list"
-                    mt_shown["n"] = 30
-                    await open_page("Money Tracker")
-
-                def bar(v, colour):
-                    return ui_progress_bar(v / peak * 100.0, colour, height=6)
-                return ft.Container(ft.Row([
-                    ft.Text(logic.MONTH_NAMES[i][:3], size=13, color="white", weight=ft.FontWeight.BOLD, width=34),
-                    ft.Column([bar(a, MONEY_GREEN), bar(b, "#EF5350")], spacing=3, tight=True, expand=True),
-                    ft.Text(naira(a - b), size=13, color=MONEY_GREEN if a >= b else MONEY_RED, weight=ft.FontWeight.BOLD, width=104, text_align=ft.TextAlign.RIGHT)],
-                    spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER), on_click=open_month, ink=True, border_radius=8, padding=ft.Padding(left=2, right=2, top=5, bottom=5))
-            year_body.controls = [
-                head,
-                ft.Row([ft.Container(year_card(r, rounds, goals, amounts), border_radius=20, clip_behavior=ft.ClipBehavior.ANTI_ALIAS)],
-                       alignment=ft.MainAxisAlignment.CENTER),
-                panel([ft.Row([ft.Column([ft.Text("Show amounts on the picture", size=14, color="white", weight=ft.FontWeight.BOLD),
-                                          ft.Text("Off: only percentages, safe to post", size=12, color=SOFT_TEXT)], spacing=0, tight=True, expand=True),
-                               ft.Switch(value=amounts, on_change=switch_amounts, active_color="#43A047")]),
-                       ft.ElevatedButton(content=ft.Row([ft.Icon(ft.Icons.IOS_SHARE_ROUNDED, size=18, color="white"), ft.Text("Share the picture", color="white", weight=ft.FontWeight.BOLD)],
-                                                        spacing=6, tight=True, alignment=ft.MainAxisAlignment.CENTER),
-                                         on_click=share, style=ft.ButtonStyle(bgcolor="#2E8B57"))], spacing=10),
-                panel([panel_title("Month by month"), ft.Text("Green is money in, red is money out. The figure is what was left.", size=12, color=SOFT_TEXT)]
-                      + [month_line(i, a, b) for i, (a, b) in enumerate(r["by_month"]) if a or b], spacing=4),
-            ]
-
         # -------------------- TOOLS AND SETTINGS PAGES --------------------
         def nav_row(icon, colour, title, text="", on_click=None, trailing=None):
             return ft.Container(
@@ -11265,12 +11128,11 @@ async def build_ui(page: ft.Page):
             to_me, i_owe = logic.debt_totals(await load_debts())
             debt_text = ", ".join(x for x in ((f"{naira(to_me)} owed to you" if to_me else ""), (f"you owe {naira(i_owe)}" if i_owe else "")) if x)
             hidden = (await prefs.get("hide_amounts")) == "1"
-            year = datetime.date.today().year
+            year = my_year.suggested()
             version_text = f"You have Build {BUILD or '?'}. See your newest builds" if is_personal_build() else f"You have version {RELEASE}. Look for a newer one"
 
             async def open_this_year(e):
-                year_view["year"] = year
-                await open_page("My Year")
+                await my_year.open(year)
             tools_body.controls = [
                 panel([
                     # These two follow Nigerian law and practice, so they are only shown there.
@@ -11280,7 +11142,7 @@ async def build_ui(page: ft.Page):
                     nav_row(ft.Icons.MENU_BOOK_ROUNDED, GOLD, "Petty Cash Book", "What each bird, goat or bag costs you", page_opener("Cash Book")),
                 ], spacing=8),
                 panel([
-                    nav_row(ft.Icons.AUTO_AWESOME_ROUNDED, GOLD, f"My {year}", "Your year in one picture, ready to share", open_this_year),
+                    nav_row(ft.Icons.AUTO_AWESOME_ROUNDED, GOLD, f"My {year}", "Watch your year, and share it as a picture", open_this_year),
                     nav_row(ft.Icons.CURRENCY_EXCHANGE_ROUNDED, "#AED581", "Today's rates", "What dollars, pounds and others cost today", page_opener("Rates")),
                     nav_row(ft.Icons.SEARCH_ROUNDED, "#64B5F6", "Search", "Find any entry, in any month", open_search),
                     nav_row(ft.Icons.TABLE_CHART_ROUNDED, "#81C784", "Export to Excel", "Your entries as a file, with totals", export_excel),
@@ -12441,6 +12303,18 @@ async def build_ui(page: ft.Page):
             open_page=lambda name: open_page(name), refresh_open_page=lambda: refresh_open_page(), refresh_if_open=lambda *names: refresh_if_open(*names), problem=remember_problem))
 
         await my.found()  # (for the sky)
+
+        async def open_month(year, month):
+            """A month of "My year", in Money."""
+            current_view_date["year"], current_view_date["month"] = year, month
+            money_view["tab"] = "list"
+            mt_shown["n"] = 30
+            await open_page("Money Tracker")
+        my_year = year_page.Year(SimpleNamespace(
+            prefs=prefs, load_transactions=load_transactions, all_days=all_days, found=my.found, load_ajo_groups=load_ajo_groups, load_goals=load_goals, goal_numbers=goal_numbers, name=lambda: (saved_name_state["value"] or "").split(" ")[0],
+            category_icon=category_icon, category_colour=category_colour, naira=naira, fmt_money=fmt_money, panel=panel, panel_title=panel_title, progress_bar=ui_progress_bar, gold_button=gold_button, wide_button=wide_button,
+            brand_header=brand_header, share_line=share_line, open_share_card=open_share_card, open_month=open_month, open_page=lambda name: open_page(name), refresh_open_page=lambda: refresh_open_page(),
+            stage=stage_kit, box=lambda: ajo_draw_overlay_container, on_stage=on_stage, off_stage=off_stage, free=nothing_on_top, load_sounds=load_draw_sounds, letters=lambda: draw_stage["letters"], problem=remember_problem))
         todays = rates_page.Rates(SimpleNamespace(
             page=page, prefs=prefs, to_number=to_number, card=card, panel=panel, wide_button=wide_button, page_field=page_field, dlg_field=dlg_field, brand_header=brand_header, share_card_shell=share_card_shell,
             share_line=share_line, open_share_card=open_share_card, show_dialog=show_dialog, snack=snack, redraw=redraw, open_link=lambda url: open_link(url), open_page=lambda name: open_page(name),
@@ -12584,7 +12458,7 @@ async def build_ui(page: ft.Page):
             "Housing": ("Housing upfront", housing_tab_content, refresh_calculators),
             "Debts": ("Debts", debts_body, refresh_debts_ui),
             "Cash Book": ("Petty Cash Book", cash_body, refresh_cash_ui),
-            "My Year": ("My year", year_body, refresh_year_ui),
+            "My Year": ("My year", my_year.body, my_year.refresh),
             "Search": ("Search", search_tab_content, run_search),
             "Office": ("Office and PDF files", office_body, refresh_office_ui),
             "Office file": ("File", office_file_body, refresh_office_file),

@@ -208,7 +208,11 @@ def year_review(transactions, year):
     by_cat = {}
     charges = 0.0
     count = 0
-    biggest = None
+    biggest = most_at_once = None
+    days = set()
+
+    def remembered(t, amount, cat):
+        return {"amount": amount, "note": re.sub(r"^\s*Auto:\s*", "", t.get("note") or "").strip() or cat, "date": t["date"], "category": cat}
     for t in transactions or []:
         try:
             d = datetime.date.fromisoformat(t["date"])
@@ -220,16 +224,19 @@ def year_review(transactions, year):
             continue
         count += 1
         charges += charge
+        cat = t.get("category") or "Other"
+        if not t.get("repeat"):
+            days.add(t["date"])
         if t.get("type") == "income":
             income[d.month - 1] += amount
             spent[d.month - 1] += charge
+            if amount > (most_at_once["amount"] if most_at_once else 0):
+                most_at_once = remembered(t, amount, cat)
             continue
         spent[d.month - 1] += amount + charge
-        cat = t.get("category") or "Other"
         by_cat[cat] = by_cat.get(cat, 0.0) + amount
-        if biggest is None or amount > biggest["amount"]:
-            biggest = {"amount": amount, "note": re.sub(r"^\s*Auto:\s*", "", t.get("note") or "") or cat,
-                       "date": t["date"], "category": cat}
+        if amount > (biggest["amount"] if biggest else 0):
+            biggest = remembered(t, amount, cat)
     total_in, total_out = sum(income), sum(spent)
     active = [i for i in range(12) if income[i] or spent[i]]
     cats = sorted(by_cat.items(), key=lambda kv: kv[1], reverse=True)
@@ -244,7 +251,9 @@ def year_review(transactions, year):
         "saved_pct": ((total_in - total_out) / total_in * 100.0) if total_in > 0 else None,
         "top_spend_month": MONTH_NAMES[top_spend] if top_spend is not None and spent[top_spend] > 0 else None,
         "best_month": MONTH_NAMES[best] if best is not None and income[best] - spent[best] > 0 else None,
-        "biggest": biggest,
+        "best_left": income[best] - spent[best] if best is not None else 0.0,
+        "biggest": biggest, "most_at_once": most_at_once,  # the largest amount that went out, and the largest that came in
+        "days": days,
     }
 
 
