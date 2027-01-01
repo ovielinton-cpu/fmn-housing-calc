@@ -643,7 +643,7 @@ def all_mornings(several, now, hour=7, minute=0, unit="C", most=2, rain=True, he
             wet, hot = [f for f in found if f[1]["what"]], [f for f in found if not f[1]["what"]]
             falls = listed([w for w in ("rain", "sleet", "snow") if any(f[1]["what"] == w for f in wet)] or [""]).capitalize()
             there = lambda some: listed([where(p) for p, _one in some])
-            title = f"{falls} {there(wet)}, very hot {there(hot)}" if wet and hot else f"{falls} today {there(wet)}" if wet else f"Very hot today {there(hot)}"
+            title = f"{falls} {there(wet)}, very hot {there(hot)}" if wet and hot else f"{falls} {there(wet)}" if wet else f"Very hot {there(hot)}"
             body = " ".join(f"{name_of(p)}: " + (_small(o["title"].replace(" today from", " from")) + (f" until about {o['till']}" if o["till"] else "") + "." + (f" {o['hot']}" if o["hot"] else "") if o["what"] else _small(o["hot"])) for p, o in found)
             body += " " + (_tip(any(f[1]["what"] == "rain" for f in wet)) if wet else "Drink plenty of water, and stay in the shade at noon.")
         elif named or len(several) > 1:
