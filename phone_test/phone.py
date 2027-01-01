@@ -85,6 +85,33 @@ def nodes():
     return out
 
 
+def boxes():
+    """The text boxes on the screen from top to bottom: [(what stands in it, (x, y))]. (Android 10 doesn't tell their labels.)"""
+    sh("uiautomator dump /sdcard/u.xml", timeout=40)
+    out = []
+    try:
+        for e in ET.fromstring(adb("exec-out", "cat", "/sdcard/u.xml", binary=True).decode("utf-8", "replace")).iter("node"):
+            m = re.findall(r"\d+", e.get("bounds", ""))
+            if e.get("class", "").endswith("EditText") and len(m) == 4:
+                l, tp, r, b = map(int, m)
+                out.append((e.get("text") or "", ((l + r) // 2, (tp + b) // 2)))
+    except ET.ParseError as ex:
+        say("bad dump", ex)
+    return sorted(out, key=lambda b: b[1][1])
+
+
+def type_into(n, words, after=1.0):
+    """Types into the n-th text box. (After each one the page may have moved, so they are looked up again.)"""
+    there = boxes()
+    if n >= len(there):
+        say("NO BOX", n, "of", len(there))
+        return False
+    x, y = there[n][1]
+    sh(f"input tap {x} {y}"); time.sleep(1.2)
+    sh(f"input text {words}"); time.sleep(after)
+    return True
+
+
 def texts(label="texts"):
     seen = [t.replace("\n", " / ") for t, _c, _b in nodes()]
     say(label + ":", " | ".join(seen)[:3000])

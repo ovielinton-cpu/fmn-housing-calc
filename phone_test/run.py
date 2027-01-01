@@ -2,7 +2,7 @@
 import json, os, re, subprocess, sys, time
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))  # the app's own rules (live_ajo.py, weather.py ...)
 import phone as p
-from phone import adb, back, find, front, guarded, key, logs, now_on_phone, say, saved, section, seed, sh, shot, start, swipe_up, tap, tap_again, tap_dp, texts, wait
+from phone import adb, back, find, front, guarded, key, logs, now_on_phone, say, saved, section, seed, sh, shot, start, swipe_up, tap, tap_again, tap_dp, texts, type_into, boxes, wait
 from seed import data
 what = sys.argv[1]
 p.state["name"] = what
@@ -2010,7 +2010,7 @@ def live_run():
         for k in range(4):
             shot(f"u_welcome_{k}"); wait(.5)
         texts("the welcome"); tap("Type your bank account", after=2); shot("u_form"); texts("the form"); said = lambda: next(iter(post.listen(key).values()), {})
-        tap("Account number", after=1); sh("input text 7011111111"); tap("Bank", exact=True, after=1); sh("input text opa"); wait(1.5); shot("u_form_bank"); tap("OPay", exact=True, after=1); tap("Name on the account", after=1); sh("input text EMEKA%sTESTER"); wait(1); shot("u_form_filled"); back(1.5) if find("Name on the account") and not find("Save", exact=True) else None
+        type_into(0, "7011111111"); type_into(1, "opa", 1.5); shot("u_form_bank"); texts("the banks"); tap("OPay", exact=True, after=1); type_into(2, "EMEKA%sTESTER"); shot("u_form_filled"); say("typed:", boxes()); back(1.5) if not find("Save", exact=True) else None
         tap("Save", exact=True, after=2); say("the admin gets:", until("sent", lambda: said().get("acct"))); shot("u_sent"); texts("sent"); tap("Yes, tell me", after=3); shot("u_waits"); texts("it waits")
         lay(refused={"Emeka": (said().get("acct") or {}).get("at", "")}); until("refused", lambda: find("did not approve"), 60); shot("u_refused"); texts("not approved"); tap("Change", exact=True, after=2); tap("Save", exact=True, after=2); until("typed again", lambda: not find("did not approve"), 30)
         lay(accounts={**g["accounts"], "Emeka": {"bank": "OPay", "number": "7011111111", "name": "EMEKA TESTER"}}); until("approved", lambda: not next(iter(book().values())).get("acct"), 60); wait(.5); shot("u_approved"); texts("approved")
@@ -2026,7 +2026,7 @@ def live_run():
         section("the app is closed"); wait(2); say("handed over:", sh(f"cat /data/data/{pkg}/shared_prefs/nfh_live.xml")[-500:]); __import__("phone").key(3, 2); sh(f"am kill {pkg}"); wait(2); say("the app is", sh(f"pidof {pkg}") or "closed")
         lay(joined={"Sani": stamp(), "Emeka": stamp()}); look_now("nothing new"); lay(joined={"Sani": stamp(), "Emeka": stamp(), "Bola": stamp(), "Funmi": stamp()}); look_now("Bola and Funmi have joined"); look_now("not twice"); sh("cmd statusbar expand-notifications"); wait(2); shot("u_shade"); tap("have joined", after=9); shot("u_opened"); texts("after a tap")
 
-    for step in (receipts,) if what.startswith("receipts") else (witness,) if what.startswith("witness") else (team_admin, team_member) if what.startswith("team") else (as_admin, as_member, closed, closed_admin):
+    for step in (receipts,) if what.startswith("receipts") else (witness,) if what.startswith("witness") else (team_member,) if what.startswith("member") else (team_admin, team_member) if what.startswith("team") else (as_admin, as_member, closed, closed_admin):
         guarded(step); logs(step.__name__)
     for key, pen in made:  # nothing stays online
         try:
@@ -2584,5 +2584,5 @@ def bell_run():
         guarded(step)
 
 
-guarded({"team": live_run, "team_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "mini": mini_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
