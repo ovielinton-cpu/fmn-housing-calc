@@ -64,7 +64,7 @@ def runs_out(kind, land=""):
 
 
 def title_of(paper, land=""):
-    return paper.get("name") or name_of(paper.get("kind"), land)
+    return paper.get("name") or ("Document" if paper.get("kind") == "other" else name_of(paper.get("kind"), land))
 
 
 def in_words(title):
@@ -254,8 +254,9 @@ def tidy(papers, now=None):
     return gone
 
 
-def forget(paper):
-    """A deleted document leaves nothing behind."""
+def forget(paper, papers):
+    """A deleted document leaves nothing behind, not even in the list as it was before. papers: those that are left."""
+    _write("papers.before.json", json.dumps({"v": 1, "papers": papers}).encode())
     for name in (*paper["pages"], paper["file"]):
         for one in (name, "s-" + name):
             try:

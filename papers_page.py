@@ -351,7 +351,7 @@ class Documents:
 
         async def another(e):
             await self.take(one["kind"], one)
-        chips, back = [chip(papers.side_name(one, n), n == self.side, go_to(n)) for n in range(len(one["pages"]))] if len(one["pages"]) > 1 else [], papers.KINDS[one["kind"]][3]
+        chips, back = [chip(papers.side_name(one, n) if len(one["pages"]) < 5 else str(n + 1), n == self.side, go_to(n)) for n in range(len(one["pages"]))] if len(one["pages"]) > 1 else [], papers.KINDS[one["kind"]][3]
         if not one["file"] and len(one["pages"]) < (2 if back else papers.PAGES):  # (a third page of a card: in the menu)
             chips.append(chip("Add the back" if back and one["pages"] else "Front" if back else "Another page", False, another, I.ADD_A_PHOTO_ROUNDED))
         body.controls = [kit.card(ft.Column([ft.Container(picture, on_click=lambda e: self.look(one), ink=True, border_radius=12, alignment=CENTRE), *([ft.Row(chips, spacing=7, run_spacing=7, wrap=True, alignment=ft.MainAxisAlignment.CENTER)] if chips else [])], spacing=10, tight=True, horizontal_alignment=STRETCH),
@@ -379,6 +379,10 @@ class Documents:
             rows.append(line("Belongs to", one["whose"]))
         if one["note"]:
             rows.append(line("Note", one["note"]))
+        if one["kind"] == "other" and not one["name"]:
+            rows.append(ft.Text("Give it a name, like “Tenancy agreement”, so that you find it again.", size=13, color=SOFT))
+            rows.append(kit.wide_button("Give it a name", I.EDIT_ROUNDED, "#8E24AA", lambda e: self.details_window(one)))
+            return kit.panel(rows, spacing=10)
         ask = [w for w, there in (("its number", one["number"]), ("the day it runs out", one["until"] or not papers.runs_out(one["kind"], land))) if not there]
         if ask:
             rows.append(ft.Text(f"Add {' and '.join(ask)}" + (": then the app tells you in time." if "the day it runs out" in ask else ", to copy it with one tap."), size=13, color=SOFT))
@@ -453,7 +457,7 @@ class Documents:
         async def yes(e):
             self.papers = [p for p in self.papers if p["id"] != one["id"]]
             await self.save()
-            await asyncio.to_thread(papers.forget, one)
+            await asyncio.to_thread(papers.forget, one, self.papers)
             kit.page.pop_dialog()
             await kit.go_back()
             kit.snack("The document is deleted.", seconds=3)
@@ -522,8 +526,19 @@ class Documents:
         kit, page, busy = self.kit, self.kit.page, {"it": False}
         who = kit.dlg_field(hint_text="e.g. GTBank", max_length=40, capitalization=ft.TextCapitalization.WORDS)
         says, wait = ft.Text("", size=12, color=QUIET), ft.Text("", size=13, color=PURPLE, weight=BOLD, visible=False)
-        more = len(one["pages"]) > 1
-        ticks = [ft.Checkbox(value=True, active_color="#2E8B57", label=papers.side_name(one, n), label_style=ft.TextStyle(color=DARK, size=13)) for n in range(len(one["pages"]))] if more else []
+        chosen, chips = set(range(len(one["pages"]))), ft.Row([], wrap=True, spacing=6, run_spacing=6)
+
+        def paint():
+            """Which sides go along: a tap takes one out, or puts it back."""
+            def tapped(n):
+                def go(e):
+                    chosen.symmetric_difference_update({n})
+                    paint()
+                    kit.redraw()
+                return go
+            chips.controls = [ft.Container(ft.Row([ft.Icon(I.CHECK_ROUNDED if n in chosen else I.CLOSE_ROUNDED, size=15, color="white" if n in chosen else PURPLE), ft.Text(papers.side_name(one, n) if len(one["pages"]) < 5 else str(n + 1), size=13, color="white" if n in chosen else PURPLE, weight=BOLD)], spacing=4, tight=True),
+                                           on_click=tapped(n), ink=True, border_radius=16, bgcolor="#2E8B57" if n in chosen else "#F3EEF8", padding=ft.Padding(left=9, right=12, top=7, bottom=7)) for n in range(len(one["pages"]))]
+        paint()
 
         def typed(e=None):
             words = papers.across(who.value or "")
@@ -535,11 +550,11 @@ class Documents:
 
         def make(as_pdf):
             async def go(e):
-                sides = [n for i, n in enumerate(one["pages"]) if not more or ticks[i].value]
+                sides = [n for i, n in enumerate(one["pages"]) if i in chosen]
                 if busy["it"]:
                     return
                 if not sides:
-                    wait.value, wait.visible = "Tick at least one side.", True
+                    wait.value, wait.visible = "Choose at least one side.", True
                     kit.redraw()
                     return
                 busy["it"], words = True, papers.across(who.value or "")
@@ -562,6 +577,6 @@ class Documents:
                     kit.snack("Your phone could not open its share list.", color="#C62828", seconds=4)
             return go
         kit.show_dialog(ft.AlertDialog(scrollable=True, modal=True, bgcolor="#FFFFFF", title=ft.Text("Send a copy", color=PURPLE, weight=BOLD), content=ft.Container(ft.Column([
-            kit.field_with_caption("Who is it for?", who, on_white=True), says, *([ft.Row(ticks, wrap=True, spacing=4, run_spacing=0)] if ticks else []),
-            kit.choice_row(I.PICTURE_AS_PDF_ROUNDED, "#C62828", "As a PDF", "To print it, or for an e-mail", make(True)), kit.choice_row(I.IMAGE_ROUNDED, "#8E24AA", "As a picture", "For WhatsApp", make(False)), wait], spacing=10, tight=True), width=300),
+            kit.field_with_caption("Who is it for?", who, on_white=True), says, *([chips] if len(one["pages"]) > 1 else []),
+            kit.choice_row(I.PICTURE_AS_PDF_ROUNDED, "#C62828", "As a PDF", "To print it, or to email it", make(True)), kit.choice_row(I.IMAGE_ROUNDED, "#8E24AA", "As a picture", "For WhatsApp", make(False)), wait], spacing=10, tight=True), width=300),
             actions=[ft.TextButton("Close", on_click=lambda e: page.pop_dialog(), style=ft.ButtonStyle(color=PURPLE))], actions_alignment=ft.MainAxisAlignment.END))
