@@ -4174,7 +4174,7 @@ async def build_ui(page: ft.Page):
                 if parcel:
                     await prefs.set("papers_backup", json.dumps({"on": datetime.date.today().isoformat(), "ids": [p["id"] for p in mine] if not papers_left else []}))
             along = " and ".join(f"{n} {word}{'s' if n != 1 else ''}" for n, word in ((n_photos, "receipt"), (n_papers, "document")) if n)
-            saved = "Backup saved for all 3 profiles" + (f", with {along}" if along else "") + "! Keep this file somewhere safe." + (f" ({too_many} older receipts didn't fit.)" if too_many else "") + (f" ({papers_left} documents didn't fit.)" if papers_left else "")
+            saved = "Backup saved for all 3 profiles" + (f", with {along}" if along else "") + "! Keep this file somewhere safe." + (f" ({too_many} older receipts didn't fit.)" if too_many else "") + (f" ({papers_left} document{'s' if papers_left != 1 else ''} didn't fit.)" if papers_left else "")
             show_dialog(ft.SnackBar(ft.Text(saved if file_path else "Backup cancelled.", color="white"), bgcolor=PURPLE_TEXT, duration=ft.Duration(seconds=3), behavior=ft.SnackBarBehavior.FLOATING, margin=SNACK_MARGIN))
             redraw()
 
@@ -11573,7 +11573,7 @@ async def build_ui(page: ft.Page):
                 "trading": (i.CANDLESTICK_CHART_ROUNDED, "#5DE88C", "Forex trading", "Trading", "Lot calculator, journal from MT5, market clock", page_opener("Trading")),
                 "weather": (i.BEACH_ACCESS_ROUNDED, "#4FC3F7", "Weather", "Weather", "Sun, rain and heat, at home and at work", page_opener("Weather")),
                 "rates": (i.CURRENCY_EXCHANGE_ROUNDED, "#AED581", "Today's rates", "Rates", "What dollars, pounds and others cost today", page_opener("Rates")),
-                "search": (i.SEARCH_ROUNDED, "#64B5F6", "Search", "Search", "Find any entry, in any month", open_search),
+                "search": (i.SEARCH_ROUNDED, "#64B5F6", "Search", "Search", "Any entry of any month, by word or amount", open_search),
                 "excel": (i.TABLE_CHART_ROUNDED, "#81C784", "Export to Excel", "Excel", "Your entries as a file, with totals", export_excel),
                 "year": (i.AUTO_AWESOME_ROUNDED, GOLD, f"My {year}", f"My {year}", "Watch your year, and share it as a picture", open_this_year),
                 "week": (i.INSIGHTS_ROUNDED, "#80E8D0", "My week", "My week", "How it compares, in one picture", page_opener("My Week")),
