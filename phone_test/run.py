@@ -3088,7 +3088,7 @@ def papers_run():
             sh(f"cmd appops set {pkg} SCHEDULE_EXACT_ALARM allow")
         f = folder(); docs = kept(); docs = docs or [{"id": "0123456789ab", "kind": "licence", "name": "", "whose": "", "number": "", "until": "", "note": "", "added": "2027-01-01", "pages": [], "file": "", "of": 0}]; docs[0].update(kind="licence", until=end_, whose="", number="ABC12345AA01", name="")
         if not f:  # a phone without documents
-            base = sh(f"find /data/data/{pkg}/files -maxdepth 1 -name data | head -1"); f = base + "/papers"; sh(f"mkdir -p {f}; chown $(stat -c %u:%g {base}) {f}; restorecon {f}"); say("made:", f)
+            start(pkg, "first", (10,)); sh(f"am force-stop {pkg}"); base = sh(f"ls -d /data/data/{pkg}/files/data 2>/dev/null || ls -d /data/data/{pkg}/app_flutter").split()[0]; f = base + "/papers"; sh(f"mkdir -p {f}; chown $(stat -c %u:%g {base}) {f}; restorecon {f}"); say("made:", f)
         own = sh(f"stat -c %u:%g {f}"); open("/tmp/papers.json", "w").write(json.dumps({"v": 1, "papers": docs})); adb("push", "/tmp/papers.json", "/data/local/tmp/papers.json"); sh(f"cp /data/local/tmp/papers.json {f}/papers.json; chown {own} {f}/papers.json; restorecon {f}/papers.json"); start(pkg, "ring_app", (14,))
         say("handed over:", {a: b for a, b in json.loads(saved(pkg, "phone_alarms") or "{}").items() if a.startswith("paper")} or "NOTHING"); key(3, 2); sh(f"am kill {pkg}"); sh(day.replace(hour=8, minute=59, second=20).strftime("date %m%d%H%M%Y.%S")); wait(3); end, came = time.time() + 900, None
         while time.time() < end and not came:
