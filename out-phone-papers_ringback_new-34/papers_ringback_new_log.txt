@@ -1,0 +1,33 @@
+[   0.0s] ========== the phone
+[   0.1s] adb: unable to connect for root: closed
+[ 128.3s] load 4.33 3.37 1.38 1/2744 5940
+[ 128.4s] Android 14 | size (1080, 2400, 2.625) | time 2027-01-02 02:25:16 | insets InsetsSource id=d16b0000 type=statusBars frame=[0,0][1080,128] visible=true flags= insetsRoundedCornerFrame=false
+        InsetsSource id=d8dd0001 type=navigationBars frame=[0,2337][1080,2400] visible=true flags=SUPPRESS_SCRIM insetsRoundedCornerFrame=false
+        InsetsSourceControl: {d16b0000 mTy
+[ 129.1s] install naira-finance-hub.apk 84 MB Performing Streamed Install
+Success
+[ 129.2s] versionCode=57 minSdk=24 targetSdk=36     versionName=2.2.0     lastUpdateTime=2027-01-02 02:25:16
+[ 129.3s] ========== the word before one runs out
+[ 132.5s] seed total 40
+drwxrwx--x 2 u0_a192 u0_a192  4096 2027-01-03 08:40 .
+drwx------ 5 u0_a192 u0_a192  4096 2027-01-03 08:40 ..
+-rw-rw---- 1 u0_a192 u0_a192 17504 2027-01-03 08:40 FlutterSharedPreferences.xml
+SELinux: Loaded file context from:
+		/system/etc/selinux/plat_file_contexts
+		/system_ext/etc/selinux/system_ext_file_contexts
+		/vendor/etc/selinux/vendor_file_contexts
+[ 134.0s] first Status: ok LaunchState: COLD TotalTime: 1447
+[ 143.7s] shot 01 first_10s
+[ 144.5s] made: /data/data/com.linton.naira_finance_hub.personal/files/data/papers
+[ 146.5s] ring_app Status: ok LaunchState: COLD TotalTime: 1641
+[ 159.5s] shot 02 ring_app_14s
+[ 159.5s] handed over: {'paper:0123456789ab:2027-02-02:30': '2027-01-03T09:00', 'paper:0123456789ab:2027-02-02:7': '2027-01-26T09:00'}
+[ 205.1s] IT CAME: ["Your driver's licence runs out in 30 days"] at 2027-01-03 09:00:03 | process 6928
+[ 207.8s] shot 03 shade
+[ 209.9s] tap 'runs out' (465, 645)
+[ 223.5s] shot 04 opened
+[ 225.5s] after a tap: My documents | Back | Change the details | More | Driver's licence | Licence number / Valid until / 30 days left | This picture is not on this phone. Documents come along in a backup file when you lock them with your word. | Front | ABC12345AA01 | 2 February 2027 | Home | Money | Add income or expense | Ajo | Tools | Test Ad
+[ 229.0s] logcat ring: 321 lines, 2 with trouble
+[ 229.0s]     01-03 08:40:00.316 I/AppLinksHostsVerifierV2( 5242): Verification com.linton.naira_finance_hub.personal complete. Successful hosts: . Failed hosts: ovielinton-cpu.github.io. Error hosts: . [CONTEXT service_id=244 ]
+[ 229.0s]     01-03 08:40:15.245 W/WindowManager(  520): Exception thrown during dispatchAppVisibility Window{eec3d91 u0 com.linton.naira_finance_hub.personal/com.linton.naira_finance_hub.personal.MainActivity EXITING}
+[ 229.0s] finished

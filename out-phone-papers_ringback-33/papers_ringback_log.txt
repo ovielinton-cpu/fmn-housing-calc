@@ -1,0 +1,29 @@
+[   0.1s] ========== the phone
+[   1.5s] restarting adbd as root
+[ 127.4s] load 7.00 5.07 2.06 8/2858 6668
+[ 127.5s] Android 13 | size (1080, 2340, 2.75) | time 2027-01-02 02:26:14 | insets 
+[ 129.4s] install naira-finance-hub.apk 91 MB Performing Streamed Install
+Success
+[ 129.6s] versionCode=21 minSdk=24 targetSdk=36     versionName=2.2.0     lastUpdateTime=2027-01-02 02:26:15
+[ 129.7s] ========== the word before one runs out
+[ 132.9s] seed total 40
+drwxrwx--x 2 u0_a174 u0_a174  4096 2027-01-03 08:40 .
+drwx------ 7 u0_a174 u0_a174  4096 2027-01-03 08:40 ..
+-rw-rw---- 1 u0_a174 u0_a174 17504 2027-01-03 08:40 FlutterSharedPreferences.xml
+SELinux: Loaded file_contexts
+[ 135.2s] first Status: ok LaunchState: COLD TotalTime: 2209
+[ 144.2s] shot 01 first_10s
+[ 144.6s] made: /data/data/com.linton.naira_finance_hub/app_flutter/papers
+[ 147.8s] ring_app Status: ok LaunchState: COLD TotalTime: 2442
+[ 162.1s] shot 02 ring_app_14s
+[ 162.2s] handed over: {'paper:0123456789ab:2027-02-02:30': '2027-01-03T09:00', 'paper:0123456789ab:2027-02-02:7': '2027-01-26T09:00'}
+[ 272.3s] IT CAME: ["Your driver's licence runs out in 30 days"] at 2027-01-03 09:01:07 | process 7657
+[ 275.2s] shot 03 shade
+[ 277.4s] tap 'runs out' (461, 681)
+[ 290.7s] shot 04 opened
+[ 292.9s] after a tap: My documents | Back | Change the details | More | Driver's licence | Licence number / Valid until / 30 days left | This picture is not on this phone. Documents come along in a backup file when you lock them with your word. | Front | ABC12345AA01 | 2 February 2027 | Home | Money | Add income or expense | Ajo | Tools
+[ 296.9s] logcat ring: 427 lines, 3 with trouble
+[ 296.9s]     01-03 08:40:00.994 I/AppLinksHostsVerifierV2( 5872): Verification com.linton.naira_finance_hub complete. Successful hosts: . Failed hosts: ovielinton-cpu.github.io. Error hosts: . [CONTEXT service_id=244 ]
+[ 296.9s]     01-03 08:40:17.114 F/chromium( 1683): [FATAL:jni_android.cc(315)] Please include Java exception stack in crash report
+[ 296.9s]     01-03 08:40:18.725 F/DEBUG   ( 7243): Abort message: '[FATAL:jni_android.cc(315)] Please include Java exception stack in crash report'
+[ 296.9s] finished

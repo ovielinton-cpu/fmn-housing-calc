@@ -1,0 +1,427 @@
+01-02 02:23:52.490 I/AndroidRuntime(  899): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:12.026 D/AndroidRuntime( 3135): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+01-02 02:24:12.051 I/AndroidRuntime( 3135): Using default boot image
+01-02 02:24:12.051 I/AndroidRuntime( 3135): Leaving lock profiling enabled
+01-02 02:24:12.320 D/AndroidRuntime( 3135): Calling main entry com.android.commands.svc.Svc
+01-02 02:24:12.333 D/AndroidRuntime( 3135): Shutting down VM
+01-02 02:24:17.859 W/libc    ( 1293): Access denied finding property "ro.hardware.chipname"
+01-02 02:24:19.130 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-02 02:24:19.130 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-02 02:24:21.080 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-02 02:24:21.088 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-02 02:24:22.767 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-02 02:24:22.767 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-02 02:24:23.343 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-02 02:24:23.343 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-02 02:24:28.767 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-02 02:24:28.769 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-02 02:24:29.458 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-02 02:24:29.458 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-02 02:24:31.323 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-02 02:24:31.341 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-02 02:24:31.864 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-02 02:24:31.864 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-02 02:24:37.327 W/libc    ( 1100): Access denied finding property "ro.vendor.aware_available"
+01-02 02:24:37.364 W/libc    ( 1100): Access denied finding property "ro.vendor.aware_available"
+01-02 02:24:37.370 W/libc    ( 1100): Access denied finding property "ro.vendor.aware_available"
+01-02 02:24:37.394 W/libc    ( 1100): Access denied finding property "ro.vendor.aware_available"
+01-02 02:24:37.395 W/libc    ( 1100): Access denied finding property "ro.vendor.aware_available"
+01-02 02:24:37.395 W/libc    ( 1100): Access denied finding property "ro.vendor.aware_available"
+01-02 02:24:37.612 W/libc    ( 1100): Access denied finding property "ro.vendor.aware_available"
+01-02 02:24:44.720 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-02 02:24:44.720 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-02 02:24:45.177 W/libc    ( 1293): Access denied finding property "ro.hardware.chipname"
+01-02 02:24:45.530 W/libc    ( 1100): Access denied finding property "ro.vendor.aware_available"
+01-02 02:24:45.532 W/libc    ( 1100): Access denied finding property "ro.vendor.aware_available"
+01-02 02:24:45.611 W/libc    ( 1100): Access denied finding property "ro.vendor.aware_available"
+01-02 02:24:46.277 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-02 02:24:46.277 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-02 02:24:46.574 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-02 02:24:46.574 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-02 02:24:55.935 I/AndroidRuntime( 4127): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:56.039 I/AndroidRuntime( 5172): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:56.163 I/AndroidRuntime( 5191): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:56.246 I/AndroidRuntime( 5209): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:56.315 I/AndroidRuntime( 5226): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:56.416 I/AndroidRuntime( 5245): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:56.492 I/AndroidRuntime( 5263): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:56.542 I/AndroidRuntime( 5280): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:56.669 I/AndroidRuntime( 5297): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:56.757 I/AndroidRuntime( 5315): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:56.832 I/AndroidRuntime( 5332): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:56.895 I/AndroidRuntime( 5350): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:56.979 I/AndroidRuntime( 5368): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:57.081 I/AndroidRuntime( 5392): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:57.164 I/AndroidRuntime( 5411): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:57.229 I/AndroidRuntime( 5428): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:57.279 I/AndroidRuntime( 5447): VM exiting with result code 0, cleanup skipped.
+01-02 02:24:57.340 I/AndroidRuntime( 5472): VM exiting with result code 0, cleanup skipped.
+01-02 02:25:01.202 I/AndroidRuntime( 5643): VM exiting with result code 0, cleanup skipped.
+01-02 02:25:01.289 I/AndroidRuntime( 5661): VM exiting with result code 0, cleanup skipped.
+01-02 02:25:01.354 I/AndroidRuntime( 5678): VM exiting with result code 0, cleanup skipped.
+01-02 02:25:01.414 I/AndroidRuntime( 5695): VM exiting with result code 0, cleanup skipped.
+01-02 02:25:07.799 W/libc    ( 5872): Access denied finding property "ro.hardware.chipname"
+01-02 02:25:09.246 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-02 02:25:09.248 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-02 02:25:12.388 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-02 02:25:12.389 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-02 02:25:12.486 W/libc    ( 5872): Access denied finding property "ro.hardware.chipname"
+01-02 02:25:13.479 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-02 02:25:13.480 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-02 02:25:21.381 I/AndroidRuntime( 6276): VM exiting with result code 0, cleanup skipped.
+01-02 02:25:21.485 I/AndroidRuntime( 6295): VM exiting with result code 0, cleanup skipped.
+01-02 02:25:21.590 I/AndroidRuntime( 6314): VM exiting with result code 0, cleanup skipped.
+01-02 02:25:21.681 I/AndroidRuntime( 6331): VM exiting with result code 0, cleanup skipped.
+01-02 02:25:25.214 I/AndroidRuntime( 6412): VM exiting with result code 0, cleanup skipped.
+01-02 02:25:25.270 I/AndroidRuntime( 6429): VM exiting with result code 0, cleanup skipped.
+01-02 02:25:36.231 I/AndroidRuntime( 6544): VM exiting with result code 0, cleanup skipped.
+01-02 02:25:36.301 I/AndroidRuntime( 6563): VM exiting with result code 0, cleanup skipped.
+01-02 02:25:36.361 I/AndroidRuntime( 6580): VM exiting with result code 0, cleanup skipped.
+01-02 02:26:08.056 W/libc    ( 5872): Access denied finding property "ro.hardware.chipname"
+01-02 02:26:08.267 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-02 02:26:08.268 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-02 02:26:08.793 W/libc    ( 5872): Access denied finding property "ro.hardware.chipname"
+01-02 02:26:15.393 W/ziparchive(  486): Unable to open '/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.dm': No such file or directory
+01-02 02:26:15.393 I/PackageDexOptimizer(  486): Running dexopt (dexoptNeeded=1) on: /data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk pkg=com.linton.naira_finance_hub isa=x86_64 dexoptFlags=boot_complete,profile_guided,public,enable_hidden_api_checks targetFilter=speed-profile oatDir=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/oat classLoaderContext=PCL[]{PCL[/system_ext/framework/androidx.window.extensions.jar]#PCL[/system_ext/framework/androidx.window.sidecar.jar]}
+01-02 02:26:15.394 V/installd(  423): DexInv: --- BEGIN '/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk' ---
+01-02 02:26:15.394 V/installd(  423): Running /apex/com.android.art/bin/dex2oat64 in=base.apk out=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/oat/x86_64/base.odex
+01-02 02:26:15.421 W/dex2oat64( 6745): /apex/com.android.art/bin/dex2oat64 --zip-fd=8 --zip-location=base.apk --oat-fd=9 --oat-location=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/oat/x86_64/base.odex --input-vdex-fd=-1 --output-vdex-fd=10 --swap-fd=11 --classpath-dir=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg== --class-loader-context=PCL[]{PCL[/system_ext/framework/androidx.window.extensions.jar]#PCL[/system_ext/framework/androidx.window.sidecar.jar]} --compact-dex-level=none --instruction-set=x86_64 --instruction-set-features=default --instruction-set-variant=x86_64 --compiler-filter=speed-profile --compilation-reason=install --max-image-block-size=524288 --resolve-startup-const-strings=true --generate-mini-debug-info --runtime-arg -Xtarget-sdk-version:36 --runtime-arg -Xhidden-api-policy:enabled --runtime-arg -Xms64m --runtime-arg -Xmx512m
+01-02 02:26:15.422 I/dex2oat64( 6745): /apex/com.android.art/bin/dex2oat64 --input-vdex-fd=-1 --output-vdex-fd=10 --classpath-dir=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg== --class-loader-context=PCL[]{PCL[/system_ext/framework/androidx.window.extensions.jar]#PCL[/system_ext/framework/androidx.window.sidecar.jar]} --compact-dex-level=none --compiler-filter=speed-profile --compilation-reason=install --max-image-block-size=524288 --resolve-startup-const-strings=true --generate-mini-debug-info
+01-02 02:26:16.182 V/installd(  423): DexInv: --- END '/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk' (success) ---
+01-02 02:26:16.190 V/BackupManagerService(  486): [UserID:0] restoreAtInstall pkg=com.linton.naira_finance_hub token=1 restoreSet=0
+01-02 02:26:16.232 D/MediaPlayerList(  965): Name of package changed: com.linton.naira_finance_hub
+01-02 02:26:16.236 I/SdkSandboxManager(  486): No SDKs used. Skipping SDK data reconcilation for CallingInfo{mUid=10174, mPackageName='com.linton.naira_finance_hub'}
+01-02 02:26:16.248 D/CarrierSvcBindHelper(  994): onPackageAdded: com.linton.naira_finance_hub
+01-02 02:26:16.248 D/ImsResolver(  994): maybeAddedImsService, packageName: com.linton.naira_finance_hub
+01-02 02:26:16.276 D/MediaPlayerList(  965): Name of package changed: com.linton.naira_finance_hub
+01-02 02:26:16.314 D/CarrierSvcBindHelper(  994): onPackageModified: com.linton.naira_finance_hub
+01-02 02:26:16.314 D/ImsResolver(  994): maybeAddedImsService, packageName: com.linton.naira_finance_hub
+01-02 02:26:16.326 E/VerityUtils(  486): Failed to measure fs-verity, errno 1: /data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk
+01-02 02:26:16.341 W/BackupTransportManager(  486): Package com.linton.naira_finance_hub enabled setting: 0
+01-02 02:26:16.343 I/BlockstoreStorage( 5872): Clearing Blockstore Data for package com.linton.naira_finance_hub [CONTEXT service_id=258 ]
+01-02 02:26:16.346 I/ProximityAuth( 5830): [RecentAppsMediator] Package added: (user=UserHandle{0}) com.linton.naira_finance_hub
+01-03 08:40:00.158 D/AppWidgetServiceImpl(  486): Provider info from ComponentInfo{com.linton.naira_finance_hub/com.linton.naira_finance_hub.MoneyWidget} won't be persisted.
+01-03 08:40:00.183 I/AiAiEcho( 1576): EchoSearch: AppFetcherImpl is initialized with [19] apps [time=9, reason=com.linton.naira_finance_hub is added]
+01-03 08:40:00.577 I/ActivityManager(  486): Start proc 6830:com.linton.naira_finance_hub/u0a174 for broadcast {com.linton.naira_finance_hub/com.linton.naira_finance_hub.MoneyWidget}
+01-03 08:40:00.859 D/nativeloader( 6830): Configuring classloader-namespace for other apk /system_ext/framework/androidx.window.extensions.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/lib/x86_64:/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.linton.naira_finance_hub
+01-03 08:40:00.862 D/nativeloader( 6830): Configuring classloader-namespace for other apk /system_ext/framework/androidx.window.sidecar.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/lib/x86_64:/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.linton.naira_finance_hub
+01-03 08:40:00.863 D/nativeloader( 6830): Configuring classloader-namespace for other apk /data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/lib/x86_64:/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.linton.naira_finance_hub
+01-03 08:40:00.943 V/GraphicsEnvironment( 6830): ANGLE Developer option for 'com.linton.naira_finance_hub' set to: 'default'
+01-03 08:40:00.944 V/GraphicsEnvironment( 6830): ANGLE GameManagerService for com.linton.naira_finance_hub: false
+01-03 08:40:00.994 I/AppLinksAsyncVerifierV2( 5872): Verification result: checking for a statement with source https://ovielinton-cpu.github.io, relation delegate_permission/common.handle_all_urls, and target com.linton.naira_finance_hub --> false. [CONTEXT service_id=244 ]
+01-03 08:40:00.994 I/AppLinksHostsVerifierV2( 5872): Verification com.linton.naira_finance_hub complete. Successful hosts: . Failed hosts: ovielinton-cpu.github.io. Error hosts: . [CONTEXT service_id=244 ]
+01-03 08:40:01.972 D/MediaPlayerList(  965): Name of package changed: com.linton.naira_finance_hub
+01-03 08:40:01.995 D/CarrierSvcBindHelper(  994): onPackageModified: com.linton.naira_finance_hub
+01-03 08:40:01.996 D/ImsResolver(  994): maybeAddedImsService, packageName: com.linton.naira_finance_hub
+01-03 08:40:01.999 D/AppWidgetServiceImpl(  486): Provider info from ComponentInfo{com.linton.naira_finance_hub/com.linton.naira_finance_hub.MoneyWidget} won't be persisted.
+01-03 08:40:03.066 I/ActivityManager(  486): Force stopping com.linton.naira_finance_hub appid=10174 user=0: from pid 6869
+01-03 08:40:03.067 I/ActivityManager(  486): Killing 6830:com.linton.naira_finance_hub/u0a174 (adj 905): stop com.linton.naira_finance_hub due to from pid 6869
+01-03 08:40:03.072 D/CarrierSvcBindHelper(  994): onHandleForceStop: [com.linton.naira_finance_hub]
+01-03 08:40:03.075 V/ActivityManager(  486): Got obituary of 6830:com.linton.naira_finance_hub
+01-03 08:40:03.207 I/ActivityTaskManager(  486): START u0 {flg=0x10000000 cmp=com.linton.naira_finance_hub/.MainActivity} from uid 0
+01-03 08:40:03.280 I/ActivityManager(  486): Start proc 6899:com.linton.naira_finance_hub/u0a174 for next-top-activity {com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}
+01-03 08:40:03.377 D/nativeloader( 6899): Configuring classloader-namespace for other apk /system_ext/framework/androidx.window.extensions.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/lib/x86_64:/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.linton.naira_finance_hub
+01-03 08:40:03.378 D/nativeloader( 6899): Configuring classloader-namespace for other apk /system_ext/framework/androidx.window.sidecar.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/lib/x86_64:/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.linton.naira_finance_hub
+01-03 08:40:03.383 D/nativeloader( 6899): Configuring classloader-namespace for other apk /data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/lib/x86_64:/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.linton.naira_finance_hub
+01-03 08:40:03.584 V/GraphicsEnvironment( 6899): ANGLE Developer option for 'com.linton.naira_finance_hub' set to: 'default'
+01-03 08:40:03.584 V/GraphicsEnvironment( 6899): ANGLE GameManagerService for com.linton.naira_finance_hub: false
+01-03 08:40:03.796 W/ira_finance_hub( 6899): type=1400 audit(0.0:38): avc: denied { read } for name="max_map_count" dev="proc" ino=67683 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:proc_max_map_count:s0 tclass=file permissive=0 app=com.linton.naira_finance_hub
+01-03 08:40:04.232 I/flutter ( 6899): [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(104)] Using the Impeller rendering backend (OpenGLES).
+01-03 08:40:04.277 D/CoreBackPreview(  486): Window{2daa2cc u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@8c3121b, mPriority=-1}
+01-03 08:40:04.860 I/flutter ( 6899): NFH-STALL 588
+01-03 08:40:05.133 I/flutter ( 6899): NFH-STALL 273
+01-03 08:40:05.359 I/flutter ( 6899): NFH-FRAMES 1 build 2.0 2.0 2.0 raster 275.1 275.1 275.1
+01-03 08:40:05.418 I/ActivityTaskManager(  486): Displayed com.linton.naira_finance_hub/.MainActivity: +2s209ms
+01-03 08:40:05.418 I/ActivityTaskManager(  486): Fully drawn com.linton.naira_finance_hub/.MainActivity: +2s209ms
+01-03 08:40:05.425 I/Python_android( 6899): JNI_OnLoad called
+01-03 08:40:05.701 I/GoogleInputMethodService( 1489): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.linton.naira_finance_hub fieldId=-1 fieldName=null extras=null}, false)
+01-03 08:40:06.298 W/InputManager-JNI(  486): Input channel object '5cbb409 Splash Screen com.linton.naira_finance_hub (client)' was disposed without first being removed with the input manager!
+01-03 08:40:06.743 I/flutter ( 6899): NFH-STALL 1044
+01-03 08:40:07.271 I/flutter ( 6899): NFH-STALL 527
+01-03 08:40:07.272 I/flutter ( 6899): NFH-FRAMES 5 build 1.9 7.6 7.6 raster 124.1 290.8 290.8
+01-03 08:40:07.274 I/flutter ( 6899): [serious_python] dynamicLibPath: libpython3.12.so
+01-03 08:40:07.274 I/flutter ( 6899): [serious_python] programDirPath: /data/user/0/com.linton.naira_finance_hub/files/flet/app
+01-03 08:40:07.274 I/flutter ( 6899): [serious_python] programModuleName: main
+01-03 08:40:07.274 I/flutter ( 6899): [serious_python] CPython loaded
+01-03 08:40:07.295 I/flutter ( 6899): [serious_python] after Py_Initialize()
+01-03 08:40:07.428 W/DartWorker( 6899): type=1400 audit(0.0:39): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_ctypes.cpython-312.so" dev="dm-34" ino=124797 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:07.428 W/DartWorker( 6899): type=1400 audit(0.0:40): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_struct.cpython-312.so" dev="dm-34" ino=124755 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:07.440 W/DartWorker( 6899): type=1400 audit(0.0:41): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_socket.cpython-312.so" dev="dm-34" ino=124778 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:07.440 W/DartWorker( 6899): type=1400 audit(0.0:42): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/math.cpython-312.so" dev="dm-34" ino=124801 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:07.444 W/DartWorker( 6899): type=1400 audit(0.0:43): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/select.cpython-312.so" dev="dm-34" ino=124784 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:07.444 W/DartWorker( 6899): type=1400 audit(0.0:44): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/array.cpython-312.so" dev="dm-34" ino=124796 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:07.444 W/DartWorker( 6899): type=1400 audit(0.0:45): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/zlib.cpython-312.so" dev="dm-34" ino=124780 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:07.444 W/DartWorker( 6899): type=1400 audit(0.0:46): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_bz2.cpython-312.so" dev="dm-34" ino=124763 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:08.272 I/flutter ( 6899): NFH-FRAMES 16 build 2.8 6.0 31.5 raster 55.0 70.7 152.0
+01-03 08:40:09.273 I/flutter ( 6899): NFH-FRAMES 19 build 0.8 3.5 4.2 raster 56.9 79.3 88.9
+01-03 08:40:09.510 D/ProfileInstaller( 6899): Installing profile for com.linton.naira_finance_hub
+01-03 08:40:10.318 D/CoreBackPreview(  486): Window{2daa2cc u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@2079387, mPriority=0}
+01-03 08:40:10.318 D/CoreBackPreview(  486): Window{2daa2cc u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@d9722b4, mPriority=-1}
+01-03 08:40:10.328 W/DartWorker( 6899): type=1400 audit(0.0:66): avc: denied { ioctl } for path="/proc/6899/cmdline" dev="proc" ino=67658 ioctlcmd=0x5401 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tclass=file permissive=0 app=com.linton.naira_finance_hub
+01-03 08:40:10.624 W/DartWorker( 6899): type=1400 audit(0.0:67): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_site_packages/jnius/jnius.cpython-312.so" dev="dm-34" ino=155934 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:11.272 I/flutter ( 6899): NFH-FRAMES 20 build 0.9 3.8 4.6 raster 56.1 68.8 69.6
+01-03 08:40:11.837 D/CoreBackPreview(  486): Window{2daa2cc u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@fa19a52, mPriority=0}
+01-03 08:40:12.273 I/flutter ( 6899): NFH-FRAMES 19 build 5.7 9.7 83.2 raster 59.3 82.9 122.8
+01-03 08:40:12.764 D/CoreBackPreview(  486): Window{2daa2cc u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@fddb620, mPriority=-1}
+01-03 08:40:12.766 D/CoreBackPreview(  486): Window{2daa2cc u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@ba47bd9, mPriority=0}
+01-03 08:40:13.273 I/flutter ( 6899): NFH-FRAMES 8 build 20.7 152.1 152.1 raster 155.6 854.4 854.4
+01-03 08:40:14.180 W/Thread-4( 6899): type=1400 audit(0.0:68): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_decimal.cpython-312.so" dev="dm-34" ino=124751 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:14.196 W/Thread-4( 6899): type=1400 audit(0.0:69): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_statistics.cpython-312.so" dev="dm-34" ino=124798 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:14.272 I/flutter ( 6899): NFH-FRAMES 3 build 23.0 58.2 58.2 raster 123.8 129.5 129.5
+01-03 08:40:14.336 I/cr_VariationsUtils( 6899): Failed reading seed file "/data/user/0/com.linton.naira_finance_hub/app_webview/variations_seed_new"
+01-03 08:40:14.336 I/cr_VariationsUtils( 6899): Failed reading seed file "/data/user/0/com.linton.naira_finance_hub/app_webview/variations_seed"
+01-03 08:40:14.372 I/ActivityManager(  486): Start proc 7016:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {com.linton.naira_finance_hub/org.chromium.content.app.SandboxedProcessService0:0}
+01-03 08:40:14.486 D/ConnectivityService(  486): requestNetwork for uid/pid:10174/6899 activeRequest: null callbackRequest: 160 [NetworkRequest [ REQUEST id=161, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+01-03 08:40:14.505 D/WifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=161, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:14.505 D/UntrustedWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=161, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:14.505 D/OemPaidWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=161, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:14.505 D/MultiInternetWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=161, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:14.545 I/ActivityManager(  486): Force stopping com.linton.naira_finance_hub appid=10174 user=0: from pid 7075
+01-03 08:40:14.547 I/ActivityManager(  486): Killing 6899:com.linton.naira_finance_hub/u0a174 (adj 0): stop com.linton.naira_finance_hub due to from pid 7075
+01-03 08:40:14.550 W/ActivityTaskManager(  486): Force removing ActivityRecord{f77e40d u0 com.linton.naira_finance_hub/.MainActivity} t9 f}}: app died, no saved state
+01-03 08:40:14.554 W/InputManager-JNI(  486): Input channel object '2daa2cc com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity (client)' was disposed without first being removed with the input manager!
+01-03 08:40:14.628 D/CarrierSvcBindHelper(  994): onHandleForceStop: [com.linton.naira_finance_hub]
+01-03 08:40:14.668 D/ConnectivityService(  486): releasing NetworkRequest [ REQUEST id=161, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ] (release request)
+01-03 08:40:14.669 V/ActivityManager(  486): Got obituary of 6899:com.linton.naira_finance_hub
+01-03 08:40:15.629 I/ActivityTaskManager(  486): START u0 {flg=0x10000000 cmp=com.linton.naira_finance_hub/.MainActivity} from uid 0
+01-03 08:40:15.661 I/ActivityManager(  486): Start proc 7132:com.linton.naira_finance_hub/u0a174 for next-top-activity {com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}
+01-03 08:40:15.994 D/nativeloader( 7132): Configuring classloader-namespace for other apk /system_ext/framework/androidx.window.extensions.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/lib/x86_64:/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.linton.naira_finance_hub
+01-03 08:40:15.995 D/nativeloader( 7132): Configuring classloader-namespace for other apk /system_ext/framework/androidx.window.sidecar.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/lib/x86_64:/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.linton.naira_finance_hub
+01-03 08:40:16.006 D/nativeloader( 7132): Configuring classloader-namespace for other apk /data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/lib/x86_64:/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.linton.naira_finance_hub
+01-03 08:40:16.042 V/GraphicsEnvironment( 7132): ANGLE Developer option for 'com.linton.naira_finance_hub' set to: 'default'
+01-03 08:40:16.042 V/GraphicsEnvironment( 7132): ANGLE GameManagerService for com.linton.naira_finance_hub: false
+01-03 08:40:16.352 W/ira_finance_hub( 7132): type=1400 audit(0.0:70): avc: denied { read } for name="max_map_count" dev="proc" ino=67683 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:proc_max_map_count:s0 tclass=file permissive=0 app=com.linton.naira_finance_hub
+01-03 08:40:16.637 I/flutter ( 7132): [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(104)] Using the Impeller rendering backend (OpenGLES).
+01-03 08:40:16.720 D/CoreBackPreview(  486): Window{4939067 u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@71c9075, mPriority=-1}
+01-03 08:40:17.114 F/chromium( 1683): [FATAL:jni_android.cc(315)] Please include Java exception stack in crash report
+01-03 08:40:17.279 F/libc    ( 1683): Fatal signal 4 (SIGILL), code 2 (ILL_ILLOPN), fault addr 0x7afcb258c769 in tid 1683 (earchbox:search), pid 1683 (earchbox:search)
+01-03 08:40:17.556 I/flutter ( 7132): NFH-STALL 886
+01-03 08:40:17.596 I/Python_android( 7132): JNI_OnLoad called
+01-03 08:40:17.622 I/flutter ( 7132): [serious_python] dynamicLibPath: libpython3.12.so
+01-03 08:40:17.622 I/flutter ( 7132): [serious_python] programDirPath: /data/user/0/com.linton.naira_finance_hub/files/flet/app
+01-03 08:40:17.622 I/flutter ( 7132): [serious_python] programModuleName: main
+01-03 08:40:17.622 I/flutter ( 7132): [serious_python] CPython loaded
+01-03 08:40:17.639 I/flutter ( 7132): [serious_python] after Py_Initialize()
+01-03 08:40:18.075 I/ActivityTaskManager(  486): Displayed com.linton.naira_finance_hub/.MainActivity: +2s442ms
+01-03 08:40:18.075 I/ActivityTaskManager(  486): Fully drawn com.linton.naira_finance_hub/.MainActivity: +2s442ms
+01-03 08:40:18.141 I/GoogleInputMethodService( 1489): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.linton.naira_finance_hub fieldId=-1 fieldName=null extras=null}, false)
+01-03 08:40:18.680 I/flutter ( 7132): NFH-FRAMES 1 build 1.0 1.0 1.0 raster 267.8 267.8 267.8
+01-03 08:40:18.718 F/DEBUG   ( 7243): *** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
+01-03 08:40:18.724 F/DEBUG   ( 7243): Build fingerprint: 'google/sdk_gphone64_x86_64/emu64x:13/TE1A.240213.009/12342917:userdebug/dev-keys'
+01-03 08:40:18.724 F/DEBUG   ( 7243): Revision: '0'
+01-03 08:40:18.724 F/DEBUG   ( 7243): ABI: 'x86_64'
+01-03 08:40:18.724 F/DEBUG   ( 7243): Timestamp: 2027-01-03 08:40:17.496322499+0100
+01-03 08:40:18.724 F/DEBUG   ( 7243): Process uptime: 154s
+01-03 08:40:18.725 F/DEBUG   ( 7243): Cmdline: com.google.android.googlequicksearchbox:search
+01-03 08:40:18.725 F/DEBUG   ( 7243): pid: 1683, tid: 1683, name: earchbox:search  >>> com.google.android.googlequicksearchbox:search <<<
+01-03 08:40:18.725 F/DEBUG   ( 7243): uid: 10119
+01-03 08:40:18.725 F/DEBUG   ( 7243): signal 4 (SIGILL), code 2 (ILL_ILLOPN), fault addr 0x00007afcb258c769
+01-03 08:40:18.725 F/DEBUG   ( 7243): Abort message: '[FATAL:jni_android.cc(315)] Please include Java exception stack in crash report'
+01-03 08:40:18.725 F/DEBUG   ( 7243):     rax 0000000000000000  rbx 00007fff05fee8c8  rcx 0000000000000001  rdx 0000000000000002
+01-03 08:40:18.725 F/DEBUG   ( 7243):     r8  00007fff05ffa0a8  r9  0000000000000000  r10 ffffffffffffffff  r11 0000000000000246
+01-03 08:40:18.725 F/DEBUG   ( 7243):     r12 000013ce00416800  r13 00007fff05fee8d8  r14 00007fff05fee420  r15 000013ce0009724c
+01-03 08:40:18.725 F/DEBUG   ( 7243):     rdi 00007afcb77ab2d0  rsi 00007afcb06d992b
+01-03 08:40:18.725 F/DEBUG   ( 7243):     rbp 000000000000013b  rsp 00007fff05fee240  rip 00007afcb258c769
+01-03 08:40:18.725 F/DEBUG   ( 7243): backtrace:
+01-03 08:40:18.725 F/DEBUG   ( 7243):       #00 pc 0000000002229769  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.725 F/DEBUG   ( 7243):       #01 pc 000000000296adb8  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.725 F/DEBUG   ( 7243):       #02 pc 000000000296a882  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.725 F/DEBUG   ( 7243):       #03 pc 0000000004fbbddb  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.725 F/DEBUG   ( 7243):       #04 pc 00000000020ffcc3  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.725 F/DEBUG   ( 7243):       #05 pc 0000000004e18064  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.725 F/DEBUG   ( 7243):       #06 pc 0000000003023b51  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.725 F/DEBUG   ( 7243):       #07 pc 00000000020ffcc3  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.725 F/DEBUG   ( 7243):       #08 pc 0000000005149e88  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.725 F/DEBUG   ( 7243):       #09 pc 00000000020ffcc3  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #10 pc 0000000003e4820b  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #11 pc 00000000029afb64  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #12 pc 00000000029af25b  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #13 pc 00000000029adc4f  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #14 pc 00000000029ad90d  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #15 pc 00000000029ad592  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #16 pc 00000000029af25b  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #17 pc 00000000029ae8af  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #18 pc 00000000029ae14f  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #19 pc 00000000021f4e9a  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #20 pc 00000000029ade98  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #21 pc 000000000299813c  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #22 pc 0000000002994dc3  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #23 pc 0000000004f9eb3f  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #24 pc 000000000344bcc8  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #25 pc 000000000344bb93  /data/app/~~Dz7Qgd1uHY0FnwrogliErg==/com.google.android.trichromelibrary_541412337-h476yBvLSghueK42j_G9xg==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x882000) (BuildId: f1d4dbfe493e11c190bf218ac9032baaa9bd1370)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #26 pc 000000000001076e  /system/lib64/libutils.so (android::Looper::pollOnce(int, int*, int*, void**)+894) (BuildId: bf3f66fd6f5b7c78306a1c8270331f22)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #27 pc 000000000016caf3  /system/lib64/libandroid_runtime.so (android::android_os_MessageQueue_nativePollOnce(_JNIEnv*, _jobject*, long, int)+35) (BuildId: 2a4aa560a892d0dcd59b0b00821a1dfa)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #28 pc 00000000001b5da4  /system/framework/x86_64/boot-framework.oat (art_jni_trampoline+132) (BuildId: 250f96efbdd22b213d58e391bed71acfa743aa83)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #29 pc 000000000052675a  /system/framework/x86_64/boot-framework.oat (android.os.MessageQueue.next+314) (BuildId: 250f96efbdd22b213d58e391bed71acfa743aa83)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #30 pc 0000000000523b06  /system/framework/x86_64/boot-framework.oat (android.os.Looper.loopOnce+150) (BuildId: 250f96efbdd22b213d58e391bed71acfa743aa83)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #31 pc 000000000052399e  /system/framework/x86_64/boot-framework.oat (android.os.Looper.loop+478) (BuildId: 250f96efbdd22b213d58e391bed71acfa743aa83)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #32 pc 00000000002ee427  /system/framework/x86_64/boot-framework.oat (android.app.ActivityThread.main+1127) (BuildId: 250f96efbdd22b213d58e391bed71acfa743aa83)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #33 pc 0000000000378b26  /apex/com.android.art/lib64/libart.so (art_quick_invoke_static_stub+806) (BuildId: 83888e21c265ad4f1cc612f8fca2b8fa)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #34 pc 00000000003fce09  /apex/com.android.art/lib64/libart.so (art::ArtMethod::Invoke(art::Thread*, unsigned int*, unsigned int, art::JValue*, char const*)+265) (BuildId: 83888e21c265ad4f1cc612f8fca2b8fa)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #35 pc 000000000081eb37  /apex/com.android.art/lib64/libart.so (_jobject* art::InvokeMethod<(art::PointerSize)8>(art::ScopedObjectAccessAlreadyRunnable const&, _jobject*, _jobject*, _jobject*, unsigned long)+1447) (BuildId: 83888e21c265ad4f1cc612f8fca2b8fa)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #36 pc 000000000078e678  /apex/com.android.art/lib64/libart.so (art::Method_invoke(_JNIEnv*, _jobject*, _jobject*, _jobjectArray*)+56) (BuildId: 83888e21c265ad4f1cc612f8fca2b8fa)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #37 pc 000000000009b400  /system/framework/x86_64/boot.oat (art_jni_trampoline+128) (BuildId: 8975dfa0bab8693f1c851576629005f1e7eb5def)
+01-03 08:40:18.727 F/DEBUG   ( 7243):       #38 pc 000000000081b1ce  /system/framework/x86_64/boot-framework.oat (com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run+142) (BuildId: 250f96efbdd22b213d58e391bed71acfa743aa83)
+01-03 08:40:18.728 F/DEBUG   ( 7243):       #39 pc 000000000082491e  /system/framework/x86_64/boot-framework.oat (com.android.internal.os.ZygoteInit.main+3022) (BuildId: 250f96efbdd22b213d58e391bed71acfa743aa83)
+01-03 08:40:18.728 F/DEBUG   ( 7243):       #40 pc 0000000000378b26  /apex/com.android.art/lib64/libart.so (art_quick_invoke_static_stub+806) (BuildId: 83888e21c265ad4f1cc612f8fca2b8fa)
+01-03 08:40:18.728 F/DEBUG   ( 7243):       #41 pc 00000000003fce09  /apex/com.android.art/lib64/libart.so (art::ArtMethod::Invoke(art::Thread*, unsigned int*, unsigned int, art::JValue*, char const*)+265) (BuildId: 83888e21c265ad4f1cc612f8fca2b8fa)
+01-03 08:40:18.728 F/DEBUG   ( 7243):       #42 pc 000000000081f4ea  /apex/com.android.art/lib64/libart.so (art::JValue art::InvokeWithVarArgs<art::ArtMethod*>(art::ScopedObjectAccessAlreadyRunnable const&, _jobject*, art::ArtMethod*, __va_list_tag*)+474) (BuildId: 83888e21c265ad4f1cc612f8fca2b8fa)
+01-03 08:40:18.728 F/DEBUG   ( 7243):       #43 pc 00000000006e48b4  /apex/com.android.art/lib64/libart.so (art::JNI<true>::CallStaticVoidMethodV(_JNIEnv*, _jclass*, _jmethodID*, __va_list_tag*)+676) (BuildId: 83888e21c265ad4f1cc612f8fca2b8fa)
+01-03 08:40:18.728 F/DEBUG   ( 7243):       #44 pc 00000000000d5294  /system/lib64/libandroid_runtime.so (_JNIEnv::CallStaticVoidMethod(_jclass*, _jmethodID*, ...)+164) (BuildId: 2a4aa560a892d0dcd59b0b00821a1dfa)
+01-03 08:40:18.728 F/DEBUG   ( 7243):       #45 pc 00000000000e1e01  /system/lib64/libandroid_runtime.so (android::AndroidRuntime::start(char const*, android::Vector<android::String8> const&, bool)+897) (BuildId: 2a4aa560a892d0dcd59b0b00821a1dfa)
+01-03 08:40:18.728 F/DEBUG   ( 7243):       #46 pc 0000000000002faf  /system/bin/app_process64 (main+1583) (BuildId: a49f9e708801f6a0a629f488a0e449c9)
+01-03 08:40:18.728 F/DEBUG   ( 7243):       #47 pc 0000000000050cc9  /apex/com.android.runtime/lib64/bionic/libc.so (__libc_init+89) (BuildId: f090904cc3ac285a6f190f8003c3eb0e)
+01-03 08:40:18.704 W/DartWorker( 7132): type=1400 audit(0.0:101): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_datetime.cpython-312.so" dev="dm-34" ino=124776 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:18.869 W/InputManager-JNI(  486): Input channel object '4c95778 Splash Screen com.linton.naira_finance_hub (client)' was disposed without first being removed with the input manager!
+01-03 08:40:19.198 I/AndroidRuntime( 7165): VM exiting with result code 0, cleanup skipped.
+01-03 08:40:19.372 W/DartWorker( 7132): type=1400 audit(0.0:102): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_site_packages/msgpack/_cmsgpack.cpython-312.so" dev="dm-34" ino=155930 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:19.679 I/flutter ( 7132): NFH-FRAMES 8 build 3.0 8.9 8.9 raster 183.3 449.6 449.6
+01-03 08:40:20.689 I/flutter ( 7132): NFH-FRAMES 20 build 2.2 5.8 24.8 raster 55.9 77.1 78.8
+01-03 08:40:21.560 W/DartWorker( 7132): type=1400 audit(0.0:103): avc: denied { ioctl } for path="/proc/7132/cmdline" dev="proc" ino=68392 ioctlcmd=0x5401 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tclass=file permissive=0 app=com.linton.naira_finance_hub
+01-03 08:40:21.636 D/CoreBackPreview(  486): Window{4939067 u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@56a86bf, mPriority=0}
+01-03 08:40:21.637 D/CoreBackPreview(  486): Window{4939067 u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@a23c18c, mPriority=-1}
+01-03 08:40:21.681 I/flutter ( 7132): NFH-FRAMES 19 build 0.4 0.9 1.1 raster 60.5 87.5 103.5
+01-03 08:40:22.076 W/DartWorker( 7132): type=1400 audit(0.0:104): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_site_packages/jnius/jnius.cpython-312.so" dev="dm-34" ino=155934 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:22.498 D/ProfileInstaller( 7132): Skipping profile installation for com.linton.naira_finance_hub
+01-03 08:40:23.239 D/CoreBackPreview(  486): Window{4939067 u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@1116a78, mPriority=0}
+01-03 08:40:23.670 I/flutter ( 7132): NFH-FRAMES 20 build 3.7 21.5 27.4 raster 55.0 82.1 90.8
+01-03 08:40:24.055 D/CoreBackPreview(  486): Window{4939067 u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@dfcf1b6, mPriority=-1}
+01-03 08:40:24.056 D/CoreBackPreview(  486): Window{4939067 u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@f1c8eb7, mPriority=0}
+01-03 08:40:24.671 I/flutter ( 7132): NFH-FRAMES 8 build 21.4 152.3 152.3 raster 149.4 797.7 797.7
+01-03 08:40:25.524 W/Thread-4( 7132): type=1400 audit(0.0:105): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_decimal.cpython-312.so" dev="dm-34" ino=124751 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:25.528 W/Thread-4( 7132): type=1400 audit(0.0:106): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_statistics.cpython-312.so" dev="dm-34" ino=124798 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:25.643 I/ActivityManager(  486): Start proc 7327:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i2 for  {com.linton.naira_finance_hub/org.chromium.content.app.SandboxedProcessService0:0}
+01-03 08:40:25.695 I/flutter ( 7132): NFH-FRAMES 4 build 11.6 23.4 23.4 raster 119.0 124.1 124.1
+01-03 08:40:25.703 D/ConnectivityService(  486): requestNetwork for uid/pid:10174/7132 activeRequest: null callbackRequest: 170 [NetworkRequest [ REQUEST id=171, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+01-03 08:40:25.704 D/WifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=171, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:25.704 D/UntrustedWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=171, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:25.704 D/OemPaidWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=171, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:25.704 D/MultiInternetWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=171, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:25.736 D/ConnectivityService(  486): requestNetwork for uid/pid:10174/7132 activeRequest: null callbackRequest: 172 [NetworkRequest [ REQUEST id=173, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+01-03 08:40:25.737 D/WifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=173, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:25.737 D/UntrustedWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=173, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:25.737 D/OemPaidWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=173, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:25.737 D/MultiInternetWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=173, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:27.171 W/ziparchive( 7132): Unable to open '/data/user/0/com.linton.naira_finance_hub/cache/1761777210094.dm': No such file or directory
+01-03 08:40:27.175 D/zzbak   ( 7132): File /data/user/0/com.linton.naira_finance_hub/cache/1761777210094.dex not found. No need for deletion
+01-03 08:40:27.183 D/ConnectivityService(  486): requestNetwork for uid/pid:10174/7132 activeRequest: null callbackRequest: 175 [NetworkRequest [ REQUEST id=176, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+01-03 08:40:27.186 D/WifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=176, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:27.186 D/UntrustedWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=176, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:27.189 D/OemPaidWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=176, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:27.192 D/ConnectivityService(  486): requestNetwork for uid/pid:10174/7132 activeRequest: null callbackRequest: 177 [NetworkRequest [ REQUEST id=178, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+01-03 08:40:27.195 D/MultiInternetWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=176, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:27.196 D/WifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=178, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:27.196 D/UntrustedWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=178, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:27.196 D/OemPaidWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=178, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:27.196 D/MultiInternetWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=178, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 08:40:27.202 E/VerityUtils(  486): Failed to measure fs-verity, errno 1: /data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk
+01-03 08:40:27.281 W/GooglePlayServicesUtil( 7132): Google Play services out of date for com.linton.naira_finance_hub.  Requires 250934000 but found 231818047
+01-03 08:40:27.331 W/ziparchive( 7132): Unable to open '/data/user/0/com.linton.naira_finance_hub/app_pccache/6/DF669A035904711BBC0EA06EC919FF30289C5A3B/pcam.dm': No such file or directory
+01-03 08:40:27.396 W/pool-10-thread-( 7132): type=1400 audit(0.0:107): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/app_pccache/6/DF669A035904711BBC0EA06EC919FF30289C5A3B/pcam.jar" dev="dm-34" ino=157023 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 08:40:28.670 I/flutter ( 7132): NFH-FRAMES 1 build 1.3 1.3 1.3 raster 122.8 122.8 122.8
+01-03 08:40:29.237 I/flutter ( 7132): NFH-STALL 259
+01-03 08:40:31.031 I/flutter ( 7132): NFH-STALL 1607
+01-03 08:40:31.399 I/flutter ( 7132): NFH-STALL 269
+01-03 08:40:31.734 I/flutter ( 7132): NFH-FRAMES 3 build 1.4 2.9 2.9 raster 186.6 359.6 359.6
+01-03 08:40:32.440 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-03 08:40:32.441 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-03 08:40:32.673 I/flutter ( 7132): NFH-FRAMES 6 build 18.3 108.4 108.4 raster 150.8 257.4 257.4
+01-03 08:40:32.961 I/flutter ( 7132): NFH-STALL 288
+01-03 08:40:34.324 I/flutter ( 7132): NFH-STALL 374
+01-03 08:40:34.595 I/ActivityManager(  486): Killing 7132:com.linton.naira_finance_hub/u0a174 (adj 700): kill background
+01-03 08:40:34.612 W/UsageStatsService(  486): Unexpected activity event reported! (com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity event : 23 instanceId : 253224180)
+01-03 08:59:20.034 V/ActivityManager(  486): Got obituary of 7132:com.linton.naira_finance_hub
+01-03 08:59:20.036 I/WindowManager(  486): WIN DEATH: Window{4939067 u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}
+01-03 08:59:20.036 W/InputManager-JNI(  486): Input channel object '4939067 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity (client)' was disposed without first being removed with the input manager!
+01-03 08:59:20.041 D/ConnectivityService(  486): releasing NetworkRequest [ REQUEST id=171, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ] (release request)
+01-03 08:59:20.041 D/ConnectivityService(  486): releasing NetworkRequest [ REQUEST id=173, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ] (release request)
+01-03 08:59:20.041 D/ConnectivityService(  486): releasing NetworkRequest [ REQUEST id=178, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ] (release request)
+01-03 08:59:20.041 D/ConnectivityService(  486): releasing NetworkRequest [ REQUEST id=176, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ] (release request)
+01-03 08:59:21.199 I/ActivityManager(  486): Start proc 7657:com.linton.naira_finance_hub/u0a174 for broadcast {com.linton.naira_finance_hub/com.linton.naira_finance_hub.MoneyWidget}
+01-03 08:59:21.323 D/nativeloader( 7657): Configuring classloader-namespace for other apk /system_ext/framework/androidx.window.extensions.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/lib/x86_64:/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.linton.naira_finance_hub
+01-03 08:59:21.324 D/nativeloader( 7657): Configuring classloader-namespace for other apk /system_ext/framework/androidx.window.sidecar.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/lib/x86_64:/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.linton.naira_finance_hub
+01-03 08:59:21.326 D/nativeloader( 7657): Configuring classloader-namespace for other apk /data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/lib/x86_64:/data/app/~~u6mD12DWcaRwglyVkbgQxg==/com.linton.naira_finance_hub-NEGek4vTHwUiwmgMCDkDCg==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.linton.naira_finance_hub
+01-03 08:59:21.341 V/GraphicsEnvironment( 7657): ANGLE Developer option for 'com.linton.naira_finance_hub' set to: 'default'
+01-03 08:59:21.345 V/GraphicsEnvironment( 7657): ANGLE GameManagerService for com.linton.naira_finance_hub: false
+01-03 08:59:26.736 D/ProfileInstaller( 7657): Skipping profile installation for com.linton.naira_finance_hub
+01-03 08:59:37.924 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-03 08:59:37.924 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-03 09:01:10.957 D/AndroidRuntime( 7908): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+01-03 09:01:10.961 I/AndroidRuntime( 7908): Using default boot image
+01-03 09:01:10.961 I/AndroidRuntime( 7908): Leaving lock profiling enabled
+01-03 09:01:11.076 D/AndroidRuntime( 7908): Calling main entry com.android.commands.uiautomator.Launcher
+01-03 09:01:12.183 D/AndroidRuntime( 7908): Shutting down VM
+01-03 09:01:13.094 I/ActivityTaskManager(  486): START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 pkg=com.linton.naira_finance_hub cmp=com.linton.naira_finance_hub/.MainActivity (has extras)} from uid 10174
+01-03 09:01:13.320 W/ira_finance_hub( 7657): type=1400 audit(0.0:112): avc: denied { read } for name="max_map_count" dev="proc" ino=67683 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:proc_max_map_count:s0 tclass=file permissive=0 app=com.linton.naira_finance_hub
+01-03 09:01:14.214 I/flutter ( 7657): [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(104)] Using the Impeller rendering backend (OpenGLES).
+01-03 09:01:14.247 D/CoreBackPreview(  486): Window{5adee0e u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@a43263c, mPriority=-1}
+01-03 09:01:16.102 I/flutter ( 7657): NFH-STALL 1864
+01-03 09:01:16.142 I/Python_android( 7657): JNI_OnLoad called
+01-03 09:01:16.157 I/flutter ( 7657): [serious_python] dynamicLibPath: libpython3.12.so
+01-03 09:01:16.157 I/flutter ( 7657): [serious_python] programDirPath: /data/user/0/com.linton.naira_finance_hub/files/flet/app
+01-03 09:01:16.157 I/flutter ( 7657): [serious_python] programModuleName: main
+01-03 09:01:16.157 I/flutter ( 7657): [serious_python] CPython loaded
+01-03 09:01:16.177 I/flutter ( 7657): [serious_python] after Py_Initialize()
+01-03 09:01:16.208 W/DartWorker( 7657): type=1400 audit(0.0:113): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_ctypes.cpython-312.so" dev="dm-34" ino=124797 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 09:01:16.220 W/DartWorker( 7657): type=1400 audit(0.0:114): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_struct.cpython-312.so" dev="dm-34" ino=124755 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 09:01:16.224 W/DartWorker( 7657): type=1400 audit(0.0:115): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_socket.cpython-312.so" dev="dm-34" ino=124778 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 09:01:16.228 W/DartWorker( 7657): type=1400 audit(0.0:116): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/math.cpython-312.so" dev="dm-34" ino=124801 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 09:01:16.228 W/DartWorker( 7657): type=1400 audit(0.0:117): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/select.cpython-312.so" dev="dm-34" ino=124784 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 09:01:16.232 W/DartWorker( 7657): type=1400 audit(0.0:118): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/array.cpython-312.so" dev="dm-34" ino=124796 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 09:01:16.232 W/DartWorker( 7657): type=1400 audit(0.0:119): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/zlib.cpython-312.so" dev="dm-34" ino=124780 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 09:01:16.236 W/DartWorker( 7657): type=1400 audit(0.0:120): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_bz2.cpython-312.so" dev="dm-34" ino=124763 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 09:01:16.498 I/ActivityTaskManager(  486): Displayed com.linton.naira_finance_hub/.MainActivity: +3s402ms
+01-03 09:01:16.498 I/ActivityTaskManager(  486): Fully drawn com.linton.naira_finance_hub/.MainActivity: +3s402ms
+01-03 09:01:16.595 I/GoogleInputMethodService( 1489): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.linton.naira_finance_hub fieldId=-1 fieldName=null extras=null}, false)
+01-03 09:01:17.064 W/InputManager-JNI(  486): Input channel object '44f67c8 Splash Screen com.linton.naira_finance_hub (client)' was disposed without first being removed with the input manager!
+01-03 09:01:17.276 I/flutter ( 7657): NFH-FRAMES 1 build 1.4 1.4 1.4 raster 194.4 194.4 194.4
+01-03 09:01:17.680 W/DartWorker( 7657): type=1400 audit(0.0:138): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_datetime.cpython-312.so" dev="dm-34" ino=124776 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 09:01:17.928 W/DartWorker( 7657): type=1400 audit(0.0:139): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_site_packages/msgpack/_cmsgpack.cpython-312.so" dev="dm-34" ino=155930 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 09:01:18.239 I/flutter ( 7657): NFH-FRAMES 11 build 1.6 3.5 10.1 raster 137.7 282.3 368.5
+01-03 09:01:19.270 I/flutter ( 7657): NFH-FRAMES 19 build 1.8 8.5 20.4 raster 58.5 77.9 89.4
+01-03 09:01:20.240 I/flutter ( 7657): NFH-FRAMES 19 build 0.5 0.9 2.9 raster 57.7 94.2 96.0
+01-03 09:01:20.606 D/CoreBackPreview(  486): Window{5adee0e u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@78ebfc7, mPriority=0}
+01-03 09:01:20.606 D/CoreBackPreview(  486): Window{5adee0e u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@12079f4, mPriority=-1}
+01-03 09:01:20.660 W/DartWorker( 7657): type=1400 audit(0.0:140): avc: denied { ioctl } for path="/proc/7657/cmdline" dev="proc" ino=70575 ioctlcmd=0x5401 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tclass=file permissive=0 app=com.linton.naira_finance_hub
+01-03 09:01:21.283 I/flutter ( 7657): NFH-FRAMES 19 build 6.0 23.2 35.8 raster 56.2 71.6 88.6
+01-03 09:01:21.340 W/DartWorker( 7657): type=1400 audit(0.0:141): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_site_packages/jnius/jnius.cpython-312.so" dev="dm-34" ino=155934 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 09:01:23.189 D/CoreBackPreview(  486): Window{5adee0e u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@f507345, mPriority=0}
+01-03 09:01:23.228 D/CoreBackPreview(  486): Window{5adee0e u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@4be4a9a, mPriority=-1}
+01-03 09:01:23.229 D/CoreBackPreview(  486): Window{5adee0e u0 com.linton.naira_finance_hub/com.linton.naira_finance_hub.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@cdcdfcb, mPriority=0}
+01-03 09:01:23.241 I/flutter ( 7657): NFH-FRAMES 21 build 1.4 3.6 8.8 raster 53.4 68.5 88.4
+01-03 09:01:24.244 I/flutter ( 7657): NFH-FRAMES 15 build 7.5 14.4 84.3 raster 95.1 78.9 669.0
+01-03 09:01:25.239 I/flutter ( 7657): NFH-FRAMES 4 build 7.1 10.7 10.7 raster 115.4 121.2 121.2
+01-03 09:01:25.484 W/Thread-6( 7657): type=1400 audit(0.0:142): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_decimal.cpython-312.so" dev="dm-34" ino=124751 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 09:01:25.496 W/Thread-6( 7657): type=1400 audit(0.0:143): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/files/flet/python_bundle/modules/_statistics.cpython-312.so" dev="dm-34" ino=124798 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 09:01:25.640 I/cr_VariationsUtils( 7657): Failed reading seed file "/data/user/0/com.linton.naira_finance_hub/app_webview/variations_seed_new"
+01-03 09:01:25.699 I/ActivityManager(  486): Start proc 8046:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i3 for  {com.linton.naira_finance_hub/org.chromium.content.app.SandboxedProcessService0:0}
+01-03 09:01:25.706 D/ConnectivityService(  486): requestNetwork for uid/pid:10174/7657 activeRequest: null callbackRequest: 190 [NetworkRequest [ REQUEST id=191, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+01-03 09:01:25.711 D/WifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=191, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 09:01:25.711 D/UntrustedWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=191, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 09:01:25.711 D/OemPaidWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=191, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 09:01:25.711 D/MultiInternetWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=191, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 09:01:25.739 D/ConnectivityService(  486): requestNetwork for uid/pid:10174/7657 activeRequest: null callbackRequest: 192 [NetworkRequest [ REQUEST id=193, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+01-03 09:01:25.740 D/WifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=193, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 09:01:25.740 D/UntrustedWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=193, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 09:01:25.745 D/OemPaidWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=193, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 09:01:25.749 D/MultiInternetWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=193, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 09:01:26.426 D/AndroidRuntime( 8097): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+01-03 09:01:26.430 I/AndroidRuntime( 8097): Using default boot image
+01-03 09:01:26.430 I/AndroidRuntime( 8097): Leaving lock profiling enabled
+01-03 09:01:26.529 D/AndroidRuntime( 8097): Calling main entry com.android.commands.uiautomator.Launcher
+01-03 09:01:27.089 D/ConnectivityService(  486): requestNetwork for uid/pid:10174/7657 activeRequest: null callbackRequest: 195 [NetworkRequest [ REQUEST id=196, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+01-03 09:01:27.090 D/WifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=196, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 09:01:27.090 D/UntrustedWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=196, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 09:01:27.090 D/OemPaidWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=196, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 09:01:27.090 D/MultiInternetWifiNetworkFactory(  486): got request NetworkRequest [ REQUEST id=196, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10174 RequestorUid: 10174 RequestorPkg: com.linton.naira_finance_hub UnderlyingNetworks: Null] ]
+01-03 09:01:27.104 W/AdWorker(Defaul( 7657): type=1400 audit(0.0:144): avc: granted { execute } for path="/data/data/com.linton.naira_finance_hub/app_pccache/6/DF669A035904711BBC0EA06EC919FF30289C5A3B/pcam.jar" dev="dm-34" ino=157023 scontext=u:r:untrusted_app:s0:c174,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c174,c256,c512,c768 tclass=file app=com.linton.naira_finance_hub
+01-03 09:01:27.147 W/GooglePlayServicesUtil( 7657): Google Play services out of date for com.linton.naira_finance_hub.  Requires 250934000 but found 231818047
+01-03 09:01:27.636 D/AndroidRuntime( 8097): Shutting down VM
+01-03 09:01:28.239 I/flutter ( 7657): NFH-FRAMES 3 build 0.8 1.2 1.2 raster 106.2 138.7 138.7
+01-02 02:26:16.718 I/flutter ( 7657): NFH-STALL 270
+01-02 02:26:16.718 I/flutter ( 7657): NFH-FRAMES 1 build 0.4 0.4 0.4 raster 79.9 79.9 79.9
+01-02 02:26:16.721 W/libc    ( 2378): Access denied finding property "persist.adb.tls_server.enable"
+01-02 02:26:16.721 W/libc    ( 2378): Access denied finding property "service.adb.tls.port"
+01-02 02:26:18.155 I/flutter ( 7657): NFH-STALL 1354
+01-02 02:26:18.437 I/flutter ( 7657): NFH-STALL 254
+01-02 02:26:18.734 I/flutter ( 7657): NFH-FRAMES 3 build 2.2 5.8 5.8 raster 233.1 420.9 420.9
