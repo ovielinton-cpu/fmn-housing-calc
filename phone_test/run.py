@@ -2952,15 +2952,20 @@ def papers_run():
     already, a PDF, a copy for a bank, the PIN, the word before one runs out, the documents in the backup under a word, and the search by amount."""
     import datetime, hashlib
     here = os.path.dirname(os.path.abspath(__file__)); name, pkg = ("new", PERSONAL) if what.endswith("_new") else ("play", PLAY)
-    prepare(); install(apk(name), pkg); now0 = now_on_phone(); there = ""
+    prepare(); install(apk(name), pkg); now0 = now_on_phone()
 
     def people(**more):
         return data(now_on_phone(), dict({"motion_effects": "off", "whats_new_seen": "2.2", "reminders_shown_on": str(now_on_phone().date()), "alarms_since": "2026-12-01T00:00:00", "notify_asked": "1"}, **more))
 
     def folder():
-        nonlocal there
-        there = there or sh(f"find /data/data/{pkg} -type d -name papers | head -1")
-        return there
+        return sh(f"find /data/data/{pkg} -type d -name papers | head -1")
+
+    def retype(n, words):
+        """In place of what stands in this box."""
+        at = boxes()
+        if n < len(at):
+            sh(f"input tap {at[n][1][0]} {at[n][1][1]}"); wait(1); sh("input keyevent KEYCODE_MOVE_END"); sh("input keyevent " + " ".join(["KEYCODE_DEL"] * 40))
+        type_into(n, words); hide()
 
     def kept():
         try:
@@ -3009,10 +3014,17 @@ def papers_run():
             for way in ("Show roots", "Downloads"):
                 if find(way):
                     tap(way, after=2.5)
-        at = find(words)
+        at = find(words); _w, high, k = p.size()
+        if at and at[1][1] > high - 130 * k:  # its name is behind the phone's own buttons
+            swipe_up(300); at = find(words)
         if not at:
             say("NO FILE", words); texts("the files"); return False
-        sh(f"input tap {at[1][0]} {at[1][1]}"); return True
+        sh(f"input tap {at[1][0]} {at[1][1]}"); wait(3)
+        if "documentsui" in front():  # the tap went by
+            say("once more:", words); shot("files_again"); at = find(words)
+            if at:
+                sh(f"input tap {at[1][0]} {at[1][1]}")
+        return True
 
     def with_the_camera():
         section("a document with the phone's camera"); seed(pkg, people()); start(pkg, "app", (9,)); tap("Tools", exact=True, after=2.5); scroll_to("My documents"); shot("tools"); tap("My documents", after=3.5); shot("empty"); texts("no documents yet")
@@ -3059,10 +3071,10 @@ def papers_run():
         logs("pdf"); back(2.5); shot("list_full"); texts("the list"); guarded(lambda: speed(pkg, "documents"))
 
     def backup():
-        section("a backup with the documents under a word, and back again"); had = short(); n = len(had); tap("Home", exact=True, after=2); tap("Tools", exact=True, after=2.5); scroll_to("Backup & restore", dp=500); tap("Backup & restore", after=3); shot("backup"); texts("backup"); type_into(0, "Ese Lagos 2027"); hide(); tap("Save a backup file", exact=True, after=8); shot("backup_where"); tap("SAVE", after=7) or tap("Save", exact=True, after=7); shot("backup_saved"); texts("saved")
+        section("a backup with the documents under a word, and back again"); had = short(); n = len(had); tap("Home", exact=True, after=2); tap("Tools", exact=True, after=2.5); scroll_to("Backup & restore", dp=500); tap("Backup & restore", after=3); shot("backup"); texts("backup"); type_into(0, "ese lagos 2027"); hide(); tap("Save a backup file", exact=True, after=8); shot("backup_where"); tap("SAVE", after=7) or tap("Save", exact=True, after=7); shot("backup_saved"); texts("saved")
         say("the file:", sh("ls -la /sdcard/Download | tail -5").replace("\n", " ; ")); sh(f"am force-stop {pkg}"); sh(f"pm clear {pkg}"); wait(2); seed(pkg, people(money_transactions_1="[]")); start(pkg, "fresh", (9,)); say("before:", short()); tap("Tools", exact=True, after=2.5); scroll_to("Backup & restore", dp=500); tap("Backup & restore", after=3); tap("Restore from a file", after=6)
         if file_named("Backup_"):
-            wait(6); shot("restore_ask"); tap("Restore", exact=True, after=3); shot("word"); texts("the word"); type_into(0, "wrong word"); hide(); tap("Open", exact=True, after=4); shot("wrong_word"); texts("a wrong word"); type_into(0, "ese lagos 2027"); hide(); tap("Open", exact=True, after=.1); until("they are back", lambda: len(kept()) == n, 40); wait(8); shot("restored"); texts("restored"); say("THE SAME AS BEFORE:" if short() == had else "NOT THE SAME", had, short())
+            wait(6); shot("restore_ask"); tap("Restore", exact=True, after=3); shot("word"); texts("the word"); type_into(0, "wrong word"); hide(); tap("Open", exact=True, after=4); shot("wrong_word"); texts("a wrong word"); retype(0, "ese  lagos 2027"); tap("Open", exact=True, after=.1); until("they are back", lambda: len(kept()) == n, 40); wait(8); shot("restored"); texts("restored"); say("THE SAME AS BEFORE:" if short() == had else "NOT THE SAME", had, short())
         open_documents(); shot("list_back"); logs("backup")
 
     def search():
@@ -3093,10 +3105,12 @@ def papers_run():
         pin(); open_documents(); shot("pin_fresh"); say("just after the PIN they open:", bool(find("Add a document") or find("What do you want to keep"))); tap("Home", exact=True, after=2); say("now five minutes of waiting"); wait(303); open_documents(); shot("pin_asked"); texts("asked again"); pin(); shot("pin_open"); say("after the PIN:", bool(find("Add a document") or find("What do you want to keep"))); logs("pin")
 
     steps = (with_the_camera, details, closed_meanwhile, from_the_phone, a_copy, a_pdf, backup, search, before_it_runs_out, with_a_pin)
-    old_camera = int(sh("getprop ro.build.version.sdk") or 34) < 30  # (the camera app of these test phones falls over by itself)
+    old_camera = int(sh("getprop ro.build.version.sdk") or 34) < 30 or "back" in what  # (the camera app of these old test phones falls over by itself)
+    if "back" in what:
+        steps = (None, None, None, from_the_phone, a_pdf, backup, before_it_runs_out)
     for step in steps[3:] if old_camera else steps:
         guarded(step)
 
 
-guarded({"papers": papers_run, "papers_new": papers_run, "trade": trade_run, "trade_new": trade_run, "link": trade_run, "link_new": trade_run, "news": trade_run, "news_new": trade_run, "ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "moving_up": moving_up, "mini": mini_run, "mini_rain": mini_rain_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "store6": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
+guarded({"papers": papers_run, "papers_new": papers_run, "papers_back": papers_run, "papers_back_new": papers_run, "trade": trade_run, "trade_new": trade_run, "link": trade_run, "link_new": trade_run, "news": trade_run, "news_new": trade_run, "ahead": ahead_run, "ahead_new": ahead_run, "team": live_run, "team_new": live_run, "member": live_run, "member_new": live_run, "weather": weather_run, "weather_new": weather_run, "bell": bell_run, "bell_new": bell_run, "bell2": bell_run, "bell2_new": bell_run, "storm_play": storm_run, "storm_new": storm_run, "cash_play": cash_run, "cash_new": cash_run, "live": live_run, "live_new": live_run, "witness": live_run, "witness_new": live_run, "receipts": live_run, "receipts_new": live_run, "moving_up": moving_up, "mini": mini_run, "mini_rain": mini_rain_run, "online": online_run, "online_new": online_run, "widget": widget_run, "widget_new": widget_run, "habits": habits_run, "habits_new": habits_run, "abroad": abroad_run, "abroad_new": abroad_run, "row": row_run, "newcomer": newcomer_run, "tap": tap_run, "ads": ads_run, "alarms_play": play_alarms, "old": old_run, "store": store_run, "store2": store_run, "store3": store_run, "store4": store_run, "store5": store_run, "store6": store_run, "balance": balance_run, "balance_play": balance_run, "rounds": rounds_run, "rounds_play": rounds_run, "show": show_run, "show_play": show_run, "picker": picker_run, "update": update, "play": play, "trouble": trouble_run, "office": office_run, "office_play": office_run}[what])
 say("finished")
